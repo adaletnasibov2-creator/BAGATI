@@ -63,8 +63,10 @@ test("admin edit routes retain role checks, transactional writes, and audit reco
   const productRoute = source("app/api/admin/products/[productId]/route.ts");
   const promotionRoute = source("app/api/admin/promotions/route.ts");
   assert.match(productRoute, /requireRole\("ADMIN"\)/);
-  assert.match(productRoute, /inventoryAdjustment\.create/);
-  assert.match(productRoute, /ADMIN_PRODUCT_UPDATE/);
+  // SELLER-VARIANTS-3: the route delegates to lib/admin-product-update.ts (audit row) -> lib/vendor-product-patch.ts (stock history).
+  assert.match(productRoute, /handleAdminProductUpdate\(/);
+  assert.match(source("lib/admin-product-update.ts"), /ADMIN_PRODUCT_UPDATE/);
+  assert.match(source("lib/vendor-product-patch.ts"), /inventoryAdjustment\.create/);
   assert.match(promotionRoute, /requireRole\("ADMIN"\)/);
   assert.match(promotionRoute, /isolationLevel: Prisma\.TransactionIsolationLevel\.Serializable/);
   assert.match(promotionRoute, /ADMIN_PROMOTION_(CREATE|UPDATE|DEACTIVATE)/);

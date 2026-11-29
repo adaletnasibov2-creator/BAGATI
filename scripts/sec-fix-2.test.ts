@@ -123,7 +123,8 @@ test("L6 caps per route match the inventory (never below what the UI sends)", ()
   // ADMIN-PRODUCTS-3: the admin create route takes the same product body as the seller.
   assert.deepEqual(limitOf("app/api/admin/stores/[storeId]/products/route.ts"), ["JSON_BODY_LIMITS.product"]);
   assert.deepEqual(limitOf("app/api/vendor/[storeId]/products/[productId]/route.ts"), ["JSON_BODY_LIMITS.product"]);
-  assert.deepEqual(limitOf("app/api/admin/products/[productId]/route.ts"), ["JSON_BODY_LIMITS.large"]);
+  // SELLER-VARIANTS-3: the admin edit takes the same product body as the seller edit (variants with photos).
+  assert.deepEqual(limitOf("app/api/admin/products/[productId]/route.ts"), ["JSON_BODY_LIMITS.product"]);
   assert.deepEqual(limitOf("app/api/vendor/[storeId]/[section]/route.ts"), ['section==="imports"?JSON_BODY_LIMITS.legacyImport:JSON_BODY_LIMITS.medium', "JSON_BODY_LIMITS.medium"]);
   assert.deepEqual(JSON_BODY_LIMITS, { small: 16384, medium: 65536, large: 262144, product: 1048576, legacyImport: 25165824 });
 });

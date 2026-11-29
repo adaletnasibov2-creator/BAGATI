@@ -20,6 +20,9 @@ import { breadcrumbJsonLd, productJsonLd, serializeJsonLd } from "@/lib/structur
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { safePublicMapUrl } from "@/lib/store-public-contact";
 import { currentUser } from "@/lib/auth";
+import { buildProductWhatsAppUrl } from "@/lib/az-phone";
+import { loadMoreFromStore } from "@/lib/store-more-products";
+import { StoreMoreProducts } from "@/components/store-more-products";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +41,7 @@ type ProductRecord = {
     latitude: number | null;
     longitude: number | null;
     mapUrl: string | null;
+    contactPhone: string | null;
     deliveryFee: Prisma.Decimal;
     freeDeliveryThreshold: Prisma.Decimal;
     city: { name: string };
@@ -74,6 +78,8 @@ const getPublicProductRecord = cache((productId: string) =>
           latitude: true,
           longitude: true,
           mapUrl: true,
+          // PILOT-READY-1: the store page already shows this number; here it only becomes the WhatsApp link (mobile only).
+          contactPhone: true,
           deliveryFee: true,
           freeDeliveryThreshold: true,
           city: { select: { name: true } },
@@ -133,6 +139,11 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
   const viewer = await currentUser();
   // SEC-FIX-1 L10: the same read-time check as the store page, so a stored non-http(s) link is never rendered.
   const storeMapUrl = safePublicMapUrl(product.store.mapUrl);
+  // PILOT-READY-1: canonical page URL (share button, WhatsApp message) and the store's WhatsApp link (null: no button).
+  const productUrl = absoluteSiteUrl(`/products/${product.id}`);
+  const storeWhatsAppUrl = buildProductWhatsAppUrl(product.store.contactPhone, { name: product.name, url: productUrl });
+  // PILOT-READY-1: the same store's other public products (one indexed query; the store passed the check above).
+  const moreFromStore = await loadMoreFromStore(prisma, { storeId: product.store.id, productId: product.id }, now);
 
   const promotions = productPromotions(product.promotionProducts, product.store.id);
   const effective = calculateEffectivePrice(product.price, product.discountPrice, promotions, now);
@@ -224,7 +235,8 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
         } : null}
         viewerIsCustomer={viewer?.role === "CUSTOMER"}
         sku={product.sku}
-        shareUrl={absoluteSiteUrl(`/products/${product.id}`)}
+        shareUrl={productUrl}
+        storeWhatsAppUrl={storeWhatsAppUrl}
       />
 
       <div className="mt-10 grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,.65fr)]">
@@ -295,6 +307,8 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
             ))}
         </div>
       </section>}
+
+      <StoreMoreProducts storeId={product.store.id} storeName={product.store.name} cards={moreFromStore}/>
 
       {/* Mobile buy bar slot (DESIGN-T6): sticky above the mobile bottom nav (<768 px), at the screen bottom at 768-1023 px,
           hidden from 1024 px. Its height is reserved, so the portalled bar causes no layout shift; being sticky (not

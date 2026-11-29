@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronRight, MapPin, Minus, PackageCheck, Plus, ShoppingBag, Store, Truck } from "lucide-react";
+import { ChevronRight, MapPin, MessageCircle, Minus, PackageCheck, Plus, ShoppingBag, Store, Truck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
@@ -15,6 +15,7 @@ import { ProductShareButton } from "@/components/product-share-button";
 import { getProductDiscount } from "@/lib/product-card-pricing";
 import { addRememberedCartItem, browserSessionStorage, rememberPendingCartAdd } from "@/lib/pending-cart-add";
 import { notifyCartChanged } from "@/lib/cart-events";
+import { PILOT_READY_TEXT } from "@/lib/pilot-ready-text";
 import { chipState, chooseOption, colourRow, firstMissingAxis, galleryFor, initialSelection, showsVariantPhotos, variantAxes, variantValueOf } from "@/lib/product-variant-display";
 
 type Variant = { id: string; name: string; options: Record<string, unknown>; isActive: boolean; images: string[]; available: number; basePrice: string; unitPrice: string; campaignName: string | null };
@@ -44,9 +45,11 @@ type ProductVariantPurchaseProps = {
   viewerIsCustomer?: boolean;
   /** PILOT-READY-1: the page's canonical URL for the share button (null without APP_BASE_URL: it uses the address bar). */
   shareUrl?: string | null;
+  /** PILOT-READY-1: wa.me link to the store (built on the server from its public mobile number); null hides the button. */
+  storeWhatsAppUrl?: string | null;
 };
 
-export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false, shareUrl = null }: ProductVariantPurchaseProps) {
+export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false, shareUrl = null, storeWhatsAppUrl = null }: ProductVariantPurchaseProps) {
   const axes = useMemo<Axis[]>(() => variantAxes(variants), [variants]);
   const initialVariant = variants.find(variant => variant.isActive && variant.available > 0) || variants.find(variant => variant.isActive) || variants[0];
   // CUSTOMER-GALLERY-2: the page opens on the main-product card (no colour chosen); other groups start as before.
@@ -205,6 +208,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
         <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-fg">{store.name}</span><span className="flex items-center gap-1 text-xs text-fg-muted"><MapPin aria-hidden="true" size={13} className="shrink-0"/>{store.city}</span></span>
         <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-fg-muted"/>
       </Link>
+      {storeWhatsAppUrl && <a href={storeWhatsAppUrl} target="_blank" rel="noopener noreferrer" data-store-whatsapp="" className={cx(buttonClass({ variant: "secondary", size: "md", fullWidth: true }), "mt-3")}><MessageCircle aria-hidden="true" size={18}/>{PILOT_READY_TEXT.contactWhatsApp}</a>}
       <div className="mt-4 grid gap-3 text-sm text-fg-secondary">
         <div className="flex items-start gap-3"><Truck aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-primary"/><p>Çatdırılma haqqı <strong className="font-semibold text-fg">{store.deliveryFee} ₼</strong>; mağaza sifarişlərində <strong className="font-semibold text-fg">{store.freeDeliveryThreshold} ₼</strong>-dan etibarən pulsuzdur.</p></div>
         <Link href="/delivery-returns" className={cx("flex min-h-11 items-center gap-3 rounded-control font-medium text-primary hover:text-primary-hover", focusRing)}><PackageCheck aria-hidden="true" size={18} className="shrink-0"/><span>Çatdırılma və qaytarılma şərtləri</span></Link>

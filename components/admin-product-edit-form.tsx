@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import VendorImageUploader from "@/components/vendor-image-uploader";
+import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
 
 type ProductEditValues = {
   name: string;
@@ -27,6 +28,10 @@ type ProductEditValues = {
     quantity: number;
     lowStockThreshold: number;
     reserved: number;
+    /** SELLER-VARIANTS-3: what the shared colour x size editor reads (options, photos, stock row). */
+    options?: unknown;
+    images?: string[];
+    inventory?: { quantity: number; lowStockThreshold: number }[];
   }[];
 };
 type Option = { id: string; name: string };
@@ -56,21 +61,29 @@ export default function AdminProductEditForm({ productId, storeId, initial, cate
     setBusy(true);
     setError("");
     setMessage("");
+    // SELLER-VARIANTS-3: the variants come from the shared editor's hidden inputs, as in the seller forms (same checks
+    // and texts); the server adds / switches off / switches on variants with the seller's rules.
+    const form = new FormData(event.currentTarget);
+    let variants: { quantity?: unknown; lowStockThreshold?: unknown }[];
+    try { variants = JSON.parse(String(form.get("variants") || "[]")); }
+    catch { setError("Variant məlumatlarının formatı yanlışdır."); setBusy(false); return; }
+    const variantsEnabled = form.get("variantsEnabled") === "true";
+    if (variantsEnabled && !variants.length) { setError("Ən azı bir rəng və ya ölçü seçin."); setBusy(false); return; }
+    if (variantsEnabled && variants.some((variant) => presentStockQuantity(variant.quantity) === null)) { setError("Hər variantın stoku tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır."); setBusy(false); return; }
+    const { variants: _variants, ...productValues } = values;
+    void _variants;
     try {
       const response = await fetch(`/api/admin/products/${encodeURIComponent(productId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...values,
+          ...productValues,
           categoryParentId,
           images: values.images,
           price: Number(values.price),
           discountPrice: values.discountPrice === null || values.discountPrice === "" ? null : Number(values.discountPrice),
-          variants: values.variants.map(({ reserved: _reserved, ...variant }) => ({
-            ...variant,
-            price: variant.price === null || variant.price === "" ? null : Number(variant.price),
-            discountPrice: variant.discountPrice === null || variant.discountPrice === "" ? null : Number(variant.discountPrice),
-          })),
+          variantsEnabled,
+          variants,
         }),
       });
       const result = await response.json();
@@ -98,15 +111,8 @@ export default function AdminProductEditForm({ productId, storeId, initial, cate
       <div className="sm:col-span-2"><VendorImageUploader storeId={storeId} endpointUrl={`/api/admin/stores/${encodeURIComponent(storeId)}/assets`} initialUrls={initial.images} name={null} coverAction onChange={(urls) => update("images", urls)} /></div>
       <label className="grid gap-1 text-sm">Stok<input className={input} type="number" min="0" step="1" value={values.quantity} onChange={(event) => { const parsed = presentStockQuantity(event.target.value); if (parsed !== null) update("quantity", parsed); }} /></label>
       <label className="grid gap-1 text-sm">Az stok həddi<input className={input} type="number" min="0" step="1" value={values.lowStockThreshold} onChange={(event) => { const parsed = presentStockQuantity(event.target.value); if (parsed !== null) update("lowStockThreshold", parsed); }} /></label>
-      {values.variants.map((variant, index) => <fieldset key={variant.id} className="grid gap-3 rounded-control border border-line p-4 sm:col-span-2 sm:grid-cols-2">
-        <legend className="px-1 text-sm font-medium">Variant: {variant.name} · rezerv: {variant.reserved}</legend>
-        <label className="grid gap-1 text-sm">Variant adı<input className={input} required maxLength={100} value={variant.name} onChange={(event) => update("variants", values.variants.map((item, i) => i === index ? { ...item, name: event.target.value } : item))} /></label>
-        <label className="grid gap-1 text-sm">Variant SKU<input className={input} maxLength={80} value={variant.sku ?? ""} onChange={(event) => update("variants", values.variants.map((item, i) => i === index ? { ...item, sku: event.target.value || null } : item))} /></label>
-        <label className="grid gap-1 text-sm">Variant qiyməti (boş = məhsul qiyməti)<input className={input} type="number" min="0.01" step="0.01" value={variant.price ?? ""} onChange={(event) => update("variants", values.variants.map((item, i) => i === index ? { ...item, price: event.target.value || null } : item))} /></label>
-        <label className="grid gap-1 text-sm">Variant endirimi<input className={input} type="number" min="0.01" step="0.01" value={variant.discountPrice ?? ""} onChange={(event) => update("variants", values.variants.map((item, i) => i === index ? { ...item, discountPrice: event.target.value || null } : item))} /></label>
-        <label className="grid gap-1 text-sm">Variant stoku<input className={input} type="number" min={variant.reserved} step="1" value={variant.quantity} onChange={(event) => { const parsed = presentStockQuantity(event.target.value); if (parsed !== null) update("variants", values.variants.map((item, i) => i === index ? { ...item, quantity: parsed } : item)); }} /></label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={variant.isActive} onChange={(event) => update("variants", values.variants.map((item, i) => i === index ? { ...item, isActive: event.target.checked } : item))} />Variant aktivdir</label>
-      </fieldset>)}
+      {/* SELLER-VARIANTS-3: the seller's colour x size editor (advanced mode for other options), admin photo route. */}
+      <div className="sm:col-span-2"><VendorVariantMatrixEditor storeId={storeId} initial={initial.variants} assetsUrl={`/api/admin/stores/${encodeURIComponent(storeId)}/assets`} /></div>
       {error && <p role="alert" className="sm:col-span-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {message && <p role="status" className="sm:col-span-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
       <button disabled={busy} className="w-fit rounded-control bg-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Gözləyin…" : "Dəyişiklikləri saxla"}</button>

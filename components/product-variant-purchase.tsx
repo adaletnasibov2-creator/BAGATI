@@ -14,7 +14,7 @@ import { FavoriteToggle } from "@/components/favorite-toggle";
 import { getProductDiscount } from "@/lib/product-card-pricing";
 import { addRememberedCartItem, browserSessionStorage, rememberPendingCartAdd } from "@/lib/pending-cart-add";
 import { notifyCartChanged } from "@/lib/cart-events";
-import { chipState, colourCards, firstMissingAxis, galleryFor, revealsVariantPhotos, variantAxes, variantValueOf } from "@/lib/product-variant-display";
+import { chipState, chooseOption, colourRow, firstMissingAxis, galleryFor, initialSelection, showsVariantPhotos, variantAxes, variantValueOf } from "@/lib/product-variant-display";
 
 type Variant = { id: string; name: string; options: Record<string, unknown>; isActive: boolean; images: string[]; available: number; basePrice: string; unitPrice: string; campaignName: string | null };
 type Axis = { name: string; values: string[] };
@@ -46,7 +46,8 @@ type ProductVariantPurchaseProps = {
 export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false }: ProductVariantPurchaseProps) {
   const axes = useMemo<Axis[]>(() => variantAxes(variants), [variants]);
   const initialVariant = variants.find(variant => variant.isActive && variant.available > 0) || variants.find(variant => variant.isActive) || variants[0];
-  const [selection, setSelection] = useState<Record<string, string>>(() => Object.fromEntries(axes.map(axis => [axis.name, initialVariant ? valueOf(initialVariant, axis.name) : ""])));
+  // CUSTOMER-GALLERY-2: the page opens on the main-product card (no colour chosen); other groups start as before.
+  const [selection, setSelection] = useState<Record<string, string>>(() => initialSelection(axes, initialVariant));
   const [quantity, setQuantity] = useState(1), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
   const router = useRouter(), pathname = usePathname();
   const matching = (variant: Variant, selected: Record<string, string>) => axes.every(axis => !selected[axis.name] || valueOf(variant, axis.name) === selected[axis.name]);
@@ -56,18 +57,18 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const currentBase = hasVariants ? selectedVariant?.basePrice ?? basePrice : basePrice;
   const currentPrice = hasVariants ? selectedVariant?.unitPrice ?? unitPrice : unitPrice;
   const currentCampaign = hasVariants ? selectedVariant?.campaignName ?? null : campaignName;
-  // CUSTOMER-GALLERY-1: the main product photo first; variant photos replace it once the buyer picks a colour.
-  const [buyerPicked, setBuyerPicked] = useState(false);
-  const gallery = galleryFor({ variants, axes, selection, selectedVariant, productImages, buyerPicked });
+  // CUSTOMER-GALLERY-1/2: the main product photos first; a chosen colour shows its photos, the main card brings the main
+  // photos back. Without a colour group, variant photos replace the main ones after the buyer's first pick.
+  const [pickedAny, setPickedAny] = useState(false);
+  const gallery = galleryFor({ variants, axes, selection, selectedVariant, productImages, buyerPicked: showsVariantPhotos(axes, selection, pickedAny) });
   const selectedImages = gallery.images;
   const { discounted: priceIsDiscounted } = getProductDiscount(currentPrice, currentBase);
   const maxQuantity = Math.min(selectedStock, 50);
 
   function choose(axis: string, value: string) {
-    const next = { ...selection, [axis]: value };
-    for (const other of axes) if (other.name !== axis && next[other.name] && !variants.some(variant => variant.isActive && variant.available > 0 && matching(variant, next))) delete next[other.name];
-    setSelection(next); setQuantity(1); setMessage("");
-    if (revealsVariantPhotos(axes, axis)) setBuyerPicked(true);
+    // CUSTOMER-GALLERY-2: lib rule (tested): the main card or the chosen colour again clears the colour; otherwise as before.
+    setSelection(chooseOption({ variants, axes, selection, axis, value })); setQuantity(1); setMessage("");
+    setPickedAny(true);
   }
 
   // CUSTOMER-GALLERY-1: with a choice still missing, the phone buy bar takes the buyer to that option group (and focuses
@@ -126,7 +127,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const setClampedQuantity = (value: number) => setQuantity(Number.isFinite(value) ? Math.max(1, Math.min(maxQuantity || 1, Math.floor(value))) : 1);
   const addLabel = busy ? "Əlavə olunur…" : "Səbətə əlavə et";
   /** CUSTOMER-GALLERY-1: one option button; a sold-out value is struck through ("Tükənib" for screen readers only). */
-  const optionChip = (axis: string, value: string, state: { selected: boolean; soldOut: boolean; disabled: boolean }) => <button key={value} type="button" disabled={state.disabled} aria-pressed={state.selected} onClick={() => choose(axis, value)} className={cx("min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, state.selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary hover:text-primary")}><span className={state.soldOut ? "line-through decoration-2" : undefined}>{value}</span>{state.soldOut && <span className="sr-only"> · Tükənib</span>}</button>;
+  const optionChip = (axis: string, value: string, state: { selected: boolean; soldOut: boolean; disabled: boolean }, label = value) => <button key={value || "main"} type="button" disabled={state.disabled} aria-pressed={state.selected} onClick={() => choose(axis, value)} className={cx("min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, state.selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary hover:text-primary")}><span className={state.soldOut ? "line-through decoration-2" : undefined}>{label}</span>{state.soldOut && <span className="sr-only"> · Tükənib</span>}</button>;
   const price = <>
     <span className="text-[1.75rem] font-semibold leading-none tracking-tight text-fg sm:text-[2rem]">{priceIsDiscounted ? currentPrice : currentBase} ₼</span>
     {priceIsDiscounted && <span className="text-base text-fg-muted line-through">{currentBase} ₼</span>}
@@ -154,15 +155,16 @@ export default function ProductVariantPurchase({ productId, name, productImages,
 
       {/* CUSTOMER-GALLERY-1: option groups right under the name (colours as photo cards, then sizes), above the price. */}
       {hasVariants && axes.map((axis, axisIndex) => {
-        const cards = axisIndex === 0 ? colourCards({ variants, axes, selection }) : null;
+        // CUSTOMER-GALLERY-2: the colour row starts with the main-product card (main photo, product name), then the colours.
+        const cards = axisIndex === 0 ? colourRow({ variants, axes, selection, productImages }) : null;
         return <fieldset key={axis.name} ref={node => { groups.current[axisIndex] = node; }} className="mt-5 scroll-mt-24">
           <legend className="text-sm font-semibold text-fg">{axis.name} seçin{selection[axis.name] ? <span className="font-normal text-fg-muted"> · {selection[axis.name]}</span> : ""}</legend>
           <div className="mt-2.5 flex flex-wrap items-start gap-2">{cards ? cards.map(card => card.image
-            ? <button key={card.value} type="button" disabled={card.disabled} aria-pressed={card.selected} onClick={() => choose(axis.name, card.value)} className={cx("flex w-[5.25rem] flex-col items-center gap-1.5 rounded-card border-2 bg-white p-1.5 text-xs font-medium text-fg transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, card.selected ? "border-primary" : "border-line hover:border-brand-300")}>
+            ? <button key={card.value || "main"} type="button" disabled={card.disabled} aria-pressed={card.selected} onClick={() => choose(axis.name, card.value)} className={cx("flex w-[5.25rem] flex-col items-center gap-1.5 rounded-card border-2 bg-white p-1.5 text-xs font-medium text-fg transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, card.selected ? "border-primary" : "border-line hover:border-brand-300")}>
                 <span className="relative block aspect-square w-full overflow-hidden rounded-control bg-surface-sunken"><Image src={card.image} alt="" fill sizes="80px" unoptimized={/^https?:\/\//i.test(card.image)} className={cx("object-contain p-0.5", card.soldOut && "grayscale")}/></span>
-                <span className={cx("w-full truncate text-center", card.soldOut && "line-through decoration-2")}>{card.value}</span>{card.soldOut && <span className="sr-only"> · Tükənib</span>}
+                <span className={cx("w-full truncate text-center", card.soldOut && "line-through decoration-2")}>{card.kind === "main" ? name : card.value}</span>{card.soldOut && <span className="sr-only"> · Tükənib</span>}
               </button>
-            : optionChip(axis.name, card.value, card))
+            : optionChip(axis.name, card.value, card, card.kind === "main" ? name : card.value))
             : axis.values.map(value => optionChip(axis.name, value, chipState({ variants, axes, axisIndex, value, selection })))}</div>
         </fieldset>;
       })}

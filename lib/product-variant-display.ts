@@ -89,3 +89,59 @@ export function firstMissingAxis(axes: DisplayAxis[], selection: Record<string, 
 export function revealsVariantPhotos(axes: DisplayAxis[], axisName: string): boolean {
   return isColourKey(axisName) || !axes.some((axis) => isColourKey(axis.name));
 }
+
+/** CUSTOMER-GALLERY-2: the colour group's name, or null when the product has no colour group. */
+export function colourAxisName(axes: DisplayAxis[]): string | null {
+  return axes.find((axis) => isColourKey(axis.name))?.name ?? null;
+}
+
+export type ColourRowCard = ({ kind: "main"; value: ""; image: string | null } & Pick<ColourCard, "available" | "selected" | "soldOut" | "disabled">) | ({ kind: "colour" } & ColourCard);
+
+/**
+ * CUSTOMER-GALLERY-2: the colour row. The FIRST card is always the main product (its main photo); it is selected while
+ * no colour is chosen and is never disabled, so the buyer can always go back to the main photos. The colours follow in
+ * order (colourCards). Null when the product has no colour group (no row is shown, as before).
+ */
+export function colourRow(input: { variants: StockVariant[]; axes: DisplayAxis[]; selection: Record<string, string>; productImages: string[] }): ColourRowCard[] | null {
+  const colours = colourCards(input);
+  const axis = colourAxisName(input.axes);
+  if (!colours || !axis) return null;
+  const mainSelected = !input.selection[axis];
+  return [
+    { kind: "main", value: "", image: input.productImages[0] ?? null, available: true, selected: mainSelected, soldOut: false, disabled: false },
+    ...colours.map((card) => ({ kind: "colour" as const, ...card })),
+  ];
+}
+
+/**
+ * CUSTOMER-GALLERY-2: the selection when the page opens. No colour is chosen (the main-product card is selected and the
+ * main photos show); the other groups keep today's start values (from the first active in-stock variant).
+ */
+export function initialSelection(axes: DisplayAxis[], initialVariant: DisplayVariant | undefined): Record<string, string> {
+  const colour = colourAxisName(axes);
+  return Object.fromEntries(axes.map((axis) => [axis.name, initialVariant && axis.name !== colour ? variantValueOf(initialVariant, axis.name) : ""]));
+}
+
+/**
+ * CUSTOMER-GALLERY-2: the selection after a tap. The main-product card (colour value "") or tapping the chosen colour
+ * again clears the colour. Then, as before, every other choice that no longer fits an active in-stock variant is
+ * cleared (e.g. a size that exists in no colour any more).
+ */
+export function chooseOption(input: { variants: StockVariant[]; axes: DisplayAxis[]; selection: Record<string, string>; axis: string; value: string }): Record<string, string> {
+  const { variants, axes, axis } = input;
+  const deselect = isColourKey(axis) && (input.value === "" || input.selection[axis] === input.value);
+  const next: Record<string, string> = { ...input.selection, [axis]: deselect ? "" : input.value };
+  const matching = (variant: StockVariant) => axes.every((group) => !next[group.name] || variantValueOf(variant, group.name) === next[group.name]);
+  for (const other of axes) if (other.name !== axis && next[other.name] && !variants.some((variant) => variant.isActive && variant.available > 0 && matching(variant))) next[other.name] = "";
+  return next;
+}
+
+/**
+ * CUSTOMER-GALLERY-2: whether variant photos replace the main photos. With a colour group: exactly while a colour is
+ * chosen (going back to the main card shows the main photos again). Without one: after the buyer's first pick (as in
+ * CUSTOMER-GALLERY-1).
+ */
+export function showsVariantPhotos(axes: DisplayAxis[], selection: Record<string, string>, pickedAny: boolean): boolean {
+  const colour = colourAxisName(axes);
+  return colour ? Boolean(selection[colour]) : pickedAny;
+}

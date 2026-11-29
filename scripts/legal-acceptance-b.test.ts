@@ -258,9 +258,12 @@ test("seller routes: store creation and publishing return 409 SELLER_TERMS_REQUI
   const stores = read("app/api/vendor/stores/route.ts");
   const storesPost = stores.slice(stores.indexOf("export async function POST"));
   assert.ok(storesPost.indexOf("sellerTermsGate(prisma, user.id)") < storesPost.indexOf("schema.safeParse(raw)"));
-  const products = read("app/api/vendor/[storeId]/products/route.ts");
+  // ADMIN-PRODUCTS-3: the create code moved unchanged to lib/store-product-create.ts; the seller route passes the
+  // signed-in seller as the actor (admin products are always drafts, so the gate never runs for them).
+  assert.match(read("app/api/vendor/[storeId]/products/route.ts"), /return createStoreProduct\(db, \{ storeId: access\.storeId, actor: \{ kind: "SELLER", userId: access\.user\.id \}, body \}\);/);
+  const products = read("lib/store-product-create.ts");
   const activeBlock = products.slice(products.indexOf('if (value.status === "ACTIVE") {\n    if (!value.categoryId)'), products.indexOf("const product = await db.$transaction"));
-  assert.match(activeBlock, /sellerTermsGate\(db, access\.user\.id\)/);
+  assert.match(activeBlock, /sellerTermsGate\(db, actor\.userId\)/);
   assert.equal(products.match(/sellerTermsGate\(/g)?.length, 1, "only the publishing branch");
   const patch = read("lib/vendor-product-patch.ts");
   assert.match(patch, /if \(activating && !await hasAcceptedCurrent\(tx, input\.actorUserId, "SELLER_TERMS"\)\) \{\s*throw new VendorProductPatchError\(SELLER_TERMS_REQUIRED\);/);

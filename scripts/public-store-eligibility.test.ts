@@ -156,7 +156,8 @@ test("public and publication entry points use trim-aware store eligibility", () 
     ["app/api/products/[id]/route.ts", /resolvePublicStoreEligibility/],
     ["app/api/stores/route.ts", /filterEligiblePublicStores/],
     ["app/api/admin/homepage/featured/route.ts", /filterEligiblePublicStores[\s\S]*resolvePublicStoreEligibility/],
-    ["app/api/vendor/[storeId]/products/route.ts", /resolvePublicStoreEligibility\(\[access\.storeId\], tx\)/],
+    // ADMIN-PRODUCTS-3: the seller create transaction moved unchanged to lib/store-product-create.ts (access.storeId -> storeId).
+    ["lib/store-product-create.ts", /resolvePublicStoreEligibility\(\[storeId\], tx\)/],
     ["app/api/vendor/[storeId]/campaigns/route.ts", /resolvePublicStoreEligibility\(\[storeId\], tx\)/],
     ["app/api/admin/[...resource]/route.ts", /resolvePublicStoreEligibility\(\[current\.storeId\], tx\)/],
   ] as const) {

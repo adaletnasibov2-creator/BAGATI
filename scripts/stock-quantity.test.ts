@@ -33,7 +33,8 @@ test("missing, empty, invalid, and explicit zero stock stay distinct", () => {
 
 test("seller stock writers no longer coerce an empty field to zero", async () => {
   const [products, section, editor, variants, createForm, inventory, productSchemas] = await Promise.all([
-    source("app/api/vendor/[storeId]/products/route.ts"),
+    // ADMIN-PRODUCTS-3: the seller create code moved unchanged to lib/store-product-create.ts.
+    source("lib/store-product-create.ts"),
     source("app/api/vendor/[storeId]/[section]/route.ts"),
     source("components/vendor-product-editor.tsx"),
     source("components/vendor-variant-editor.tsx"),

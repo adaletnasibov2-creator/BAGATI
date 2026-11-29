@@ -215,8 +215,13 @@ test("privacy: only the order pages, the reveal API and order creation read the 
     "app/api/orders/route.ts",                       // creation
     "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", // the store's own order (7-day rule)
     "lib/delivery-location.ts",
+    "lib/seller-orders-export.ts",                   // PILOT-READY-1: the store's own orders CSV, the page's text lines only (no pin)
     "lib/vendor-sales-analytics-query.ts",           // SELLER-ANALYTICS-1: city name only, counted in SQL (no customer link)
   ]);
+  // The seller CSV reads the same text fields as the seller's order page; never the coordinates.
+  const csvExport = read("lib/seller-orders-export.ts");
+  assert.match(csvExport, /\[snapshot\.line1, snapshot\.line2, snapshot\.city, snapshot\.postalCode\]/);
+  assert.doesNotMatch(csvExport, /latitude|longitude|snapshot\.lat|snapshot\.lng|readAddressSnapshot/);
   // The seller analytics read ONLY the city field, aggregated (GROUP BY), never the snapshot itself.
   const analytics = read("lib/vendor-sales-analytics-query.ts");
   assert.deepEqual(analytics.match(/"addressSnapshot"[^\s,]*/g), ['"addressSnapshot"->>\'city\'']);

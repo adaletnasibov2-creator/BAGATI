@@ -119,7 +119,10 @@ test("no admin component uses window.confirm any more; each uses the dialog and 
     "admin-complimentary-manager.tsx", "admin-content-page-editor.tsx", "admin-mutation-form.tsx", "admin-promotion-manager.tsx", "admin-sessions-list.tsx",
     // ADMIN-3-SAFETY-1: the shipment status control asks before saving (owner-approved text).
     "admin-shipment-status-control.tsx",
-    "admin-store-activation-action.tsx", "admin-store-review-actions.tsx", "admin-subscription-manager.tsx", "admin-two-factor-settings.tsx",
+    "admin-store-activation-action.tsx",
+    // ADMIN-PRODUCTS-1: "Hazır qaralamaları yayımla" asks before publishing (owner-approved text).
+    "admin-store-publish-drafts.tsx",
+    "admin-store-review-actions.tsx", "admin-subscription-manager.tsx", "admin-two-factor-settings.tsx",
   ]);
   const twoFactor = read("components/admin-two-factor-settings.tsx");
   assert.match(twoFactor, /const formElement = event\.currentTarget;\s*if \(!await confirm\(/, "form captured before the await");

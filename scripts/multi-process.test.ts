@@ -172,6 +172,8 @@ const WRAPPER_CALLS: Record<string, number> = {
   // N processes = N x the budget, acceptable for an admin-only, audited export).
   "app/api/admin/products/export/route.ts": 1,
   "app/api/admin/reports/route.ts": 1,
+  // ADMIN-PRODUCTS-1: "Hazır qaralamaları yayımla" (5 per minute per admin and IP; admin-only, audited).
+  "app/api/admin/stores/[storeId]/publish-drafts/route.ts": 1,
 };
 
 const countCalls = (pattern: RegExp, skip: string[]) => {

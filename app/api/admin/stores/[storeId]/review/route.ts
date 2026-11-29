@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { runStoreReviewTransaction } from "@/lib/store-review-transaction";
+import { DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS } from "@/lib/admin-store-product-publishing";
 import {
   COMPLIMENTARY_MESSAGES,
   complimentaryEndsAtSchema,
@@ -56,7 +57,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ sto
       action: parsed.data.action,
       reason: parsed.data.reason,
       freeGrant: freeGrant ? { tier: freeGrant.tier, endsAt: freeGrantEndsAt, reason: freeGrant.reason } : null,
-    }), { isolationLevel: "Serializable" });
+    }), { isolationLevel: "Serializable", timeout: DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS });
 
     if (outcome.kind === "NOT_FOUND") return NextResponse.json({ error: "Mağaza tapılmadı." }, { status: 404 });
     if (outcome.kind === "CONFLICT") return NextResponse.json({ error: "Mağazanın statusu dəyişib. Səhifəni yeniləyin." }, { status: 409 });

@@ -5,7 +5,7 @@
  */
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import {
-  buildVariants, combinationKey, parseVariants, MAX_VARIANTS_PER_PRODUCT,
+  buildVariants, combinationKey, normalizeVariantText, parseVariants, toPayloadRow, MAX_VARIANTS_PER_PRODUCT,
   type BuildError, type ExistingVariant, type FlaggedPhoto, type VariantPayloadRow,
 } from "@/lib/variant-matrix";
 
@@ -45,14 +45,41 @@ export function isOwnedStoreImage(storeId: string, url: string): boolean {
   } catch { return false; }
 }
 
-/** Saved variants -> the simple editor state, or the advanced editor (today's) with the same variants. */
+/**
+ * Saved variants -> the simple editor state, or the advanced editor (today's) with the same variants.
+ * A product the simple editor saved after a colour or size was removed has switched-off rows outside the grid (e.g. Qara/L
+ * and Ağ/L off, no Mavi/L). It still opens in simple mode: colours and sizes come from the switched-on rows, and the
+ * switched-off rows outside that grid stay as leftovers (switched on again if their colour/size is added back). Only when
+ * those leftovers are all off and use just the colour/size keys; anything else opens the advanced editor as before.
+ */
 export function startEditor(initial: ExistingVariant[]): EditorStart {
   const parsed = parseVariants(initial);
-  if (parsed.mode === "advanced") return { mode: "advanced", initial };
-  return {
-    mode: "simple",
-    state: { colourKey: parsed.colourKey, sizeKey: parsed.sizeKey, colours: parsed.colours, sizes: parsed.sizes, colourPhotos: parsed.colourPhotos, rows: parsed.rows, text: {}, autoOff: [], flaggedPhotos: [] },
-  };
+  if (parsed.mode === "simple") return { mode: "simple", state: simpleState(parsed, [], []) };
+  const active = initial.filter((variant) => variant.isActive !== false);
+  if (!active.length || active.length === initial.length) return { mode: "advanced", initial };
+  const probe = parseVariants(active);
+  if (probe.mode !== "simple") return { mode: "advanced", initial };
+  const inGridValue = (list: string[], value: string | undefined) => value !== undefined && list.some((item) => normalizeVariantText(item) === normalizeVariantText(value));
+  const allowed = new Set([probe.colourKey, probe.sizeKey]);
+  const grid: ExistingVariant[] = [], leftovers: ExistingVariant[] = [];
+  for (const variant of initial) {
+    const options = toPayloadRow(variant).options;
+    const keys = Object.keys(options);
+    const inGrid = keys.every((key) => allowed.has(key))
+      && (!probe.colours.length || inGridValue(probe.colours, options[probe.colourKey]))
+      && (!probe.sizes.length || inGridValue(probe.sizes, options[probe.sizeKey]))
+      && keys.length === (probe.colours.length ? 1 : 0) + (probe.sizes.length ? 1 : 0);
+    (inGrid ? grid : leftovers).push(variant);
+  }
+  if (leftovers.some((variant) => variant.isActive !== false || !variant.id || Object.keys(toPayloadRow(variant).options).some((key) => !allowed.has(key)))) return { mode: "advanced", initial };
+  const parsedGrid = parseVariants(grid);
+  if (parsedGrid.mode !== "simple" || parsedGrid.colourKey !== probe.colourKey || parsedGrid.sizeKey !== probe.sizeKey) return { mode: "advanced", initial };
+  const tail = leftovers.map(toPayloadRow);
+  return { mode: "simple", state: simpleState(parsedGrid, tail, tail.map((row) => row.id!)) };
+}
+
+function simpleState(parsed: Extract<ReturnType<typeof parseVariants>, { mode: "simple" }>, tail: VariantPayloadRow[], autoOff: string[]): SimpleState {
+  return { colourKey: parsed.colourKey, sizeKey: parsed.sizeKey, colours: parsed.colours, sizes: parsed.sizes, colourPhotos: parsed.colourPhotos, rows: [...parsed.rows, ...tail], text: {}, autoOff, flaggedPhotos: [] };
 }
 
 export const gridSize = (colours: string[], sizes: string[]) => (colours.length || sizes.length ? Math.max(colours.length, 1) * Math.max(sizes.length, 1) : 0);

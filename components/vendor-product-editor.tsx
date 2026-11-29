@@ -4,7 +4,7 @@ import { CategoryPicker } from "@/components/category-picker";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
-import VendorVariantEditor from "@/components/vendor-variant-editor";
+import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
 import VendorBrandSelector from "@/components/vendor-brand-selector";
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { SellerTermsCard } from "@/components/seller-terms-card";
@@ -56,7 +56,7 @@ export default function VendorProductEditor({ storeId, productId }: { storeId: s
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
-    let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.length){setError("Əvvəlcə xüsusiyyətləri və variant kombinasiyalarını yaradın.");setErrorField("variants");setBusy(false);return}
+    let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.length){setError("Ən azı bir rəng və ya ölçü seçin.");setErrorField("variants");setBusy(false);return}
     const quantity = presentStockQuantity(form.quantity);
     const lowStockThreshold = presentStockQuantity(form.lowStockThreshold);
     if (!variantsEnabled && quantity === null) { setError("Stok miqdarı boş qala bilməz. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir."); setErrorField("stock"); setBusy(false); return; }
@@ -103,7 +103,7 @@ export default function VendorProductEditor({ storeId, productId }: { storeId: s
         <p className={`${vendorHint} sm:col-span-2`}>Bu stok yalnız variantlar söndürüldükdə istifadə olunur.</p>
         {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}
       </VendorFormSection>
-      <VendorVariantEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")}/>
+      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")}/>
       {termsRequired&&<SellerTermsCard compact onAccepted={()=>{setTermsRequired(false);setError("")}}/>}
       <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
       <VendorStickyActions status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty&&!error&&!message&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>

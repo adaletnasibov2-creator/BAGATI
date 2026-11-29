@@ -30,12 +30,62 @@ export function variantAxes(variants: DisplayVariant[]): DisplayAxis[] {
   return [...values].map(([axis, entries]) => ({ name: axis, values: [...entries] })).sort((a, b) => axisRank(a.name) - axisRank(b.name));
 }
 
-/** Photos for the gallery and the key that resets it when they change. */
-export function galleryFor(input: { variants: DisplayVariant[]; axes: DisplayAxis[]; selection: Record<string, string>; selectedVariant: DisplayVariant | null; productImages: string[] }): { images: string[]; key: string } {
+/**
+ * Photos for the gallery and the key that resets it when they change.
+ * CUSTOMER-GALLERY-1: `buyerPicked: false` (the page just opened, the buyer has not picked a colour yet) shows the MAIN
+ * product photos when there are any; variant photos replace them after the buyer picks. Default true = as before.
+ */
+export function galleryFor(input: { variants: DisplayVariant[]; axes: DisplayAxis[]; selection: Record<string, string>; selectedVariant: DisplayVariant | null; productImages: string[]; buyerPicked?: boolean }): { images: string[]; key: string } {
   const { selectedVariant } = input;
+  if (input.buyerPicked === false && input.productImages.length) return { images: input.productImages, key: "product-images" };
   if (selectedVariant) return { images: selectedVariant.images?.length ? selectedVariant.images : input.productImages, key: selectedVariant.id };
   const chosen = input.axes.filter((axis) => input.selection[axis.name]);
   const match = chosen.length ? input.variants.find((variant) => variant.isActive && chosen.every((axis) => variantValueOf(variant, axis.name) === input.selection[axis.name])) : undefined;
   if (match?.images?.length) return { images: match.images, key: `partial:${match.id}` };
   return { images: input.productImages, key: "product-images" };
+}
+
+/** A variant with its stock for the option buttons (`available` = quantity minus reserved, from the page). */
+export type StockVariant = DisplayVariant & { available: number };
+
+/**
+ * CUSTOMER-GALLERY-1: the state of one option button. The rule is the existing one (product-variant-purchase.tsx):
+ * a value is available when an ACTIVE variant with stock has it and matches the choices in the EARLIER groups only.
+ * soldOut = not available; disabled = sold out and not the current choice (the current choice stays selectable).
+ */
+export function chipState(input: { variants: StockVariant[]; axes: DisplayAxis[]; axisIndex: number; value: string; selection: Record<string, string> }) {
+  const axis = input.axes[input.axisIndex];
+  const available = input.variants.some((variant) => variant.isActive && variant.available > 0 && variantValueOf(variant, axis.name) === input.value
+    && input.axes.slice(0, input.axisIndex).every((previous) => !input.selection[previous.name] || variantValueOf(variant, previous.name) === input.selection[previous.name]));
+  const selected = input.selection[axis.name] === input.value;
+  return { available, selected, soldOut: !available, disabled: !available && !selected };
+}
+
+export type ColourCard = { value: string; image: string | null; available: boolean; selected: boolean; soldOut: boolean; disabled: boolean };
+
+/**
+ * CUSTOMER-GALLERY-1: the colour cards (the colour group, which is always first when present). Each card shows the first
+ * photo of that colour (an active variant first, then any), or null for the plain chip look. Null when there is no
+ * colour group.
+ */
+export function colourCards(input: { variants: StockVariant[]; axes: DisplayAxis[]; selection: Record<string, string> }): ColourCard[] | null {
+  const index = input.axes.findIndex((axis) => isColourKey(axis.name));
+  if (index < 0) return null;
+  const axis = input.axes[index];
+  return axis.values.map((value) => {
+    const ofColour = input.variants.filter((variant) => variantValueOf(variant, axis.name) === value && variant.images?.length);
+    const image = (ofColour.find((variant) => variant.isActive) ?? ofColour[0])?.images[0] ?? null;
+    return { value, image, ...chipState({ variants: input.variants, axes: input.axes, axisIndex: index, value, selection: input.selection }) };
+  });
+}
+
+/** CUSTOMER-GALLERY-1: the first group without a choice (the phone buy bar scrolls there), or null when complete. */
+export function firstMissingAxis(axes: DisplayAxis[], selection: Record<string, string>): number | null {
+  const index = axes.findIndex((axis) => !selection[axis.name]);
+  return index < 0 ? null : index;
+}
+
+/** CUSTOMER-GALLERY-1: picking a colour (or, without a colour group, any option) lets variant photos replace the main ones. */
+export function revealsVariantPhotos(axes: DisplayAxis[], axisName: string): boolean {
+  return isColourKey(axisName) || !axes.some((axis) => isColourKey(axis.name));
 }

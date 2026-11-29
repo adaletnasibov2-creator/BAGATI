@@ -3,6 +3,7 @@
  * Next.js escapes metadata values when it renders the <meta> tags; these helpers only shape the strings.
  */
 import type { Metadata } from "next";
+import { APPLE_TOUCH_ICON, DEFAULT_TAB_ICONS } from "@/lib/pwa";
 
 export const META_DESCRIPTION_MAX = 160;
 const STORE_PLACEHOLDER = "{store}";
@@ -43,7 +44,8 @@ export function rootMetadata(input: { siteName: string; logoUrl: string | null; 
     title: { default: input.siteName, template: `%s | ${input.siteName}` },
     description: input.description,
     applicationName: input.siteName,
-    icons: { icon: input.logoUrl ?? "/icon.svg", shortcut: input.logoUrl ?? "/icon.svg" },
+    // PILOT-READY-1: without an admin logo, the SVG plus 32/16 px PNG fallbacks; the Apple home-screen icon always.
+    icons: { icon: input.logoUrl ?? DEFAULT_TAB_ICONS.map((icon) => ({ ...icon })), shortcut: input.logoUrl ?? "/icon.svg", apple: [{ url: APPLE_TOUCH_ICON, sizes: "180x180", type: "image/png" }] },
     ...(Object.keys(openGraph).length || image ? { openGraph: { ...openGraph, siteName: input.siteName, type: "website" as const, ...(image ? { images: [image] } : {}) } } : {}),
     ...(image ? { twitter: { card: "summary_large_image" as const, images: [image.url] } } : {}),
   };

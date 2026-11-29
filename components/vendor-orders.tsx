@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, ClipboardList, ImageOff, Search } from "lucide-react";
+import { ChevronRight, ClipboardList, Download, ImageOff, Search } from "lucide-react";
 import { allowedVendorOrderTransitions, statusLabel } from "@/lib/order-status";
 import { VendorPageHeader } from "@/components/vendor-page-header";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import { orderStatusTone, paymentStatusTone } from "@/lib/vendor-status-tone";
 import { buttonClass } from "@/components/ui/button";
 import { vendorInput } from "@/components/vendor-form";
 import { buildOrderTabs, formatOrderDateTime, needsAttention, orderNumber, storeOrderTotal, type OrderStatusCounts } from "@/lib/vendor-order-view";
+import { PILOT_READY_TEXT } from "@/lib/pilot-ready-text";
 
 type VendorOrder = {
   id: string;
@@ -119,7 +120,9 @@ export default function VendorOrders({ storeId }: { storeId: string }) {
   const badges = (order: VendorOrder) => <span className="flex flex-wrap gap-1.5"><Badge tone={orderStatusTone(order.status)}>{statusLabel(order.status)}</Badge>{order.payment && <Badge tone={paymentStatusTone(order.payment.status)}>{order.payment.label}</Badge>}</span>;
 
   return <section className="space-y-5">
-    <VendorPageHeader eyebrow="SİFARİŞLƏRİN İDARƏ EDİLMƏSİ" title="Sifarişlər" description={`Bu mağazaya aid ${result.total} sifariş`}/>
+    {/* PILOT-READY-1: CSV of all this store's orders (server file, lib/seller-orders-export.ts); always shown, so the header never shifts. */}
+    <VendorPageHeader eyebrow="SİFARİŞLƏRİN İDARƏ EDİLMƏSİ" title="Sifarişlər" description={`Bu mağazaya aid ${result.total} sifariş`}
+      action={<a href={`/api/vendor/${encodeURIComponent(storeId)}/orders-export`} download data-orders-csv="" className={buttonClass({ variant: "secondary", size: "sm" })}><Download aria-hidden="true" size={16}/>{PILOT_READY_TEXT.ordersCsv}</a>}/>
     <div className="grid min-w-0 gap-4 rounded-card border border-line bg-white p-4 sm:p-5">
       <label className="grid gap-1.5 text-sm font-medium text-fg">Axtar
         <span className="relative block"><Search aria-hidden="true" size={18} strokeWidth={2} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-muted"/>

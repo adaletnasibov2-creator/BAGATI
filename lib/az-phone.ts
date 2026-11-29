@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PILOT_READY_TEXT } from "@/lib/pilot-ready-text";
 
 /**
  * Azerbaijani phone numbers. E.164 form is +994 followed by a 9-digit national number (NSN).
@@ -59,6 +60,19 @@ export function buildWhatsAppUrl(phone: string | null | undefined, storeName: st
   if (!normalized?.mobile) return null;
   const name = storeName.replace(/\s+/g, " ").trim().slice(0, 120);
   const text = `Salam, BAGATI-dəki ${name} mağazası ilə maraqlanıram.`;
+  return `https://wa.me/${normalized.digits}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * PILOT-READY-1: product page "WhatsApp-da yaz" to the store. Same rule as the store page (buildWhatsAppUrl): only a
+ * valid Azerbaijani MOBILE number from the store's public contact phone, else null (no button). The prefilled message
+ * is the approved greeting, then the product name and the page link on their own lines (the link only when known).
+ */
+export function buildProductWhatsAppUrl(phone: string | null | undefined, product: { name: string; url: string | null }): string | null {
+  const normalized = normalizeAzPhone(phone);
+  if (!normalized?.mobile) return null;
+  const name = product.name.replace(/\s+/g, " ").trim().slice(0, 120);
+  const text = [PILOT_READY_TEXT.contactWhatsAppGreeting, name, product.url].filter(Boolean).join("\n");
   return `https://wa.me/${normalized.digits}?text=${encodeURIComponent(text)}`;
 }
 

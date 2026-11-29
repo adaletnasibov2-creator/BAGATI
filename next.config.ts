@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
       { source: "/images/:path*", headers: [...headers, { key: "Cache-Control", value: STATIC_ASSET_CACHE_CONTROL }] },
       { source: "/bagati-mark.svg", headers: [...headers, { key: "Cache-Control", value: STATIC_ASSET_CACHE_CONTROL }] },
       { source: "/icon.svg", headers: [...headers, { key: "Cache-Control", value: STATIC_ASSET_CACHE_CONTROL }] },
+      // PILOT-READY-1: the generated favicon.ico (the PWA icons live under /images/ and use the rule above).
+      { source: "/favicon.ico", headers: [...headers, { key: "Cache-Control", value: STATIC_ASSET_CACHE_CONTROL }] },
       { source: "/:path*", headers },
     ];
   },

@@ -215,8 +215,13 @@ test("privacy: only the order pages, the reveal API and order creation read the 
     "app/api/orders/route.ts",                       // creation
     "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", // the store's own order (7-day rule)
     "lib/delivery-location.ts",
+    "lib/seller-orders-export.ts",                   // PILOT-READY-1: the store's own orders CSV, the page's text lines only (no pin)
     "lib/vendor-sales-analytics-query.ts",           // SELLER-ANALYTICS-1: city name only, counted in SQL (no customer link)
   ]);
+  // The seller CSV reads the same text fields as the seller's order page; never the coordinates.
+  const csvExport = read("lib/seller-orders-export.ts");
+  assert.match(csvExport, /\[snapshot\.line1, snapshot\.line2, snapshot\.city, snapshot\.postalCode\]/);
+  assert.doesNotMatch(csvExport, /latitude|longitude|snapshot\.lat|snapshot\.lng|readAddressSnapshot/);
   // The seller analytics read ONLY the city field, aggregated (GROUP BY), never the snapshot itself.
   const analytics = read("lib/vendor-sales-analytics-query.ts");
   assert.deepEqual(analytics.match(/"addressSnapshot"[^\s,]*/g), ['"addressSnapshot"->>\'city\'']);
@@ -255,8 +260,13 @@ test("store page: 'WhatsApp ilə yaz' from the shown store phone (tel: link kept
   assert.match(contact, />WhatsApp ilə yaz\{info\.phoneDisplay/);
   assert.match(contact, /<a href=\{info\.telHref\}/, "tel: link kept");
   assert.match(read("components/storefront-branding.tsx"), /\/>WhatsApp ilə yaz<\/a>/);
-  // The product page shows no store phone today, so it gets no WhatsApp link either.
-  assert.doesNotMatch(read("app/(customer)/products/[productId]/page.tsx"), /contactPhone|wa\.me|buildWhatsAppUrl/);
+  // PILOT-READY-1 (owner task item 4): the product page now builds a "WhatsApp-da yaz" link on the server from the same
+  // public store number, with the store page's rule (mobile only). The number itself is never passed to the browser
+  // or shown as text; only the wa.me link is (as on the store page).
+  const product = read("app/(customer)/products/[productId]/page.tsx");
+  assert.equal(product.match(/contactPhone/g)?.length, 3, "type, select, and the one buildProductWhatsAppUrl call");
+  assert.match(product, /const storeWhatsAppUrl = buildProductWhatsAppUrl\(product\.store\.contactPhone, \{ name: product\.name, url: productUrl \}\);/);
+  assert.doesNotMatch(product, /wa\.me|buildWhatsAppUrl\(|buildTelHref|phoneDisplay/);
 });
 
 test("seller order page: the customer's phone (already shown) is a tel: link plus WhatsApp for mobile numbers", () => {

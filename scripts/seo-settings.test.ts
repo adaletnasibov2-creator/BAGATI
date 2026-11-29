@@ -16,7 +16,12 @@ test("root metadata with the defaults is exactly what the layout returned before
     title: { default: "BAGATI Marketplace", template: "%s | BAGATI Marketplace" },
     description: "Azərbaycan mağazalarını və məhsullarını bir marketplace-də kəşf edin.",
     applicationName: "BAGATI Marketplace",
-    icons: { icon: "/icon.svg", shortcut: "/icon.svg" },
+    // PILOT-READY-1: + 32/16 px PNG tab icons after the SVG and the Apple home-screen icon (no text added).
+    icons: {
+      icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/images/pwa/favicon-32.png", sizes: "32x32", type: "image/png" }, { url: "/images/pwa/favicon-16.png", sizes: "16x16", type: "image/png" }],
+      shortcut: "/icon.svg",
+      apple: [{ url: "/images/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    },
   });
   assert.equal("openGraph" in metadata, false, "empty = no Open Graph tags");
 });

@@ -178,6 +178,8 @@ const WRAPPER_CALLS: Record<string, number> = {
   "app/api/admin/stores/[storeId]/assets/route.ts": 1,
   // ADMIN-PRODUCTS-3: admin adds one product to a store (30 per minute per admin and IP).
   "app/api/admin/stores/[storeId]/products/route.ts": 1,
+  // PILOT-READY-1: seller orders CSV (10 per minute per seller account and IP; own store only; N processes = N x).
+  "app/api/vendor/[storeId]/orders-export/route.ts": 1,
 };
 
 const countCalls = (pattern: RegExp, skip: string[]) => {
@@ -192,10 +194,11 @@ const countCalls = (pattern: RegExp, skip: string[]) => {
 
 test("(b) in-process limiter call sites are exactly the approved flood caps", () => {
   assert.deepEqual(countCalls(/\b(?:consumeAuthProcessRateLimit|consumePaymentRateLimit)\(/g, ["lib/auth-rate-limit.ts", "lib/payments/epoint-rate-limit.ts"]), PROCESS_LIMITER_CALLS);
-  assert.deepEqual(countCalls(/\b(?:allowPublicSearch|allowAdminRequest)\(/g, ["lib/public-search-rate-limit.ts", "lib/admin-request-limit.ts"]), WRAPPER_CALLS);
+  assert.deepEqual(countCalls(/\b(?:allowPublicSearch|allowAdminRequest|allowSellerOrdersExport)\(/g, ["lib/public-search-rate-limit.ts", "lib/admin-request-limit.ts", "lib/seller-orders-export.ts"]), WRAPPER_CALLS);
   // The wrappers default to the in-process limiter and nothing else.
   assert.match(read("lib/public-search-rate-limit.ts"), /consume: ProcessLimiter = consumeAuthProcessRateLimit/);
   assert.match(read("lib/admin-request-limit.ts"), /consume: ProcessLimiter = consumeAuthProcessRateLimit/);
+  assert.match(read("lib/seller-orders-export.ts"), /consume: ProcessLimiter = consumeAuthProcessRateLimit/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

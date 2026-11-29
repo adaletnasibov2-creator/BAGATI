@@ -111,7 +111,8 @@ test("saved site branding is rendered in the public header, footer, and metadata
   assert.match(footer, /<BrandLogo variant="full"[^>]*siteName=\{settings\.siteName\} logoUrl=\{settings\.logoUrl\}/);
   // Settings engine part 2 moved the metadata object into lib/seo.ts (rootMetadata); the layout passes the logo through.
   assert.match(rootLayout, /rootMetadata\(\{ siteName: settings\.siteName, logoUrl: settings\.logoUrl,/);
-  assert.match(source("lib/seo.ts"), /icon: input\.logoUrl \?\? "\/icon\.svg"/);
+  // PILOT-READY-1: without an admin logo the default is now the SVG + PNG tab-icon list; the admin logo still wins.
+  assert.match(source("lib/seo.ts"), /icon: input\.logoUrl \?\? DEFAULT_TAB_ICONS\.map\(\(icon\) => \(\{ \.\.\.icon \}\)\), shortcut: input\.logoUrl \?\? "\/icon\.svg"/);
 });
 
 test("admin payment route clearly reports that transactions are unavailable", () => {

@@ -4,7 +4,7 @@ import { CategoryPicker, type PickerCategory } from "@/components/category-picke
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import VendorImageUploader from "@/components/vendor-image-uploader";
-import VendorVariantEditor from "@/components/vendor-variant-editor";
+import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
 import VendorBrandSelector from "@/components/vendor-brand-selector";
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { SellerTermsCard } from "@/components/seller-terms-card";
@@ -82,7 +82,7 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin }: { 
     try { variants = JSON.parse(String(form.get("variants") || "[]")); }
     catch { setError("Variant məlumatlarının formatı yanlışdır."); setErrorField("variants"); setBusy(false); return; }
     const variantsEnabled = form.get("variantsEnabled") === "true";
-    if (variantsEnabled && !variants.length) { setError("Əvvəlcə xüsusiyyətləri və variant kombinasiyalarını yaradın."); setErrorField("variants"); setBusy(false); return; }
+    if (variantsEnabled && !variants.length) { setError("Ən azı bir rəng və ya ölçü seçin."); setErrorField("variants"); setBusy(false); return; }
     if (variantsEnabled && variants.some((variant) => presentStockQuantity((variant as { quantity?: unknown }).quantity) === null)) { setError("Hər variantın stoku tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır."); setErrorField("variants"); setBusy(false); return; }
     const quantity = presentStockQuantity(form.get("quantity"));
     const lowStockThreshold = presentStockQuantity(form.get("lowStockThreshold"));
@@ -139,7 +139,7 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin }: { 
       <p className={`${vendorHint} sm:col-span-2`}>Variant əlavə ediləndə stok hər variant üzrə ayrıca idarə olunur.</p>
       {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}
     </VendorFormSection>
-    <VendorVariantEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl}/>
+    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl}/>
     {!canSell && !admin && <p className={vendorNotice}>Mağaza, satıcı hesabı və abunəlik aktiv olana qədər məhsul qaralama kimi saxlanıla bilər, lakin yayımlana bilməz.</p>}
     {termsRequired && !admin && <SellerTermsCard compact onAccepted={() => { setTermsRequired(false); setError(""); }}/>}
     <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>

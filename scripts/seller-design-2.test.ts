@@ -98,7 +98,7 @@ test("inline errors: the existing stock and variant messages show next to their 
     assert.match(source, /errorField ?&& ?<p aria-hidden="true"/, path);
   }
   const create = read("components/vendor-product-create-form.tsx");
-  for (const text of ["Variant məlumatlarının formatı yanlışdır.", "Əvvəlcə xüsusiyyətləri və variant kombinasiyalarını yaradın.", "Hər variantın stoku tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır.", "İlkin stok və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır; sıfır yazıla bilər."]) assert.ok(create.includes(text), text);
+  for (const text of ["Variant məlumatlarının formatı yanlışdır.", /* SELLER-VARIANTS-2: owner-approved replacement */ "Ən azı bir rəng və ya ölçü seçin.", "Hər variantın stoku tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır.", "İlkin stok və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır; sıfır yazıla bilər."]) assert.ok(create.includes(text), text);
   const variants = read("components/vendor-variant-editor.tsx");
   assert.match(variants, /error\?: ReactNode/);
   assert.match(variants, /\{error\}\n  <\/VendorFormSection>;/);

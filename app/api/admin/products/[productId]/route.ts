@@ -10,6 +10,8 @@ import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { findExistingProductSkuMatches, findExistingVariantSkuKeys } from "@/lib/catalog-import-persistence";
 import { hasDuplicateNormalizedSkus } from "@/lib/sku-normalization";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
+import { activeProductBlockersAfterEdit, AdminActiveProductBlockedError, assertAdminVariantActivation } from "@/lib/admin-product-safety";
+import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +71,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         const existingVariantSkus = await findExistingVariantSkuKeys(tx, variantSkus, [...currentVariants.keys()]);
         if (variantSkus.some((sku) => existingVariantSkus.has(sku))) return { skuConflict: true as const };
       }
+      // ADMIN-PRODUCTS-1: more active variants than before -> the store's variant limit (like the seller edit).
+      await assertAdminVariantActivation(tx, {
+        storeId: product.storeId,
+        productId: product.id,
+        existingActive: product.variants.filter((variant) => variant.isActive).length,
+        incomingActive: values.variants.filter((variant) => variant.isActive).length,
+      });
       const saved = await tx.product.update({
         where: { id: product.id },
         data: {
@@ -125,13 +134,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           });
         }
       }
+      // ADMIN-PRODUCTS-1: an ACTIVE product must still pass the publication checks after the edit (rolls back if not).
+      const blockers = await activeProductBlockersAfterEdit(tx, product.id);
+      if (blockers.length) throw new AdminActiveProductBlockedError(blockers);
       await tx.auditLog.create({
         data: {
           actorId: admin.id,
           action: "ADMIN_PRODUCT_UPDATE",
           entityType: "Product",
           entityId: product.id,
-          metadata: { changedFields: Object.keys(values), variantCount: values.variants.length },
+          metadata: { storeId: product.storeId, changedFields: Object.keys(values), variantCount: values.variants.length },
         },
       });
       return saved;
@@ -140,6 +152,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     invalidatePublicCategoryCache();
     return NextResponse.json({ item: updated, message: "Məhsul məlumatları yadda saxlanıldı." });
   } catch (error) {
+    if (error instanceof EntitlementError) return entitlementErrorResponse(error);
+    if (error instanceof AdminActiveProductBlockedError) return NextResponse.json({ error: "Məhsul yayımlanmaq üçün hazır deyil.", reasons: error.reasons }, { status: 422 });
     if (error instanceof Error && error.message === "STOCK_CHANGED") {
       return NextResponse.json({ error: "Stok eyni vaxtda dəyişib. Səhifəni yeniləyin və təkrar yoxlayın." }, { status: 409 });
     }

@@ -10,6 +10,8 @@ import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { readBoundedRequestBytes } from "@/lib/request-body";
 import { CatalogSkuConflictError, findExistingProductSkuMatches, findExistingVariantSkuKeys, isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
+import { assertAdminImportVariantLimit } from "@/lib/admin-product-safety";
+import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
 
 export const dynamic = "force-dynamic";
 const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
@@ -109,6 +111,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   });
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // ADMIN-PRODUCTS-1: new variants are created active -> the store's variant limit, checked before any write.
+      await assertAdminImportVariantLimit(tx, storeId, validRows.reduce((sum, row) => sum + (row.action === "update" && row.existingId ? 0 : row.product.variants.length), 0));
       let created = 0;
       let updated = 0;
       for (const row of validRows) {
@@ -264,6 +268,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       where: { id: record.id },
       data: { status: "FAILED", completedAt: new Date(), result: { rowCount: checked.length, successCount: 0, errorCount: checked.length, errors: [code], mode } },
     });
+    if (error instanceof EntitlementError) return entitlementErrorResponse(error);
     if (error instanceof CatalogSkuConflictError || isSkuUniqueViolation(error)) {
       return NextResponse.json({ error: "SKU və ya variant SKU artıq başqa məhsulda istifadə olunur; idxal tranzaksiyası geri qaytarıldı." }, { status: 409 });
     }

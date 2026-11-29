@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { runStoreReviewTransaction } from "@/lib/store-review-transaction";
 import { DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS } from "@/lib/admin-store-product-publishing";
+import { packageTierLabel } from "@/lib/subscription-plans";
 import {
   COMPLIMENTARY_MESSAGES,
   complimentaryEndsAtSchema,
@@ -78,7 +79,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ sto
       : outcome.action === "STORE_SUSPEND"
         ? "Mağaza dayandırıldı."
         : outcome.item?.isActive
-          ? `Mağaza aktivləşdirildi${outcome.freeGrantTier ? ` (ödənişsiz satış, ${outcome.freeGrantTier})` : ""}. ${outcome.products?.published.length ?? 0} qaralama məhsul yayımlandı; ${outcome.products?.skipped.length ?? 0} məhsul səbəblərinə görə qaralama qaldı.`
+          ? `Mağaza aktivləşdirildi${outcome.freeGrantTier ? ` (ödənişsiz satış, ${packageTierLabel(outcome.freeGrantTier)})` : ""}. ${outcome.products?.published.length ?? 0} qaralama məhsul yayımlandı; ${outcome.products?.skipped.length ?? 0} məhsul səbəblərinə görə qaralama qaldı.`
           : `Mağaza təsdiqləndi, lakin satış bağlı qaldı: ${outcome.activationBlockers.join(" ")}`;
     return NextResponse.json({
       item: outcome.item,

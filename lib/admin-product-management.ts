@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { nullableSkuSchema } from "@/lib/sku-normalization";
+import { vendorProductPatchSchema } from "@/lib/vendor-product-patch";
 
 const positiveMoney = z.coerce.number().finite().gt(0).max(9999999999);
 
@@ -32,6 +33,26 @@ export const adminProductUpdateSchema = z.object({
   }
   for (const [index, variant] of value.variants.entries()) {
     if (variant.discountPrice !== null && variant.discountPrice >= (variant.price ?? value.price)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["variants", index, "discountPrice"], message: "Variant endirimi əsas qiymətdən aşağı olmalıdır" });
+    }
+  }
+});
+
+/**
+ * SELLER-VARIANTS-3: the admin edit payload = the seller edit payload (variants can be added, switched off and on) without
+ * `status` (status changes stay on the admin status button), with the admin category parent field and the admin money
+ * bounds / discount rules as before.
+ */
+export const adminProductPatchSchema = vendorProductPatchSchema.omit({ status: true }).extend({
+  categoryParentId: z.string().max(64).nullable().optional(),
+  price: positiveMoney,
+  discountPrice: positiveMoney.nullable(),
+}).strict().superRefine((value, context) => {
+  if (value.discountPrice !== null && value.discountPrice >= value.price) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["discountPrice"], message: "Endirim qiyməti əsas qiymətdən aşağı olmalıdır" });
+  }
+  for (const [index, variant] of (value.variants ?? []).entries()) {
+    if (variant.discountPrice != null && variant.discountPrice >= (variant.price ?? value.price)) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ["variants", index, "discountPrice"], message: "Variant endirimi əsas qiymətdən aşağı olmalıdır" });
     }
   }

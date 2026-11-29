@@ -57,6 +57,15 @@ export function hasVendorProductStoreAccess(access: VendorProductStoreAccess): a
   return access?.user.role === "VENDOR";
 }
 
+/** Stock history reasons. SELLER-VARIANTS-3: the admin edit passes its own existing reasons (app/api/admin/products). */
+export type StockReasons = { variantChanged: string; variantInitial: string; standardChanged: string; standardInitial: string };
+export const SELLER_STOCK_REASONS: StockReasons = {
+  variantChanged: "Məhsul redaktəsində stok yeniləndi",
+  variantInitial: "İlkin stok təyin edildi",
+  standardChanged: "Standart məhsul stoku təyin edildi",
+  standardInitial: "İlkin stok təyin edildi",
+};
+
 export class VendorProductPatchError extends Error {
   constructor(readonly code: string, readonly details?: unknown) {
     super(code);
@@ -73,9 +82,13 @@ export async function updateVendorProduct(
     isOwnedImage: (storeId: string, url: string) => boolean;
     actorUserId: string;
     now?: Date;
+    /** SELLER-VARIANTS-3: "ADMIN" = the admin edit (no seller-terms check; owner decision). Default: the seller. */
+    actor?: "SELLER" | "ADMIN";
+    stockReasons?: StockReasons;
   },
 ) {
   const { storeId, productId, values } = input;
+  const reasons = input.stockReasons ?? SELLER_STOCK_REASONS;
 
   if (hasDuplicateNormalizedSkus((values.variants || []).map((variant) => variant.sku))) {
     throw new VendorProductPatchError("SKU_CONFLICT");
@@ -126,7 +139,7 @@ export async function updateVendorProduct(
   const entitlement = await getStoreEntitlements(storeId, tx, input.now);
   const activating = isVendorProductActivation(product.status, values.status);
   // Publishing (DRAFT/ARCHIVED -> ACTIVE) needs the CURRENT seller terms; editing an already active product does not.
-  if (activating && !await hasAcceptedCurrent(tx, input.actorUserId, "SELLER_TERMS")) {
+  if (activating && input.actor !== "ADMIN" && !await hasAcceptedCurrent(tx, input.actorUserId, "SELLER_TERMS")) {
     throw new VendorProductPatchError(SELLER_TERMS_REQUIRED);
   }
   const existingVariants = product.variants;
@@ -306,10 +319,10 @@ export async function updateVendorProduct(
     if (inventory && variant.quantity < inventory.reserved) throw new VendorProductPatchError("STOCK_BELOW_RESERVED");
     if (inventory) {
       const saved = await tx.inventory.update({ where: { id: inventory.id }, data: { quantity: variant.quantity, lowStockThreshold: variant.lowStockThreshold } });
-      if (saved.quantity !== inventory.quantity) await tx.inventoryAdjustment.create({ data: { inventoryId: inventory.id, actorUserId: input.actorUserId, delta: saved.quantity - inventory.quantity, previousQuantity: inventory.quantity, newQuantity: saved.quantity, reason: "Məhsul redaktəsində stok yeniləndi" } });
+      if (saved.quantity !== inventory.quantity) await tx.inventoryAdjustment.create({ data: { inventoryId: inventory.id, actorUserId: input.actorUserId, delta: saved.quantity - inventory.quantity, previousQuantity: inventory.quantity, newQuantity: saved.quantity, reason: reasons.variantChanged } });
     } else {
       const saved = await tx.inventory.create({ data: { productId: product.id, variantId: current.id, quantity: variant.quantity, lowStockThreshold: variant.lowStockThreshold } });
-      if (saved.quantity > 0) await tx.inventoryAdjustment.create({ data: { inventoryId: saved.id, actorUserId: input.actorUserId, delta: saved.quantity, previousQuantity: 0, newQuantity: saved.quantity, reason: "İlkin stok təyin edildi" } });
+      if (saved.quantity > 0) await tx.inventoryAdjustment.create({ data: { inventoryId: saved.id, actorUserId: input.actorUserId, delta: saved.quantity, previousQuantity: 0, newQuantity: saved.quantity, reason: reasons.variantInitial } });
     }
   }
 
@@ -320,10 +333,10 @@ export async function updateVendorProduct(
     if (existingStock && quantity < existingStock.reserved) throw new VendorProductPatchError("STOCK_BELOW_RESERVED");
     if (existingStock) {
       const saved = await tx.inventory.update({ where: { id: existingStock.id }, data: { quantity, lowStockThreshold: threshold } });
-      if (saved.quantity !== existingStock.quantity) await tx.inventoryAdjustment.create({ data: { inventoryId: existingStock.id, actorUserId: input.actorUserId, delta: saved.quantity - existingStock.quantity, previousQuantity: existingStock.quantity, newQuantity: saved.quantity, reason: "Standart məhsul stoku təyin edildi" } });
+      if (saved.quantity !== existingStock.quantity) await tx.inventoryAdjustment.create({ data: { inventoryId: existingStock.id, actorUserId: input.actorUserId, delta: saved.quantity - existingStock.quantity, previousQuantity: existingStock.quantity, newQuantity: saved.quantity, reason: reasons.standardChanged } });
     } else {
       const saved = await tx.inventory.create({ data: { productId: product.id, quantity, lowStockThreshold: threshold } });
-      if (saved.quantity > 0) await tx.inventoryAdjustment.create({ data: { inventoryId: saved.id, actorUserId: input.actorUserId, delta: saved.quantity, previousQuantity: 0, newQuantity: saved.quantity, reason: "İlkin stok təyin edildi" } });
+      if (saved.quantity > 0) await tx.inventoryAdjustment.create({ data: { inventoryId: saved.id, actorUserId: input.actorUserId, delta: saved.quantity, previousQuantity: 0, newQuantity: saved.quantity, reason: reasons.standardInitial } });
     }
   }
 

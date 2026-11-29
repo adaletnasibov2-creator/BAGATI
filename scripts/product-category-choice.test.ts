@@ -47,7 +47,8 @@ test("every product write path runs the category choice check", () => {
     // ADMIN-PRODUCTS-3: the seller (and admin) create path lives in lib/store-product-create.ts.
     "lib/store-product-create.ts",
     "app/api/vendor/[storeId]/products/[productId]/route.ts",
-    "app/api/admin/products/[productId]/route.ts",
+    // SELLER-VARIANTS-3: the admin edit route delegates to lib/admin-product-update.ts.
+    "lib/admin-product-update.ts",
   ]) assert.match(read(path), /productCategoryChoiceError\(/, path);
   // The legacy create branch of [section] was removed in scale-fixes-1 (unreachable: products/route.ts exports POST).
   // CLEANUP-1 (L4): the legacy PATCH branch was removed too (unreachable: products/route.ts takes that path, PATCH -> 405).
@@ -55,5 +56,5 @@ test("every product write path runs the category choice check", () => {
   assert.doesNotMatch(read("app/api/vendor/[storeId]/[section]/route.ts"), /legacyVendorProductPatchSchema\b|section==="products"/, "no legacy product patch path left");
   assert.doesNotMatch(read("app/api/vendor/[storeId]/[section]/route.ts"), /legacyVendorProductSchema\b/, "no legacy product create path left");
   assert.match(read("app/api/vendor/[storeId]/products/[productId]/route.ts"), /previousCategoryId: existing \? existing\.categoryId : undefined/);
-  assert.match(read("app/api/admin/products/[productId]/route.ts"), /previousCategoryId: product\.categoryId/);
+  assert.match(read("lib/admin-product-update.ts"), /previousCategoryId: product\.categoryId/);
 });

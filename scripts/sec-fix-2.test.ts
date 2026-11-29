@@ -76,7 +76,7 @@ const CAPPED: Array<[string, number]> = [
   ["app/api/admin/email/route.ts", 1], ["app/api/admin/homepage/banners/[bannerId]/route.ts", 1], ["app/api/admin/homepage/banners/route.ts", 1],
   ["app/api/admin/homepage/featured/route.ts", 1], ["app/api/admin/login/route.ts", 1], ["app/api/admin/products/[productId]/route.ts", 1],
   ["app/api/admin/promotions/route.ts", 2], ["app/api/admin/returns/route.ts", 1], ["app/api/admin/site-settings/route.ts", 1],
-  ["app/api/admin/stores/[storeId]/activation/route.ts", 1], ["app/api/admin/stores/[storeId]/assets/route.ts", 1],
+  ["app/api/admin/stores/[storeId]/activation/route.ts", 1], /* ADMIN-PRODUCTS-2: the admin assets route's body handling moved unchanged into lib/admin-store-assets.ts */ ["lib/admin-store-assets.ts", 1],
   ["app/api/admin/stores/[storeId]/complimentary/route.ts", 1], ["app/api/admin/stores/[storeId]/review/route.ts", 1], ["app/api/admin/vendors/route.ts", 1],
   ["app/api/auth/forgot-password/route.ts", 1], ["app/api/auth/google/link/route.ts", 1], ["app/api/auth/login/route.ts", 1], ["app/api/auth/register/route.ts", 1],
   ["app/api/auth/reset-password/route.ts", 1], ["app/api/auth/vendor-login/route.ts", 1], ["app/api/cart/items/[itemId]/route.ts", 1], ["app/api/cart/items/route.ts", 1],

@@ -60,6 +60,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ADMIN_PRODUCT_IMPORT: "Admin məhsul idxal etdi",
   ADMIN_STORE_AUTO_PUBLISH_PRODUCT: "Məhsul avtomatik dərc edildi",
   ADMIN_STORE_PUBLISH_DRAFTS: "Admin hazır qaralamaları yayımladı",
+  ADMIN_STORE_ASSET_UPLOAD: "Admin mağaza şəkli yüklədi",
+  ADMIN_STORE_ASSET_DELETE: "Admin mağaza şəkli sildi",
   ADMIN_PROMOTION_CREATE: "Kampaniya yaradıldı",
   ADMIN_PROMOTION_UPDATE: "Kampaniya dəyişdi",
   ADMIN_PROMOTION_DEACTIVATE: "Kampaniya dayandırıldı",

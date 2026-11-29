@@ -121,7 +121,9 @@ test("buy box: same add-to-cart request and rules; stepper, large button, store 
   assert.match(box, /className=\{cx\(buttonClass\(\{ size: "lg" \}\), "min-w-0 flex-1"\)\}><ShoppingBag aria-hidden="true" size=\{18\}\/>\{addLabel\}<\/button>/);
   assert.match(box, /<Link href=\{`\/stores\/\$\{store\.id\}`\}/);
   assert.match(box, /`Stokda \$\{selectedStock\} ədəd` : "Tükənib"/);
-  assert.match(box, /aria-pressed=\{active\}/);
+  // CUSTOMER-GALLERY-1: the option button moved into optionChip / the colour cards; still a pressed-state toggle.
+  assert.match(box, /aria-pressed=\{state\.selected\}/);
+  assert.match(box, /aria-pressed=\{card\.selected\}/);
 });
 
 test("mobile buy bar: sticky slot with reserved height above the bottom nav, hidden from 1024 px, focus kept clear", () => {
@@ -132,6 +134,8 @@ test("mobile buy bar: sticky slot with reserved height above the bottom nav, hid
   assert.match(box, /export const PRODUCT_BUY_BAR_SLOT_ID = "product-buy-bar-slot";/);
   assert.match(box, /\{slot && createPortal\(<div data-product-buy-bar=""/);
   assert.match(box, /onClick=\{\(\) => void add\(\)\} disabled=\{!canAdd\}/);
+  // CUSTOMER-GALLERY-1: the bar adds when every choice is made; otherwise it takes the buyer to the missing option group.
+  assert.match(box, /onClick=\{\(\) => missingAxis === null \? void add\(\) : goToMissingChoice\(missingAxis\)\} disabled=\{missingAxis === null && !canAdd\}/);
   // The bottom nav is 62 px tall below 768 px (components/mobile-bottom-nav.tsx).
   assert.match(read("components/mobile-bottom-nav.tsx"), /min-h-\[62px\]/);
   assert.match(read("app/globals.css"), /@media \(max-width: 1023px\) \{\n  html:has\(#product-buy-bar-slot\) \{\n    scroll-padding-bottom: 9rem;/);

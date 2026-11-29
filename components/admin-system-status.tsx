@@ -43,9 +43,9 @@ const importStatus: Record<string, string> = {
 const storageLabel: Record<string, string> = { local: "Lokal disk", s3: "S3 obyekt yaddaşı", unconfigured: "Konfiqurasiya edilməyib" };
 const workerLabel: Record<string, string> = {
   alive: "İşləyir",
-  stale: "Worker işləmir və ya vəziyyəti məlum deyil (son siqnal köhnədir)",
-  stopped: "Worker dayandırılıb",
-  unknown: "Worker işləmir və ya vəziyyəti məlum deyil",
+  stale: "İşçi proses işləmir və ya vəziyyəti məlum deyil (son siqnal köhnədir)",
+  stopped: "İşçi proses dayandırılıb",
+  unknown: "İşçi proses işləmir və ya vəziyyəti məlum deyil",
 };
 
 function Row({ label, children, tone }: { label: string; children: ReactNode; tone?: "good" | "warn" | "bad" }) {

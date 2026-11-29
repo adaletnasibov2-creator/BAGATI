@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { assertUniqueVariantCombinations } from "@/lib/product-variants";
 import { missingSellerLegalFields, sellerRequirementLabels } from "@/lib/seller-legal-policy";
+import { packageTierLabel } from "@/lib/subscription-plans";
 import {
   planEntitlements,
   resolveStoreEntitlements,
@@ -204,7 +205,7 @@ export async function publishEligibleDraftProducts(
     const reasons = [...input.storeBlockers, ...getProductPublicationBlockers(product)];
     if (!reasons.length && (!input.plan || activeCount >= productLimit)) {
       reasons.push(input.plan
-        ? `${input.plan} paketinin ${productLimit} aktiv məhsul limiti dolub.`
+        ? `${packageTierLabel(input.plan)} paketinin ${productLimit} aktiv məhsul limiti dolub.`
         : "Məhsulu yayımlamaq üçün satışa uyğun Basic və ya Pro paketi tələb olunur.");
     }
     if (reasons.length) {

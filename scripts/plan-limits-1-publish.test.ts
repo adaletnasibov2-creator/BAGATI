@@ -75,7 +75,7 @@ test("(a) BASIC: 1 200 ready + 5 not-ready drafts, 0 active -> exactly 1 000 pub
   assert.equal(result.skipped.length, 205);
   const ready = drafts.filter((row) => row.price !== "0").map((row) => row.id);
   assert.deepEqual(result.published.map((row) => row.id), ready.slice(0, 1000), "the first 1 000 ready drafts in id order");
-  const limitSkips = result.skipped.filter((row) => row.reasons.length === 1 && row.reasons[0] === "BASIC paketinin 1000 aktiv məhsul limiti dolub.");
+  const limitSkips = result.skipped.filter((row) => row.reasons.length === 1 && row.reasons[0] === "Basic paketinin 1000 aktiv məhsul limiti dolub."); // ADMIN-3-TEXTS-2: tier shown as Basic
   assert.deepEqual(limitSkips.map((row) => row.id), ready.slice(1000));
   assert.deepEqual(result.skipped.filter((row) => !limitSkips.includes(row)).map((row) => row.id).sort(), [...notReady].sort(), "not-ready drafts keep their own blockers");
   assert.equal(calls.updates, 1000, "skipped drafts are never updated");
@@ -101,7 +101,7 @@ test("(a) PRO: 3 000 drafts all publish from 0 active; with 2 990 active only 10
   const some = await run(near.tx, "PRO");
   assert.equal(some.published.length, 10);
   assert.equal(some.skipped.length, 40);
-  assert.ok(some.skipped.every((row) => row.reasons[0] === "PRO paketinin 3000 aktiv məhsul limiti dolub."));
+  assert.ok(some.skipped.every((row) => row.reasons[0] === "Pro paketinin 3000 aktiv məhsul limiti dolub.")); // ADMIN-3-TEXTS-2: tier shown as Pro
 });
 
 test("(a) no plan: nothing publishes; a draft changed by someone else is reported, not audited", async () => {

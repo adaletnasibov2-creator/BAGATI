@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
+import { packageTierLabel } from "@/lib/subscription-plans";
 
 export type ComplimentaryGrantView = {
   id: string;
@@ -59,7 +60,7 @@ export default function AdminComplimentaryManager({ storeId, grants }: { storeId
     <div className="flex flex-wrap items-start justify-between gap-2">
       <h2 className="font-semibold text-fg">Ödənişsiz satış (admin icazəsi)</h2>
       <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${active && !ended ? "bg-emerald-50 text-emerald-800" : "bg-surface-sunken text-fg-secondary"}`}>
-        {active ? (ended ? `Müddəti bitib (${active.tier})` : `Aktiv · ${active.tier}`) : "Yoxdur"}
+        {active ? (ended ? `Müddəti bitib (${packageTierLabel(active.tier)})` : `Aktiv · ${packageTierLabel(active.tier)}`) : "Yoxdur"}
       </span>
     </div>
     {active && <p className="mt-2 text-sm text-fg-secondary">
@@ -82,7 +83,7 @@ export default function AdminComplimentaryManager({ storeId, grants }: { storeId
       <summary className="cursor-pointer text-sm font-medium">Tarixçə ({grants.length})</summary>
       <ul className="mt-2 divide-y rounded-lg border px-3 text-xs">
         {grants.map((grant) => <li key={grant.id} className="py-2">
-          <b>{grant.tier}</b> · {shown(grant.grantedAt)} – {grant.revokedAt ? `ləğv: ${shown(grant.revokedAt)}` : grant.endsAt ? `bitmə: ${shown(grant.endsAt)}` : "bitmə tarixi yoxdur"}{grant.grantedBy ? ` · ${grant.grantedBy}` : ""}
+          <b>{packageTierLabel(grant.tier)}</b> · {shown(grant.grantedAt)} – {grant.revokedAt ? `ləğv: ${shown(grant.revokedAt)}` : grant.endsAt ? `bitmə: ${shown(grant.endsAt)}` : "bitmə tarixi yoxdur"}{grant.grantedBy ? ` · ${grant.grantedBy}` : ""}
           <p className="mt-1 text-fg-secondary">Səbəb: {grant.grantReason}{grant.revokeReason ? ` · Ləğv səbəbi: ${grant.revokeReason}${grant.revokedBy ? ` (${grant.revokedBy})` : ""}` : ""}</p>
         </li>)}
       </ul>

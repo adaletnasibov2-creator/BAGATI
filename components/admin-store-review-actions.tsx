@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ProductPublicationResult } from "@/lib/admin-store-product-publishing";
 import AdminStoreProductPublishingResult from "@/components/admin-store-product-publishing-result";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
+import { packageTierLabel } from "@/lib/subscription-plans";
 
 type Props = { storeId: string; status: string; legalInfoApproved: boolean; sellerType: string | null; legalName: string | null; voen: string | null; legalAddress: string | null; hasActiveGrant?: boolean };
 
@@ -27,7 +28,7 @@ export default function AdminStoreReviewActions(props: Props) {
     const withFreeSale = action === "approve" && freeSale;
     if (withFreeSale && freeReason.trim().length < 8) { setError("Ödənişsiz satış üçün səbəb yazın (ən azı 8 simvol)."); return; }
     const labels = { approve: "təsdiqləmək", reject: "rədd etmək", suspend: "dayandırmaq", reactivate: "yenidən aktivləşdirmək" };
-    const freeText = withFreeSale ? ` Ödənişsiz satış icazəsi də veriləcək (${freeTier}${freeEndsAt ? `, ${freeEndsAt} tarixinədək` : ", bitmə tarixi yoxdur"}).` : "";
+    const freeText = withFreeSale ? ` Ödənişsiz satış icazəsi də veriləcək (${packageTierLabel(freeTier)}${freeEndsAt ? `, ${freeEndsAt} tarixinədək` : ", bitmə tarixi yoxdur"}).` : "";
     if (!await confirm(`Mağazanı ${labels[action]} istədiyinizə əminsiniz?${freeText}`)) return;
     setBusy(true); setError(""); setMessage(""); setProductResult(null);
     try {

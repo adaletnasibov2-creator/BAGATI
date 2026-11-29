@@ -11,6 +11,7 @@ import { buttonClass } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
 import ProductGallery from "@/components/product-gallery";
 import { FavoriteToggle } from "@/components/favorite-toggle";
+import { ProductShareButton } from "@/components/product-share-button";
 import { getProductDiscount } from "@/lib/product-card-pricing";
 import { addRememberedCartItem, browserSessionStorage, rememberPendingCartAdd } from "@/lib/pending-cart-add";
 import { notifyCartChanged } from "@/lib/cart-events";
@@ -41,9 +42,11 @@ type ProductVariantPurchaseProps = {
   sku: string | null;
   /** SIGNUP-EASY-2: true only for a signed-in CUSTOMER (server-decided); only then is a remembered item added. */
   viewerIsCustomer?: boolean;
+  /** PILOT-READY-1: the page's canonical URL for the share button (null without APP_BASE_URL: it uses the address bar). */
+  shareUrl?: string | null;
 };
 
-export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false }: ProductVariantPurchaseProps) {
+export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false, shareUrl = null }: ProductVariantPurchaseProps) {
   const axes = useMemo<Axis[]>(() => variantAxes(variants), [variants]);
   const initialVariant = variants.find(variant => variant.isActive && variant.available > 0) || variants.find(variant => variant.isActive) || variants[0];
   // CUSTOMER-GALLERY-2: the page opens on the main-product card (no colour chosen); other groups start as before.
@@ -149,7 +152,11 @@ export default function ProductVariantPurchase({ productId, name, productImages,
           {category && <Link href={category.href} className={cx("rounded-sm text-kicker uppercase text-gold-700 hover:text-primary", focusRing)}>{category.name}</Link>}
           <h1 id="product-title" className="mt-2 break-words font-display text-h1 text-fg">{name}</h1>
         </div>
-        <FavoriteToggle productId={productId}/>
+        {/* PILOT-READY-1: the share button beside the heart (same 44 px round button). */}
+        <div className="flex shrink-0 items-center gap-2">
+          <ProductShareButton name={name} url={shareUrl}/>
+          <FavoriteToggle productId={productId}/>
+        </div>
       </div>
       {sku && <p className="mt-2 text-xs text-fg-muted">SKU: {sku}</p>}
 

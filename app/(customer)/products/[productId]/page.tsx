@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cache } from "react";
-import { categoryHref } from "@/lib/category-tree";
+import { cache, Fragment } from "react";
+import { categoryHref, type Crumb } from "@/lib/category-tree";
 import { notFound } from "next/navigation";
 import { ChevronRight, MapPin, MessageCircle, RotateCcw, Store, Truck } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
@@ -16,7 +16,8 @@ import { requestPublicStoreEligibility } from "@/lib/public-store-eligibility-me
 import { messageEntryForViewer } from "@/lib/messaging-pages";
 import { shortenMetaText } from "@/lib/seo";
 import { canonicalMetadata, shareImage, sharePreviewMetadata } from "@/lib/share-preview";
-import { productJsonLd, serializeJsonLd } from "@/lib/structured-data";
+import { breadcrumbJsonLd, productJsonLd, serializeJsonLd } from "@/lib/structured-data";
+import { absoluteSiteUrl } from "@/lib/category-seo";
 import { safePublicMapUrl } from "@/lib/store-public-contact";
 import { currentUser } from "@/lib/auth";
 
@@ -178,25 +179,26 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
   // A deactivated category (or a subcategory under a deactivated parent) is hidden publicly: the product stays
   // reachable and purchasable, but its breadcrumb and "Kateqoriya" line do not link to the hidden category.
   const publicCategory = product.category && product.category.isActive && (!product.category.parent || product.category.parent.isActive) ? product.category : null;
+  // PILOT-READY-1: one list for the visible breadcrumb and its BreadcrumbList JSON-LD (same names, same links, same order).
+  const crumbs: Crumb[] = [
+    { name: "Ana səhifə", href: "/" },
+    ...(publicCategory?.parent ? [{ name: publicCategory.parent.name, href: categoryHref(publicCategory.parent.slug) }] : []),
+    publicCategory ? { name: publicCategory.name, href: categoryHref(publicCategory.slug) } : { name: "Məhsullar", href: "/products" },
+    { name: product.name, href: null },
+  ];
+  const breadcrumbData = breadcrumbJsonLd(crumbs);
 
   return (
     <div className="container py-6 md:py-10">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }}/>
+      {breadcrumbData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbData) }}/>}
       <nav aria-label="Breadcrumb" className="mb-6 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted">
-        <Link href="/" className="shrink-0 hover:text-primary">Ana səhifə</Link>
-        {publicCategory?.parent && <>
-          <ChevronRight aria-hidden="true" size={14} className="shrink-0"/>
-          <Link href={categoryHref(publicCategory.parent.slug)} className="shrink-0 hover:text-primary">{publicCategory.parent.name}</Link>
-        </>}
-        {publicCategory ? <>
-          <ChevronRight aria-hidden="true" size={14} className="shrink-0"/>
-          <Link href={categoryHref(publicCategory.slug)} className="shrink-0 hover:text-primary">{publicCategory.name}</Link>
-        </> : <>
-          <ChevronRight aria-hidden="true" size={14} className="shrink-0"/>
-          <Link href="/products" className="shrink-0 hover:text-primary">Məhsullar</Link>
-        </>}
-        <ChevronRight aria-hidden="true" size={14} className="shrink-0"/>
-        <span aria-current="page" className="min-w-0 truncate text-fg">{product.name}</span>
+        {crumbs.map((crumb, index) => <Fragment key={`${index}-${crumb.name}`}>
+          {index > 0 && <ChevronRight aria-hidden="true" size={14} className="shrink-0"/>}
+          {crumb.href
+            ? <Link href={crumb.href} className="shrink-0 hover:text-primary">{crumb.name}</Link>
+            : <span aria-current="page" className="min-w-0 truncate text-fg">{crumb.name}</span>}
+        </Fragment>)}
       </nav>
 
       <ProductVariantPurchase
@@ -222,6 +224,7 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
         } : null}
         viewerIsCustomer={viewer?.role === "CUSTOMER"}
         sku={product.sku}
+        shareUrl={absoluteSiteUrl(`/products/${product.id}`)}
       />
 
       <div className="mt-10 grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,.65fr)]">

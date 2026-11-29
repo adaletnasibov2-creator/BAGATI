@@ -120,6 +120,23 @@ export function productJsonLd(input: ProductJsonLdInput): JsonLd {
   };
 }
 
+/**
+ * PILOT-READY-1 item 3: schema.org BreadcrumbList from the page's own visible breadcrumb (the same crumbs, same order,
+ * same names). Every linked crumb gets its absolute URL; the last crumb is the current page and, as Google allows,
+ * has no `item`. Null without a valid APP_BASE_URL (no absolute URLs to give) or with fewer than two crumbs.
+ */
+export function breadcrumbJsonLd(crumbs: readonly { name: string; href: string | null }[], base: string | undefined = process.env.APP_BASE_URL): JsonLd | null {
+  if (crumbs.length < 2 || !absoluteSiteUrl("/", base)) return null;
+  const itemListElement: JsonLd[] = [];
+  for (const [index, crumb] of crumbs.entries()) {
+    const last = index === crumbs.length - 1;
+    const item = crumb.href && !last ? absoluteSiteUrl(crumb.href, base) : null;
+    if (!last && !item) return null;
+    itemListElement.push({ "@type": "ListItem", position: index + 1, name: crumb.name, ...(item ? { item } : {}) });
+  }
+  return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement };
+}
+
 export const SITE_JSON_LD_NAME = "BAGATI";
 
 /** WebSite + Organization for the home page; null without a valid APP_BASE_URL (no url to give). No SearchAction. */

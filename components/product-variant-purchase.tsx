@@ -13,6 +13,7 @@ import { FavoriteToggle } from "@/components/favorite-toggle";
 import { getProductDiscount } from "@/lib/product-card-pricing";
 import { addRememberedCartItem, browserSessionStorage, rememberPendingCartAdd } from "@/lib/pending-cart-add";
 import { notifyCartChanged } from "@/lib/cart-events";
+import { galleryFor, variantAxes, variantValueOf } from "@/lib/product-variant-display";
 
 type Variant = { id: string; name: string; options: Record<string, unknown>; isActive: boolean; images: string[]; available: number; basePrice: string; unitPrice: string; campaignName: string | null };
 type Axis = { name: string; values: string[] };
@@ -20,7 +21,9 @@ type Axis = { name: string; values: string[] };
 const ADDED_TO_CART_MESSAGE = "Məhsul səbətə əlavə edildi.";
 /** SIGNUP-EASY-2 T3: the item a guest chose before signing in was added after the login (also links to the cart). */
 export const PENDING_CART_ADDED_MESSAGE = "Seçdiyiniz məhsul səbətə əlavə edildi.";
-const valueOf = (variant: Variant, axis: string) => axis === "Seçim" && !Object.keys(variant.options || {}).length ? variant.name : String(variant.options?.[axis] ?? "");
+// SELLER-VARIANTS-1: option groups (active variants only, colour then size first) and the gallery choice live in
+// lib/product-variant-display.ts (pure, tested); the legacy "Seçim" rule is unchanged.
+const valueOf = (variant: Variant, axis: string) => variantValueOf(variant, axis);
 
 type ProductVariantPurchaseProps = {
   productId: string;
@@ -40,15 +43,7 @@ type ProductVariantPurchaseProps = {
 };
 
 export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false }: ProductVariantPurchaseProps) {
-  const axes = useMemo<Axis[]>(() => {
-    const values = new Map<string, Set<string>>();
-    for (const variant of variants) for (const [key, raw] of Object.entries(variant.options || {})) {
-      const value = String(raw ?? "").trim(); if (!key.trim() || !value) continue;
-      if (!values.has(key)) values.set(key, new Set()); values.get(key)!.add(value);
-    }
-    if (!values.size && variants.length) return [{ name: "Seçim", values: [...new Set(variants.map(variant => variant.name))] }];
-    return [...values].map(([axis, entries]) => ({ name: axis, values: [...entries] }));
-  }, [variants]);
+  const axes = useMemo<Axis[]>(() => variantAxes(variants), [variants]);
   const initialVariant = variants.find(variant => variant.isActive && variant.available > 0) || variants.find(variant => variant.isActive) || variants[0];
   const [selection, setSelection] = useState<Record<string, string>>(() => Object.fromEntries(axes.map(axis => [axis.name, initialVariant ? valueOf(initialVariant, axis.name) : ""])));
   const [quantity, setQuantity] = useState(1), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
@@ -60,7 +55,8 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const currentBase = hasVariants ? selectedVariant?.basePrice ?? basePrice : basePrice;
   const currentPrice = hasVariants ? selectedVariant?.unitPrice ?? unitPrice : unitPrice;
   const currentCampaign = hasVariants ? selectedVariant?.campaignName ?? null : campaignName;
-  const selectedImages = selectedVariant?.images?.length ? selectedVariant.images : productImages;
+  const gallery = galleryFor({ variants, axes, selection, selectedVariant, productImages });
+  const selectedImages = gallery.images;
   const { discounted: priceIsDiscounted } = getProductDiscount(currentPrice, currentBase);
   const maxQuantity = Math.min(selectedStock, 50);
 
@@ -125,7 +121,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
 
   return <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(360px,.9fr)] lg:items-start lg:gap-10">
     <div className="min-w-0 lg:sticky lg:top-6">
-      <ProductGallery key={selectedVariant?.id || "product-images"} images={selectedImages} name={name}/>
+      <ProductGallery key={gallery.key} images={selectedImages} name={name}/>
       {productImages.length > 1 && <p className="mt-2 text-center text-xs text-fg-muted">Şəkillərə toxunaraq digər görünüşlərə baxın</p>}
     </div>
     <section className="min-w-0 rounded-feature border border-line bg-white p-5 shadow-card sm:p-7" aria-labelledby="product-title">

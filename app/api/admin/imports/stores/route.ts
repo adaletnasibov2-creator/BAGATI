@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { adminSearchContains } from "@/lib/admin-list-where";
+import { adminImportStoreSelect, toAdminImportStoreOption } from "@/lib/admin-import-store";
 
 export const dynamic = "force-dynamic";
 
@@ -20,12 +21,12 @@ export async function GET(request: NextRequest) {
         { vendor: { displayName: adminSearchContains(query) } },
       ],
     } : {},
-    select: { id: true, name: true, status: true, vendor: { select: { displayName: true } } },
+    select: adminImportStoreSelect,
     orderBy: [{ name: "asc" }, { id: "asc" }],
     take: 25,
   });
 
   return NextResponse.json({
-    items: items.map(({ vendor, ...store }) => ({ ...store, vendorName: vendor.displayName })),
+    items: items.map(toAdminImportStoreOption),
   }, { headers: { "Cache-Control": "no-store" } });
 }

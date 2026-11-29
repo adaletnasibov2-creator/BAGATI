@@ -3,15 +3,15 @@
 import { FormEvent, useState } from "react";
 import VendorImport from "@/components/vendor-import";
 import { adminStatusLabel } from "@/lib/admin-labels";
-
-type StoreOption = { id: string; name: string; vendorName: string; status: string };
+import type { AdminImportStoreOption as StoreOption } from "@/lib/admin-import-store";
 
 const input = "w-full rounded-control border border-line-strong bg-white px-3 py-2.5 text-sm";
 
-export default function AdminProductImport() {
+/** ADMIN-PRODUCTS-1: `initialStore` (from /admin/imports?storeId=<id>) is pre-selected; without it nothing changes. */
+export default function AdminProductImport({ initialStore = null }: { initialStore?: StoreOption | null }) {
   const [query, setQuery] = useState("");
-  const [stores, setStores] = useState<StoreOption[]>([]);
-  const [selected, setSelected] = useState<StoreOption | null>(null);
+  const [stores, setStores] = useState<StoreOption[]>(initialStore ? [initialStore] : []);
+  const [selected, setSelected] = useState<StoreOption | null>(initialStore);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 

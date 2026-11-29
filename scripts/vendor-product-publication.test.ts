@@ -143,8 +143,9 @@ test("product category, price, variants, and inventory blockers reject activatio
 });
 
 test("product activation enforces active-product limits, including the BASIC admin-managed limit", () => {
-  const paidAtLimit = check(eligibleStore, readyProduct, 300);
-  assert.deepEqual(paidAtLimit, { ok: false, reason: "PRODUCT_LIMIT_REACHED", plan: "BASIC", current: 300, limit: 300 });
+  assert.equal(check(eligibleStore, readyProduct, 999).ok, true, "one below the BASIC limit can still publish");
+  const paidAtLimit = check(eligibleStore, readyProduct, 1000);
+  assert.deepEqual(paidAtLimit, { ok: false, reason: "PRODUCT_LIMIT_REACHED", plan: "BASIC", current: 1000, limit: 1000 });
 
   const managedAtLimit = check({
     ...eligibleStore,
@@ -152,8 +153,8 @@ test("product activation enforces active-product limits, including the BASIC adm
     subscriptionStatus: null,
     planSlug: null,
     planActive: false,
-  }, readyProduct, 300);
-  assert.deepEqual(managedAtLimit, { ok: false, reason: "PRODUCT_LIMIT_REACHED", plan: "BASIC", current: 300, limit: 300 });
+  }, readyProduct, 1000);
+  assert.deepEqual(managedAtLimit, { ok: false, reason: "PRODUCT_LIMIT_REACHED", plan: "BASIC", current: 1000, limit: 1000 });
 });
 
 test("only a transition to ACTIVE triggers activation-only checks", () => {

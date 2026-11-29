@@ -59,7 +59,8 @@ test("plan meter: real counts, '2 000' spacing, the existing limit sentence at t
   const full = planLimitMeter({ active: 300, limit: 300, plan: "BASIC" })!;
   assert.equal(full.atLimit, true); assert.equal(full.percent, 100);
   assert.equal(full.message, productLimitReachedMessage("BASIC"));
-  assert.equal(planLimitMeter({ active: 2000, limit: 2000, plan: "PRO" })!.message, "PRO paketində maksimum 2 000 aktiv məhsul yerləşdirə bilərsiniz.");
+  assert.equal(planLimitMeter({ active: 3000, limit: 3000, plan: "PRO" })!.message, "PRO paketində maksimum 3 000 aktiv məhsul yerləşdirə bilərsiniz.");
+  assert.equal(planLimitMeter({ active: 12, limit: 1000, plan: "BASIC" })!.value, "12 / 1 000");
   assert.equal(planLimitMeter({ active: 5, limit: null, plan: null }), null, "no plan: no invented limit");
   assert.equal(planLimitMeter({ active: -1, limit: 300, plan: "BASIC" }), null, "failed count: nothing shown");
 });
@@ -69,7 +70,7 @@ test("the limit sentence is shared with the server's 403 (wording unchanged)", a
     const body = await entitlementErrorResponse(new EntitlementError("PRODUCT_LIMIT_REACHED", plan, 300, 300)).json() as { error: string };
     assert.equal(body.error, productLimitReachedMessage(plan));
   }
-  assert.equal(productLimitReachedMessage("BASIC"), "BASIC paketində maksimum 300 aktiv məhsul yerləşdirə bilərsiniz. Daha çox məhsul üçün PRO paketinə keçin.");
+  assert.equal(productLimitReachedMessage("BASIC"), "BASIC paketində maksimum 1 000 aktiv məhsul yerləşdirə bilərsiniz. Daha çox məhsul üçün PRO paketinə keçin.");
 });
 
 const ready: ProductFormState = { name: "Keramika fincan", description: "", price: "42.90", discountPrice: "", categoryId: "c1", categoryActive: true, quantity: "5", reserved: 0, variantsEnabled: false, variants: [] };

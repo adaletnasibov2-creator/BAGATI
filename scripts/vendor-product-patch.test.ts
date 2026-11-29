@@ -273,8 +273,8 @@ test("admin-managed store exception still requires legal approval and product re
 });
 
 test("the actual vendor PATCH operation enforces the active-product plan limit", async () => {
-  const products = Array.from({ length: 301 }, (_, index) => product(`active-${index}`, "store-a", "ACTIVE"));
-  products[300] = product("product-a", "store-a", "DRAFT");
+  const products = Array.from({ length: 1001 }, (_, index) => product(`active-${index}`, "store-a", "ACTIVE"));
+  products[1000] = product("product-a", "store-a", "DRAFT");
   const fake = fakeDatabase({ products });
   await assert.rejects(runVendorProductPatch(fake.database, {
     storeId: "store-a",
@@ -284,7 +284,7 @@ test("the actual vendor PATCH operation enforces the active-product plan limit",
     actorUserId: "vendor-a",
   }), (error: unknown) => error instanceof VendorProductPatchError
     && error.code === "PRODUCT_LIMIT_REACHED"
-    && (error.details as { current?: number }).current === 300);
+    && (error.details as { current?: number }).current === 1000);
 });
 
 test("product IDs are looked up with the requested store ID", async () => {
@@ -373,9 +373,9 @@ test("invalid activation payloads fail schema validation before database access"
 });
 
 test("concurrent activations serialize and cannot exceed the active-product limit", async () => {
-  const products = Array.from({ length: 301 }, (_, index) => product(`active-${index}`, "store-a", "ACTIVE"));
-  products[299] = product("draft-a", "store-a", "DRAFT");
-  products[300] = product("draft-b", "store-a", "DRAFT");
+  const products = Array.from({ length: 1001 }, (_, index) => product(`active-${index}`, "store-a", "ACTIVE"));
+  products[999] = product("draft-a", "store-a", "DRAFT");
+  products[1000] = product("draft-b", "store-a", "DRAFT");
   const fake = fakeDatabase({ products });
   const activate = (productId: string) => runVendorProductPatch(fake.database, {
     storeId: "store-a",
@@ -389,7 +389,7 @@ test("concurrent activations serialize and cannot exceed the active-product limi
   const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
   assert.ok(rejected?.reason instanceof VendorProductPatchError);
   assert.equal(rejected.reason.code, "PRODUCT_LIMIT_REACHED");
-  assert.equal(products.filter((row) => row.status === "ACTIVE").length, 300);
+  assert.equal(products.filter((row) => row.status === "ACTIVE").length, 1000);
 });
 
 test("stock values stay distinct for omitted, empty, invalid, explicit, and zero input", () => {

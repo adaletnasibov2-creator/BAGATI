@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { adminStoreVisibilityMutation, type StoreWorkflowStatus } from "@/lib/store-visibility";
-import { getStorePublicationBlockers, publishEligibleDraftProducts } from "@/lib/admin-store-product-publishing";
+import { DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS, getStorePublicationBlockers, publishEligibleDraftProducts } from "@/lib/admin-store-product-publishing";
 import { activeComplimentaryEntitlementSelect, complimentaryFromRows, resolveStoreEntitlements } from "@/lib/subscription-entitlements";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 
@@ -139,7 +139,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ st
         products,
         storeBlockers,
       };
-    });
+    }, { timeout: DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS });
 
     if (result.kind === "NOT_FOUND") return NextResponse.json({ error: "Mağaza tapılmadı" }, { status: 404 });
     if (result.kind === "NOT_APPROVED") return NextResponse.json({ error: "İctimai görünürlükdən əvvəl mağaza admin yoxlamasından keçməli və ACTIVE statusu almalıdır." }, { status: 409 });

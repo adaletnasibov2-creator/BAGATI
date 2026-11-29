@@ -38,12 +38,14 @@ test("admin-managed stores use BASIC limits without a subscription, but still re
 });
 
 test("server entitlement limits count only active products and project active variants store-wide", () => {
-  assert.equal(exceedsEntitlementLimit(299, 1, planEntitlements.BASIC.activeProducts), false);
-  assert.equal(exceedsEntitlementLimit(300, 1, planEntitlements.BASIC.activeProducts), true);
-  assert.equal(exceedsEntitlementLimit(1999, 1, planEntitlements.PRO.activeProducts), false);
-  assert.equal(exceedsEntitlementLimit(2000, 1, planEntitlements.PRO.activeProducts), true);
-  assert.equal(exceedsVariantLimit(999, 0, 1, planEntitlements.BASIC.activeVariants), false);
-  assert.equal(exceedsVariantLimit(1000, 0, 1, planEntitlements.BASIC.activeVariants), true);
+  // PLAN-LIMITS-1 (owner decision 2026-11-29): BASIC 1 000 products / 3 000 variants, PRO 3 000 / 10 000.
+  assert.deepEqual([planEntitlements.BASIC.activeProducts, planEntitlements.BASIC.activeVariants, planEntitlements.PRO.activeProducts, planEntitlements.PRO.activeVariants], [1000, 3000, 3000, 10000]);
+  assert.equal(exceedsEntitlementLimit(999, 1, planEntitlements.BASIC.activeProducts), false);
+  assert.equal(exceedsEntitlementLimit(1000, 1, planEntitlements.BASIC.activeProducts), true);
+  assert.equal(exceedsEntitlementLimit(2999, 1, planEntitlements.PRO.activeProducts), false);
+  assert.equal(exceedsEntitlementLimit(3000, 1, planEntitlements.PRO.activeProducts), true);
+  assert.equal(exceedsVariantLimit(2999, 0, 1, planEntitlements.BASIC.activeVariants), false);
+  assert.equal(exceedsVariantLimit(3000, 0, 1, planEntitlements.BASIC.activeVariants), true);
   assert.equal(exceedsVariantLimit(9999, 0, 1, planEntitlements.PRO.activeVariants), false);
   assert.equal(exceedsVariantLimit(10000, 0, 1, planEntitlements.PRO.activeVariants), true);
   assert.equal(exceedsVariantLimit(25, 10, 12, 1000), false, "existing variants on the edited product are replaced, not double-counted");

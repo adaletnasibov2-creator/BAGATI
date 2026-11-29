@@ -37,7 +37,7 @@ test("a current complimentary grant sells at its tier with that tier's limits", 
   const basic = resolveStoreEntitlements({ ...noSubscription, complimentary: { tier: "BASIC", endsAt: null } }, NOW);
   assert.equal(basic.eligible, true);
   assert.equal(basic.plan, "BASIC");
-  assert.equal(basic.limits?.activeProducts, 300);
+  assert.equal(basic.limits?.activeProducts, 1000);
   const pro = resolveStoreEntitlements({ ...noSubscription, complimentary: { tier: "PRO", endsAt: new Date(NOW.getTime() + DAY) } }, NOW);
   assert.equal(pro.plan, "PRO");
   assert.equal(pro.limits, planEntitlements.PRO);

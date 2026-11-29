@@ -163,6 +163,14 @@ export function getProductPublicationBlockers(product: DraftProductCandidate): s
   return [...new Set(blockers)];
 }
 
+/**
+ * PLAN-LIMITS-1: interactive-transaction timeout for every transaction that calls `publishEligibleDraftProducts`
+ * (admin store activation and admin store review). The function makes 2 queries per published draft; with the
+ * BASIC 1 000 / PRO 3 000 limits that can exceed Prisma's default 5 s and roll the whole approval back.
+ * Behaviour is unchanged: only the time limit is longer.
+ */
+export const DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS = 60_000;
+
 export async function publishEligibleDraftProducts(
   tx: Prisma.TransactionClient,
   input: {

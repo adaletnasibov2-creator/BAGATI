@@ -15,8 +15,8 @@ export const planEntitlements: Record<EntitlementPlan, {
   activeProducts: number; activeVariants: number; staffAccounts: number;
   features: ReadonlySet<SubscriptionFeature>;
 }> = {
-  BASIC: { activeProducts: 300, activeVariants: 1_000, staffAccounts: 0, features: new Set(["BULK_IMPORT"]) },
-  PRO: { activeProducts: 2_000, activeVariants: 10_000, staffAccounts: 5, features: new Set(subscriptionFeatures) },
+  BASIC: { activeProducts: 1_000, activeVariants: 3_000, staffAccounts: 0, features: new Set(["BULK_IMPORT"]) },
+  PRO: { activeProducts: 3_000, activeVariants: 10_000, staffAccounts: 5, features: new Set(subscriptionFeatures) },
 };
 
 /**
@@ -117,7 +117,7 @@ export function exceedsVariantLimit(currentStoreActive: number, currentProductAc
 
 /** The existing active-product limit sentence (also shown by the seller's plan meter, SELLER-PANEL-3). */
 export function productLimitReachedMessage(plan: EntitlementPlan | null | undefined): string {
-  return plan === "PRO" ? "PRO paketində maksimum 2 000 aktiv məhsul yerləşdirə bilərsiniz." : "BASIC paketində maksimum 300 aktiv məhsul yerləşdirə bilərsiniz. Daha çox məhsul üçün PRO paketinə keçin.";
+  return plan === "PRO" ? "PRO paketində maksimum 3 000 aktiv məhsul yerləşdirə bilərsiniz." : "BASIC paketində maksimum 1 000 aktiv məhsul yerləşdirə bilərsiniz. Daha çox məhsul üçün PRO paketinə keçin.";
 }
 
 export function entitlementErrorResponse(error: EntitlementError) {
@@ -127,7 +127,7 @@ export function entitlementErrorResponse(error: EntitlementError) {
     ADVANCED_ANALYTICS_PRO_ONLY: "Ətraflı analitika yalnız PRO paketində mövcuddur.",
     REPORT_EXPORT_PRO_ONLY: "Hesabat ixracı yalnız PRO paketində mövcuddur.",
     PRODUCT_LIMIT_REACHED: productLimitReachedMessage(error.plan),
-    VARIANT_LIMIT_REACHED: error.plan === "PRO" ? "PRO paketində maksimum 10 000 aktiv variant mümkündür." : "BASIC paketində maksimum 1 000 aktiv variant mümkündür. Daha çox variant üçün PRO paketinə keçin.",
+    VARIANT_LIMIT_REACHED: error.plan === "PRO" ? "PRO paketində maksimum 10 000 aktiv variant mümkündür." : "BASIC paketində maksimum 3 000 aktiv variant mümkündür. Daha çox variant üçün PRO paketinə keçin.",
   };
   const status = error.code === "SUBSCRIPTION_REQUIRED" ? 409 : 403;
   return Response.json({ error: messages[error.code] ?? "Abunəlik imkanları bu əməliyyata icazə vermir.", code: error.code, ...(error.current !== undefined ? { current: error.current } : {}), ...(error.limit !== undefined ? { limit: error.limit } : {}), plan: error.plan, upgradeTarget: error.plan === "BASIC" ? "PRO" : null, subscriptionUrl: "/vendor/subscription" }, { status });

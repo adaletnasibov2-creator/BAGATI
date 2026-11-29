@@ -3,6 +3,7 @@
  * Pure helpers are called directly; the wizard wiring is checked in the source. No database.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -87,7 +88,10 @@ test("4: the result step shows the summary, the hint and a link to the products 
   const source = wizard();
   assert.doesNotMatch(source, /Faktiki yazılan qeydlər import tarixçəsində göstərilir/);
   assert.match(source, /importResultLines\(resultCounts\)\.map\(line => <p key=\{line\}>\{line\}<\/p>\)/);
-  assert.match(source, /\{resultCounts\.created > 0 && <p className="text-slate-600">\{IMPORT_PUBLISH_HINT\}<\/p>\}/);
+  // Re-pinned to the IMPORT-FIX-1 commit: ADMIN-PRODUCTS-1 later hides this seller-only hint in admin mode ({jobUrl && …}).
+  const atImportFix1 = execFileSync("git", ["show", "754345e:components/vendor-import.tsx"], { cwd: root, encoding: "utf8" }).replace(/\r\n/g, "\n");
+  assert.match(atImportFix1, /\{resultCounts\.created > 0 && <p className="text-slate-600">\{IMPORT_PUBLISH_HINT\}<\/p>\}/);
+  assert.match(source, /\{jobUrl && resultCounts\.created > 0 && <p className="text-slate-600">\{IMPORT_PUBLISH_HINT\}<\/p>\}/);
   assert.match(source, /\{jobUrl && resultCounts\.created > 0 && <Link href=\{`\/vendor\/\$\{encodeURIComponent\(storeId\)\}\/products`\}[^>]*>Məhsullarım bölməsinə keç<\/Link>\}/);
   assert.match(source, /setResultCounts\(\{ created: job\.createdRows, updated: job\.updatedRows, skipped: job\.skippedRows, failed: job\.failedRows \}\);/);
   assert.match(source, /setResultCounts\(\{ created, updated, skipped: 0, failed: result\.errorCount \|\| 0 \}\);/);

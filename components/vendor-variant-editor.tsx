@@ -20,7 +20,8 @@ function objectOptions(value: unknown): Record<string, string> {
 }
 
 /** `error`: an inline message from the form (for example "create the combinations first"), shown inside this block. */
-export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error }: { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode }) {
+// ADMIN-PRODUCTS-3: assetsUrl (admin create form) routes the option-photo uploads to the admin store assets route.
+export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl }: { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string }) {
   const initialRows = useMemo<Row[]>(() => initial.map(variant => ({
     id: variant.id, name: variant.name, sku: variant.sku || "", options: objectOptions(variant.options), isActive: variant.isActive !== false,
     price: variant.price == null ? "" : String(variant.price), discountPrice: variant.discountPrice == null ? "" : String(variant.discountPrice), images: variant.images || [],
@@ -119,7 +120,7 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     {rows.map((row, index) => <article key={row.id || combination(row.options)} className="grid min-w-0 gap-4 rounded-control border border-line bg-surface-page p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="min-w-0 break-words font-semibold text-fg">{Object.entries(row.options).map(([key, value]) => `${key}: ${value}`).join(" / ") || row.name}</h3><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-fg"><input type="checkbox" checked={row.isActive} onChange={event => patch(index, { isActive: event.target.checked })} className={vendorCheckbox}/> Satışda aktiv</label></div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><label className={vendorLabel}>Seçim adı<input className={input} value={row.name} onChange={event => patch(index, { name: event.target.value })}/></label><label className={vendorLabel}>Məhsul kodu (istəyə bağlı)<input className={input} value={row.sku} onChange={event => patch(index, { sku: event.target.value })}/><span className={vendorHint}>Hər seçim üçün ayrıca kod yaza bilərsiniz.</span></label><label className={vendorLabel}>Seçimin qiyməti (boş saxlayın: əsas qiymət istifadə olunur)<input className={input} type="number" min="0.01" step="0.01" value={row.price} onChange={event => patch(index, { price: event.target.value })}/></label><label className={vendorLabel}>Endirimli qiymət<input className={input} type="number" min="0.01" step="0.01" value={row.discountPrice} onChange={event => patch(index, { discountPrice: event.target.value })}/></label><label className={vendorLabel}>Stok<input className={input} type="number" min="0" value={row.quantity} onChange={event => patch(index, { quantity: event.target.value })}/></label><label className={vendorLabel}>Az stok həddi<input className={input} type="number" min="0" value={row.threshold} onChange={event => patch(index, { threshold: event.target.value })}/></label></div>
-      <VendorImageUploader storeId={storeId} name={null} label="Bu seçimin şəkilləri" initialUrls={row.images} onChange={images => patch(index, { images })}/>
+      <VendorImageUploader storeId={storeId} name={null} label="Bu seçimin şəkilləri" initialUrls={row.images} onChange={images => patch(index, { images })} endpointUrl={assetsUrl}/>
     </article>)}
     </> : <p className="text-sm text-fg-muted">Seçimləri söndürdükdə əvvəlkilər deaktiv ediləcək. Seçim yoxdursa, əsas məhsulun stoku istifadə olunur.</p>}
     {error}

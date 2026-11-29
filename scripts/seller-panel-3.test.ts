@@ -131,7 +131,8 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
     for (const field of ["name", "sku", "brand", "category", "price", "stock"]) assert.match(source, new RegExp(`inlineError\\("${field}"\\)`), `${path}: ${field}`);
   }
   const create = read("components/vendor-product-create-form.tsx");
-  assert.match(create, /fetch\(`\/api\/vendor\/\$\{storeId\}\/products`, \{ method: "POST"/);
+  // ADMIN-PRODUCTS-3: sellers keep this URL; only the admin form (prop `admin`) posts elsewhere.
+  assert.match(create, /fetch\(admin\?\.submitUrl \?\? `\/api\/vendor\/\$\{storeId\}\/products`, \{ method: "POST"/);
   assert.match(create, /fetch\(`\/api\/vendor\/\$\{encodeURIComponent\(storeId\)\}\/products\/\$\{encodeURIComponent\(copyFrom\)\}`\)/, "duplicate reads the seller's own product API");
   const editor = read("components/vendor-product-editor.tsx");
   assert.match(editor, /href=\{`\/vendor\/\$\{storeId\}\/products\/new\?copy=\$\{encodeURIComponent\(product\.id\)\}`\}/);

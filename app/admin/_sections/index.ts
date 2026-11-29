@@ -14,6 +14,7 @@ import { renderStoresNew } from "./stores-new";
 import { renderVendorsNew } from "./vendors-new";
 import { renderStores } from "./stores";
 import { renderStoreDetail } from "./store-detail";
+import { renderStoreProductNew } from "./store-product-new";
 import { renderVendors } from "./vendors";
 import { renderVendorDetail } from "./vendor-detail";
 import { renderCustomers } from "./customers";
@@ -51,6 +52,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { match: ({ route }) => route==="vendors/new", render: renderVendorsNew },
   { match: ({ route }) => route==="stores", render: renderStores },
   { match: ({ parts }) => parts[0]==="stores"&&parts.length===2, render: renderStoreDetail },
+  // ADMIN-PRODUCTS-3: "Yeni məhsul" for a store.
+  { match: ({ parts }) => parts[0]==="stores"&&parts.length===4&&parts[2]==="products"&&parts[3]==="new", render: renderStoreProductNew },
   { match: ({ route }) => route==="vendors", render: renderVendors },
   { match: ({ parts }) => parts[0] === "vendors" && parts.length === 2, render: renderVendorDetail },
   { match: ({ route }) => route==="customers", render: renderCustomers },

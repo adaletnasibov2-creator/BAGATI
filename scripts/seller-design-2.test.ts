@@ -68,8 +68,9 @@ test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and
   assert.match(bar, /<button type="submit" name="intent" value="publish" disabled=\{busy \|\| !canSell \|\| !categories\.length\} onClick=\{\(\) => setPublish\(true\)\}[^>]*>\{busy && publish \? "Yayımlanır…" : "Yayımla"\}<\/button>/);
   // Submit logic unchanged: draft vs publish, payload status, the same request.
   assert.match(form, /const shouldPublish = submitter\?\.value === "publish";/);
-  assert.match(form, /status: shouldPublish \? "ACTIVE" : "DRAFT",/);
-  assert.match(form, /fetch\(`\/api\/vendor\/\$\{storeId\}\/products`, \{ method: "POST"/);
+  // ADMIN-PRODUCTS-3: admin mode (prop `admin`) is always a draft on the admin route; sellers (no prop) as before.
+  assert.match(form, /status: shouldPublish && !admin \? "ACTIVE" : "DRAFT",/);
+  assert.match(form, /fetch\(admin\?\.submitUrl \?\? `\/api\/vendor\/\$\{storeId\}\/products`, \{ method: "POST"/);
   // SELLER-PANEL-3: the picker can start from a duplicated product's category.
   assert.match(form, /<CategoryPicker categories=\{categories\} initialId=\{prefill\?\.categoryId \?\? null\} name appearance="vendor"/);
 });

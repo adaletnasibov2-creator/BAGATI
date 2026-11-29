@@ -50,7 +50,7 @@ test("2: every stock-history write passes the acting user", () => {
   }
   // The known write paths: seller edit/import/returns, checkout, store-order cancel, admin edit/import, catalog import.
   for (const file of ["app/api/orders/route.ts", "lib/order-fulfillment.ts", "app/api/vendor/[storeId]/returns/route.ts", "lib/vendor-product-patch.ts",
-    "app/api/vendor/[storeId]/products/route.ts", "app/api/vendor/[storeId]/[section]/route.ts", "app/api/admin/products/[productId]/route.ts",
+    /* ADMIN-PRODUCTS-3: seller + admin create */ "lib/store-product-create.ts", "app/api/vendor/[storeId]/[section]/route.ts", "app/api/admin/products/[productId]/route.ts",
     "app/api/admin/stores/[storeId]/imports/route.ts", "lib/catalog-import-persistence.ts"]) assert.ok(writes.includes(file), file);
 });
 

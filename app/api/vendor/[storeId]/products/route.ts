@@ -1,25 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { flattenCategoryTree, type CategoryRow } from "@/lib/category-tree";
-import { productCategoryChoiceError, readCategoryParentId } from "@/lib/product-category-choice";
 import { Prisma } from "@prisma/client";
 import { requireStoreAccess } from "@/lib/auth";
 import { resolvePublicStoreEligibility } from "@/lib/store-eligibility";
 import { prisma } from "@/lib/prisma";
-import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
-import { assertUniqueVariantCombinations } from "@/lib/product-variants";
 import { matchesProductStockFilter } from "@/lib/vendor-inventory";
-import { assertProductLimit, assertVariantLimit, EntitlementError, entitlementErrorResponse, lockStoreEntitlement } from "@/lib/subscription-entitlements";
 import { collectStockFilteredPage, type StockPageCursor } from "@/lib/vendor-product-stock-page";
-import { findExistingProductSkuMatches, findExistingVariantSkuKeys, CatalogSkuConflictError, isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
-import { hasDuplicateNormalizedSkus } from "@/lib/sku-normalization";
-import { vendorProductCreateSchema } from "@/lib/vendor-product-schemas";
-import { generateProductCode } from "@/lib/product-code";
-import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
-import { sellerTermsGate } from "@/lib/legal-gates";
+import { createStoreProduct } from "@/lib/store-product-create";
 
 const db: any = prisma;
-class StoreNotEligibleError extends Error {}
 type ProductStockLevel = { quantity: number; reserved: number; lowStockThreshold: number; variantId?: string | null };
 type ProductStockCandidate = {
   id: string;
@@ -34,7 +24,6 @@ type VendorProductListingItem = {
   variants: { isActive: boolean; inventory: ProductStockLevel[] }[];
   [key: string]: unknown;
 };
-const slugify = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "mehsul";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ storeId: string }> }) {
   const { storeId } = await params;
@@ -147,77 +136,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!access || access.user.role !== "VENDOR") return NextResponse.json({ error: "Mağazaya giriş icazəsi yoxdur" }, { status: 403 });
   let body: unknown;
   try { body = await readJsonCapped(request, JSON_BODY_LIMITS.product); } catch (error) { return bodyTooLargeResponse(error) ?? NextResponse.json({ error: "Məhsul məlumatı yanlışdır" }, { status: 400 }); }
-  const parsed = vendorProductCreateSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Məhsul məlumatlarını yoxlayın", details: parsed.error.flatten() }, { status: 422 });
-  const value = parsed.data;
-  if (hasDuplicateNormalizedSkus(value.variants.map((variant) => variant.sku))) {
-    return NextResponse.json({ error: "Seçimlərin məhsul kodları təkrarlana bilməz" }, { status: 409 });
-  }
-  if (value.variantsEnabled && !value.variants.length) return NextResponse.json({ error: "Məhsul seçimlərinin xüsusiyyətlərini və variantlarını daxil edin" }, { status: 422 });
-  if (value.variantsEnabled === false && value.variants.length) return NextResponse.json({ error: "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz" }, { status: 422 });
-  try { assertUniqueVariantCombinations(value.variants); }
-  catch (error) { return NextResponse.json({ error: error instanceof Error && error.message === "INVALID_VARIANT_OPTIONS" ? "Məhsul seçimi məlumatları düzgün deyil" : "Eyni məhsul seçimi iki dəfə əlavə edilib" }, { status: 422 }); }
-  if (value.discountPrice != null && value.discountPrice >= value.price) return NextResponse.json({ error: "Endirimli qiymət əsas qiymətdən aşağı olmalıdır" }, { status: 422 });
-  if (value.images.some(url => !isOwnedStoreAssetUrl(access.storeId, url))) return NextResponse.json({ error: "Yalnız bu mağazaya yüklənmiş şəkillərdən istifadə edin" }, { status: 422 });
-  if (value.variants.some(variant => variant.images.some(url => !isOwnedStoreAssetUrl(access.storeId, url)))) return NextResponse.json({ error: "Seçim şəkillərini bu mağazanın yükləmə bölməsindən əlavə edin" }, { status: 422 });
-  if (value.variants.some(variant => variant.discountPrice != null && variant.discountPrice >= (variant.price ?? value.price))) return NextResponse.json({ error: "Seçimin endirimli qiyməti onun əsas qiymətindən aşağı olmalıdır" }, { status: 422 });
-  // New product: the category must be active, and a top-level with subcategories needs a subcategory.
-  const categoryError = await productCategoryChoiceError(db, { categoryId: value.categoryId, expectedParentId: readCategoryParentId(body) });
-  if (categoryError) return NextResponse.json({ error: categoryError }, { status: 422 });
-  if (value.brandId && !await db.brand.findUnique({ where: { id: value.brandId }, select: { id: true } })) return NextResponse.json({ error: "Brend tapılmadı" }, { status: 422 });
-  if (value.status === "ACTIVE") {
-    if (!value.categoryId) return NextResponse.json({ error: "Məhsulu yayımlamaq üçün kateqoriya seçin" }, { status: 422 });
-    // Publishing needs the CURRENT seller terms; saving a draft does not.
-    const terms = await sellerTermsGate(db, access.user.id);
-    if (!terms.ok) return NextResponse.json({ error: terms.error, code: terms.code }, { status: terms.status });
-  }
-  try {
-    const product = await db.$transaction(async (tx: any) => {
-      if (value.status === "ACTIVE") {
-        const eligibleStoreIds = await resolvePublicStoreEligibility([access.storeId], tx);
-        if (!eligibleStoreIds.has(access.storeId)) throw new StoreNotEligibleError();
-      }
-      if (value.sku && (await findExistingProductSkuMatches(tx, access.storeId, [value.sku])).length) {
-        throw new CatalogSkuConflictError("PRODUCT");
-      }
-      const variantSkus = value.variants.flatMap((variant) => variant.sku ? [variant.sku] : []);
-      if (variantSkus.length) {
-        const existingVariantSkus = await findExistingVariantSkuKeys(tx, variantSkus);
-        if (variantSkus.some((sku) => existingVariantSkus.has(sku))) throw new CatalogSkuConflictError("VARIANT");
-      }
-      const activeVariants = value.variants.filter(variant => variant.isActive).length;
-      if (value.status === "ACTIVE" || activeVariants > 0) {
-        const entitlement = await lockStoreEntitlement(tx, access.storeId);
-        if (!entitlement.eligible || !entitlement.plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null);
-        if (value.status === "ACTIVE") await assertProductLimit(tx, access.storeId, entitlement.plan);
-        if (activeVariants) await assertVariantLimit(tx, access.storeId, entitlement.plan, "", activeVariants);
-      }
-      const productId = crypto.randomUUID();
-      const item = await tx.product.create({ data: { id: productId, storeId: access.storeId, name: value.name, slug: `${slugify(value.name)}-${productId.slice(0, 8)}`, description: value.description || null, sku: value.sku || generateProductCode(productId), price: new Prisma.Decimal(value.price), discountPrice: value.discountPrice == null ? null : new Prisma.Decimal(value.discountPrice), categoryId: value.categoryId || null, brandId: value.brandId || null, images: value.images, status: value.status } });
-      if (value.variants.length) {
-        for (const variant of value.variants) {
-          const created = await tx.productVariant.create({ data: { productId: item.id, name: variant.name, options: variant.options, sku: variant.sku || null, isActive: variant.isActive, price: variant.price == null ? null : new Prisma.Decimal(variant.price), discountPrice: variant.discountPrice == null ? null : new Prisma.Decimal(variant.discountPrice), images: variant.images } });
-          const inventory = await tx.inventory.create({ data: { productId: item.id, variantId: created.id, quantity: variant.quantity, lowStockThreshold: variant.lowStockThreshold } });
-          if (variant.quantity > 0) await tx.inventoryAdjustment.create({ data: { inventoryId: inventory.id, actorUserId: access.user.id, delta: variant.quantity, previousQuantity: 0, newQuantity: variant.quantity, reason: "İlkin stok təyin edildi" } });
-        }
-      } else {
-        const inventory = await tx.inventory.create({ data: { productId: item.id, quantity: value.quantity, lowStockThreshold: value.lowStockThreshold } });
-        if (value.quantity > 0) await tx.inventoryAdjustment.create({ data: { inventoryId: inventory.id, actorUserId: access.user.id, delta: value.quantity, previousQuantity: 0, newQuantity: value.quantity, reason: "İlkin stok təyin edildi" } });
-      }
-      return item;
-    });
-    invalidatePublicCategoryCache();
-    return NextResponse.json({ product }, { status: 201 });
-  } catch (error) {
-    if (error instanceof StoreNotEligibleError) return NextResponse.json({ error: "Məhsul yalnız aktiv mağaza, satıcı hesabı və abunəlik olduqda yayımlana bilər" }, { status: 409 });
-    if (error instanceof EntitlementError) return entitlementErrorResponse(error);
-    if (error instanceof CatalogSkuConflictError) {
-      const errorMessage = error.scope === "PRODUCT"
-        ? "Bu məhsul kodu mağazanızda artıq istifadə olunur"
-        : "Bu seçim məhsul kodu başqa seçimdə istifadə olunur";
-      return NextResponse.json({ error: errorMessage }, { status: 409 });
-    }
-    if (isSkuUniqueViolation(error)) return NextResponse.json({ error: "Bu məhsul kodu artıq istifadədədir. Başqa kod seçin." }, { status: 409 });
-    return NextResponse.json({ error: "Məhsul yaradıla bilmədi" }, { status: 500 });
-  }
+  // ADMIN-PRODUCTS-3: the create checks and transaction moved unchanged to lib/store-product-create.ts.
+  return createStoreProduct(db, { storeId: access.storeId, actor: { kind: "SELLER", userId: access.user.id }, body });
 }

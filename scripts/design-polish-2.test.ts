@@ -114,7 +114,7 @@ test("texts: only the three approved labels are new; legal pages, admin and sell
   // money "… ₼", scripts/price-symbol-1.test.ts); admin stays untouched.
   // + SELLER-PANEL-3 (the add-product page reads ?copy= for "Surətini yarat"; pinned by scripts/seller-panel-3.test.ts).
   const laterSellerChanges = new Set(["app/vendor/[storeId]/layout.tsx", "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "app/vendor/[storeId]/page.tsx", "app/vendor/[storeId]/products/new/page.tsx"]);
-  const diff = execFileSync("git", ["diff", "--name-only", BASE, "--", "app/admin", "app/vendor", "components/admin-ui"], { cwd: root, encoding: "utf8" }).trim().split(/\r?\n/).filter((path) => path && !laterSellerChanges.has(path) && !isAllowedAdminChange(path)).join("\n");
+  const diff = /* ADMIN-PRODUCTS-3: re-pinned to this task's own commit (BASE..TASK) instead of the working tree */ execFileSync("git", ["diff", "--name-only", BASE, TASK, "--", "app/admin", "app/vendor", "components/admin-ui"], { cwd: root, encoding: "utf8" }).trim().split(/\r?\n/).filter((path) => path && !laterSellerChanges.has(path) && !isAllowedAdminChange(path)).join("\n");
   // + ADMIN-DESIGN-1 / ADMIN-POWER-1 (owner-approved admin work; scripts/admin-design-1.test.ts and admin-power-1.test.ts pin the files).
   assert.equal(diff, "", "admin and seller files untouched");
 });

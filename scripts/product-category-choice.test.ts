@@ -44,7 +44,8 @@ test("categoryParentId is read from the raw body and accepted by the strict admi
 test("every product write path runs the category choice check", () => {
   const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
   for (const path of [
-    "app/api/vendor/[storeId]/products/route.ts",
+    // ADMIN-PRODUCTS-3: the seller (and admin) create path lives in lib/store-product-create.ts.
+    "lib/store-product-create.ts",
     "app/api/vendor/[storeId]/products/[productId]/route.ts",
     "app/api/admin/products/[productId]/route.ts",
   ]) assert.match(read(path), /productCategoryChoiceError\(/, path);

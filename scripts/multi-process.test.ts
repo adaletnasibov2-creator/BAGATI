@@ -176,6 +176,8 @@ const WRAPPER_CALLS: Record<string, number> = {
   "app/api/admin/stores/[storeId]/publish-drafts/route.ts": 1,
   // ADMIN-PRODUCTS-2: admin store image upload/delete (450 per minute per admin and IP: one 200-photo import + clean-up).
   "app/api/admin/stores/[storeId]/assets/route.ts": 1,
+  // ADMIN-PRODUCTS-3: admin adds one product to a store (30 per minute per admin and IP).
+  "app/api/admin/stores/[storeId]/products/route.ts": 1,
 };
 
 const countCalls = (pattern: RegExp, skip: string[]) => {

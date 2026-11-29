@@ -77,7 +77,7 @@ const CAPPED: Array<[string, number]> = [
   ["app/api/admin/homepage/featured/route.ts", 1], ["app/api/admin/login/route.ts", 1], ["app/api/admin/products/[productId]/route.ts", 1],
   ["app/api/admin/promotions/route.ts", 2], ["app/api/admin/returns/route.ts", 1], ["app/api/admin/site-settings/route.ts", 1],
   ["app/api/admin/stores/[storeId]/activation/route.ts", 1], /* ADMIN-PRODUCTS-2: the admin assets route's body handling moved unchanged into lib/admin-store-assets.ts */ ["lib/admin-store-assets.ts", 1],
-  ["app/api/admin/stores/[storeId]/complimentary/route.ts", 1], ["app/api/admin/stores/[storeId]/review/route.ts", 1], ["app/api/admin/vendors/route.ts", 1],
+  ["app/api/admin/stores/[storeId]/complimentary/route.ts", 1], /* ADMIN-PRODUCTS-3 */ ["app/api/admin/stores/[storeId]/products/route.ts", 1], ["app/api/admin/stores/[storeId]/review/route.ts", 1], ["app/api/admin/vendors/route.ts", 1],
   ["app/api/auth/forgot-password/route.ts", 1], ["app/api/auth/google/link/route.ts", 1], ["app/api/auth/login/route.ts", 1], ["app/api/auth/register/route.ts", 1],
   ["app/api/auth/reset-password/route.ts", 1], ["app/api/auth/vendor-login/route.ts", 1], ["app/api/cart/items/[itemId]/route.ts", 1], ["app/api/cart/items/route.ts", 1],
   ["app/api/orders/[orderId]/cancellation-requests/[requestId]/route.ts", 1], ["app/api/orders/[orderId]/cancellation-requests/route.ts", 1],
@@ -120,6 +120,8 @@ test("L6 caps per route match the inventory (never below what the UI sends)", ()
   }
   for (const path of ["app/api/orders/route.ts", "app/api/support/route.ts", "app/api/vendor/stores/route.ts"]) assert.deepEqual(limitOf(path), ["JSON_BODY_LIMITS.medium"], path);
   assert.deepEqual(limitOf("app/api/vendor/[storeId]/products/route.ts"), ["JSON_BODY_LIMITS.product"]);
+  // ADMIN-PRODUCTS-3: the admin create route takes the same product body as the seller.
+  assert.deepEqual(limitOf("app/api/admin/stores/[storeId]/products/route.ts"), ["JSON_BODY_LIMITS.product"]);
   assert.deepEqual(limitOf("app/api/vendor/[storeId]/products/[productId]/route.ts"), ["JSON_BODY_LIMITS.product"]);
   assert.deepEqual(limitOf("app/api/admin/products/[productId]/route.ts"), ["JSON_BODY_LIMITS.large"]);
   assert.deepEqual(limitOf("app/api/vendor/[storeId]/[section]/route.ts"), ['section==="imports"?JSON_BODY_LIMITS.legacyImport:JSON_BODY_LIMITS.medium', "JSON_BODY_LIMITS.medium"]);

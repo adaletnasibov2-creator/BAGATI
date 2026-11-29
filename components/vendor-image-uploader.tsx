@@ -6,9 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { SELLER_PANEL_3_TEXT } from "@/lib/seller-panel-3";
 
 // SELLER-PANEL-3: coverAction (product forms only) adds a one-tap "Əsas şəkil et" and 44 px tile buttons.
-type Props = { storeId: string; initialUrls?: string[]; name?: string | null; label?: string; onChange?: (urls: string[]) => void; coverAction?: boolean };
+// ADMIN-PRODUCTS-2: endpointUrl (admin: /api/admin/stores/<id>/assets); without it the seller URL is used exactly as before.
+type Props = { storeId: string; initialUrls?: string[]; name?: string | null; label?: string; onChange?: (urls: string[]) => void; coverAction?: boolean; endpointUrl?: string };
 
-export default function VendorImageUploader({ storeId, initialUrls = [], name = "images", label = "Məhsul şəkilləri", onChange, coverAction = false }: Props) {
+export default function VendorImageUploader({ storeId, initialUrls = [], name = "images", label = "Məhsul şəkilləri", onChange, coverAction = false, endpointUrl }: Props) {
   const [urls, setUrls] = useState(initialUrls);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -25,7 +26,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     try {
       for (const file of files) {
         const form = new FormData(); form.set("file", file);
-        const response = await fetch(`/api/vendor/${storeId}/assets`, { method: "POST", body: form });
+        const response = await fetch(endpointUrl ?? `/api/vendor/${storeId}/assets`, { method: "POST", body: form });
         const result = await response.json();
         if (!response.ok) throw new Error(`${file.name}: ${result.error || "Yükləmə uğursuz oldu"}`);
         added.push(result.asset.url as string);

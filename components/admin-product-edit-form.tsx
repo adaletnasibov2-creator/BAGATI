@@ -4,6 +4,7 @@ import { CategoryPicker, type PickerCategory } from "@/components/category-picke
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { presentStockQuantity } from "@/lib/stock-quantity";
+import VendorImageUploader from "@/components/vendor-image-uploader";
 
 type ProductEditValues = {
   name: string;
@@ -30,8 +31,10 @@ type ProductEditValues = {
 };
 type Option = { id: string; name: string };
 
-export default function AdminProductEditForm({ productId, initial, categories, brands }: {
+export default function AdminProductEditForm({ productId, storeId, initial, categories, brands }: {
   productId: string;
+  /** ADMIN-PRODUCTS-2: the product's own store; images upload to /api/admin/stores/<storeId>/assets. */
+  storeId: string;
   initial: ProductEditValues;
   categories: PickerCategory[];
   brands: Option[];
@@ -92,7 +95,7 @@ export default function AdminProductEditForm({ productId, initial, categories, b
       <label className="grid gap-1 text-sm">Qiymət (AZN)<input className={input} type="number" min="0.01" step="0.01" required value={values.price} onChange={(event) => update("price", event.target.value)} /></label>
       <label className="grid gap-1 text-sm">Endirim qiyməti (AZN)<input className={input} type="number" min="0.01" step="0.01" value={values.discountPrice ?? ""} onChange={(event) => update("discountPrice", event.target.value || null)} /></label>
       <label className="grid gap-1 text-sm sm:col-span-2">Təsvir<textarea className={input} rows={4} maxLength={5000} value={values.description ?? ""} onChange={(event) => update("description", event.target.value || null)} /></label>
-      <label className="grid gap-1 text-sm sm:col-span-2">Şəkil URL-ləri (hər sətirdə biri)<textarea className={input} rows={3} value={values.images.join("\n")} onChange={(event) => update("images", event.target.value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean))} /></label>
+      <div className="sm:col-span-2"><VendorImageUploader storeId={storeId} endpointUrl={`/api/admin/stores/${encodeURIComponent(storeId)}/assets`} initialUrls={initial.images} name={null} coverAction onChange={(urls) => update("images", urls)} /></div>
       <label className="grid gap-1 text-sm">Stok<input className={input} type="number" min="0" step="1" value={values.quantity} onChange={(event) => { const parsed = presentStockQuantity(event.target.value); if (parsed !== null) update("quantity", parsed); }} /></label>
       <label className="grid gap-1 text-sm">Az stok həddi<input className={input} type="number" min="0" step="1" value={values.lowStockThreshold} onChange={(event) => { const parsed = presentStockQuantity(event.target.value); if (parsed !== null) update("lowStockThreshold", parsed); }} /></label>
       {values.variants.map((variant, index) => <fieldset key={variant.id} className="grid gap-3 rounded-control border border-line p-4 sm:col-span-2 sm:grid-cols-2">

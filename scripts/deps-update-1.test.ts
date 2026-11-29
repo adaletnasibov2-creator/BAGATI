@@ -63,7 +63,9 @@ test("exposure assumptions: no Server Actions, no edge-runtime routes, image opt
 });
 
 test("exposure assumptions: uploads accept only JPEG, PNG and WebP (checked by bytes and re-encoded), never SVG", () => {
-  for (const route of ["app/api/vendor/[storeId]/assets/route.ts", "app/api/admin/stores/[storeId]/assets/route.ts", "app/api/admin/homepage/assets/route.ts"]) {
+  // ADMIN-PRODUCTS-2: the admin store assets route delegates to lib/admin-store-assets.ts (validation moved unchanged).
+  assert.match(read("app/api/admin/stores/[storeId]/assets/route.ts"), /return handleAdminStoreAssetUpload\(request, storeId, deps\(request\)\);/);
+  for (const route of ["app/api/vendor/[storeId]/assets/route.ts", "lib/admin-store-assets.ts", "app/api/admin/homepage/assets/route.ts"]) {
     const text = read(route);
     assert.match(text, /\["image\/jpeg", "image\/png", "image\/webp"\]\.includes\(file\.type\)/, route);
     assert.match(text, /validateAndNormalizeStoreImage\(/, route);

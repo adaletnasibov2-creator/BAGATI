@@ -1,0 +1,84 @@
+/**
+ * EPOINT-B3: the database side of lib/payments/epoint-split.ts (Prisma). Only Payment rows that belong to a store order
+ * (Payment.storeOrderId set) are ever read or written here; older whole-order payments are invisible to it.
+ *
+ * Every write of the start is a compare-and-set on providerReference of a PENDING row, so two simultaneous starts
+ * cannot both win and a failed start can always put the previous value back. The settlement locks the one payment
+ * row (FOR UPDATE) and works in one transaction, so a repeated or racing callback applies its effect once.
+ */
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { SPLIT_AUDIT, type SplitAttemptRecord, type SplitSettlementOps, type SplitSettlementPayment, type SplitSettlementStore, type SplitStartStore, type SplitStartView } from "@/lib/payments/epoint-split";
+
+type Db = PrismaClient | Prisma.TransactionClient;
+const text = (value: { toFixed(digits: number): string } | null, digits: number) => (value === null ? null : value.toFixed(digits));
+
+export function prismaSplitStartStore(db: PrismaClient): SplitStartStore {
+  return {
+    async loadForStart(storeOrderId): Promise<SplitStartView | null> {
+      const row = await db.storeOrder.findUnique({
+        where: { id: storeOrderId },
+        select: {
+          id: true, status: true, subtotal: true,
+          order: { select: { id: true, userId: true, status: true } },
+          payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, status: true, amount: true, currency: true, providerReference: true, sellerAmount: true, platformAmount: true, commissionRateSnapshot: true, splitRefusal: true, splitUser: true } },
+        },
+      });
+      if (!row) return null;
+      return {
+        order: row.order,
+        storeOrder: { id: row.id, status: row.status, subtotal: row.subtotal.toFixed(2) },
+        payments: row.payments.map((payment) => ({
+          id: payment.id, status: payment.status, amount: payment.amount.toFixed(2), currency: payment.currency, providerReference: payment.providerReference,
+          sellerAmount: text(payment.sellerAmount, 2), platformAmount: text(payment.platformAmount, 2), commissionRateSnapshot: text(payment.commissionRateSnapshot, 4),
+          splitRefusal: payment.splitRefusal, splitUser: payment.splitUser,
+        })),
+      };
+    },
+    async claim(paymentId, expectedReference, claimReference) {
+      const claimed = await db.payment.updateMany({ where: { id: paymentId, storeOrderId: { not: null }, status: "PENDING", providerReference: expectedReference }, data: { provider: "epoint", providerReference: claimReference } });
+      return claimed.count === 1;
+    },
+    async finalize(claimReference, attempt: SplitAttemptRecord) {
+      return db.$transaction(async (tx) => {
+        const saved = await tx.payment.updateMany({ where: { id: attempt.paymentId, storeOrderId: { not: null }, status: "PENDING", providerReference: claimReference }, data: { provider: "epoint", providerReference: attempt.transaction } });
+        if (saved.count !== 1) return false;
+        // The attempt record: which order_id and transaction this try used, and Epoint's trace_id for their support.
+        await tx.auditLog.create({ data: {
+          actorId: null, action: SPLIT_AUDIT.attemptStarted, entityType: "Payment", entityId: attempt.paymentId,
+          metadata: { orderId: attempt.orderId, storeOrderId: attempt.storeOrderId, attemptOrderId: attempt.attemptOrderId, transaction: attempt.transaction.slice(0, 120), ...(attempt.traceId ? { traceId: attempt.traceId.slice(0, 80) } : {}) },
+        } });
+        return true;
+      });
+    },
+    async release(paymentId, claimReference, restoreReference) {
+      const released = await db.payment.updateMany({ where: { id: paymentId, storeOrderId: { not: null }, status: "PENDING", providerReference: claimReference }, data: { providerReference: restoreReference } });
+      return released.count === 1;
+    },
+  };
+}
+
+async function lockedPayment(tx: Db, paymentId: string): Promise<SplitSettlementPayment | null> {
+  await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${paymentId} FOR UPDATE`;
+  const row = await tx.payment.findUnique({
+    where: { id: paymentId },
+    select: { id: true, orderId: true, storeOrderId: true, status: true, amount: true, currency: true, providerReference: true, storeOrder: { select: { status: true } }, order: { select: { status: true } } },
+  });
+  if (!row || !row.storeOrderId || !row.storeOrder) return null;
+  return { id: row.id, orderId: row.orderId, storeOrderId: row.storeOrderId, status: row.status, amount: row.amount.toFixed(2), currency: row.currency, providerReference: row.providerReference, storeOrderStatus: row.storeOrder.status, orderStatus: row.order.status };
+}
+
+export function prismaSplitSettlementStore(db: PrismaClient): SplitSettlementStore {
+  return {
+    withLockedPayment(paymentId, work) {
+      return db.$transaction(async (tx) => {
+        const payment = await lockedPayment(tx, paymentId);
+        const ops: SplitSettlementOps = {
+          async setStatus(to, transaction) { await tx.payment.update({ where: { id: paymentId }, data: { status: to, provider: "epoint", providerReference: transaction } }); },
+          async clearReference() { await tx.payment.update({ where: { id: paymentId }, data: { providerReference: null } }); },
+          async audit(action, entity, metadata) { await tx.auditLog.create({ data: { actorId: null, action, entityType: entity.type, entityId: entity.id, metadata } }); },
+        };
+        return work(payment, ops);
+      });
+    },
+  };
+}

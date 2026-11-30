@@ -16,6 +16,8 @@ import { stockAlertCrossing, stockAlertNotification, VENDOR_NOTIFICATION_TITLES 
 import { listCustomerOrderPage, parseCustomerOrderPageSize } from "@/lib/customer-order-pagination";
 import { commissionRatesForNewOrder } from "@/lib/order-commission";
 import { storeOrderPaymentRows } from "@/lib/payments/store-order-payments";
+import { readEpointConfig } from "@/lib/payments/epoint-config";
+import { activeStoreGoodsLimit, isOverStoreGoodsLimit, STORE_GOODS_LIMIT_CODE, storeGoodsLimitMessage } from "@/lib/payments/store-goods-limit";
 import { customerTermsGate } from "@/lib/legal-gates";
 import { isOrderSerializationConflict, withOrderSerializationRetry } from "@/lib/order-transaction-retry";
 import { ORDER_STOCK_ERROR_MESSAGES } from "@/lib/order-stock-errors";
@@ -80,7 +82,7 @@ export async function POST(request:NextRequest) {
    // Checked before the cart and stock are locked; the snapshot keeps the normalized +994XXXXXXXXX form.
    const orderPhone=normalizeAzMobilePhone(address.phone);if(!orderPhone)throw new Error("PHONE_INVALID");
    await tx.$queryRawUnsafe('SELECT "id" FROM "Cart" WHERE "userId" = $1 FOR UPDATE',user.id);
-    const cart=await tx.cart.findUnique({where:{userId:user.id},include:{items:{include:{variant:true,product:{include:{store:{select:{id:true,name:true,freeDeliveryThreshold:true,deliveryFee:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},inventory:true,variants:{select:{id:true,productId:true,isActive:true}},promotionProducts:{where:{promotion:{isActive:true,startsAt:{lte:now},endsAt:{gte:now}}},include:{promotion:true}}}}}}}});
+    const cart=await tx.cart.findUnique({where:{userId:user.id},include:{items:{include:{variant:true,product:{include:{store:{select:{id:true,name:true,freeDeliveryThreshold:true,deliveryFee:true,epointSplitUser:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},inventory:true,variants:{select:{id:true,productId:true,isActive:true}},promotionProducts:{where:{promotion:{isActive:true,startsAt:{lte:now},endsAt:{gte:now}}},include:{promotion:true}}}}}}}});
    const items:any[]=cart?.items??[];if(!items.length)throw new Error("CART_EMPTY");
    const productCandidates=[...new Map(items.map((item:any)=>[item.product.id,item.product])).values()];
    const eligibleProductIds=await resolvePublicProductEligibility(productCandidates,tx,now);if(productCandidates.some((product:any)=>!eligibleProductIds.has(product.id)))throw new Error("STORE_UNAVAILABLE");
@@ -92,6 +94,10 @@ export async function POST(request:NextRequest) {
     const effective=calculateVariantEffectivePrice({productPrice:product.price,productDiscountPrice:product.discountPrice,variant:item.variant,promotions:product.promotionProducts,storeId:product.store.id,now});const price=effective.basePrice,unitPrice=effective.unitPrice;if(!price.isFinite()||price.lte(0)||!unitPrice.isFinite()||unitPrice.lte(0))throw new Error("PRICE_INVALID");const expected=expectedPriceMap.get(item.id);if(expected&&!expected.eq(unitPrice))throw new Error("PRICE_CHANGED");
     return {item,inventoryId:resolved.inventory.id,unitPrice,lineTotal:unitPrice.mul(item.quantity)};
    });
+   // EPOINT-B3 (E): ONLY while Epoint is enabled, the goods of one store may not exceed Epoint's per-payment limit (one store
+   // order = one payment of its goods; delivery is never counted). Checked before any stock row is locked. Epoint off: no check.
+   const goodsLimit=activeStoreGoodsLimit(Boolean(readEpointConfig()));
+   if(goodsLimit){const goodsByStore=new Map<string,Prisma.Decimal>();for(const line of normalized){const storeId=line.item.product.store.id;goodsByStore.set(storeId,(goodsByStore.get(storeId)??new Prisma.Decimal(0)).add(line.lineTotal));}if([...goodsByStore.values()].some(goods=>isOverStoreGoodsLimit(goods.toFixed(2),goodsLimit)))throw new Error(STORE_GOODS_LIMIT_CODE);}
    // Lock inventory rows in a stable order to reduce checkout deadlocks.
    normalized.sort((a:any,b:any)=>a.inventoryId.localeCompare(b.inventoryId));
    const stockAlerts:{userId:string;storeId:string;title:string;body:string}[]=[];
@@ -106,6 +112,8 @@ export async function POST(request:NextRequest) {
    }
    const groups=new Map<string,any[]>();for(const row of normalized){const storeId=row.item.product.store.id;groups.set(storeId,[...(groups.get(storeId)??[]),row]);}
     const storeOrders=[...groups.entries()].map(([storeId,lines])=>{const store=lines[0].item.product.store;const storeSubtotal=lines.reduce((sum:Prisma.Decimal,row:any)=>sum.add(row.lineTotal),new Prisma.Decimal(0));const delivery=calculateStoreDelivery(storeSubtotal,{freeDeliveryThreshold:store.freeDeliveryThreshold,deliveryFee:store.deliveryFee});return {storeId,subtotal:storeSubtotal,deliveryFee:delivery.deliveryFee,storeTotal:storeSubtotal.add(delivery.deliveryFee),lines};});
+    // EPOINT-B3: each store's Epoint ID as it is now, snapshotted on that store order's Payment (never refuses the order).
+    const splitUsers=new Map<string,unknown>(storeOrders.map(group=>[group.storeId,group.lines[0].item.product.store.epointSplitUser]));
     const orderCreatedAt=new Date();
     // Store rule ?? default commission setting ?? null, read inside this transaction and snapshotted once (lib/order-commission.ts).
     const commissionRates = await commissionRatesForNewOrder(tx, storeOrders.map((group:any)=>group.storeId), orderCreatedAt);
@@ -117,7 +125,8 @@ export async function POST(request:NextRequest) {
    // EPOINT-B1: one PENDING Payment per store order, GOODS ONLY (amount = that store order's subtotal; delivery is never
    // part of an Epoint payment), with the expected split snapshot or the refusal code (lib/payments/store-order-payments.ts,
    // which never throws). Same transaction as the order, so orders stay "Ödəniş gözləyir". Order.total is unchanged.
-   await tx.payment.createMany({data:storeOrderPaymentRows(created.id,created.storeOrders,orderCreatedAt)});
+   // EPOINT-B3: each row also keeps the store's Epoint ID of this moment (Payment.splitUser; NULL when the store has none).
+   await tx.payment.createMany({data:storeOrderPaymentRows(created.id,created.storeOrders,orderCreatedAt,splitUsers)});
    const customer=await tx.user.findUnique({where:{id:user.id},select:{email:true}});
    if(customer)await enqueueEmail(tx,{eventKey:`order-confirmed:${created.id}:${customer.email}`,recipient:customer.email,template:"CUSTOMER_ORDER_CONFIRMED",payload:{orderRef:created.id,total:Number(created.total)}});
    for(const storeOrder of created.storeOrders){
@@ -143,7 +152,7 @@ export async function POST(request:NextRequest) {
   // Retries used up: the same 409 as before (also for the P2010/40001 form, which returned 500 before SCALE-FIX-1).
   if(isOrderSerializationConflict(error))return NextResponse.json({error:"Sifariş zamanı uyğunluq və ya stok məlumatları dəyişdi. Səbəti yeniləyib yenidən cəhd edin.",code:"TRANSACTION_CONFLICT"},{status:409});
   const code=error instanceof Error?error.message:"ERROR";
-  const messages:Record<string,string>={SESSION_EXPIRED:"Sessiya bitib. Yenidən daxil olun.",ADDRESS_INVALID:"Çatdırılma ünvanı tapılmadı və ya şəhər artıq aktiv deyil.",PHONE_INVALID:AZ_PHONE_ERROR,CART_EMPTY:"Səbət boşdur.",STORE_UNAVAILABLE:"Səbətdəki mağazalardan biri hazırda sifariş qəbul etmir. Səbəti yeniləyin.",PRODUCT_UNAVAILABLE:"Məhsul artıq satışda deyil. Səbəti yeniləyin.",VARIANT_INVALID:"Seçilmiş variant artıq mövcud deyil.",PRICE_INVALID:"Məhsulun qiyməti dəyişib və ya yanlışdır. Səbəti yeniləyin.",PRICE_CHANGED:"Məhsulun qiyməti dəyişib. Səbəti və sifariş məbləğini yeniləyin.",STOCK_CHANGED:"Stok dəyişib. Səbəti yeniləyib yenidən yoxlayın.",...ORDER_STOCK_ERROR_MESSAGES};
+  const messages:Record<string,string>={SESSION_EXPIRED:"Sessiya bitib. Yenidən daxil olun.",ADDRESS_INVALID:"Çatdırılma ünvanı tapılmadı və ya şəhər artıq aktiv deyil.",PHONE_INVALID:AZ_PHONE_ERROR,CART_EMPTY:"Səbət boşdur.",[STORE_GOODS_LIMIT_CODE]:storeGoodsLimitMessage(),STORE_UNAVAILABLE:"Səbətdəki mağazalardan biri hazırda sifariş qəbul etmir. Səbəti yeniləyin.",PRODUCT_UNAVAILABLE:"Məhsul artıq satışda deyil. Səbəti yeniləyin.",VARIANT_INVALID:"Seçilmiş variant artıq mövcud deyil.",PRICE_INVALID:"Məhsulun qiyməti dəyişib və ya yanlışdır. Səbəti yeniləyin.",PRICE_CHANGED:"Məhsulun qiyməti dəyişib. Səbəti və sifariş məbləğini yeniləyin.",STOCK_CHANGED:"Stok dəyişib. Səbəti yeniləyib yenidən yoxlayın.",...ORDER_STOCK_ERROR_MESSAGES};
   const status=code==="CART_EMPTY"||code==="STOCK_CHANGED"?409:code==="ADDRESS_INVALID"?404:code==="PHONE_INVALID"?422:code==="SESSION_EXPIRED"?401:code in messages?409:500;
   // SEC-FIX-1 L4: only a known code is sent back; anything else (raw error text) becomes "ERROR".
   const publicCode=publicOrderErrorCode(code,messages);

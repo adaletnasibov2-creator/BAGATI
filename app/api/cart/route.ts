@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { resolvePublicProductEligibility } from "@/lib/store-eligibility";
 import { calculateVariantEffectivePrice } from "@/lib/product-variants";
 import { cartItemAvailability } from "@/lib/cart-item-availability";
+import { readEpointConfig } from "@/lib/payments/epoint-config";
+import { activeStoreGoodsLimit } from "@/lib/payments/store-goods-limit";
 
 export async function GET() {
   const user = await requireRole("CUSTOMER");
@@ -24,7 +26,10 @@ export async function GET() {
   });
   if (!cart) return NextResponse.json({ cart: null });
   const eligibleProductIds = await resolvePublicProductEligibility(cart.items.map((item: any) => item.product));
-  return NextResponse.json({ cart: { ...cart, items: cart.items.map((item: any) => {
+  // EPOINT-B3 (E): only while Epoint is enabled the answer also carries the per-store goods limit (lib/payments/store-goods-limit.ts); with Epoint
+  // off the field is absent and the answer is exactly as before.
+  const storeGoodsLimit = activeStoreGoodsLimit(Boolean(readEpointConfig()));
+  return NextResponse.json({ ...(storeGoodsLimit ? { storeGoodsLimit } : {}), cart: { ...cart, items: cart.items.map((item: any) => {
     const effective = calculateVariantEffectivePrice({ productPrice: item.product.price, productDiscountPrice: item.product.discountPrice, variant: item.variant, promotions: item.product.promotionProducts, storeId: item.product.store.id, now });
     const regular = Number(item.variant?.price ?? item.product.price);
     const priceValid = Number.isFinite(regular) && regular > 0 && effective.unitPrice.gt(0) && effective.unitPrice.lte(effective.basePrice);

@@ -255,8 +255,9 @@ test("(f) migration: additive, idempotent, guarded FK and CHECK, LF, sha256, sor
   assert.doesNotMatch(sql, /ALTER TABLE "(?!VendorApplication")/);
   assert.equal(createHash("sha256").update(raw).digest("hex"), "5578ab257400f5bf4023272366817826289b5e1c8b34c9af22658fc7679012fa");
   const folders = readdirSync(join(root, "prisma/migrations")).filter((name) => /^\d{14}_/.test(name)).sort();
-  assert.equal(folders.at(-1), "20261201090000_vendor_application_business");
-  assert.equal(folders.at(-2), "20261130180000_payment_store_order");
+  // Right after the previous migration (a later task may add migrations after it: EPOINT-B3 did).
+  const index = folders.indexOf("20261201090000_vendor_application_business");
+  assert.equal(folders[index - 1], "20261130180000_payment_store_order");
 });
 
 // ---------------------------------------------------------------- (g) texts

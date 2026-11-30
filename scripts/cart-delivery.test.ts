@@ -144,7 +144,10 @@ test("cart page: per-store delivery block with the checkout's texts; summary Ara
   for (const text of ['"PULSUZ"', "₼ və yuxarı sifarişlərdə çatdırılma pulsuzdur.", "Mağaza cəmi:", "Çatdırılma"]) assert.ok(form.includes(text), text);
   assert.match(read("components/cart-summary.tsx"), /<dt>Ara cəm<\/dt>[\s\S]*<dt>Çatdırılma<\/dt>/);
   // Ordering stays blocked by unavailable items.
-  assert.match(cart, /const canCheckout = \(cart\?\.items \?\? \[\]\)\.every\(item => item\.purchasable && item\.available >= item\.quantity\);/);
+  // EPOINT-B3 (E): the same condition, now named itemsOrderable; canCheckout also needs every store group within the
+  // Epoint limit (only while Epoint is enabled).
+  assert.match(cart, /const itemsOrderable = \(cart\?\.items \?\? \[\]\)\.every\(item => item\.purchasable && item\.available >= item\.quantity\);/);
+  assert.match(cart, /const canCheckout = itemsOrderable && !overLimit;/);
 });
 
 test("checkout: the cart's item notes, confirm disabled while any item is unavailable, 'Səbətə keç' also for STORE_UNAVAILABLE", () => {
@@ -155,7 +158,8 @@ test("checkout: the cart's item notes, confirm disabled while any item is unavai
   assert.match(form, /const CART_PROBLEM_CODES=\[\.\.\.ORDER_STOCK_ERROR_CODES,"STORE_UNAVAILABLE","PRODUCT_UNAVAILABLE","VARIANT_INVALID"\];/);
   assert.match(form, /if\(CART_PROBLEM_CODES\.includes\(data\.code\)\)\{setStockProblem\(true\);router\.refresh\(\)\}/);
   assert.match(form, /\{item\.unavailableReason&&<small data-checkout-item-unavailable="" className="block text-xs font-medium text-danger">\{item\.unavailableReason\}<\/small>\}/);
-  assert.match(form, /disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\}/);
+  // EPOINT-B3 (E): one more condition (a store group above the Epoint limit, only while Epoint is enabled).
+  assert.match(form, /disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\|\|overGoodsLimit\}/);
   assert.match(form, /\{hasUnavailable&&<div className="mt-3"><p role="alert"[^>]*>Mövcud olmayan və ya stoku dəyişmiş məhsulları silin və ya miqdarını yeniləyin\.<\/p><Link href="\/cart"[^>]*>Səbətə keç<\/Link><\/div>\}/);
   // Order creation, its codes and messages are untouched.
   const route = read("app/api/orders/route.ts");

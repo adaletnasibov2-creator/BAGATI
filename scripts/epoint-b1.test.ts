@@ -35,6 +35,7 @@ test("(a) single store: one PENDING row, amount = goods, split = goods minus com
   assert.deepEqual({ ...row, amount: row.amount.toFixed(2) }, {
     orderId: "order-1", storeOrderId: "so-1", status: "PENDING", currency: "AZN", amount: "103.99",
     sellerAmount: "93.59", platformAmount: "10.40", commissionRateSnapshot: "0.1", splitRefusal: null, createdAt: AT,
+    splitUser: null, // EPOINT-B3: the store's Epoint ID snapshot (none given here)
   });
   assert.ok(D(row.sellerAmount!).add(row.platformAmount!).eq(row.amount), "seller + platform = payment amount");
   assert.ok(D(row.commissionRateSnapshot!).eq("0.1000"));
@@ -127,7 +128,7 @@ test("(a) the row builder is pure and reads goods only: no delivery, no order to
     assert.ok(!code.includes(forbidden), `store-order-payments.ts must not contain ${forbidden}`);
   }
   assert.doesNotMatch(code, /\btotal\b|\.total\b/i, "the order total is never read");
-  assert.deepEqual([...code.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["@/lib/payments/split-math"]);
+  assert.deepEqual([...code.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["@/lib/payments/split-math", "@/lib/store-epoint-id"]); // EPOINT-B3: + the pure Epoint ID format check
 });
 
 // ---------------------------------------------------------------- (b) order creation
@@ -137,7 +138,8 @@ test("(b) order creation: no whole-order Payment any more; one createMany of per
   assert.doesNotMatch(route, /payments:\{create:/, "the single whole-order Payment (amount = total) is gone");
   assert.doesNotMatch(route, /amount:total/);
   assert.equal(route.match(/tx\.payment\./g)?.length, 1);
-  assert.equal(route.match(/await tx\.payment\.createMany\(\{data:storeOrderPaymentRows\(created\.id,created\.storeOrders,orderCreatedAt\)\}\);/g)?.length, 1);
+  // EPOINT-B3: the row builder also gets the stores' Epoint IDs (splitUsers).
+  assert.equal(route.match(/await tx\.payment\.createMany\(\{data:storeOrderPaymentRows\(created\.id,created\.storeOrders,orderCreatedAt,splitUsers\)\}\);/g)?.length, 1);
   assert.match(route, /import \{ storeOrderPaymentRows \} from "@\/lib\/payments\/store-order-payments";/);
   // Inside the transaction: after the order is created (store orders with their snapshotted commission rate exist),
   // before the customer e-mail is queued and before the transaction options.
@@ -265,11 +267,12 @@ test("(c) settlement: a legacy payment is settled as before; a per-store payment
   assert.deepEqual([w.payments.get("pay-a")!.status, w.payments.get("pay-b")!.status], ["PENDING", "PENDING"]);
 });
 
-test("(c) reconcile: a per-store order answers its stored status without asking Epoint; a legacy one still asks", async () => {
+test("(c) reconcile: a per-store order that was never started answers its stored status without asking Epoint; a legacy one still asks", async () => {
   const w = world(), t = transport();
   const { reconcileOwnedOrder } = await checkoutWith(w);
-  // Even with a (hypothetical) provider reference on a per-store payment, the whole-order flow does not call Epoint.
-  w.payments.get("pay-b")!.providerReference = "te_x";
+  // EPOINT-B3: a per-store payment WITH an accepted try is now asked about on its own (scripts/epoint-b3.test.ts, (g));
+  // without one nothing is sent to Epoint and nothing is written, as before.
+  (w.prisma.payment as unknown as { findMany: unknown }).findMany = async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ status: w.payments.get(id)!.status }));
   assert.deepEqual(await silent(() => reconcileOwnedOrder("customer-1", "split", t.run)), { ok: true, status: "PENDING" });
   assert.deepEqual([t.calls, w.writes], [[], []]);
   w.payments.get("pay-legacy")!.providerReference = "te_1";

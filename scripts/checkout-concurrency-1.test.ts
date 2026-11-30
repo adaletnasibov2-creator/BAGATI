@@ -61,7 +61,7 @@ test("I4: one order with one store order per store, created in the same transact
   // EPOINT-B1: was one whole-order Payment nested in order.create (amount = total). Now one PENDING Payment per store
   // order (goods only), written right after the order in the SAME transaction; the intent is unchanged.
   assert.doesNotMatch(tx, /payments:\{create:/);
-  assert.match(tx, /await tx\.payment\.createMany\(\{data:storeOrderPaymentRows\(created\.id,created\.storeOrders,orderCreatedAt\)\}\);/, "orders stay 'Ödəniş gözləyir'");
+  assert.match(tx, /await tx\.payment\.createMany\(\{data:storeOrderPaymentRows\(created\.id,created\.storeOrders,orderCreatedAt,splitUsers\)\}\);/, "orders stay 'Ödəniş gözləyir'"); // EPOINT-B3: + the stores' Epoint IDs
 });
 
 test("I6: rate limits and the AZ mobile phone rule are unchanged and stay outside / before the stock step", () => {

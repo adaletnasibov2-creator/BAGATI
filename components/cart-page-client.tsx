@@ -11,6 +11,7 @@ import { cx, focusRing } from "@/components/ui/cx";
 import { centsToFixed, lineTotalCents, remainingForFreeDeliveryCents, showFreeDeliveryThresholdNote, storeDeliveryCents, type StoreDeliveryCents } from "@/lib/delivery-cents";
 import { notifyCartChanged } from "@/lib/cart-events";
 import { formatPrice } from "@/lib/price";
+import { isOverStoreGoodsLimitCents, storeGoodsLimitMessage } from "@/lib/payments/store-goods-limit";
 
 type CartItem = {
   id: string; productId: string; variantId: string | null; quantity: number;
@@ -27,12 +28,15 @@ const money = (value: number) => formatPrice(value);
 
 export function CartPageClient() {
   const [cart, setCart] = useState<Cart>(null), [loading, setLoading] = useState(true), [error, setError] = useState(""), [busy, setBusy] = useState<string | null>(null);
+  // EPOINT-B3 (E): the per-store goods limit, sent by /api/cart only while Epoint is enabled (otherwise null: no limit, no text).
+  const [goodsLimit, setGoodsLimit] = useState<string | null>(null);
   async function load() {
     setLoading(true); setError("");
     try {
       const response = await fetch("/api/cart", { cache: "no-store" }), data = await response.json();
       if (response.status === 401) { location.assign(`/login?next=${encodeURIComponent("/cart")}`); return; }
       if (!response.ok) throw new Error(data.error || "Səbət yüklənmədi.");
+      setGoodsLimit(typeof data.storeGoodsLimit === "string" ? data.storeGoodsLimit : null);
       setCart(data.cart); notifyCartChanged(Array.isArray(data.cart?.items) ? data.cart.items.length : 0);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Səbət yüklənmədi."); }
     finally { setLoading(false); }
@@ -49,7 +53,9 @@ export function CartPageClient() {
   const subtotalCents = groups.reduce((sum, group) => sum + group.delivery.subtotalCents, 0);
   const deliveryCents = groups.reduce((sum, group) => sum + group.delivery.deliveryFeeCents, 0);
   const totalCents = subtotalCents + deliveryCents;
-  const canCheckout = (cart?.items ?? []).every(item => item.purchasable && item.available >= item.quantity);
+  const itemsOrderable = (cart?.items ?? []).every(item => item.purchasable && item.available >= item.quantity);
+  const overLimit = groups.some(group => isOverStoreGoodsLimitCents(group.delivery.subtotalCents, goodsLimit));
+  const canCheckout = itemsOrderable && !overLimit;
 
   async function update(item: CartItem, quantity?: number) {
     setBusy(item.id); setError("");
@@ -103,6 +109,7 @@ export function CartPageClient() {
             <div className="hidden items-center gap-4 sm:flex"><QuantityControl item={item} available={available} busy={busy === item.id} onUpdate={update}/><span className="w-28 text-right font-semibold text-fg">{money(current * item.quantity)}</span><RemoveButton item={item} busy={busy === item.id} onUpdate={update}/></div>
           </li>;
         })}</ul>
+        {goodsLimit && isOverStoreGoodsLimitCents(group.delivery.subtotalCents, goodsLimit) && <p data-cart-store-over-limit="" role="alert" className="border-t border-line bg-danger-subtle px-5 py-3 text-sm font-medium text-danger">{storeGoodsLimitMessage(goodsLimit)}</p>}
         {/* Delivery of this store: the checkout's texts and numbers (the fee, or none once the store's own threshold is reached). */}
         <div data-cart-store-delivery="" className="border-t border-line bg-surface-page px-5 py-4 text-sm">
           <div className="flex justify-between gap-3 text-fg-secondary"><span>Çatdırılma</span><b className="text-fg">{group.delivery.freeDelivery ? "PULSUZ" : money(group.delivery.deliveryFeeCents / 100)}</b></div>
@@ -121,7 +128,7 @@ export function CartPageClient() {
             <div className="flex justify-between gap-3 border-t border-line pt-4 text-lg font-semibold text-fg"><dt>Cəmi</dt><dd>{money(totalCents / 100)}</dd></div>
           </dl>
           <Link aria-disabled={!canCheckout} href={canCheckout ? "/checkout" : "/cart"} className={`mt-5 ${buttonClass({ size: "lg", fullWidth: true })}`} onClick={event => { if (!canCheckout) event.preventDefault(); }}>Sifarişi rəsmiləşdir</Link>
-          {!canCheckout && <p role="alert" className="mt-2 text-xs font-medium text-danger">Mövcud olmayan və ya stoku dəyişmiş məhsulları silin və ya miqdarını yeniləyin.</p>}
+          {!itemsOrderable && <p role="alert" className="mt-2 text-xs font-medium text-danger">Mövcud olmayan və ya stoku dəyişmiş məhsulları silin və ya miqdarını yeniləyin.</p>}
           <Link href="/products" className={cx("mt-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium text-fg-secondary hover:text-primary", focusRing)}>Alış-verişə davam et</Link>
         </section>
         <div className="rounded-card bg-surface-sunken p-5 text-sm leading-6 text-fg-secondary">Səbətdəki məhsullar fərqli mağazalara aid ola bilər. Hər mağaza öz məhsullarını ayrıca hazırlayır.</div>

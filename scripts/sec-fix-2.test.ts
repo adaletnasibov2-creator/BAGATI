@@ -85,6 +85,8 @@ const CAPPED: Array<[string, number]> = [
   ["app/api/vendor/[storeId]/[section]/route.ts", 2], ["app/api/vendor/[storeId]/assets/route.ts", 1], ["app/api/vendor/[storeId]/campaigns/route.ts", 2],
   ["app/api/vendor/[storeId]/cancellation-requests/[requestId]/route.ts", 1], ["app/api/vendor/[storeId]/inquiries/route.ts", 1],
   ["app/api/vendor/[storeId]/products/[productId]/route.ts", 1], ["app/api/vendor/[storeId]/products/route.ts", 1], ["app/api/vendor/[storeId]/returns/route.ts", 1],
+  // PUSH-1: subscribe/unsubscribe share one capped reader (POST and DELETE).
+  ["app/api/vendor/[storeId]/push/route.ts", 1],
   ["app/api/vendor/stores/route.ts", 1], ["lib/admin-category-route.ts", 1], ["lib/email-verification-route.ts", 1], ["lib/google-complete-register.ts", 1],
 ];
 
@@ -115,7 +117,7 @@ test("L6 inventory: every route from the inventory reads its body through the ca
 
 test("L6 caps per route match the inventory (never below what the UI sends)", () => {
   const limitOf = (path: string) => [...read(path).matchAll(/readJsonCapped\((?:request|req), ?([^)]+)\)/g)].map(m => m[1].trim());
-  for (const path of ["app/api/auth/login/route.ts", "app/api/auth/register/route.ts", "app/api/cart/items/route.ts", "app/api/payments/epoint/reconcile/route.ts", "app/api/account/addresses/route.ts"]) {
+  for (const path of ["app/api/auth/login/route.ts", "app/api/auth/register/route.ts", "app/api/cart/items/route.ts", "app/api/payments/epoint/reconcile/route.ts", "app/api/account/addresses/route.ts", "app/api/vendor/[storeId]/push/route.ts"]) {
     assert.deepEqual(limitOf(path), ["JSON_BODY_LIMITS.small"], path);
   }
   for (const path of ["app/api/orders/route.ts", "app/api/support/route.ts", "app/api/vendor/stores/route.ts"]) assert.deepEqual(limitOf(path), ["JSON_BODY_LIMITS.medium"], path);

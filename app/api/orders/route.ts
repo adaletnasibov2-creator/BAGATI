@@ -11,6 +11,7 @@ import { readOrderCoordinates } from "@/lib/delivery-location";
 import { calculateVariantEffectivePrice, orderVariantSnapshot, quantityAfterSale, resolveVariantInventory } from "@/lib/product-variants";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { queueSellerNewOrderEmails, type SellerOrderEmailOrder } from "@/lib/seller-order-emails";
+import { scheduleNewOrderPushes } from "@/lib/seller-push-runtime";
 import { stockAlertCrossing, stockAlertNotification, VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
 import { listCustomerOrderPage, parseCustomerOrderPageSize } from "@/lib/customer-order-pagination";
 import { commissionRatesForNewOrder } from "@/lib/order-commission";
@@ -125,6 +126,9 @@ export async function POST(request:NextRequest) {
   // SELLER_NEW_ORDER emails (SELLER-ALERTS): queued AFTER the commit and not awaited, so queuing can never fail, roll
   // back or slow the order. Best effort, one row per StoreOrder per recipient (lib/seller-order-emails.ts).
   void queueSellerNewOrderEmails(prisma,order as SellerOrderEmailOrder).catch(()=>undefined);
+  // PUSH-1: phone/desktop push "Yeni sifariş" per store order, also after the commit: returns at once, never throws,
+  // does nothing while the VAPID settings are missing (lib/seller-push-runtime.ts).
+  scheduleNewOrderPushes(order as SellerOrderEmailOrder);
   // PHONE-REQUIRED-1: the order phone goes to the profile (empty or invalid profile phone only). Best-effort, after the commit.
   const orderPhone=normalizeAzMobilePhone((order as {addressSnapshot?:{phone?:string}|null}).addressSnapshot?.phone);
   if(orderPhone){try{await rememberOrderPhone(prisma,user.id,orderPhone)}catch(error){console.error(`profile phone not remembered (${error instanceof Error?error.name:"unknown"})`)}}

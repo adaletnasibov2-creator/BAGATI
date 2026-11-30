@@ -14,7 +14,8 @@ export type EpointConfig = {
 /** Epoint's documented split endpoint; EPOINT_SPLIT_REQUEST_URL replaces it (same rules as the other URLs). */
 export const EPOINT_SPLIT_REQUEST_URL_DEFAULT = "https://epoint.az/api/1/split-request";
 
-function httpsEndpoint(value: string | undefined, environment: EpointEnvironment) {
+/** Exported for lib/payments/epoint-readiness.ts (EPOINT-D); the same rule decides whether payments are enabled. */
+export function httpsEndpoint(value: string | undefined, environment: EpointEnvironment) {
   if (!value?.trim()) return null;
   try {
     const url = new URL(value.trim());

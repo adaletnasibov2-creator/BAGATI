@@ -16,6 +16,7 @@ import { addressFormOpenInitially, defaultCheckoutCityId } from "@/lib/checkout-
 import { AZ_PHONE_ERROR, normalizeAzMobilePhone } from "@/lib/az-phone";
 import { formatPrice } from "@/lib/price";
 import { storeGoodsLimitMessage } from "@/lib/payments/store-goods-limit";
+import { startStoreOrderPayment, STORE_ORDER_PAY_TEXT } from "@/lib/payments/store-order-pay";
 
 const TERMS_ERROR="Sifarişi tamamlamaq üçün İstifadə şərtləri və Məxfilik siyasəti ilə razılığınızı təsdiqləyin.";
 // CART-DELIVERY: refusals about an item that can no longer be ordered also offer the "Səbətə keç" link (codes and
@@ -50,12 +51,16 @@ export function CheckoutForm({addresses:initialAddresses,cities,stores,subtotal,
  const overGoodsLimit=Boolean(goodsLimit)&&stores.some(store=>store.overGoodsLimit);
  async function placeOrder(){setError("");setStockProblem(false);if(!selected){setError("Çatdırılma ünvanı seçin.");return}const chosen=addresses.find(row=>row.id===selected);if(chosen&&!normalizeAzMobilePhone(chosen.phone)){fixAddressPhone(chosen);return}if(termsRequired&&!acceptTerms){setTermsError(TERMS_ERROR);document.getElementById("checkout-accept-terms")?.focus();return}setBusy(true);try{const expectedPrices=stores.flatMap(store=>store.items.map(item=>({cartItemId:item.id,unitPrice:item.unitPrice})));const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({addressId:selected,latitude:location?.latitude??null,longitude:location?.longitude??null,expectedPrices,...(termsRequired&&acceptTerms?{acceptTerms:true}:{})})});const data=await response.json();if(!response.ok){if(data.code==="PRICE_CHANGED")router.refresh();if(CART_PROBLEM_CODES.includes(data.code)){setStockProblem(true);router.refresh()}if(data.code==="PHONE_INVALID"&&chosen){fixAddressPhone(chosen);return}if(data.code==="TERMS_REQUIRED"){setTermsRequired(true);setAcceptTerms(false);setTermsError(data.error||TERMS_ERROR);return}throw new Error(data.error||"Sifariş yaradılmadı.")}setTermsRequired(false);
  if(!epointEnabled){router.push("/orders/"+data.order.id);router.refresh();return}
+ // EPOINT-C2 (Epoint enabled only): the customer pays each store separately. An order from ONE store starts that store
+ // order's payment at once (the server names it in `payStoreOrderId`) and goes to the bank page; an order from several
+ // stores, or a start that did not work, goes to the order page, where each store order has its own "Ödəniş et" button.
+ const payStoreOrderId=typeof data.order.payStoreOrderId==="string"?data.order.payStoreOrderId:null;
+ if(!payStoreOrderId){router.push("/orders/"+data.order.id);router.refresh();return}
  setPaymentState("Epoint səhifəsinə yönləndirilir");
- const payment=await fetch("/api/payments/epoint/initiate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:data.order.id})});
- const paymentData=await payment.json();
- if(payment.ok&&typeof paymentData.redirectUrl==="string"){window.location.assign(paymentData.redirectUrl);return}
- setPaymentState(paymentData.code==="ALREADY_STARTED"?"Ödəniş artıq başladılıb":"Ödəniş başladılmadı");
- router.push("/orders/"+data.order.id+"?payment=return");router.refresh();
+ const started=await startStoreOrderPayment(payStoreOrderId);
+ if(started.ok){window.location.assign(started.redirectUrl);return}
+ setPaymentState(STORE_ORDER_PAY_TEXT.notStarted);
+ router.push("/orders/"+data.order.id);router.refresh();
  }catch(reason){setError(reason instanceof Error?reason.message:"Sifariş yaradılmadı.")}finally{setBusy(false)}}
  return <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start"><div className="min-w-0 space-y-6">
   <section data-checkout-section="" className="rounded-card border border-line bg-white p-5 sm:p-7"><p className="text-kicker uppercase text-gold-700">1-ci addım · Sifariş məhsulları</p><h2 className="mt-2 font-display text-h3 text-fg">{stores.length} mağazadan {stores.reduce((sum,s)=>sum+s.items.length,0)} məhsul</h2><div className="mt-4 divide-y divide-line">{stores.map(store=><div key={store.id} className="py-3"><div className="font-semibold text-fg">{store.name}</div>{goodsLimit&&store.overGoodsLimit&&<p data-checkout-store-over-limit="" role="alert" className="mt-2 rounded-control bg-danger-subtle px-3 py-2 text-sm font-medium text-danger">{storeGoodsLimitMessage(goodsLimit)}</p>}{store.items.map(item=><div key={item.id} className="mt-2 flex justify-between gap-3 text-sm text-fg-secondary"><span className="min-w-0 break-words">{item.name} · {item.quantity}{item.campaignName&&<small className="block text-xs font-medium text-gold-700">Kampaniya · {item.campaignName}</small>}{item.unavailableReason&&<small data-checkout-item-unavailable="" className="block text-xs font-medium text-danger">{item.unavailableReason}</small>}</span><span className="shrink-0 text-right font-medium text-fg">{formatPrice(item.lineTotal)}{item.basePrice>item.unitPrice&&<small className="block text-xs font-normal text-fg-muted line-through">{formatPrice(item.basePrice*item.quantity)}</small>}</span></div>)}</div>)}</div></section>

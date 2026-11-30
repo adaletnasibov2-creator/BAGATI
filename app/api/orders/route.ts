@@ -147,6 +147,8 @@ export async function POST(request:NextRequest) {
   const orderPhone=normalizeAzMobilePhone((order as {addressSnapshot?:{phone?:string}|null}).addressSnapshot?.phone);
   if(orderPhone){try{await rememberOrderPhone(prisma,user.id,orderPhone)}catch(error){console.error(`profile phone not remembered (${error instanceof Error?error.name:"unknown"})`)}}
   // Only the order id goes back to the browser: `order` still holds seller data (account email) used above.
+  // EPOINT-C2: while Epoint is enabled and the order has exactly one store order, also that store order's id, so the
+  // checkout can start its payment at once (decided inside lib/order-create-response.ts). Epoint off: unchanged.
   return NextResponse.json(orderCreateResponse(order as SellerOrderEmailOrder),{status:201});
  }catch(error){
   // Retries used up: the same 409 as before (also for the P2010/40001 form, which returned 500 before SCALE-FIX-1).

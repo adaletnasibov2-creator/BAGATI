@@ -31,6 +31,9 @@ const valid = {
   sellerType: "INDIVIDUAL_ENTREPRENEUR",
   legalName: "Aysel Məmmədova",
   voen: "1234 567 892",
+  // SELLER-APPLY-1: required on new applications.
+  businessCategoryId: "cat-1",
+  businessDescription: "Əl işi zərgərlik məhsulları satıram.",
   acceptSellerTerms: true,
 };
 

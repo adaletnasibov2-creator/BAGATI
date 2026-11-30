@@ -138,7 +138,9 @@ test("legal acceptance Phase B: register (new + resume), checkout gate, seller g
       const { enqueueEmail } = await import("../lib/email-outbox");
       // A tagged, valid VÖEN (10 digits, last digit 1 or 2) that no other fixture uses.
       const voen = `9${String(parseInt(tag.slice(0, 7), 16) % 100000000).padStart(8, "0")}1`;
-      const data = sellerApplicationInputSchema.parse({ displayName: "Fixture", phone: "055 123 45 67", sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Fixture Seller", voen, acceptSellerTerms: true });
+      // SELLER-APPLY-1: new applications need an active top-level category and a description.
+      const category = await prisma.category.create({ data: { name: `LAB kateqoriya ${tag}`, slug: `lab-cat-${tag}`, isActive: true } });
+      const data = sellerApplicationInputSchema.parse({ displayName: "Fixture", phone: "055 123 45 67", sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Fixture Seller", voen, businessCategoryId: category.id, businessDescription: "Fixture: əl işi məhsulları satırıq.", acceptSellerTerms: true });
       const application = await submitSellerApplication(prisma, { userId: applicant.id, data, enqueue: (tx, email) => enqueueEmail(tx, email) });
       const found = await rows(applicant.id);
       assert.deepEqual(found.map((r) => [r.document, r.version, r.source, r.vendorApplicationId]), [["SELLER_TERMS", LEGAL_VERSIONS.SELLER_TERMS, "SELLER_APPLICATION", application.id]]);
@@ -152,6 +154,7 @@ test("legal acceptance Phase B: register (new + resume), checkout gate, seller g
       await prisma.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined);
     }
     await prisma.emailOutbox.deleteMany({ where: { recipient: { endsWith: `-${tag}@verify.invalid` } } }).catch(() => undefined);
+    await prisma.category.deleteMany({ where: { slug: `lab-cat-${tag}` } }).catch(() => undefined);
     await prisma.$disconnect();
   }
 });

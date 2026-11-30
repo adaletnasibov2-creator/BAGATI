@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/admin-ui/empty-state";
 import { AdminListToolbar } from "@/components/admin-list-toolbar";
 import { PageHeader } from "@/components/admin-ui/page-header";
 import { buttonClass, focusRing, inputClass } from "@/components/admin-ui/styles";
-import { maskVoen, SELLER_APPLICATION_SOURCE_LABELS, SELLER_APPLICATION_STATUS_LABELS, SELLER_TYPE_LABELS } from "@/lib/seller-application";
+import { maskVoen, SELLER_APPLICATION_BUSINESS_TEXT as BUSINESS, SELLER_APPLICATION_SOURCE_LABELS, SELLER_APPLICATION_STATUS_LABELS, SELLER_TYPE_LABELS } from "@/lib/seller-application";
 import { listSellerApplications, SELLER_APPLICATION_PAGE_SIZE, type SellerApplicationListFilters } from "@/lib/seller-application-service";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +58,7 @@ export default async function AdminSellerApplicationsPage({ searchParams }: { se
               <div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold text-fg">{row.displayName}</p><StatusBadge status={row.status} /></div>
               <p className="mt-1 break-all text-sm text-fg-secondary">{row.user.email}</p>
               <p className="mt-2 text-xs text-fg-secondary">{formatBakuDateTime(row.createdAt)} · VÖEN {maskVoen(row.voenNormalized)}</p>
+              <p data-application-category="" className="mt-1 break-words text-xs text-fg-secondary">{BUSINESS.adminCategory}: {row.businessCategoryName || "—"}</p>
               {row.duplicateVoen && <p className="mt-2 text-xs font-medium text-amber-800">VÖEN başqa yerdə də var</p>}
             </Link>
           </li>)}</ul>
@@ -68,7 +69,8 @@ export default async function AdminSellerApplicationsPage({ searchParams }: { se
               </thead>
               <tbody className="divide-y divide-line">{result.rows.map((row) => <tr key={row.id} className="align-top transition-colors hover:bg-surface-page motion-reduce:transition-none">
                 <td className="px-4 py-3.5"><Link className={`rounded font-semibold text-primary underline-offset-2 hover:underline ${focusRing}`} href={`/admin/seller-applications/${row.id}`}>{row.user.email}</Link></td>
-                <td className="px-4 py-3.5">{row.displayName}</td>
+                {/* SELLER-APPLY-1: the category as a second line (an extra column pushed the date out of view at 1280 px). */}
+                <td className="px-4 py-3.5">{row.displayName}<span data-application-category="" className="mt-0.5 block text-xs text-fg-secondary">{BUSINESS.adminCategory}: {row.businessCategoryName || "—"}</span></td>
                 <td className="px-4 py-3.5">{row.sellerType ? SELLER_TYPE_LABELS[row.sellerType] : "—"}</td>
                 <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs">{maskVoen(row.voenNormalized)}{row.duplicateVoen && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 font-sans text-[11px] font-medium text-amber-800" title="Bu VÖEN başqa satıcıda və ya açıq müraciətdə var">təkrar</span>}</td>
                 <td className="px-4 py-3.5 text-xs text-fg-secondary">{SELLER_APPLICATION_SOURCE_LABELS[row.source]}</td>

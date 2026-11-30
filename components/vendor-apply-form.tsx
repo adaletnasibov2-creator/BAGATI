@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { parseVoen, VOEN_ADMIN_NOTE, VOEN_HELP } from "@/lib/voen";
 import { useRouter } from "next/navigation";
-import { SELLER_APPLICATION_RULES } from "@/lib/seller-application";
+import { SELLER_APPLICATION_BUSINESS_TEXT as BUSINESS, SELLER_APPLICATION_RULES } from "@/lib/seller-application";
 import { firstInvalidField, sellerApplicationFieldErrors, type SellerApplicationField, type SellerApplicationFieldErrors } from "@/lib/seller-application-form";
 import { LegalConsentCheckbox, SELLER_CONSENT_PARTS } from "@/components/legal-consent-checkbox";
 import { Input, Select, controlClass } from "@/components/ui/field";
@@ -18,7 +18,13 @@ export type VendorApplyDefaults = {
   voen: string;
   legalAddress: string;
   plannedStoreName: string;
+  /** SELLER-APPLY-1: a previous application's category (only when it is still offered) and description. */
+  businessCategoryId: string;
+  businessDescription: string;
 };
+
+/** SELLER-APPLY-1: the active top-level categories offered in "Nə satırsınız?", in their display order. */
+export type VendorApplyCategory = { id: string; name: string };
 
 /** Element id of each field; the consent box keeps its existing id. */
 const fieldId = (field: SellerApplicationField) => field === "acceptSellerTerms" ? "vendor-apply-accept-terms" : `vendor-apply-${field}`;
@@ -40,13 +46,14 @@ function SectionCard({ id, title, children }: { id: string; title: string; child
  * Which fields are required is decided by the server schema (lib/seller-application.ts); the browser runs the same
  * schema only to show the errors next to the fields before sending (lib/seller-application-form.ts).
  */
-export default function VendorApplyForm({ defaults }: { defaults: VendorApplyDefaults }) {
+export default function VendorApplyForm({ defaults, categories }: { defaults: VendorApplyDefaults; categories: VendorApplyCategory[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<SellerApplicationFieldErrors>({});
   const [sellerType, setSellerType] = useState(defaults.sellerType);
   const [note, setNote] = useState("");
+  const [description, setDescription] = useState(defaults.businessDescription);
   const [voen, setVoen] = useState(defaults.voen);
   const [voenTouched, setVoenTouched] = useState(false);
   const [voenServerError, setVoenServerError] = useState("");
@@ -74,6 +81,12 @@ export default function VendorApplyForm({ defaults }: { defaults: VendorApplyDef
       if (!response.ok && result.field === "voen" && result.error) {
         setVoenServerError(result.error); setBusy(false);
         document.getElementById(fieldId("voen"))?.focus();
+        return;
+      }
+      // SELLER-APPLY-1: 422 CATEGORY (the category was deactivated meanwhile): its text goes under the category select.
+      if (!response.ok && result.field === "businessCategoryId" && result.error) {
+        setErrors((current) => ({ ...current, businessCategoryId: result.error })); setBusy(false);
+        document.getElementById(fieldId("businessCategoryId"))?.focus();
         return;
       }
       if (!response.ok) throw new Error(result.error || "Müraciəti göndərmək mümkün olmadı.");
@@ -109,6 +122,17 @@ export default function VendorApplyForm({ defaults }: { defaults: VendorApplyDef
         {voenServerError && <span id="voen-server-error" role="alert" className="text-sm font-medium text-danger">{voenServerError}</span>}
       </div>
       <Input id={fieldId("phone")} name="phone" type="tel" inputMode="tel" required maxLength={40} defaultValue={defaults.phone} autoComplete="tel" placeholder="+994 55 123 45 67" className="content-start" label={<>Telefon<Required/></>} error={fieldError("phone")}/>
+      {/* SELLER-APPLY-1: what the applicant sells (both required; the server checks them again). */}
+      <Select id={fieldId("businessCategoryId")} name="businessCategoryId" required defaultValue={defaults.businessCategoryId} className="md:col-span-2" label={<>{BUSINESS.categoryLabel}<Required/></>} error={fieldError("businessCategoryId")}>
+        <option value="">{BUSINESS.categoryPlaceholder}</option>
+        {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+      </Select>
+      <div className="grid gap-1.5 md:col-span-2">
+        <label htmlFor={fieldId("businessDescription")} className="text-sm font-medium text-fg">{BUSINESS.descriptionLabel}<Required/></label>
+        <textarea id={fieldId("businessDescription")} name="businessDescription" required rows={3} minLength={SELLER_APPLICATION_RULES.businessDescriptionMin} maxLength={SELLER_APPLICATION_RULES.businessDescriptionMax} value={description} onChange={(event) => setDescription(event.target.value)} aria-invalid={fieldError("businessDescription") ? true : undefined} aria-describedby={cx("vendor-apply-description-hint", fieldError("businessDescription") && "vendor-apply-businessDescription-error")} className={cx(controlClass(Boolean(fieldError("businessDescription"))), "min-h-28 resize-y")}/>
+        <span id="vendor-apply-description-hint" className="text-xs text-fg-muted">{BUSINESS.descriptionHint} · {description.trim().length} / {SELLER_APPLICATION_RULES.businessDescriptionMax}</span>
+        {fieldError("businessDescription") && <p id="vendor-apply-businessDescription-error" role="alert" className="text-sm font-medium text-danger">{fieldError("businessDescription")}</p>}
+      </div>
     </SectionCard>
 
     <SectionCard id="vendor-apply-section-more" title="Əlavə məlumat">

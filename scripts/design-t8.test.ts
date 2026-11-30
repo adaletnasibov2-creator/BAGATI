@@ -15,7 +15,7 @@ import { sellerApplicationTone } from "../lib/vendor-status-tone";
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
-const valid = { sellerType: "INDIVIDUAL_ENTREPRENEUR", displayName: "Aysel Zərgərlik", legalName: "Aysel Məmmədova", voen: "1234567892", phone: "055 123 45 67", legalAddress: "", plannedStoreName: "", applicantNote: "", acceptSellerTerms: true };
+const valid = { sellerType: "INDIVIDUAL_ENTREPRENEUR", displayName: "Aysel Zərgərlik", legalName: "Aysel Məmmədova", voen: "1234567892", phone: "055 123 45 67", legalAddress: "", plannedStoreName: "", applicantNote: "", businessCategoryId: "cat-1", businessDescription: "Əl işi zərgərlik məhsulları satıram.", acceptSellerTerms: true };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Required / optional: decided by the server schema only
@@ -28,6 +28,9 @@ test("inline errors come from the server schema: what the API rejects, with its 
     legalName: "Hüquqi adı yazın.",
     voen: VOEN_MESSAGES.EMPTY,
     phone: AZ_PHONE_ERROR,
+    // SELLER-APPLY-1: the two new required fields.
+    businessCategoryId: "Kateqoriya seçin.",
+    businessDescription: "İşiniz haqqında ən azı 20 simvol yazın.",
     acceptSellerTerms: SELLER_APPLICATION_MESSAGES.sellerTerms,
   });
   assert.equal(firstInvalidField(empty), "displayName", "focus goes to the first invalid field in page order");
@@ -36,7 +39,7 @@ test("inline errors come from the server schema: what the API rejects, with its 
   // A registered company must give the legal address (server superRefine).
   assert.deepEqual(sellerApplicationFieldErrors({ ...valid, sellerType: "REGISTERED_COMPANY" }), { legalAddress: SELLER_APPLICATION_MESSAGES.legalAddress });
   assert.deepEqual(sellerApplicationFieldErrors({ ...valid, sellerType: "REGISTERED_COMPANY", legalAddress: "Bakı, Nizami küç. 10" }), {});
-  assert.deepEqual([...SELLER_APPLICATION_FIELDS], ["sellerType", "displayName", "legalName", "voen", "phone", "legalAddress", "plannedStoreName", "applicantNote", "acceptSellerTerms"]);
+  assert.deepEqual([...SELLER_APPLICATION_FIELDS], ["sellerType", "displayName", "legalName", "voen", "phone", "businessCategoryId", "businessDescription", "legalAddress", "plannedStoreName", "applicantNote", "acceptSellerTerms"]);
   // The helper reads the same schema object as the API route.
   assert.match(read("lib/seller-application-form.ts"), /sellerApplicationInputSchema\.safeParse\(values\)/);
   assert.match(read("app/api/vendor/apply/route.ts"), /sellerApplicationInputSchema\.safeParse\(body\.value\)/);
@@ -51,7 +54,8 @@ test("required marks follow the server: * on the five required fields, legal add
   assert.match(form, /name="legalAddress" required=\{company\}[^\n]*label=\{<>Hüquqi ünvan\{company \? <Required\/> : " \(istəyə bağlı\)"\}<\/>\}/);
   assert.match(form, /label="Planlaşdırdığınız mağaza adı \(istəyə bağlı\)"/);
   assert.match(form, />Admin üçün qeyd \(istəyə bağlı\)<\/label>/);
-  assert.equal(form.match(/<Required\/>/g)?.length, 6, "5 always-required fields + the company-only legal address");
+  // SELLER-APPLY-1: + "Nə satırsınız?" and "İşiniz haqqında qısa yazın" (both required).
+  assert.equal(form.match(/<Required\/>/g)?.length, 8, "7 always-required fields + the company-only legal address");
   assert.doesNotMatch(form, /text-red|bg-red/, "no red marks or legacy red classes");
 });
 

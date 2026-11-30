@@ -4,7 +4,7 @@ import { currentUser } from "@/lib/auth";
 import { authRateLimitKey, consumeAuthProcessRateLimit, consumeAuthRateLimit } from "@/lib/auth-rate-limit";
 import { csrfRejection } from "@/lib/csrf";
 import { captureApplicationSecurityEvent } from "@/lib/security-events";
-import { applicantRateLimitBuckets, SELLER_APPLICATION_MESSAGES, SELLER_APPLICATION_PROCESS_RATE_LIMIT } from "@/lib/seller-application";
+import { applicantRateLimitBuckets, SELLER_APPLICATION_BUSINESS_TEXT, SELLER_APPLICATION_MESSAGES, SELLER_APPLICATION_PROCESS_RATE_LIMIT } from "@/lib/seller-application";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 import { loadSellerApplicationLimits } from "@/lib/settings/limits";
 import type { SellerApplicationError } from "@/lib/seller-application-service";
@@ -49,6 +49,8 @@ export function applicantErrorResponse(error: SellerApplicationError) {
     case "NOT_FOUND": return applicantJson({ error: SELLER_APPLICATION_MESSAGES.notFound, code: error.code }, 404);
     case "NOT_PENDING": return applicantJson({ error: SELLER_APPLICATION_MESSAGES.notPending, code: error.code }, 409);
     case "DUPLICATE_VOEN": return applicantJson({ error: VOEN_IN_USE_MESSAGE, code: error.code, field: "voen" }, 409);
+    // SELLER-APPLY-1: the chosen category is missing, inactive or not top-level (checked in the database).
+    case "CATEGORY": return applicantJson({ error: SELLER_APPLICATION_BUSINESS_TEXT.categoryError, code: error.code, field: "businessCategoryId" }, 422);
     default: return applicantJson({ error: SELLER_APPLICATION_MESSAGES.accountChanged, code: error.code }, 409);
   }
 }

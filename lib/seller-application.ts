@@ -22,7 +22,25 @@ export const SELLER_APPLICATION_RULES = {
   adminNoteMax: 1000,
   rejectionReasonMin: 10,
   rejectionReasonMax: 500,
+  /** SELLER-APPLY-1: "İşiniz haqqında qısa yazın" (required on new applications; trimmed length). */
+  businessDescriptionMin: 20,
+  businessDescriptionMax: 500,
   bodyBytes: 8 * 1024,
+} as const;
+
+/**
+ * SELLER-APPLY-1 (owner-approved texts, 2026-11-30): what the applicant sells. The category must be an ACTIVE
+ * TOP-LEVEL category; the schema checks only the id's shape, the service checks the category in the database.
+ */
+export const SELLER_APPLICATION_BUSINESS_TEXT = {
+  categoryLabel: "Nə satırsınız?",
+  categoryPlaceholder: "Kateqoriya seçin",
+  descriptionLabel: "İşiniz haqqında qısa yazın",
+  descriptionHint: "Hansı məhsulları satırsınız və necə işləyirsiniz? (ən azı 20 simvol)",
+  categoryError: "Kateqoriya seçin.",
+  descriptionError: "İşiniz haqqında ən azı 20 simvol yazın.",
+  adminCategory: "Satış kateqoriyası",
+  adminDescription: "İş haqqında",
 } as const;
 
 /** Per-user request limit on the application endpoints (in addition to the reapply rules). */
@@ -150,6 +168,27 @@ export const sellerApplicationInputSchema = z.object({
   legalAddress: optionalText(300),
   plannedStoreName: optionalText(120),
   applicantNote: optionalText(SELLER_APPLICATION_RULES.applicantNoteMax),
+  /** SELLER-APPLY-1: id of an active top-level category (checked against the database in submitSellerApplication). */
+  businessCategoryId: z.unknown().transform((value, context) => {
+    if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value.trim())) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: SELLER_APPLICATION_BUSINESS_TEXT.categoryError });
+      return z.NEVER;
+    }
+    return value.trim();
+  }),
+  /** SELLER-APPLY-1: what the applicant does and sells, trimmed, 20 to 500 characters. */
+  businessDescription: z.unknown().transform((value, context) => {
+    const text = typeof value === "string" ? value.trim() : "";
+    if (text.length < SELLER_APPLICATION_RULES.businessDescriptionMin) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: SELLER_APPLICATION_BUSINESS_TEXT.descriptionError });
+      return z.NEVER;
+    }
+    if (text.length > SELLER_APPLICATION_RULES.businessDescriptionMax) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: `Ən çox ${SELLER_APPLICATION_RULES.businessDescriptionMax} simvol.` });
+      return z.NEVER;
+    }
+    return text;
+  }),
   /** The /vendor/apply checkbox; recorded as SELLER_APPLICATION with the application id (lib/seller-application-service.ts). */
   acceptSellerTerms: z.literal(true),
 }).strict().superRefine((data, context) => {

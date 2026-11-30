@@ -450,6 +450,13 @@ model VendorApplication {
   plannedStoreName       String?
   /// Written by the applicant, visible to admins only. At most 1000 characters (CHECK).
   applicantNote          String?
+  /// SELLER-APPLY-1: what the applicant sells. Required on new SELF applications (server-validated: an active
+  /// top-level category and 20-500 characters); NULL on older rows, never backfilled. The category is a reference
+  /// (SET NULL when the category is deleted) plus a name snapshot, because the category may be renamed or removed.
+  businessCategoryId     String?
+  businessCategoryName   String?                 @db.VarChar(120)
+  /// At most 500 characters (CHECK).
+  businessDescription    String?
   /// Internal admin note, never shown to the applicant. At most 1000 characters (CHECK).
   adminNote              String?
   /// Shown to the applicant. Required when REJECTED, at most 500 characters (CHECK).
@@ -464,11 +471,13 @@ model VendorApplication {
   user                   User                    @relation("VendorApplicationApplicant", fields: [userId], references: [id], onDelete: Cascade)
   reviewedBy             User?                   @relation("VendorApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   vendorProfile          VendorProfile?          @relation(fields: [vendorProfileId], references: [id], onDelete: SetNull)
+  businessCategory       Category?               @relation(fields: [businessCategoryId], references: [id], onDelete: SetNull)
   legalAcceptances       LegalAcceptance[]
 
   @@index([status, createdAt])
   @@index([userId, createdAt])
   @@index([voenNormalized])
+  @@index([businessCategoryId])
 }
 
 /// An admin's manual check of a seller's VÖEN on the official taxpayer search (there is no public API).
@@ -666,6 +675,8 @@ model Category {
   parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
   children  Category[] @relation("CategoryTree")
   products  Product[]
+  /// SELLER-APPLY-1: seller applications that named this category (the application keeps a name snapshot).
+  vendorApplications VendorApplication[]
 
   @@index([parentId, sortOrder])
 }

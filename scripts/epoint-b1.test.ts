@@ -237,11 +237,13 @@ test("(c) initiate refuses an order whose payments belong to store orders: clear
   assert.equal(hasStoreOrderPayment([{ storeOrderId: null }, {}]), false);
   assert.equal(hasStoreOrderPayment([{ storeOrderId: null }, { storeOrderId: "so-1" }]), true);
   assert.equal(hasStoreOrderPayment([]), false);
-  // The initiate route answers every unknown refusal code with the existing 422 text; no new visible text.
+  // EPOINT-D: the route no longer starts a whole-order payment at all ({orderId} -> 400 STORE_ORDER_REQUIRED, code
+  // only), so its two whole-order texts are gone; the remaining texts existed before. startEpointCheckout above is the
+  // library function, which still refuses per-store orders.
   const route = read("app/api/payments/epoint/initiate/route.ts");
-  assert.match(route, /\? 409 : 422;/);
+  assert.match(route, /if \(schema\.safeParse\(raw\)\.success\) return NextResponse\.json\(\{ code: STORE_ORDER_REQUIRED \}, \{ status: 400, headers: NO_STORE \}\);/);
   assert.deepEqual([...route.matchAll(/error: (?:result\.code === "ORDER_CANCELLED" \? )?"([^"]+)"(?: : "([^"]+)")?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean),
-    ["Authentication required", "Çox sayda cəhd", "Invalid JSON", "Sifariş identifikatoru yanlışdır", "Ləğv edilmiş sifariş üçün ödəniş başladıla bilməz", "Ödəniş başladılmadı"]);
+    ["Authentication required", "Çox sayda cəhd", "Invalid JSON", "Sifariş identifikatoru yanlışdır"]);
 });
 
 test("(c) legacy whole-order payment (storeOrderId NULL) still starts, exactly as before", async () => {

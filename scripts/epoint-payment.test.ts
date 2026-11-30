@@ -5,7 +5,6 @@ import { encodeEpointData, epointSignature, epointSignaturesMatch } from "../lib
 import { readEpointConfig } from "../lib/payments/epoint-config";
 import { buildEpointCreatePayload, choosePaymentAttempt, decideEpointSettlement, requestEpointPayment, requestEpointStatus, verifyEpointCallback, type PaymentSnapshot, type VerifiedEpointResult } from "../lib/payments/epoint-protocol";
 import { commitEpointSettlement } from "../lib/payments/epoint-settlement";
-import { getPaymentProvider } from "../lib/payments/provider";
 import { consumePaymentRateLimit, paymentClientKey } from "../lib/payments/epoint-rate-limit";
 import { readBoundedRequestBody } from "../lib/request-body";
 
@@ -38,7 +37,8 @@ test("Epoint signature uses raw SHA1 and rejects a changed payload", () => {
 test("payment configuration stays disabled unless every production control is explicit", () => {
   assert.equal(readEpointConfig({ NODE_ENV: "test" }), null);
   assert.equal(readEpointConfig({ NODE_ENV: "test", EPOINT_PAYMENTS_ENABLED: "1", EPOINT_ENVIRONMENT: "production", EPOINT_PUBLIC_KEY: "i", EPOINT_PRIVATE_KEY: "secret", EPOINT_CREATE_PAYMENT_URL: "http://payments.example/create", EPOINT_STATUS_URL: "https://payments.example/status", APP_BASE_URL: "https://shopbagati.com" }), null);
-  assert.equal(getPaymentProvider(), null);
+  // EPOINT-D: lib/payments/provider.ts (getPaymentProvider, an unused wrapper) was deleted; the config switch above is the rule.
+  assert.equal(readEpointConfig(process.env), null, "no Epoint configuration in the test process");
 });
 
 test("create payload carries the server amount and not a client-supplied order total", () => {

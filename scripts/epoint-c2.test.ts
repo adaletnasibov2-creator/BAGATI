@@ -272,9 +272,9 @@ test("(f) checkout with Epoint ON: one store starts its payment at once, several
   const form = read(FORM);
   const flow = form.slice(form.indexOf("const payStoreOrderId="), form.indexOf("}catch(reason){setError(reason instanceof Error?reason.message:\"Sifariş yaradılmadı.\")}"));
   assert.match(flow, /^const payStoreOrderId=typeof data\.order\.payStoreOrderId==="string"\?data\.order\.payStoreOrderId:null;\n if\(!payStoreOrderId\)\{router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);return\}\n setPaymentState\("Epoint səhifəsinə yönləndirilir"\);\n const started=await startStoreOrderPayment\(payStoreOrderId\);\n if\(started\.ok\)\{window\.location\.assign\(started\.redirectUrl\);return\}\n setPaymentState\(STORE_ORDER_PAY_TEXT\.notStarted\);\n router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);\n $/);
-  // The old whole-order start is gone from the checkout (its route still exists; removing it is task D).
+  // The old whole-order start is gone from the checkout. EPOINT-D removed it from the route too: {orderId} is refused.
   assert.doesNotMatch(form, /body:JSON\.stringify\(\{orderId:data\.order\.id\}\)|ALREADY_STARTED|payments\/epoint\/initiate/);
-  assert.match(read("app/api/payments/epoint/initiate/route.ts"), /const result = await startEpointCheckout\(user\.id, parsed\.data\.orderId\);/);
+  assert.doesNotMatch(read("app/api/payments/epoint/initiate/route.ts"), /startEpointCheckout\(/);
   // Texts of this flow existed before: the two state lines.
   assert.equal(STORE_ORDER_PAY_TEXT.notStarted, "Ödəniş başladılmadı");
   assert.ok(execOld(FORM)?.includes('"Epoint səhifəsinə yönləndirilir"') ?? true);
@@ -289,8 +289,9 @@ function execOld(path: string): string | null {
 
 test("(g) return check: a store order id from the return link is passed on only when it belongs to this order", () => {
   const page = read(PAGE);
-  assert.match(page, /searchParams:Promise<\{payment\?:string;storeOrderId\?:string\}>/);
-  assert.match(page, /const returnStoreOrderId=typeof query\.storeOrderId==="string"&&order\.storeOrders\.some\(group=>group\.id===query\.storeOrderId\)\?query\.storeOrderId:undefined;/);
+  // EPOINT-D: the return link's parameter is "store" (?payment=return&store=<id>), sent by the split request.
+  assert.match(page, /searchParams:Promise<\{payment\?:string;store\?:string\}>/);
+  assert.match(page, /const returnStoreOrderId=typeof query\.store==="string"&&order\.storeOrders\.some\(group=>group\.id===query\.store\)\?query\.store:undefined;/);
   assert.match(page, /\{query\.payment==="return"&&<EpointReturnCheck orderId=\{order\.id\} storeOrderId=\{returnStoreOrderId\}\/>\}/);
   // The component itself is unchanged by C2 (whole order unless a store order id is given; the three existing texts).
   const check = read("components/epoint-return-check.tsx");
@@ -330,7 +331,8 @@ test("(i) nothing secret can reach the browser bundle; the new files add no text
   // The amount is never sent or shown by the button: the server alone knows what is charged.
   assert.doesNotMatch(code(BUTTON) + code(HELPER), /amount|formatPrice|₼/);
   // Text scanner: every literal with a letter in the new files is an approved text, a code, a class name or an address.
-  const APPROVED = new Set(Object.values(STORE_ORDER_PAY_TEXT));
+  // EPOINT-D: + the three approved checkout texts (shown only while Epoint is enabled).
+  const APPROVED = new Set<string>([...Object.values(STORE_ORDER_PAY_TEXT), "Sifarişi təsdiqlə", "Sifariş göndərilir", "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz."]);
   for (const file of [BUTTON, LINES, HELPER]) {
     const source = code(file).replace(/^import .*$/gm, "");
     const literals = [...source.matchAll(/"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2]);

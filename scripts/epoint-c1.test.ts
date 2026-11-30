@@ -107,9 +107,17 @@ test("303 target: same path, never the query; production uses APP_BASE_URL (http
   const prod = (appBaseUrl: string | undefined) => ({ production: true, appBaseUrl });
   assert.equal(paymentReturnRedirectUrl("/payment/success", "https://localhost:3000/payment/success?x=1", "localhost:3000", prod("https://shopbagati.com")).toString(), "https://shopbagati.com/payment/success");
   assert.equal(paymentReturnRedirectUrl("/payment/error", "https://localhost:3000/payment/error", "shopbagati.com", prod("https://shopbagati.com/")).toString(), "https://shopbagati.com/payment/error");
-  for (const bad of [undefined, "", "not a url", "http://shopbagati.com"]) {
+  for (const bad of [undefined, "", "not a url", "http://shopbagati.com", "http://localhost:3291"]) {
     assert.equal(paymentReturnRedirectUrl("/payment/error", "https://localhost:3000/payment/error", "evil.example", prod(bad)).toString(), "https://shopbagati.com/payment/error", String(bad));
   }
+  // Production without an HTTPS base: a loopback Host (local production-mode check) stays local; any other Host does not.
+  for (const host of ["localhost:3291", "127.0.0.1:3291", "[::1]:3291", "localhost"]) {
+    assert.equal(paymentReturnRedirectUrl("/payment/success", "https://localhost:3000/payment/success", host, prod("http://localhost:3291")).toString(), `http://${host}/payment/success`, host);
+  }
+  for (const host of ["evil.example", "localhost.evil.example", "127.0.0.1.evil.example", "localhost:3291/x", "192.168.1.5:3000", null]) {
+    assert.equal(paymentReturnRedirectUrl("/payment/success", "https://localhost:3000/payment/success", host, prod("http://localhost:3291")).toString(), "https://shopbagati.com/payment/success", String(host));
+  }
+  assert.equal(paymentReturnRedirectUrl("/payment/success", "https://localhost:3000/payment/success", "localhost:3291", prod("https://shopbagati.com")).toString(), "https://shopbagati.com/payment/success", "an HTTPS base always wins");
   const dev = { production: false, appBaseUrl: "https://shopbagati.com" };
   assert.equal(paymentReturnRedirectUrl("/payment/success", "http://localhost:3000/payment/success?order=1", "127.0.0.1:3271", dev).toString(), "http://127.0.0.1:3271/payment/success");
   assert.equal(paymentReturnRedirectUrl("/payment/success", "http://localhost:3000/payment/success", "bad host/x", dev).toString(), "http://localhost:3000/payment/success");

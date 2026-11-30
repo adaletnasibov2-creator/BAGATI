@@ -46,15 +46,18 @@ function defaultEnvironment(): PaymentReturnEnvironment {
 /**
  * Where the 303 points: always the same path, never the query string (nothing from Epoint is echoed back).
  * Next.js middleware needs an absolute Location. In production that is the APP_BASE_URL origin (HTTPS only; behind the
- * proxy request.url is an internal "https://localhost:<port>" address), else the canonical site. Locally it is the
- * browser's own Host, so a local check stays local.
+ * proxy request.url is an internal "https://localhost:<port>" address); without one, a loopback Host (a local
+ * production-mode check) stays on that host over HTTP, anything else goes to the canonical site. Outside production it
+ * is the browser's own Host, so a local check stays local.
  */
 export function paymentReturnRedirectUrl(pathname: PaymentReturnPath, requestUrl: string, hostHeader: string | null, env: PaymentReturnEnvironment = defaultEnvironment()): URL {
   if (env.production) {
     try {
       const base = new URL((env.appBaseUrl ?? "").trim());
       if (base.protocol === "https:") return new URL(pathname, base.origin);
-    } catch { /* A missing or bad base URL falls back to the canonical site. */ }
+    } catch { /* A missing or bad base URL falls back below. */ }
+    const loopback = hostHeader?.trim().toLowerCase().match(/^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/);
+    if (loopback) return new URL(pathname, `http://${loopback[0]}`);
     return new URL(pathname, "https://shopbagati.com");
   }
   const request = new URL(requestUrl);

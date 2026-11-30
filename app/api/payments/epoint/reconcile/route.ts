@@ -8,7 +8,8 @@ import { requireRole } from "@/lib/auth";
 import { reconcileOwnedOrder } from "@/lib/payments/epoint-checkout";
 import { paymentStatusLabel } from "@/lib/order-status";
 
-const schema = z.object({ orderId: z.string().min(1).max(80) });
+// EPOINT-B3: storeOrderId (optional) checks only that store order's payment of the order.
+const schema = z.object({ orderId: z.string().min(1).max(80), storeOrderId: z.string().min(1).max(80).optional() });
 
 export async function POST(request: NextRequest) {
   const user = await requireRole("CUSTOMER");
@@ -25,8 +26,8 @@ export async function POST(request: NextRequest) {
     ...(clientIp ? [{ scope: "epoint-reconcile" as const, identity: `ip:${clientIp}`, ...EPOINT_RECONCILE_IP_RATE_LIMIT }] : []),
   ], "epoint_reconcile_rate_limit");
   if (!allowed) return rateLimitedResponse(10 * 60);
-  const result = await reconcileOwnedOrder(user.id, parsed.data.orderId);
-  if (!result.ok) return NextResponse.json({ error: "Ödəniş yoxlanılmadı", code: result.code }, { status: result.code === "ORDER_NOT_FOUND" ? 404 : 422, headers: { "Cache-Control": "no-store" } });
+  const result = await reconcileOwnedOrder(user.id, parsed.data.orderId, undefined, parsed.data.storeOrderId);
+  if (!result.ok) return NextResponse.json({ error: "Ödəniş yoxlanılmadı", code: result.code }, { status: result.code === "ORDER_NOT_FOUND" || result.code === "STORE_ORDER_NOT_FOUND" ? 404 : 422, headers: { "Cache-Control": "no-store" } });
   const message = result.status === "PENDING" ? "Ödəniş tamamlanmayıb" : paymentStatusLabel(result.status);
   return NextResponse.json({ status: result.status, message }, { headers: { "Cache-Control": "no-store" } });
 }

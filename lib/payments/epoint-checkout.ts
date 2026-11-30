@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { readEpointConfig } from "@/lib/payments/epoint-config";
 import { createEpointTransport, choosePaymentAttempt, requestEpointPayment, requestEpointStatus, verifyEpointCallback, type EpointTransport, type PaymentSnapshot, type VerifiedEpointResult } from "@/lib/payments/epoint-protocol";
 import { commitEpointSettlement } from "@/lib/payments/epoint-settlement";
+import { randomBytes } from "node:crypto";
+import { parseSplitAttemptOrderId, settleSplitResult, splitOrderPaymentStatus, startSplitPayment, type SplitStartResult } from "@/lib/payments/epoint-split";
+import { prismaSplitSettlementStore, prismaSplitStartStore } from "@/lib/payments/epoint-split-store";
 
 function paymentLog(event: string, fields: Record<string, string | undefined>) {
   const safe: Record<string, string> = { event };
@@ -59,6 +62,18 @@ export async function startEpointCheckout(userId: string, orderId: string, trans
   }
 }
 
+/**
+ * EPOINT-B3: starts the Epoint SPLIT payment of ONE store order (goods only; the seller's share goes to the Epoint ID
+ * snapshotted on the payment). Every check, the claim and its release are in lib/payments/epoint-split.ts.
+ * Refusals are codes only; nothing here adds a text for the customer.
+ */
+export async function startStoreOrderEpointCheckout(userId: string, storeOrderId: string, transport: EpointTransport = createEpointTransport()): Promise<SplitStartResult> {
+  return startSplitPayment({
+    config: readEpointConfig(), store: prismaSplitStartStore(prisma), transport,
+    now: () => Date.now(), random8: () => randomBytes(4).toString("hex"), log: paymentLog,
+  }, userId, storeOrderId);
+}
+
 export async function settleVerifiedEpointResult(result: VerifiedEpointResult) {
   return prisma.$transaction(async (tx) => {
     const decision = await commitEpointSettlement({
@@ -92,9 +107,38 @@ async function recordPaidAfterCancellation(tx: Prisma.TransactionClient, payment
   paymentLog("epoint.paid_after_cancellation", { orderId: payment.orderId });
 }
 
-export async function reconcileOwnedOrder(userId: string, orderId: string, transport: EpointTransport = createEpointTransport()) {
+/**
+ * EPOINT-B3: "check my payment" for an order paid per store. Every PENDING store-order payment with an accepted try
+ * (a transaction, not a claim) is asked about at Epoint and settled on its own; one unreachable answer never stops the
+ * others. `storeOrderId` narrows it to one store order. The answer is one status: that payment's, or for the whole
+ * order PENDING while any payment is still PENDING (the order-level readers move to the store order in task B2).
+ */
+async function reconcileStoreOrderPayments(order: { payments: ReadonlyArray<{ id: string; storeOrderId: string | null; status: PaymentSnapshot["status"]; currency: string; providerReference: string | null }> }, storeOrderId: string | undefined, transport: EpointTransport) {
+  const own = order.payments.filter((payment) => payment.storeOrderId && (!storeOrderId || payment.storeOrderId === storeOrderId));
+  if (storeOrderId && !own.length) return { ok: false as const, code: "STORE_ORDER_NOT_FOUND" };
+  const config = readEpointConfig();
+  if (config) {
+    const store = prismaSplitSettlementStore(prisma);
+    for (const payment of own) {
+      if (payment.status !== "PENDING" || !payment.providerReference || payment.providerReference.startsWith("claim:")) continue;
+      try {
+        const remote = await requestEpointStatus(config, payment.providerReference, transport);
+        await settleSplitResult(store, { ...remote, paymentId: payment.id, currency: remote.currency ?? payment.currency }, paymentLog);
+      } catch {
+        paymentLog("epoint.split.reconcile.failed", { code: "EPOINT_STATUS_UNCONFIRMED", storeOrderId: payment.storeOrderId ?? undefined });
+      }
+    }
+  }
+  const current = await prisma.payment.findMany({ where: { id: { in: own.map((payment) => payment.id) } }, select: { status: true } });
+  return { ok: true as const, status: splitOrderPaymentStatus(current.map((payment) => payment.status)) };
+}
+
+export async function reconcileOwnedOrder(userId: string, orderId: string, transport: EpointTransport = createEpointTransport(), storeOrderId?: string) {
   const order = await prisma.order.findFirst({ where: { id: orderId, userId }, include: { payments: { orderBy: { createdAt: "desc" } } } });
   if (!order) return { ok: false as const, code: "ORDER_NOT_FOUND" };
+  // EPOINT-B3: an order paid per store is checked payment by payment; the whole-order flow below serves older orders.
+  // Only while Epoint is enabled: with Epoint off the lines below answer the stored status exactly as before.
+  if (readEpointConfig() && hasStoreOrderPayment(order.payments)) return reconcileStoreOrderPayments(order, storeOrderId, transport);
   const payment = order.payments[0];
   if (!payment) return { ok: true as const, status: "PENDING" as const };
   const config = readEpointConfig();
@@ -121,6 +165,19 @@ export async function acceptEpointCallback(data: string, signature: string, tran
   try { remote = await requestEpointStatus(config, callback.transaction, transport); }
   catch { return { ok: false as const, status: 503, code: "EPOINT_STATUS_UNCONFIRMED" }; }
   if (remote.amount !== callback.amount || (remote.currency && callback.currency && remote.currency !== callback.currency)) return { ok: false as const, status: 422, code: "AMOUNT" };
+  // EPOINT-B3: the order_id of a split try is "<payment id>.<marker>"; it settles that ONE store order's payment.
+  // A bare payment id is the older whole-order flow below (which answers NOT_FOUND for a per-store payment).
+  const attempt = parseSplitAttemptOrderId(callback.paymentId);
+  if (attempt) {
+    const split = await settleSplitResult(prismaSplitSettlementStore(prisma), { ...remote, paymentId: attempt.paymentId, currency: remote.currency ?? callback.currency ?? "AZN" }, paymentLog);
+    if (split.type === "reject") {
+      paymentLog("epoint.split.callback.rejected", { code: split.code, traceId: remote.traceId });
+      return { ok: false as const, status: split.code === "NOT_FOUND" ? 404 : 422, code: split.code };
+    }
+    const code = split.type === "set" ? split.status : split.type === "attempt_failed" ? "ATTEMPT_FAILED" : "UNCHANGED";
+    paymentLog("epoint.split.callback.accepted", { code, traceId: remote.traceId });
+    return { ok: true as const, status: 200, code };
+  }
   const decision = await settleVerifiedEpointResult({ ...remote, paymentId: callback.paymentId, currency: remote.currency ?? callback.currency ?? "AZN" });
   if (decision.type === "reject") {
     paymentLog("epoint.callback.rejected", { code: decision.code, traceId: remote.traceId });

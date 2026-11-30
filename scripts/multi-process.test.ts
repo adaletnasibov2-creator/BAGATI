@@ -176,6 +176,8 @@ const WRAPPER_CALLS: Record<string, number> = {
   "app/api/admin/reports/route.ts": 1,
   // ADMIN-PRODUCTS-1: "Hazır qaralamaları yayımla" (5 per minute per admin and IP; admin-only, audited).
   "app/api/admin/stores/[storeId]/publish-drafts/route.ts": 1,
+  // EPOINT-A: saving a store's Epoint ID (admin only, audited) shares the per-admin in-process budget pattern.
+  "app/api/admin/stores/[storeId]/epoint-id/route.ts": 1,
   // ADMIN-PRODUCTS-2: admin store image upload/delete (450 per minute per admin and IP: one 200-photo import + clean-up).
   "app/api/admin/stores/[storeId]/assets/route.ts": 1,
   // ADMIN-PRODUCTS-3: admin adds one product to a store (30 per minute per admin and IP).

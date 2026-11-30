@@ -52,7 +52,8 @@ test("EPOINT-B2 on PostgreSQL: A paid + B unpaid; DELIVERED rule, seller/admin/c
   try {
     const { transitionVendorStoreOrder, transitionAdminOrder, OrderFulfillmentError } = await import("../lib/order-fulfillment");
     const { cancelOrderByCustomer, requestStoreOrderCancellation, decideStoreOrderCancellation, OrderCancellationError } = await import("../lib/order-cancellation-service");
-    const { expireUnpaidOrder } = await import("../lib/order-expiry");
+    const { expireUnpaidOrder, runOrderExpiryTick } = await import("../lib/order-expiry");
+    const { SETTING_KEYS } = await import("../lib/settings/registry");
     const { listCustomerOrderPage } = await import("../lib/customer-order-pagination");
     const { stableEmailDedupeKey } = await import("../lib/email-outbox-core");
 
@@ -166,6 +167,33 @@ test("EPOINT-B2 on PostgreSQL: A paid + B unpaid; DELIVERED rule, seller/admin/c
     assert.equal(await db.emailOutbox.count({ where: { dedupeKey: stableEmailDedupeKey(`order-expired:${aged.order.id}:customer`) } }), 0);
     assert.deepEqual(await expireUnpaidOrder(db, { orderId: aged.order.id, now: new Date(), minutes: 60 }), { outcome: "PAID" }, "a second run changes nothing");
 
+    // ---- 6b. The tick itself: its candidate filter runs as real SQL. The switch is "on" only inside this call (the
+    // settings reader is a stub; the admin setting in the database is not touched) and Epoint is answered by a stub.
+    const tickMixed = await makeOrder({ createdAt: hours(3) });
+    await payA(tickMixed.soA.id);
+    const tickInFlight = await makeOrder({ createdAt: hours(3) });
+    await db.payment.updateMany({ where: { storeOrderId: tickInFlight.soA.id }, data: { provider: "epoint", providerReference: `te${tag}fl` } });
+    const tickOld = await makeOrder({ legacy: true, createdAt: hours(3) });
+    const asked: string[] = [];
+    const tick = await runOrderExpiryTick({
+      db: db as unknown as Parameters<typeof runOrderExpiryTick>[0]["db"],
+      readSetting: async (key) => (key === SETTING_KEYS.ordersUnpaidExpiryEnabled ? true : 60),
+      epointConfigured: () => true,
+      checkRemotePayment: async (paymentId) => { asked.push(paymentId); return "UNCHANGED"; },
+      batch: 200,
+    });
+    assert.equal(tick.state, "ran");
+    // At least the three aged orders made here (an earlier run of this test in the same schema leaves one more
+    // candidate: its order whose bank page is "still open", which is rightly looked at again and rightly not expired).
+    if (tick.state === "ran") assert.ok(tick.candidates >= 3 && tick.expired === 3 && tick.errors === 0 && tick.errorCodes.length === 0, JSON.stringify(tick));
+    // A paid: only B expired. A's bank page still open (Epoint: unchanged): A is left alone, B still expired.
+    assert.deepEqual([await status(tickMixed.soA.id), await status(tickMixed.soB.id), await paymentOf(tickMixed.soA.id), await paymentOf(tickMixed.soB.id)], ["NEW", "CANCELLED", "PAID", "FAILED"]);
+    assert.deepEqual([await status(tickInFlight.soA.id), await status(tickInFlight.soB.id), await paymentOf(tickInFlight.soA.id), await paymentOf(tickInFlight.soB.id)], ["NEW", "CANCELLED", "PENDING", "FAILED"]);
+    assert.ok(asked.includes((await db.payment.findFirstOrThrow({ where: { storeOrderId: tickInFlight.soA.id } })).id), "Epoint is asked about the started payment");
+    assert.ok(!asked.includes((await db.payment.findFirstOrThrow({ where: { storeOrderId: tickMixed.soB.id } })).id) && !asked.includes((await db.payment.findFirstOrThrow({ where: { storeOrderId: tickMixed.soA.id } })).id), "never about a payment without a try, never about a paid one");
+    // The older order expires as a whole, as before.
+    assert.deepEqual([await status(tickOld.soA.id), await status(tickOld.soB.id), (await db.payment.findFirstOrThrow({ where: { orderId: tickOld.order.id } })).status], ["CANCELLED", "CANCELLED", "FAILED"]);
+
     // ---- 7. An older order (one order-level payment): exactly as before.
     const old = await makeOrder({ status: "HANDED_TO_COURIER", legacy: true });
     assert.deepEqual([await transition(old.soA.id, A, "DELIVERED"), await transition(old.soB.id, B, "DELIVERED")], ["PAYMENT_NOT_SETTLED", "PAYMENT_NOT_SETTLED"]);
@@ -182,7 +210,7 @@ test("EPOINT-B2 on PostgreSQL: A paid + B unpaid; DELIVERED rule, seller/admin/c
     const all = await db.storeOrder.findMany({ where: { order: { userId: customer.id } }, select: { id: true, order: { select: { payments: { select: { status: true, storeOrderId: true } } } } } });
     const paidIds = new Set((await db.storeOrder.findMany({ where: { order: { userId: customer.id }, ...storeOrderPaidWhere() }, select: { id: true } })).map((row) => row.id));
     const notPaidIds = new Set((await db.storeOrder.findMany({ where: { order: { userId: customer.id }, ...storeOrderNotPaidWhere() }, select: { id: true } })).map((row) => row.id));
-    assert.ok(all.length >= 14);
+    assert.ok(all.length >= 20);
     for (const row of all) {
       assert.equal(paidIds.has(row.id), isStoreOrderPaid(row.order.payments, row.id), row.id);
       assert.equal(notPaidIds.has(row.id), !isStoreOrderPaid(row.order.payments, row.id), row.id);

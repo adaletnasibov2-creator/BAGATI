@@ -13,6 +13,7 @@ import { AdminShipmentStatusControl } from "@/components/admin-shipment-status-c
 import { AdminCoordinatesReveal } from "@/components/admin-coordinates-reveal";
 import { deliveryAddressText, maskCoordinates, readAddressSnapshot } from "@/lib/delivery-location";
 import { CANCELLATION_TEXT, refundNeeded } from "@/lib/order-cancellation";
+import { storeNameOfPayment } from "@/lib/payments/store-order-paid";
 
 export async function renderOrderDetail({ parts, shell }: SectionContext) {
   const order = await prisma.order.findUnique({
@@ -46,7 +47,7 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
      {delivery.coordinates ? <AdminCoordinatesReveal orderId={order.id} masked={maskCoordinates(delivery.coordinates)} /> : <p className="mt-1 text-xs text-fg-secondary">Xəritə nöqtəsi yoxdur.</p>}
      <h3 className="mt-5 font-semibold">Ödəniş</h3>
      {order.payments.length
-      ? order.payments.map((payment: any) => <p key={payment.id} className="mt-2 text-sm">{adminStatusLabel("payment", payment.status)} · {payment.currency === "AZN" ? formatPrice(payment.amount) : `${formatAmount(payment.amount)} ${payment.currency}`} · {payment.provider || "Provayder təyin edilməyib"}{payment.providerReference && !String(payment.providerReference).startsWith("claim:") ? ` · ${payment.providerReference}` : ""}</p>)
+      ? order.payments.map((payment: any) => <p key={payment.id} className="mt-2 text-sm" data-payment-store-order={payment.storeOrderId || undefined}>{/* EPOINT-B2: the store this payment belongs to (none on an older whole-order payment). */}{storeNameOfPayment(order.storeOrders, payment) ? `${storeNameOfPayment(order.storeOrders, payment)} · ` : ""}{adminStatusLabel("payment", payment.status)} · {payment.currency === "AZN" ? formatPrice(payment.amount) : `${formatAmount(payment.amount)} ${payment.currency}`} · {payment.provider || "Provayder təyin edilməyib"}{payment.providerReference && !String(payment.providerReference).startsWith("claim:") ? ` · ${payment.providerReference}` : ""}</p>)
       : <p className="mt-2 text-sm text-fg-secondary">Ödəniş qeydi yoxdur.</p>}
     </section>
     <section className={card}>

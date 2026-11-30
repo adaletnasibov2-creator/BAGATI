@@ -107,5 +107,6 @@ test("unchanged by the switch: store/admin cancels, returns, payment guards, ref
   }
   assert.match(read("lib/payments/epoint-protocol.ts"), /if \(order\.status === "CANCELLED"\) return \{ code: "ORDER_CANCELLED" as const \};/);
   assert.match(read("lib/payments/epoint-checkout.ts"), /action: "PAYMENT_PAID_AFTER_CANCELLATION"/);
-  assert.match(read("app/admin/_sections/refunds.tsx"), /where: \{ status: "CANCELLED", order: \{ payments: \{ some: \{ status: "PAID" \} \} \} \}/);
+  // EPOINT-B2: "paid" is the store order's own payment (the shared filter; the order-level payment only for an older order).
+  assert.match(read("app/admin/_sections/refunds.tsx"), /where: \{ status: "CANCELLED", \.\.\.storeOrderPaidWhere\(\) \}/);
 });

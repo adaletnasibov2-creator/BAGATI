@@ -116,7 +116,8 @@ test("privacy: own store only (404 otherwise), no customer e-mail, no whole-orde
   assert.match(page, /where: \{ id: storeOrderId, storeId: access\.storeId \}/);
   assert.match(page, /if \(!order\) notFound\(\);/);
   assert.doesNotMatch(page, /email/);
-  assert.match(page, /payments: \{ select: \{ status: true \}/, "only the payment status; the amount can include other stores");
+  // EPOINT-B2: + storeOrderId, to pick this store order's own payment. Still no amount, currency or reference.
+  assert.match(page, /payments: \{ select: \{ status: true, storeOrderId: true \}/, "only the payment status; the amount can include other stores");
   assert.doesNotMatch(page, /payments\[0\]\.amount|currency: true/);
   assert.match(page, /db\.orderCancellationRequest\.findFirst\(\{ where: \{ storeOrderId: order\.id, status: "APPROVED" \}/, "scoped to this store order");
   assert.match(page, /product: \{ select: \{ images: true \} \}/, "thumbnails come with the same query (no per-item query)");

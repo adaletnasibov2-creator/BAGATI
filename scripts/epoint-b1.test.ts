@@ -343,21 +343,17 @@ test("(e) the Epoint ID audit action has its approved label", () => {
 
 // ---------------------------------------------------------------- (f) readers are left for task B2
 
-test("(f) every 'is it paid' reader still reads the ORDER's payments (unchanged here; task B2 moves them to the store order)", () => {
+// EPOINT-B2 moved every reader to the store order (lib/payments/store-order-paid.ts). The B1 pins that said "still
+// reads the ORDER's payments" are gone on purpose; scripts/epoint-b2.test.ts (g) now pins the opposite for each file.
+// What is left here is what B1 fixed and B2 kept.
+test("(f) kept from B1: the DELIVERED rule's text, the two order-wide 'end PENDING payments' statements; readers do not show split amounts", () => {
   const pins: Array<[string, RegExp]> = [
     ["lib/order-fulfillment.ts", /if \(targetStatus === "DELIVERED" && !paymentStatuses\.includes\("PAID"\)\)/],
-    ["lib/order-fulfillment.ts", /const paymentStatuses = storeOrder\.order\.payments\.map\(/],
-    ["lib/order-cancellation.ts", /return order\.payments\.some\(\(payment\) => payment\.status === "PAID"\);/],
     ["lib/order-cancellation-service.ts", /tx\.payment\.updateMany\(\{ where: \{ orderId: order\.id, status: "PENDING" \}, data: \{ status: "FAILED" \} \}\)/],
     ["lib/order-expiry.ts", /tx\.payment\.updateMany\(\{ where: \{ orderId: order\.id, status: "PENDING", providerReference: null \}, data: \{ status: "FAILED" \} \}\)/],
-    ["app/admin/_sections/refunds.tsx", /where: \{ status: "CANCELLED", order: \{ payments: \{ some: \{ status: "PAID" \} \} \} \}/],
-    ["app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", /db\.payment\.count\(\{ where: \{ orderId: order\.order\.id, status: "PAID" \} \}\)/],
-    ["app/vendor/[storeId]/page.tsx", /order: \{ payments: \{ none: \{ status: "PAID" \} \} \}/],
-    ["app/(customer)/orders/[orderId]/page.tsx", /payments:\{select:\{status:true,amount:true,currency:true,createdAt:true\}\}/],
-    ["app/(customer)/orders/[orderId]/page.tsx", /key=\{`\$\{payment\.status\}-\$\{payment\.createdAt\.toISOString\(\)\}`\}/],
   ];
   for (const [path, pattern] of pins) assert.match(read(path), pattern, path);
-  // None of them reads the new fields yet.
-  const newFields = /payment\.storeOrderId|payments?: ?\{[^}]*storeOrderId|sellerAmount|platformAmount|splitRefusal/;
-  for (const path of new Set(pins.map(([path]) => path))) assert.doesNotMatch(read(path), newFields, path);
+  // No reader shows or uses the expected split (seller share, platform share, refusal code).
+  const splitFields = /sellerAmount|platformAmount|splitRefusal/;
+  for (const path of ["lib/order-fulfillment.ts", "lib/order-cancellation.ts", "lib/order-cancellation-service.ts", "lib/order-expiry.ts", "app/admin/_sections/refunds.tsx", "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "app/vendor/[storeId]/page.tsx", "app/(customer)/orders/[orderId]/page.tsx"]) assert.doesNotMatch(read(path), splitFields, path);
 });

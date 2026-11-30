@@ -14,7 +14,7 @@ import {
   canRequestStoreOrderCancellation,
   CANCELLATION_REASON_MAX,
   CANCELLATION_RESPONSE_MAX,
-  isOrderPaid,
+  isCancellationStoreOrderPaid,
   isStoreOrderDispatched,
   type CancellationOrder,
 } from "@/lib/order-cancellation";
@@ -49,7 +49,7 @@ async function loadOrder(tx: Tx, orderId: string, customerId: string) {
     select: {
       id: true, status: true,
       user: { select: { email: true } },
-      payments: { select: { id: true, status: true } },
+      payments: { select: { id: true, status: true, storeOrderId: true, providerReference: true } },
       storeOrders: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -81,13 +81,17 @@ export async function cancelOrderByCustomer(db: Db, input: { orderId: string; cu
     if (!canCancelOrderDirectly(rules)) throw new OrderCancellationError("NOT_ALLOWED");
 
     const cancelled: string[] = [];
+    // EPOINT-B2: every PENDING payment of the order ends in this transaction: a store order's own payment inside its
+    // cancel transition, an older order-level payment by the update below. The number reported is all of them.
+    const pendingPayments = order.payments.filter((payment) => payment.status === "PENDING").length;
     for (const storeOrder of order.storeOrders) {
       if (storeOrder.status === "CANCELLED" || storeOrder.status === "RETURNED") continue;
       await cancelStoreOrderLocked(tx, { id: storeOrder.id, storeId: storeOrder.storeId, actorUserId: input.customerId, source: "CUSTOMER_CANCEL" });
       cancelled.push(storeOrder.id);
     }
     // Open payment attempts end here; a payment the provider still confirms later is recorded for a manual refund.
-    const failed = await tx.payment.updateMany({ where: { orderId: order.id, status: "PENDING" }, data: { status: "FAILED" } });
+    await tx.payment.updateMany({ where: { orderId: order.id, status: "PENDING" }, data: { status: "FAILED" } });
+    const failed = { count: pendingPayments };
 
     await tx.auditLog.create({ data: {
       actorId: input.customerId, action: "ORDER_CANCELLED_BY_CUSTOMER", entityType: "Order", entityId: order.id,
@@ -129,7 +133,7 @@ export async function requestStoreOrderCancellation(db: Db, input: { orderId: st
     });
     await tx.auditLog.create({ data: {
       actorId: input.customerId, action: "ORDER_CANCELLATION_REQUESTED", entityType: "StoreOrder", entityId: storeOrder.id,
-      metadata: { orderId: order.id, requestId: request.id, storeOrderStatus: storeOrder.status, paid: isOrderPaid(rules) },
+      metadata: { orderId: order.id, requestId: request.id, storeOrderStatus: storeOrder.status, paid: isCancellationStoreOrderPaid(rules, storeOrder.id) }, // EPOINT-B2: this store order's own payment
     } });
     const seller = storeOrder.store.vendor?.user;
     if (seller) {
@@ -180,7 +184,7 @@ export async function decideStoreOrderCancellation(db: Db, input: { storeId: str
     if (current?.status !== "REQUESTED") throw new OrderCancellationError("REQUEST_NOT_OPEN");
     const storeOrder = await tx.storeOrder.findUnique({
       where: { id: request.storeOrderId },
-      select: { id: true, storeId: true, status: true, shipmentStatus: true, store: { select: { name: true } }, order: { select: { id: true, user: { select: { email: true } }, payments: { select: { status: true } } } } },
+      select: { id: true, storeId: true, status: true, shipmentStatus: true, store: { select: { name: true } }, order: { select: { id: true, user: { select: { email: true } }, payments: { select: { status: true, storeOrderId: true } } } } },
     });
     if (!storeOrder || storeOrder.storeId !== input.storeId) throw new OrderCancellationError("NOT_FOUND");
     const now = new Date();
@@ -194,7 +198,9 @@ export async function decideStoreOrderCancellation(db: Db, input: { storeId: str
       const changed = await tx.orderCancellationRequest.updateMany({ where: { id: request.id, status: "REQUESTED" }, data: { status: "REJECTED", storeResponse: response, decidedById: input.actorUserId, decidedAt: now } });
       if (changed.count !== 1) throw new OrderCancellationError("REQUEST_NOT_OPEN");
     }
-    const paid = storeOrder.order.payments.some((payment) => payment.status === "PAID");
+    // EPOINT-B2: "paid" = THIS store order's own payment (the order-level payment only for an older order), so the
+    // manual-refund flag is never raised for a store order that was not paid itself.
+    const paid = isCancellationStoreOrderPaid({ payments: storeOrder.order.payments }, storeOrder.id);
     const status = input.decision === "APPROVE" ? "APPROVED" : "REJECTED";
     await tx.auditLog.create({ data: {
       actorId: input.actorUserId, action: `ORDER_CANCELLATION_${status}`, entityType: "StoreOrder", entityId: storeOrder.id,

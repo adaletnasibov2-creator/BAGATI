@@ -21,6 +21,10 @@ import { formatPrice } from "@/lib/price";
 import { adminStatusLabel } from "@/lib/admin-labels";
 import { getSetting } from "@/lib/settings/read";
 import { SETTING_KEYS } from "@/lib/settings/registry";
+import { summarizeOrderPayments } from "@/lib/payments/store-order-paid";
+
+/** EPOINT-B2: the single payment status of a recent order (null = no payment row). */
+const recentOrderPayment = (order: { payments: { status: string; storeOrderId: string | null }[]; storeOrders: { id: string; status: string }[] }) => summarizeOrderPayments(order.payments, order.storeOrders).overall;
 
 export const dynamic = "force-dynamic";
 
@@ -61,8 +65,10 @@ export default async function AdminDashboard() {
     prisma.order.count({ where: { status: "DELIVERED" } }),
     prisma.order.count({ where: { status: "CANCELLED" } }),
     prisma.storeSubscription.groupBy({ by: ["status"], _count: { _all: true } }),
-    // ADMIN-3-TODAY-1: + the latest payment row (one per order, Payment(orderId, status)) for the payment state next to the total.
-    prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" }, select: { id: true, status: true, total: true, createdAt: true, user: { select: { email: true } }, payments: { select: { status: true }, orderBy: { createdAt: "desc" }, take: 1 } } }),
+    // ADMIN-3-TODAY-1: + the payment state next to the total. EPOINT-B2: one state for the whole order from its store
+    // orders (lib/payments/store-order-paid.ts): "Ödəniş gözləyir" while any open store order still waits, "Ödənilib"
+    // only when all are paid; an older order (one order-level payment) shows its latest payment row as before.
+    prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" }, select: { id: true, status: true, total: true, createdAt: true, user: { select: { email: true } }, payments: { select: { status: true, storeOrderId: true }, orderBy: { createdAt: "desc" } }, storeOrders: { select: { id: true, status: true } } } }),
     prisma.store.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, name: true, status: true, city: { select: { name: true } } } }),
     getSetting<boolean>(SETTING_KEYS.maintenanceEnabled),
   ]);
@@ -112,7 +118,7 @@ export default async function AdminDashboard() {
       </Section>
       <Section title="Son sifarişlər" actions={seeAll("/admin/orders", "Hamısı")}>
         {recentOrders.length
-          ? <div className="-mx-2 divide-y divide-line">{recentOrders.map((order) => <Link href={`/admin/orders/${order.id}`} key={order.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-control px-2 py-3 text-sm transition-colors hover:bg-surface-page ${focusRing}`}><span className="min-w-0 break-all"><b className="font-semibold text-fg">#{order.id.slice(-8).toUpperCase()}</b> · <span className="text-fg-secondary">{order.user.email}</span></span><span className="flex flex-wrap items-center gap-2"><AdminStatusBadge kind="order" value={order.status} /><span className="whitespace-nowrap font-semibold tabular-nums text-fg">{formatPrice(order.total)}</span><span className="whitespace-nowrap text-xs text-fg-secondary">{order.payments[0] ? adminStatusLabel("payment", order.payments[0].status) : "Ödəniş qeydi yoxdur."}</span></span></Link>)}</div>
+          ? <div className="-mx-2 divide-y divide-line">{recentOrders.map((order) => <Link href={`/admin/orders/${order.id}`} key={order.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-control px-2 py-3 text-sm transition-colors hover:bg-surface-page ${focusRing}`}><span className="min-w-0 break-all"><b className="font-semibold text-fg">#{order.id.slice(-8).toUpperCase()}</b> · <span className="text-fg-secondary">{order.user.email}</span></span><span className="flex flex-wrap items-center gap-2"><AdminStatusBadge kind="order" value={order.status} /><span className="whitespace-nowrap font-semibold tabular-nums text-fg">{formatPrice(order.total)}</span><span className="whitespace-nowrap text-xs text-fg-secondary">{recentOrderPayment(order) ? adminStatusLabel("payment", recentOrderPayment(order) as string) : "Ödəniş qeydi yoxdur."}</span></span></Link>)}</div>
           : <EmptyState title="Sifariş yoxdur." />}
       </Section>
     </div>

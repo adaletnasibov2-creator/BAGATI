@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { summarizeOrderPayments } from "@/lib/payments/store-order-paid";
 
 export const CUSTOMER_ORDER_PAGE_SIZE = 20;
 export const CUSTOMER_ORDER_PAGE_SIZE_MAX = 50;
@@ -54,21 +55,25 @@ export async function listCustomerOrderPage(
       status: true,
       total: true,
       createdAt: true,
-      storeOrders: { select: { id: true, store: { select: { name: true } }, _count: { select: { items: true } } } },
+      storeOrders: { select: { id: true, status: true, store: { select: { name: true } }, _count: { select: { items: true } } } },
       payments: {
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { status: true },
+        select: { status: true, storeOrderId: true },
       },
     },
     orderBy: [{ createdAt: ascending ? "asc" : "desc" }, { id: ascending ? "asc" : "desc" }],
     take: pageSize + 1,
   });
   const hasMore = found.length > pageSize;
-  const items = (hasMore ? found.slice(0, pageSize) : found) as Array<{
+  const rows = (hasMore ? found.slice(0, pageSize) : found) as Array<{
     id: string; createdAt: Date; status: string; total: Prisma.Decimal;
-    storeOrders: { id: string; store: { name: string }; _count: { items: number } }[];
-    payments: { status: string }[];
+    storeOrders: { id: string; status: string; store: { name: string }; _count: { items: number } }[];
+    payments: { status: string; storeOrderId: string | null }[];
   }>;
+  // EPOINT-B2: ONE payment status per order for the list, from its store orders (lib/payments/store-order-paid.ts):
+  // PENDING while any open store order still waits for its payment, PAID only when all are paid. An older order (one
+  // order-level payment) keeps the status of its newest payment row, as before. null = no payment row.
+  const items = rows.map((row) => ({ ...row, paymentStatus: summarizeOrderPayments(row.payments, row.storeOrders).overall }));
   if (ascending) items.reverse();
   if (!items.length) return {
     items,

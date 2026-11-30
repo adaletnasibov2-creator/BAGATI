@@ -75,6 +75,7 @@ test("UI: customer page, store order page and admin pages show the cancellation 
   assert.match(seller, /cancellationRequests: \{ where: \{ status: "REQUESTED" \}/);
   assert.match(seller, /refundPending=\{order\.status === "CANCELLED" && paid\}/);
   assert.match(read("components/vendor-cancellation-request.tsx"), /Təsdiqlə və ləğv et/);
-  assert.match(read("app/admin/_sections/refunds.tsx"), /where: \{ status: "CANCELLED", order: \{ payments: \{ some: \{ status: "PAID" \} \} \} \}/);
+  // EPOINT-B2: "paid" is the store order's own payment (the shared filter; the order-level payment only for an older order).
+  assert.match(read("app/admin/_sections/refunds.tsx"), /where: \{ status: "CANCELLED", \.\.\.storeOrderPaidWhere\(\) \}/);
   assert.match(read("app/admin/_sections/order-detail.tsx"), /\{refundNeeded\(order, group\) && /);
 });

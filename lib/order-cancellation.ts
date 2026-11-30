@@ -8,7 +8,13 @@
  * 2. Otherwise, per store order that is not dispatched and still open: the customer sends a cancellation request and the
  *    store decides. Refunds are not automated: an approved request on a paid order shows "refund pending (manual)".
  * 3. Dispatched (by the store order status OR by the separate shipment status): no cancel; returns after delivery.
+ *
+ * EPOINT-B2 (owner decisions 2026-12-01): payments are judged per STORE ORDER through lib/payments/store-order-paid.ts.
+ * Rule 1 is unchanged in effect: when ANY store order of the order is paid there is no direct cancel, and the customer
+ * sends a request per store (no new text). "Refund pending (manual)" is shown only for a cancelled store order that is
+ * itself paid; an unpaid store order of a partly paid order never shows it.
  */
+import { anyStoreOrderPaid, storeOrderRefundNeeded, isStoreOrderPaid, type PaidPayment } from "@/lib/payments/store-order-paid";
 
 export const DISPATCHED_ORDER_STATUSES = ["HANDED_TO_COURIER", "SHIPPED", "DELIVERED", "RETURNED"] as const;
 export const DISPATCHED_SHIPMENT_STATUSES = ["SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED", "DELIVERY_FAILED", "RETURNED"] as const;
@@ -22,7 +28,8 @@ export type CancellationStoreOrder = {
   /** Status of the newest cancellation request for this store order, if any. */
   latestRequestStatus?: string | null;
 };
-export type CancellationOrder = { status: string; payments: { status: string }[]; storeOrders: CancellationStoreOrder[] };
+/** `payments`: every Payment row of the order, each with its storeOrderId (NULL on an older whole-order payment). */
+export type CancellationOrder = { status: string; payments: PaidPayment[]; storeOrders: CancellationStoreOrder[] };
 
 /** Dispatched by either signal: the store order status or the (independent) shipment status. */
 export function isStoreOrderDispatched(storeOrder: Pick<CancellationStoreOrder, "status" | "shipmentStatus">): boolean {
@@ -30,8 +37,14 @@ export function isStoreOrderDispatched(storeOrder: Pick<CancellationStoreOrder, 
     || (storeOrder.shipmentStatus !== null && (DISPATCHED_SHIPMENT_STATUSES as readonly string[]).includes(storeOrder.shipmentStatus));
 }
 
-export function isOrderPaid(order: Pick<CancellationOrder, "payments">): boolean {
-  return order.payments.some((payment) => payment.status === "PAID");
+/** Any part of the order is paid: one of its store orders, or (older order) its order-level payment. */
+export function isOrderPaid(order: Pick<CancellationOrder, "payments"> & { storeOrders?: ReadonlyArray<{ id: string }> }): boolean {
+  return anyStoreOrderPaid(order.payments, order.storeOrders ?? []);
+}
+
+/** THIS store order is paid (its own payment; the order-level payment for an older order). */
+export function isCancellationStoreOrderPaid(order: Pick<CancellationOrder, "payments">, storeOrderId: string): boolean {
+  return isStoreOrderPaid(order.payments, storeOrderId);
 }
 
 export type StoreOrderCancellationState =
@@ -84,11 +97,12 @@ export function canRequestStoreOrderCancellation(order: CancellationOrder, store
 }
 
 /**
- * A cancelled store order of an order with a PAID payment needs a manual refund: an approved request on a paid order, or
- * a payment that was confirmed after the customer cancelled. Nothing is refunded automatically.
+ * A cancelled store order that is PAID needs a manual refund: an approved request on a paid store order, or a payment
+ * that was confirmed after the cancellation. Nothing is refunded automatically. EPOINT-B2: judged by the store order's
+ * own payment, so a cancelled store order that was never paid shows nothing even when another store order is paid.
  */
-export function refundNeeded(order: Pick<CancellationOrder, "payments">, storeOrder: Pick<CancellationStoreOrder, "status">): boolean {
-  return storeOrder.status === "CANCELLED" && isOrderPaid(order);
+export function refundNeeded(order: Pick<CancellationOrder, "payments">, storeOrder: Pick<CancellationStoreOrder, "id" | "status">): boolean {
+  return storeOrderRefundNeeded(order.payments, storeOrder);
 }
 
 export const CANCELLATION_REASON_MAX = 500;

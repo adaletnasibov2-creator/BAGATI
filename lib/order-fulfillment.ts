@@ -1,6 +1,7 @@
 import { aggregateParentOrderStatus, allowedVendorOrderTransitions, VENDOR_ORDER_STATUSES } from "@/lib/order-status";
 import { approveOpenRequestsOnStoreCancel, hasOpenCancellationRequest, isDispatchOrderStatus } from "@/lib/order-cancellation-guard";
 import { queueOrderProgressEmail, type StatusChangeSource } from "@/lib/order-progress-emails";
+import { PAID_PAYMENT_SELECT, storeOrderPaymentStatuses } from "@/lib/payments/store-order-paid";
 
 type Transaction = any;
 type StoreOrderStatus = (typeof VENDOR_ORDER_STATUSES)[number];
@@ -79,10 +80,12 @@ async function applyStoreOrderTransition(
 ) {
   const storeOrder = await tx.storeOrder.findFirst({
     where: { id: input.id, storeId: input.storeId },
-    include: { order: { select: { id: true, payments: { select: { status: true } } } } },
+    include: { order: { select: { id: true, payments: { select: PAID_PAYMENT_SELECT } } } },
   });
   if (!storeOrder) throw new OrderFulfillmentError("NOT_FOUND");
-  const paymentStatuses = storeOrder.order.payments.map((payment: { status: string }) => payment.status);
+  // EPOINT-B2: THIS store order's payment decides (its own Payment; the order-level one only for an older order).
+  // Another store's paid payment of the same order never lets this store order be DELIVERED.
+  const paymentStatuses = storeOrderPaymentStatuses(storeOrder.order.payments, storeOrder.id);
   const validation = validateOrderStatusTransition(storeOrder.status, input.targetStatus, paymentStatuses);
   if (validation) throw new OrderFulfillmentError(validation);
   // A customer's open cancellation request must be decided before the order leaves the store.
@@ -102,6 +105,11 @@ async function applyStoreOrderTransition(
     ? await restoreCancelledStoreOrderInventory(tx, storeOrder.id, input.storeId, input.actorUserId)
     : 0;
   if (input.targetStatus === "CANCELLED") await approveOpenRequestsOnStoreCancel(tx, storeOrder.id, input.actorUserId);
+  // EPOINT-B2: a cancelled store order's OWN payment that is still PENDING ends here (FAILED, the existing terminal
+  // status), in the same transaction, so it no longer shows "Ödəniş gözləyir" and cannot be started. A PAID payment is
+  // never touched: no money moves, the store order then counts as "refund needed" (manual). The order-level payment of
+  // an older order has no storeOrderId and is left exactly as before.
+  if (input.targetStatus === "CANCELLED") await tx.payment.updateMany({ where: { storeOrderId: storeOrder.id, status: "PENDING" }, data: { status: "FAILED" } });
   const children = await tx.storeOrder.findMany({ where: { orderId: storeOrder.orderId }, select: { status: true } });
   await tx.order.update({ where: { id: storeOrder.orderId }, data: { status: aggregateParentOrderStatus(children.map((child: { status: string }) => child.status)) } });
   const item = await tx.storeOrder.findUnique({ where: { id: storeOrder.id }, include: { items: true } });
@@ -139,14 +147,14 @@ export async function transitionAdminOrder(
   await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${input.orderId} FOR UPDATE`;
   const order = await tx.order.findUnique({
     where: { id: input.orderId },
-    include: { payments: { select: { status: true } }, storeOrders: { select: { id: true, storeId: true, status: true } } },
+    include: { payments: { select: PAID_PAYMENT_SELECT }, storeOrders: { select: { id: true, storeId: true, status: true } } },
   });
   if (!order) throw new OrderFulfillmentError("NOT_FOUND");
   if (!order.storeOrders.length) throw new OrderFulfillmentError("NO_STORE_ORDERS");
 
-  const paymentStatuses = order.payments.map((payment: { status: string }) => payment.status);
   for (const child of order.storeOrders) {
-    const validation = validateOrderStatusTransition(child.status, input.targetStatus, paymentStatuses);
+    // EPOINT-B2: each store order by its own payment; one unpaid store order still refuses DELIVERED for the whole order.
+    const validation = validateOrderStatusTransition(child.status, input.targetStatus, storeOrderPaymentStatuses(order.payments, child.id));
     if (validation) throw new OrderFulfillmentError(validation);
   }
 

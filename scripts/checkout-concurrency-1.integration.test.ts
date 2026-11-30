@@ -366,6 +366,11 @@ test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, ove
   const sA = await makeStore(p, { deliveryFee: 4, threshold: 100, commission: 0.1 }), sB = await makeStore(p, { deliveryFee: 3, threshold: 5, commission: 0.15 });
   const sC = await makeStore(p, { deliveryFee: 4, threshold: 100, commission: 0.1 }), sD = await makeStore(p, { deliveryFee: 4, threshold: 100 });
   const [pA] = await makeProducts(p, sA.id, 1, 5, 20), [pB] = await makeProducts(p, sB.id, 1, 5, 80), [pC] = await makeProducts(p, sC.id, 1, 5, 600), [pD] = await makeProducts(p, sD.id, 1, 5, 10);
+  // EPOINT-B3: the stores' Epoint IDs at order time. A: public-key form, B: numeric user ID, C: a malformed value
+  // (cannot come from the admin form; written directly to prove it never breaks an order), D: none.
+  await p.store.update({ where: { id: sA.id }, data: { epointSplitUser: "i000000002" } });
+  await p.store.update({ where: { id: sB.id }, data: { epointSplitUser: "12345" } });
+  await p.store.update({ where: { id: sC.id }, data: { epointSplitUser: "bad id" } });
   const c = await makeCustomer(p, [pA, pB, pC, pD].map((product) => ({ productId: product.id, quantity: 1 })));
   const r = await order(c);
   assert.equal(r.status, 201, "a refused split never fails the order");
@@ -383,6 +388,12 @@ test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, ove
     C: ["600.00", "0.00", null, null, null, "OVER_LIMIT", "PENDING", null],
     D: ["10.00", "4.00", null, null, null, "NO_COMMISSION_RATE", "PENDING", null],
   });
+  // EPOINT-B3: each payment row keeps its store's Epoint ID of order time; malformed or missing -> NULL, order still placed.
+  const splitUser = (storeId: string) => o.payments.find((candidate) => candidate.storeOrderId === o.storeOrders.find((so) => so.storeId === storeId)!.id)!.splitUser;
+  assert.deepEqual([splitUser(sA.id), splitUser(sB.id), splitUser(sC.id), splitUser(sD.id)], ["i000000002", "12345", null, null]);
+  // A later change of the store's ID does not touch the existing payment.
+  await p.store.update({ where: { id: sA.id }, data: { epointSplitUser: "i000000099" } });
+  assert.equal((await p.payment.findFirstOrThrow({ where: { orderId: o.id, storeOrder: { storeId: sA.id } } })).splitUser, "i000000002");
   // Order money is exactly as before: total = goods + delivery; the payments cover the goods only.
   assert.deepEqual([o.subtotal.toFixed(2), o.deliveryFee.toFixed(2), o.total.toFixed(2)], ["710.00", "8.00", "718.00"]);
   const paid = o.payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0));

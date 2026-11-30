@@ -38,9 +38,10 @@ test("A: the route returns orderCreateResponse(order); order creation, seller em
   // The seller account email is still read server-side (seller emails after the commit, in-app notification).
   assert.match(route, /include:\{storeOrders:\{include:\{store:\{select:\{id:true,name:true,vendor:\{select:\{user:\{select:\{id:true,email:true\}\}\}\}\}\},items:true\}\},payments:true\}\}/);
   assert.match(route, /void queueSellerNewOrderEmails\(prisma,order as SellerOrderEmailOrder\)\.catch\(\(\)=>undefined\);/);
-  // The checkout reads only the order id.
+  // The checkout reads only the order id, and (EPOINT-C2) the id of the order's single store order, which the server
+  // sends only while Epoint is enabled so that store order's payment can start at once. Still ids only.
   const form = read("components/checkout-form.tsx");
-  assert.deepEqual([...new Set(form.match(/data\.order\.\w+/g))], ["data.order.id"]);
+  assert.deepEqual([...new Set(form.match(/data\.order\.\w+/g))], ["data.order.id", "data.order.payStoreOrderId"]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

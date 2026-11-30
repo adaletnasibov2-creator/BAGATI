@@ -41,6 +41,7 @@
     "test:epoint-c1": "tsx --test scripts/epoint-c1.test.ts",
     "test:epoint-b3": "tsx --test scripts/epoint-b3.test.ts",
     "test:epoint-b2": "tsx --test scripts/epoint-b2.test.ts",
+    "test:epoint-c2": "tsx --test scripts/epoint-c2.test.ts",
     "test:seller-apply-1": "tsx --test scripts/seller-apply-1.test.ts",
     "verify:smtp": "tsx scripts/verify-smtp.ts",
     "email:test-send": "tsx scripts/send-email-diagnostic.ts",

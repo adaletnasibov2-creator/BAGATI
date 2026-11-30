@@ -78,7 +78,8 @@ test("no 'AZN' display text left in customer and seller screens (only the listed
   assert.ok(UI.length > 100, `${UI.length} files scanned`);
   const allowed: Record<string, RegExp> = {
     // The payment line: "AZN" is the stored currency code being compared, the amount itself uses formatPrice.
-    "app/(customer)/orders/[orderId]/page.tsx": /payment\.currency==="AZN"\?formatPrice\(payment\.amount\)/,
+    // EPOINT-C2: the same line moved unchanged from the order page into this component.
+    "components/order-payment-lines.tsx": /payment\.currency==="AZN"\?formatPrice\(payment\.amount\)/,
     // Import screen: names of the spreadsheet template's columns (lib/catalog-import-template.ts), kept on purpose.
     "components/vendor-import.tsx": /price: "Qiymət \(AZN\)", discountPrice: "Endirimli qiymət \(AZN\)"/,
   };

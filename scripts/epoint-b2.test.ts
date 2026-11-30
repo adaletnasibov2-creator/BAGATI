@@ -421,10 +421,13 @@ test("(f) customer order list: one status per order from its store orders; older
 test("(f) customer order page: one payment line per store order with the store name; return check asks for the whole order", () => {
   const page = read("app/(customer)/orders/[orderId]/page.tsx");
   assert.match(page, /payments:\{select:\{id:true,status:true,amount:true,currency:true,createdAt:true,storeOrderId:true\}\}/);
-  assert.match(page, /\{orderPaymentLines\(order\.payments,order\.storeOrders\)\.map\(\(\{payment,storeName\}\)=><div key=\{payment\.id\} data-payment-line=\{storeName\?"store":"order"\} className="[^"]*">\{storeName&&<span className="[^"]*">\{storeName\}<\/span>\}<Badge tone=\{paymentStatusTone\(payment\.status\)\}>\{paymentStatusLabel\(payment\.status\)\}<\/Badge>\{payment\.currency==="AZN"\?formatPrice\(payment\.amount\):/);
+  // EPOINT-C2: the same line JSX now lives in components/order-payment-lines.tsx (the page passes it the same lines).
+  assert.match(page, /<OrderPaymentLines lines=\{orderPaymentLines\(order\.payments,order\.storeOrders\)\} /);
+  assert.match(read("components/order-payment-lines.tsx"), /\{lines\.map\(\(\{payment,storeName\}\)=><div key=\{payment\.id\} data-payment-line=\{storeName\?"store":"order"\} className="[^"]*">\{storeName&&<span className="[^"]*">\{storeName\}<\/span>\}<Badge tone=\{paymentStatusTone\(payment\.status\)\}>\{paymentStatusLabel\(payment\.status\)\}<\/Badge>\{payment\.currency==="AZN"\?formatPrice\(payment\.amount\):/);
   // The heading, the sentence under it and the cancel panel are the existing ones.
   for (const text of ["Ödəniş statusu", "Uğurlu ödəniş yalnız bankın server təsdiqindən sonra göstərilir. Bu ünvana qayıtmaq ödənişi təsdiqləmir.", "refundPending:refundNeeded(order,group)"]) assert.ok(page.includes(text), text);
-  assert.match(page, /\{query\.payment==="return"&&<EpointReturnCheck orderId=\{order\.id\}\/>\}/);
+  // EPOINT-C2: + the store order id from the return link, when it belongs to this order (undefined otherwise = whole order).
+  assert.match(page, /\{query\.payment==="return"&&<EpointReturnCheck orderId=\{order\.id\} storeOrderId=\{returnStoreOrderId\}\/>\}/);
   const check = read("components/epoint-return-check.tsx");
   assert.match(check, /body: JSON\.stringify\(storeOrderId \? \{ orderId, storeOrderId \} : \{ orderId \}\)/);
   assert.deepEqual([...check.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/"([^"]*[əöüğışçƏÖÜĞİŞÇ][^"]*)"/g)].map((m) => m[1]), ["Ödəniş bankdan yoxlanılır", "Ödəniş statusu yeniləndi", "Ödəniş statusu yenilənmədi. Səhifəni yenidən açın."], "the three existing texts, nothing new");

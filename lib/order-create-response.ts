@@ -6,11 +6,21 @@
  * explicit allow-list instead of returning the created object. The checkout only reads `order.id`
  * (components/checkout-form.tsx: redirect to /orders/{id}, or the Epoint initiate call); the order page loads its
  * own data on the server.
+ *
+ * EPOINT-C2: ONLY while Epoint is enabled on the server (EPOINT_PAYMENTS_ENABLED=1 and a complete configuration,
+ * lib/payments/epoint-config.ts) and the order has exactly ONE store order, the answer also names that store order
+ * (`payStoreOrderId`), so the checkout can start its payment at once. It is an id of the customer's own order and
+ * nothing else. With Epoint off, or with several stores, the answer is `{ order: { id } }` exactly as before.
+ * Server-only (used by the order route); `options.epointEnabled` exists for tests.
  */
-export type OrderCreateResponse = { order: { id: string } };
+import { readEpointConfig } from "@/lib/payments/epoint-config";
 
-export function orderCreateResponse(order: { id: string }): OrderCreateResponse {
-  return { order: { id: order.id } };
+export type OrderCreateResponse = { order: { id: string; payStoreOrderId?: string } };
+
+export function orderCreateResponse(order: { id: string; storeOrders?: ReadonlyArray<object> }, options: { epointEnabled?: boolean } = {}): OrderCreateResponse {
+  const epointEnabled = options.epointEnabled ?? readEpointConfig() !== null;
+  const only = epointEnabled && order.storeOrders?.length === 1 ? (order.storeOrders[0] as { id?: unknown }).id : null;
+  return { order: { id: order.id, ...(typeof only === "string" && only ? { payStoreOrderId: only } : {}) } };
 }
 
 /**

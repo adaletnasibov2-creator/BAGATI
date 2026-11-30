@@ -94,6 +94,10 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ORDER_CANCELLED_BY_CUSTOMER: "Müştəri sifarişi ləğv etdi",
   ORDER_EXPIRED_UNPAID: "Ödənilməmiş sifariş avtomatik ləğv edildi",
   PAYMENT_PAID_AFTER_CANCELLATION: "Ləğvdən sonra ödəniş daxil oldu (əl ilə qaytarılmalıdır)",
+  // EPOINT-C2 (owner's wording, 2026-12-01): the three Epoint split actions written since EPOINT-B3
+  EPOINT_SPLIT_ATTEMPT_STARTED: "Ödəniş cəhdi başladıldı",
+  EPOINT_SPLIT_AMOUNT_MISMATCH: "Ödəniş məbləği uyğun gəlmədi",
+  EPOINT_SPLIT_DUPLICATE_PAID: "Eyni sifariş iki dəfə ödənildi",
   // Generic
   CREATE: "Yaradıldı",
   UPDATE: "Dəyişdirildi",

@@ -58,7 +58,10 @@ test("I3 / I5: expectedPrices, price validity and store/product eligibility chec
 test("I4: one order with one store order per store, created in the same transaction as the stock changes", () => {
   assert.match(tx, /const groups=new Map<string,any\[\]>\(\);for\(const row of normalized\)\{const storeId=row\.item\.product\.store\.id;/);
   assert.match(tx, /const created=await tx\.order\.create\(\{data:\{userId:user\.id,status:"PENDING",[\s\S]*storeOrders:\{create:storeOrders\.map\(/);
-  assert.match(tx, /payments:\{create:\{amount:total,currency:"AZN",status:"PENDING"\}\}/, "orders stay 'Ödəniş gözləyir'");
+  // EPOINT-B1: was one whole-order Payment nested in order.create (amount = total). Now one PENDING Payment per store
+  // order (goods only), written right after the order in the SAME transaction; the intent is unchanged.
+  assert.doesNotMatch(tx, /payments:\{create:/);
+  assert.match(tx, /await tx\.payment\.createMany\(\{data:storeOrderPaymentRows\(created\.id,created\.storeOrders,orderCreatedAt\)\}\);/, "orders stay 'Ödəniş gözləyir'");
 });
 
 test("I6: rate limits and the AZ mobile phone rule are unchanged and stay outside / before the stock step", () => {

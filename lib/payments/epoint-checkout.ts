@@ -17,6 +17,14 @@ function snapshot(row: { id: string; orderId: string; amount: Prisma.Decimal; cu
   return { id: row.id, orderId: row.orderId, amount: row.amount.toFixed(2), currency: row.currency, status: row.status, providerReference: row.providerReference };
 }
 
+/** EPOINT-B1: the refusal code of the whole-order flow for a payment that belongs to one store order. */
+export const STORE_ORDER_PAYMENT_UNSUPPORTED = "STORE_ORDER_PAYMENT_UNSUPPORTED" as const;
+
+/** True when any of an order's payments is a per-store-order payment (Payment.storeOrderId set, EPOINT-B1). */
+export function hasStoreOrderPayment(payments: ReadonlyArray<{ storeOrderId?: string | null }>): boolean {
+  return payments.some((payment) => Boolean(payment.storeOrderId));
+}
+
 export async function startEpointCheckout(userId: string, orderId: string, transport: EpointTransport = createEpointTransport()) {
   const config = readEpointConfig();
   if (!config) return { ok: false as const, code: "EPOINT_NOT_CONFIGURED" };
@@ -24,6 +32,9 @@ export async function startEpointCheckout(userId: string, orderId: string, trans
     await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
     const order = await tx.order.findFirst({ where: { id: orderId, userId }, include: { payments: true } });
     if (!order) return { code: "ORDER_NOT_FOUND" as const };
+    // EPOINT-B1: this whole-order flow (amount = Order.total, no split) serves only older payments. An order whose
+    // payments belong to store orders (goods only, one per store) is refused here until the split flow exists.
+    if (hasStoreOrderPayment(order.payments)) return { code: STORE_ORDER_PAYMENT_UNSUPPORTED };
     const decision = choosePaymentAttempt({ userId: order.userId, total: order.total.toFixed(2), status: order.status, payments: order.payments.map(snapshot) }, userId);
     if (decision.code !== "READY") return decision;
     const reusable = order.payments.find((payment) => payment.status === "PENDING" && !payment.providerReference);
@@ -53,7 +64,8 @@ export async function settleVerifiedEpointResult(result: VerifiedEpointResult) {
     const decision = await commitEpointSettlement({
       async find(id) {
         const row = await tx.payment.findUnique({ where: { id } });
-        return row ? snapshot(row) : null;
+        // EPOINT-B1: the whole-order settlement never touches a per-store-order payment (answered as NOT_FOUND).
+        return row && !row.storeOrderId ? snapshot(row) : null;
       },
       async compareAndSet(id, from, to, transaction) {
         const updated = await tx.payment.updateMany({ where: { id, status: from }, data: { status: to, provider: "epoint", providerReference: transaction } });
@@ -86,7 +98,8 @@ export async function reconcileOwnedOrder(userId: string, orderId: string, trans
   const payment = order.payments[0];
   if (!payment) return { ok: true as const, status: "PENDING" as const };
   const config = readEpointConfig();
-  if (!config || payment.status !== "PENDING" || !payment.providerReference || payment.providerReference.startsWith("claim:")) return { ok: true as const, status: payment.status };
+  // EPOINT-B1: a per-store-order payment is never asked about through this whole-order flow; its stored status is returned.
+  if (!config || payment.storeOrderId || payment.status !== "PENDING" || !payment.providerReference || payment.providerReference.startsWith("claim:")) return { ok: true as const, status: payment.status };
   const remote = await requestEpointStatus(config, payment.providerReference, transport);
   const decision = await settleVerifiedEpointResult({ ...remote, paymentId: payment.id, currency: remote.currency ?? payment.currency });
   if (decision.type === "reject") return { ok: false as const, code: decision.code };

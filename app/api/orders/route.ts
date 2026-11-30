@@ -15,6 +15,7 @@ import { scheduleNewOrderPushes } from "@/lib/seller-push-runtime";
 import { stockAlertCrossing, stockAlertNotification, VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
 import { listCustomerOrderPage, parseCustomerOrderPageSize } from "@/lib/customer-order-pagination";
 import { commissionRatesForNewOrder } from "@/lib/order-commission";
+import { storeOrderPaymentRows } from "@/lib/payments/store-order-payments";
 import { customerTermsGate } from "@/lib/legal-gates";
 import { isOrderSerializationConflict, withOrderSerializationRetry } from "@/lib/order-transaction-retry";
 import { ORDER_STOCK_ERROR_MESSAGES } from "@/lib/order-stock-errors";
@@ -112,7 +113,11 @@ export async function POST(request:NextRequest) {
     const totalDeliveryFee=storeOrders.reduce((sum,group)=>sum.add(group.deliveryFee),new Prisma.Decimal(0));
     const total=subtotal.add(totalDeliveryFee);
     const addressSnapshot=createOrderAddressSnapshot({...address,phone:orderPhone},coordinatePin.selected);
-     const created=await tx.order.create({data:{userId:user.id,status:"PENDING",subtotal,deliveryFee:totalDeliveryFee,total,addressSnapshot,storeOrders:{create:storeOrders.map(group=>({storeId:group.storeId,status:"NEW",createdAt:orderCreatedAt,subtotal:group.subtotal,commissionRateSnapshot:commissionRates.get(group.storeId)??null,deliveryFee:group.deliveryFee,items:{create:group.lines.map((row:any)=>({productId:row.item.productId,variantId:row.item.variantId,...orderVariantSnapshot(row.item.variant),productName:row.item.product.name,sku:row.item.variant?.sku??row.item.product.sku,unitPrice:row.unitPrice,quantity:row.item.quantity,lineTotal:row.lineTotal}))}}))},payments:{create:{amount:total,currency:"AZN",status:"PENDING"}}},include:{storeOrders:{include:{store:{select:{id:true,name:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},items:true}},payments:true}});
+     const created=await tx.order.create({data:{userId:user.id,status:"PENDING",subtotal,deliveryFee:totalDeliveryFee,total,addressSnapshot,storeOrders:{create:storeOrders.map(group=>({storeId:group.storeId,status:"NEW",createdAt:orderCreatedAt,subtotal:group.subtotal,commissionRateSnapshot:commissionRates.get(group.storeId)??null,deliveryFee:group.deliveryFee,items:{create:group.lines.map((row:any)=>({productId:row.item.productId,variantId:row.item.variantId,...orderVariantSnapshot(row.item.variant),productName:row.item.product.name,sku:row.item.variant?.sku??row.item.product.sku,unitPrice:row.unitPrice,quantity:row.item.quantity,lineTotal:row.lineTotal}))}}))}},include:{storeOrders:{include:{store:{select:{id:true,name:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},items:true}},payments:true}});
+   // EPOINT-B1: one PENDING Payment per store order, GOODS ONLY (amount = that store order's subtotal; delivery is never
+   // part of an Epoint payment), with the expected split snapshot or the refusal code (lib/payments/store-order-payments.ts,
+   // which never throws). Same transaction as the order, so orders stay "Ödəniş gözləyir". Order.total is unchanged.
+   await tx.payment.createMany({data:storeOrderPaymentRows(created.id,created.storeOrders,orderCreatedAt)});
    const customer=await tx.user.findUnique({where:{id:user.id},select:{email:true}});
    if(customer)await enqueueEmail(tx,{eventKey:`order-confirmed:${created.id}:${customer.email}`,recipient:customer.email,template:"CUSTOMER_ORDER_CONFIRMED",payload:{orderRef:created.id,total:Number(created.total)}});
    for(const storeOrder of created.storeOrders){

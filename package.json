@@ -37,6 +37,7 @@
     "test:auth:integration": "tsx --test scripts/auth-integration.test.ts",
     "test:epoint": "tsx --test scripts/epoint-payment.test.ts",
     "test:epoint-a": "tsx --test scripts/epoint-a.test.ts",
+    "test:epoint-b1": "tsx --test scripts/epoint-b1.test.ts",
     "verify:smtp": "tsx scripts/verify-smtp.ts",
     "email:test-send": "tsx scripts/send-email-diagnostic.ts",
     "email:worker:health": "tsx scripts/email-worker-health.ts",

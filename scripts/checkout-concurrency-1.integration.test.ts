@@ -10,6 +10,7 @@
  *   (e) I3 price / campaign change mid-checkout and before checkout                -> agreed price or PRICE_CHANGED
  *   (f) I5 store paused before checkout (refused) and mid-checkout (consistent)
  *   (g) I4 multi-store cart: one order with 2 store orders; a stock failure in one store rolls back everything
+ *   (h) EPOINT-B1: one goods-only Payment per store order (split snapshot, over 500, no commission rate)
  * Mid-checkout cases are deterministic: a separate connection holds the product's stock row lock, waits until the
  * checkout is blocked on it (pg_stat_activity), makes the change, then releases the lock.
  *
@@ -51,7 +52,7 @@ function guarded(): { url: string; base: string; secret: Uint8Array } | { refuse
 }
 
 const guard = guarded();
-const only = new Set((process.env.CC1_SCENARIOS ?? "a,b,c,d,e,f,g").split(",").map((s) => s.trim()));
+const only = new Set((process.env.CC1_SCENARIOS ?? "a,b,c,d,e,f,g,h").split(",").map((s) => s.trim()));
 const recordOnly = process.env.CC1_RECORD_ONLY === "1";
 const results: Record<string, unknown> = {};
 let db: PrismaClient | null = null;
@@ -149,7 +150,17 @@ const orderCheck = async (p: PrismaClient, orderId: string) => {
     subtotal = subtotal.add(so.subtotal); fees = fees.add(so.deliveryFee);
   }
   assert.ok(o.subtotal.eq(subtotal) && o.deliveryFee.eq(fees) && o.total.eq(subtotal.add(fees)), "order totals");
-  assert.equal(o.payments.length, 1); assert.equal(o.payments[0].status, "PENDING"); assert.ok(o.payments[0].amount.eq(o.total));
+  // EPOINT-B1: one PENDING Payment per store order, goods only (was one whole-order Payment with amount = total).
+  assert.equal(o.payments.length, o.storeOrders.length, "one payment per store order");
+  for (const so of o.storeOrders) {
+    const own = o.payments.filter((payment) => payment.storeOrderId === so.id);
+    assert.equal(own.length, 1, "exactly one payment for this store order");
+    assert.equal(own[0].status, "PENDING");
+    assert.ok(own[0].amount.eq(so.subtotal), "payment amount = goods subtotal (delivery never included)");
+    assert.ok((own[0].splitRefusal === null) === (own[0].sellerAmount !== null && own[0].platformAmount !== null), "split snapshot or a refusal code");
+    if (own[0].sellerAmount && own[0].platformAmount) assert.ok(own[0].sellerAmount.add(own[0].platformAmount).eq(so.subtotal), "seller + platform = goods");
+  }
+  assert.ok(o.payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0)).eq(o.subtotal), "payments sum = order goods, not order total");
   return o;
 };
 
@@ -346,6 +357,41 @@ test("(g) I4 multi-store cart: one order with two store orders; a stock failure 
     assert.equal(await p.cartItem.count({ where: { cart: { userId: c.id } } }), 2, "cart intact");
   }
   results.g = out;
+});
+
+test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, over the limit, no commission rate", { skip: !only.has("h") }, async (t) => {
+  const p = await client(t); if (!p) return;
+  // A: goods 20.00 + 4.00 delivery, 10 %. B: goods 80.00, free delivery, 15 %. C: goods 600.00 (over 500), 10 %.
+  // D: goods 10.00 + 4.00 delivery, no commission rule and no default rate.
+  const sA = await makeStore(p, { deliveryFee: 4, threshold: 100, commission: 0.1 }), sB = await makeStore(p, { deliveryFee: 3, threshold: 5, commission: 0.15 });
+  const sC = await makeStore(p, { deliveryFee: 4, threshold: 100, commission: 0.1 }), sD = await makeStore(p, { deliveryFee: 4, threshold: 100 });
+  const [pA] = await makeProducts(p, sA.id, 1, 5, 20), [pB] = await makeProducts(p, sB.id, 1, 5, 80), [pC] = await makeProducts(p, sC.id, 1, 5, 600), [pD] = await makeProducts(p, sD.id, 1, 5, 10);
+  const c = await makeCustomer(p, [pA, pB, pC, pD].map((product) => ({ productId: product.id, quantity: 1 })));
+  const r = await order(c);
+  assert.equal(r.status, 201, "a refused split never fails the order");
+  const o = await orderCheck(p, r.orderId!);
+  assert.equal(o.storeOrders.length, 4);
+  const row = (storeId: string) => {
+    const so = o.storeOrders.find((candidate) => candidate.storeId === storeId)!;
+    const payment = o.payments.find((candidate) => candidate.storeOrderId === so.id)!;
+    return [payment.amount.toFixed(2), so.deliveryFee.toFixed(2), payment.sellerAmount?.toFixed(2) ?? null, payment.platformAmount?.toFixed(2) ?? null, payment.commissionRateSnapshot?.toFixed(4) ?? null, payment.splitRefusal, payment.status, payment.providerReference];
+  };
+  const rows = { A: row(sA.id), B: row(sB.id), C: row(sC.id), D: row(sD.id) };
+  assert.deepEqual(rows, {
+    A: ["20.00", "4.00", "18.00", "2.00", "0.1000", null, "PENDING", null],
+    B: ["80.00", "0.00", "68.00", "12.00", "0.1500", null, "PENDING", null],
+    C: ["600.00", "0.00", null, null, null, "OVER_LIMIT", "PENDING", null],
+    D: ["10.00", "4.00", null, null, null, "NO_COMMISSION_RATE", "PENDING", null],
+  });
+  // Order money is exactly as before: total = goods + delivery; the payments cover the goods only.
+  assert.deepEqual([o.subtotal.toFixed(2), o.deliveryFee.toFixed(2), o.total.toFixed(2)], ["710.00", "8.00", "718.00"]);
+  const paid = o.payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0));
+  assert.ok(paid.eq("710.00") && o.total.sub(paid).eq(o.deliveryFee), "total minus payments = delivery");
+  assert.equal(new Set(o.payments.map((payment) => payment.createdAt.getTime())).size, 4, "payment rows never share a timestamp");
+  assert.equal(await p.payment.count({ where: { orderId: o.id, storeOrderId: null } }), 0, "no whole-order payment any more");
+  // Stock went down once per product, exactly as before.
+  for (const product of [pA, pB, pC, pD]) assert.equal((await p.inventory.findFirstOrThrow({ where: { productId: product.id } })).quantity, 4);
+  results.h = { order: r, rows, total: o.total.toFixed(2), payments: paid.toFixed(2) };
 });
 
 test.after(async () => {

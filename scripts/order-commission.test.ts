@@ -39,7 +39,11 @@ test("only order creation writes StoreOrder.commissionRateSnapshot; nothing upda
   }
   assert.deepEqual(writers, ["app/api/orders/route.ts: commissionRates.get(group.storeId)??null"]);
   const migrations = files("prisma/migrations").filter((file) => /commissionRateSnapshot/.test(read(file)));
-  assert.deepEqual(migrations, ["prisma/migrations/20261106010000_store_order_commission_rate_snapshot/migration.sql"], "only the migration that added the column");
+  // EPOINT-B1 adds a column of the same NAME on "Payment" (a copy of the rate used for that payment's split). It never
+  // alters "StoreOrder", so the StoreOrder snapshot still has exactly one migration.
+  const paymentColumn = "prisma/migrations/20261130180000_payment_store_order/migration.sql";
+  assert.deepEqual(migrations, ["prisma/migrations/20261106010000_store_order_commission_rate_snapshot/migration.sql", paymentColumn], "only the migration that added the column (plus the Payment copy)");
+  assert.doesNotMatch(read(paymentColumn).replace(/^--.*$/gm, "").replace(/ON (?:DELETE|UPDATE) CASCADE/g, ""), /ALTER TABLE "StoreOrder"|\bUPDATE\b|\bSET\b/);
 });
 
 test("the order route reads the commission inside its transaction through commissionRatesForNewOrder", () => {

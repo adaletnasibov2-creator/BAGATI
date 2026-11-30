@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
       { source: "/icon.svg", headers: [...headers, { key: "Cache-Control", value: STATIC_ASSET_CACHE_CONTROL }] },
       // PILOT-READY-1: the generated favicon.ico (the PWA icons live under /images/ and use the rule above).
       { source: "/favicon.ico", headers: [...headers, { key: "Cache-Control", value: STATIC_ASSET_CACHE_CONTROL }] },
+      // PUSH-1: the push-only service worker must never be kept by a browser or CDN cache (no-cache = revalidate).
+      { source: "/sw.js", headers: [...headers, { key: "Cache-Control", value: "no-cache" }] },
       { source: "/:path*", headers },
     ];
   },

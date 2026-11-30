@@ -250,7 +250,8 @@ test("panel: sound toggle (default off, localStorage in try/catch), Web Audio be
   assert.match(ui, /createPortal\(<div role="status"[\s\S]*<\/div>, document\.body\)\}/, "portalled out of the backdrop-filter header");
   for (const text of ["Yeni sifariş gəldi", "Sifarişlərə bax"]) assert.ok(ui.includes(text), text);
   const layout = read("app/vendor/[storeId]/layout.tsx");
-  assert.match(layout, /<VendorOrderAlerts storeId=\{storeId\}\/>\n\s*<Link href=\{`\/vendor\/\$\{storeId\}\/notifications`\}/);
+  // PUSH-1: the push control (only while the VAPID settings exist) sits between the sound button and the bell.
+  assert.match(layout, /<VendorOrderAlerts storeId=\{storeId\}\/>\n\s*(?:\{pushPublicKey && <VendorPushControl storeId=\{storeId\} publicKey=\{pushPublicKey\}\/>\}\n\s*)?<Link href=\{`\/vendor\/\$\{storeId\}\/notifications`\}/);
   const card = read("components/vendor-notification-email.tsx");
   for (const text of ["Əlavə bildiriş e-poçtu", "Yeni sifarişlər həm hesab e-poçtunuza, həm də bu ünvana göndərilir.", "Təsdiq gözləyir", "Təsdiqlənib", "Təsdiq e-poçtunu yenidən göndər", ">Sil<"]) assert.ok(card.includes(text), text);
 });

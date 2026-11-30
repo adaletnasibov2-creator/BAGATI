@@ -61,10 +61,11 @@ async function lockedPayment(tx: Db, paymentId: string): Promise<SplitSettlement
   await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "id" = ${paymentId} FOR UPDATE`;
   const row = await tx.payment.findUnique({
     where: { id: paymentId },
-    select: { id: true, orderId: true, storeOrderId: true, status: true, amount: true, currency: true, providerReference: true, storeOrder: { select: { status: true } }, order: { select: { status: true } } },
+    select: { id: true, orderId: true, storeOrderId: true, status: true, amount: true, currency: true, providerReference: true, sellerAmount: true, storeOrder: { select: { status: true } }, order: { select: { status: true } } },
   });
   if (!row || !row.storeOrderId || !row.storeOrder) return null;
-  return { id: row.id, orderId: row.orderId, storeOrderId: row.storeOrderId, status: row.status, amount: row.amount.toFixed(2), currency: row.currency, providerReference: row.providerReference, storeOrderStatus: row.storeOrder.status, orderStatus: row.order.status };
+  // EPOINT-D: + the seller share, the second amount Epoint may report for a split payment.
+  return { id: row.id, orderId: row.orderId, storeOrderId: row.storeOrderId, status: row.status, amount: row.amount.toFixed(2), currency: row.currency, providerReference: row.providerReference, storeOrderStatus: row.storeOrder.status, orderStatus: row.order.status, sellerAmount: row.sellerAmount === null ? null : row.sellerAmount.toFixed(2) };
 }
 
 export function prismaSplitSettlementStore(db: PrismaClient): SplitSettlementStore {

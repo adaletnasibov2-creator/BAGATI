@@ -15,7 +15,11 @@ export type VerifiedEpointResult = {
   currency?: string;
   operationCode?: string;
   traceId?: string;
+  /** EPOINT-D: Epoint's bank / decline code (`code`), 1-8 letters or digits only; never card data. */
+  bankCode?: string;
 };
+
+const safeCode = (value: unknown) => (typeof value === "string" && /^[A-Za-z0-9]{1,8}$/.test(value) ? value : undefined);
 
 export type PaymentSnapshot = {
   id: string;
@@ -63,8 +67,24 @@ export function buildEpointCreatePayload(config: EpointConfig, input: { paymentI
   return { data, signature: epointSignature(config.privateKey, data) };
 }
 
-export function verifyEpointCallback(config: EpointConfig, data: string, signature: string): VerifiedEpointResult {
-  if (!data || data.length > 8192 || !signature || !epointSignaturesMatch(config.privateKey, data, signature)) throw new Error("EPOINT_SIGNATURE_INVALID");
+/**
+ * EPOINT-D: the exact `data` string whose signature is valid, or null.
+ * A form-encoded body turns a "+" of base64 into a space when "+" is not percent-encoded. So: first the strings as
+ * received; only if that signature fails and a space is present, ONE retry with every space turned back into "+"
+ * (in data and signature). The string returned is the one that was verified, and only that string is decoded.
+ * An unsigned or wrongly signed body is never accepted.
+ */
+export function verifiedCallbackData(privateKey: string, data: string, signature: string): string | null {
+  if (!data || data.length > 8192 || !signature || signature.length > 256) return null;
+  if (epointSignaturesMatch(privateKey, data, signature)) return data;
+  if (!data.includes(" ") && !signature.includes(" ")) return null;
+  const restoredData = data.replace(/ /g, "+"), restoredSignature = signature.replace(/ /g, "+");
+  return epointSignaturesMatch(privateKey, restoredData, restoredSignature) ? restoredData : null;
+}
+
+export function verifyEpointCallback(config: EpointConfig, rawData: string, signature: string): VerifiedEpointResult {
+  const data = verifiedCallbackData(config.privateKey, rawData, signature);
+  if (data === null) throw new Error("EPOINT_SIGNATURE_INVALID");
   let decoded: unknown;
   try { decoded = decodeEpointData(data); } catch { throw new Error("EPOINT_SIGNATURE_INVALID"); }
   if (!decoded || typeof decoded !== "object") throw new Error("EPOINT_CALLBACK_INVALID");
@@ -78,7 +98,8 @@ export function verifyEpointCallback(config: EpointConfig, data: string, signatu
   const currency = typeof body.currency === "string" ? body.currency : undefined;
   const operationCode = typeof body.operation_code === "string" ? body.operation_code : undefined;
   const traceId = typeof body.trace_id === "string" ? body.trace_id : undefined;
-  return { paymentId, transaction, providerStatus: providerStatus as EpointProviderStatus, amount, currency, operationCode, traceId };
+  const bankCode = safeCode(body.code);
+  return { paymentId, transaction, providerStatus: providerStatus as EpointProviderStatus, amount, currency, operationCode, traceId, ...(bankCode ? { bankCode } : {}) };
 }
 
 export function choosePaymentAttempt(order: { userId: string; total: string; status?: string; payments: PaymentSnapshot[] } | null, userId: string) {
@@ -163,5 +184,6 @@ export async function requestEpointStatus(config: EpointConfig, transaction: str
     currency: typeof response.currency === "string" ? response.currency : undefined,
     operationCode: typeof response.operation_code === "string" ? response.operation_code : undefined,
     traceId: typeof response.trace_id === "string" ? response.trace_id : undefined,
+    ...(safeCode(response.code) ? { bankCode: safeCode(response.code) } : {}),
   };
 }

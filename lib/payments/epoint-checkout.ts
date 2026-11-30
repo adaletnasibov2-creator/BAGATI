@@ -169,7 +169,8 @@ export async function acceptEpointCallback(data: string, signature: string, tran
   // A bare payment id is the older whole-order flow below (which answers NOT_FOUND for a per-store payment).
   const attempt = parseSplitAttemptOrderId(callback.paymentId);
   if (attempt) {
-    const split = await settleSplitResult(prismaSplitSettlementStore(prisma), { ...remote, paymentId: attempt.paymentId, currency: remote.currency ?? callback.currency ?? "AZN" }, paymentLog);
+    // EPOINT-D: the bank / decline code from get-status, or else from the signed callback (codes only).
+    const split = await settleSplitResult(prismaSplitSettlementStore(prisma), { ...remote, paymentId: attempt.paymentId, currency: remote.currency ?? callback.currency ?? "AZN", bankCode: remote.bankCode ?? callback.bankCode }, paymentLog);
     if (split.type === "reject") {
       paymentLog("epoint.split.callback.rejected", { code: split.code, traceId: remote.traceId });
       return { ok: false as const, status: split.code === "NOT_FOUND" ? 404 : 422, code: split.code };

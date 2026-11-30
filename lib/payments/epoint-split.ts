@@ -154,7 +154,8 @@ export function checkSplitPaymentStart(view: SplitStartView | null, userId: stri
 
 // ----------------------------------------------------------------------------------------------- split-request
 
-export type SplitRequestInput = { attemptOrderId: string; amount: string; splitAmount: string; splitUser: string; orderId: string };
+/** storeOrderId (EPOINT-D): only for the return link, so the page knows which store order came back. */
+export type SplitRequestInput = { attemptOrderId: string; amount: string; splitAmount: string; splitUser: string; orderId: string; storeOrderId: string };
 
 /** The documented split-request fields; `data` is base64(JSON), `signature` the existing Epoint signature of `data`. */
 export function buildEpointSplitPayload(config: EpointConfig, input: SplitRequestInput) {
@@ -162,7 +163,9 @@ export function buildEpointSplitPayload(config: EpointConfig, input: SplitReques
   const splitUser = parseEpointSplitUser(input.splitUser);
   if (amount === null || splitAmount === null || splitAmount <= BigInt(0) || splitAmount >= amount) throw new Error("EPOINT_REQUEST_INVALID");
   if (!splitUser.ok || splitUser.value !== input.splitUser || !parseSplitAttemptOrderId(input.attemptOrderId)) throw new Error("EPOINT_REQUEST_INVALID");
-  const returnUrl = `${config.appBaseUrl}/orders/${input.orderId}?payment=return`;
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(input.orderId) || !/^[A-Za-z0-9_-]{1,80}$/.test(input.storeOrderId)) throw new Error("EPOINT_REQUEST_INVALID");
+  // EPOINT-D: the return link also names the store order, so the order page checks exactly that payment on return.
+  const returnUrl = `${config.appBaseUrl}/orders/${encodeURIComponent(input.orderId)}?payment=return&store=${encodeURIComponent(input.storeOrderId)}`;
   const payload = JSON.stringify({
     public_key: config.publicKey,
     amount: formatQepik(amount),
@@ -251,7 +254,7 @@ export async function startSplitPayment(deps: SplitStartDeps, userId: string, st
   }
   let finalized = false;
   try {
-    const created = await requestEpointSplitPayment(deps.config, { attemptOrderId, amount: start.amount, splitAmount: start.splitAmount, splitUser: start.splitUser, orderId: start.orderId }, deps.transport);
+    const created = await requestEpointSplitPayment(deps.config, { attemptOrderId, amount: start.amount, splitAmount: start.splitAmount, splitUser: start.splitUser, orderId: start.orderId, storeOrderId: start.storeOrderId }, deps.transport);
     finalized = await deps.store.finalize(claimReference, { paymentId: start.paymentId, orderId: start.orderId, storeOrderId: start.storeOrderId, attemptOrderId, transaction: created.transaction, traceId: created.traceId });
     if (!finalized) {
       deps.log("epoint.split.initiate.failed", { code: "ATTEMPT_SUPERSEDED", storeOrderId, traceId: created.traceId });
@@ -272,6 +275,9 @@ export async function startSplitPayment(deps: SplitStartDeps, userId: string, st
   }
 }
 
+/** EPOINT-D: POST /api/payments/epoint/initiate with {orderId} only (the removed whole-order start). HTTP 400. */
+export const STORE_ORDER_REQUIRED = "STORE_ORDER_REQUIRED" as const;
+
 /** HTTP status of a start refusal (the body is the code only; no text for the customer is added in this task). */
 export function splitStartHttpStatus(code: string): number {
   if (code === "STORE_ORDER_NOT_FOUND" || code === "PAYMENT_NOT_FOUND") return 404;
@@ -283,31 +289,43 @@ export function splitStartHttpStatus(code: string): number {
 
 // ----------------------------------------------------------------------------------------------- settlement
 
-export type SplitResult = { paymentId: string; transaction: string; providerStatus: EpointProviderStatus; amount: string; currency?: string; operationCode?: string; traceId?: string };
+/** bankCode (EPOINT-D): Epoint's bank / decline code of a try ("000", "116", ...), a short code only, never card data. */
+export type SplitResult = { paymentId: string; transaction: string; providerStatus: EpointProviderStatus; amount: string; currency?: string; operationCode?: string; traceId?: string; bankCode?: string };
 
 export type SplitSettlementPayment = {
   id: string; orderId: string; storeOrderId: string; status: SplitPaymentStatus; amount: string; currency: string;
   providerReference: string | null; storeOrderStatus: string; orderStatus: string;
+  /** EPOINT-D: the seller's share snapshotted at order time (Epoint split_amount); null when the split was refused. */
+  sellerAmount?: string | null;
 };
+
+/** Which of our two amounts Epoint reported: the full goods amount, or the seller's share (EPOINT-D). */
+export type SplitAmountMatch = "full" | "seller";
 
 export type SplitSettlementDecision =
   | { type: "unchanged"; status: SplitPaymentStatus; note?: "DUPLICATE_PAID" | "STALE_ATTEMPT" }
   | { type: "reject"; code: "NOT_FOUND" | "AMOUNT" | "CURRENCY" | "OPERATION" | "DOWNGRADE" | "STATUS" }
-  | { type: "set"; status: "PAID" | "REFUNDED" }
+  | { type: "set"; status: "PAID" | "REFUNDED"; amountMatched: SplitAmountMatch }
   /** The try failed (declined card, error): the payment stays PENDING and its reference is cleared, so a new try can start. */
   | { type: "attempt_failed" };
 
 /**
  * THE one place that decides whether the amount Epoint reports for a split payment is "our" amount.
  *
- * NOT CONFIRMED by Epoint (EPOINT-B3 report, "Not verified"): in a split payment the callback / get-status `amount`
- * is assumed to be the FULL amount charged to the customer (= Payment.amount, the store order's goods), not the
- * seller's share. If Epoint turns out to report the seller's share, change only this function (task D).
- * Exact comparison in whole qəpik; anything unreadable does not match.
+ * NOT CONFIRMED by Epoint: in a split payment the callback / get-status `amount` may be the FULL amount charged to
+ * the customer (= Payment.amount, the store order's goods) or the SELLER's share (= Payment.sellerAmount, the
+ * split_amount we sent). EPOINT-D accepts exactly these two and nothing else, and says which one matched, so the
+ * paid audit row teaches the owner Epoint's real behaviour. Exact comparison in whole qəpik; anything unreadable,
+ * a missing seller share, or any other amount does not match (null).
  */
-export function splitCallbackAmountMatches(paymentAmount: string, reportedAmount: string): boolean {
-  const expected = parseAmountToQepik(paymentAmount), reported = parseAmountToQepik(reportedAmount);
-  return expected !== null && reported !== null && expected === reported;
+export function splitCallbackAmountMatches(payment: { amount: string; sellerAmount?: string | null }, reportedAmount: string): SplitAmountMatch | null {
+  const reported = parseAmountToQepik(reportedAmount);
+  if (reported === null) return null;
+  const full = parseAmountToQepik(payment.amount);
+  if (full !== null && reported === full) return "full";
+  const seller = payment.sellerAmount === null || payment.sellerAmount === undefined ? null : parseAmountToQepik(payment.sellerAmount);
+  if (seller !== null && seller > BigInt(0) && reported === seller) return "seller";
+  return null;
 }
 
 /** Pure. Same status mapping as the whole-order flow, plus the attempt rules described at the top of this file. */
@@ -320,15 +338,17 @@ export function decideSplitSettlement(payment: SplitSettlementPayment | null, re
   if (result.providerStatus === "success") {
     if (payment.status === "PAID") return currentAttempt ? { type: "unchanged", status: "PAID" } : { type: "unchanged", status: "PAID", note: "DUPLICATE_PAID" };
     if (payment.status === "REFUNDED") return { type: "reject", code: "DOWNGRADE" };
-    // PAID only when the reported amount is the payment's amount.
-    if (!splitCallbackAmountMatches(payment.amount, result.amount)) return { type: "reject", code: "AMOUNT" };
-    return { type: "set", status: "PAID" };
+    // PAID only when the reported amount is the payment's full amount or its seller share (EPOINT-D).
+    const matched = splitCallbackAmountMatches(payment, result.amount);
+    if (!matched) return { type: "reject", code: "AMOUNT" };
+    return { type: "set", status: "PAID", amountMatched: matched };
   }
   if (result.providerStatus === "returned") {
     if (payment.status === "REFUNDED") return { type: "unchanged", status: "REFUNDED" };
     if (payment.status !== "PAID" || !currentAttempt) return { type: "reject", code: "STATUS" };
-    if (!splitCallbackAmountMatches(payment.amount, result.amount)) return { type: "reject", code: "AMOUNT" };
-    return { type: "set", status: "REFUNDED" };
+    const matched = splitCallbackAmountMatches(payment, result.amount);
+    if (!matched) return { type: "reject", code: "AMOUNT" };
+    return { type: "set", status: "REFUNDED", amountMatched: matched };
   }
   if (result.providerStatus === "failed" || result.providerStatus === "error") {
     if (payment.status === "PAID" || payment.status === "REFUNDED") return { type: "reject", code: "DOWNGRADE" };
@@ -344,7 +364,16 @@ export const SPLIT_AUDIT = {
   amountMismatch: "EPOINT_SPLIT_AMOUNT_MISMATCH",
   duplicatePaid: "EPOINT_SPLIT_DUPLICATE_PAID",
   paidAfterCancellation: "PAYMENT_PAID_AFTER_CANCELLATION",
+  /** EPOINT-D: a split payment became PAID; metadata says which amount Epoint reported (full | seller). */
+  paid: "EPOINT_SPLIT_PAID",
+  /** EPOINT-D: a try failed or errored at the bank; metadata holds the bank code and trace_id only. */
+  attemptFailed: "EPOINT_SPLIT_ATTEMPT_FAILED",
 } as const;
+
+/** A bank / decline code as Epoint sends it: 1-8 letters or digits. Anything else is not stored. */
+export function safeBankCode(value: unknown): string | undefined {
+  return typeof value === "string" && /^[A-Za-z0-9]{1,8}$/.test(value) ? value : undefined;
+}
 
 /** What the settlement may do to the ONE locked payment row; nothing else is reachable from here. */
 export type SplitSettlementOps = {
@@ -378,12 +407,18 @@ export async function settleSplitResult(store: SplitSettlementStore, result: Spl
       log("epoint.split.duplicate_paid", { storeOrderId: payment.storeOrderId, traceId: result.traceId });
     } else if (decision.type === "set") {
       await ops.setStatus(decision.status, result.transaction);
+      // EPOINT-D: which amount Epoint reported (the owner learns Epoint's real split behaviour from the first payments).
+      if (decision.status === "PAID") await ops.audit(SPLIT_AUDIT.paid, { type: "Payment", id: payment.id }, { ...base, amountMatched: decision.amountMatched, reportedAmount: result.amount, ...(safeBankCode(result.bankCode) ? { bankCode: safeBankCode(result.bankCode) as string } : {}) });
       if (decision.status === "PAID" && (payment.storeOrderStatus === "CANCELLED" || payment.orderStatus === "CANCELLED")) {
         await ops.audit(SPLIT_AUDIT.paidAfterCancellation, { type: "Order", id: payment.orderId }, { paymentId: payment.id, orderStatus: payment.orderStatus, cancelledStoreOrderIds: [payment.storeOrderId], refund: "manual" });
         log("epoint.paid_after_cancellation", { orderId: payment.orderId });
       }
     } else if (decision.type === "attempt_failed") {
       await ops.clearReference();
+      // EPOINT-D: why the try failed, as codes only: Epoint's status, the bank / decline code and trace_id.
+      // Never the card mask, rrn, bank_transaction, the data, the signature or a key.
+      await ops.audit(SPLIT_AUDIT.attemptFailed, { type: "Payment", id: payment.id }, { ...base, providerStatus: result.providerStatus, ...(safeBankCode(result.bankCode) ? { bankCode: safeBankCode(result.bankCode) as string } : {}) });
+      log("epoint.split.attempt_failed", { storeOrderId: payment.storeOrderId, code: safeBankCode(result.bankCode), traceId: result.traceId });
     }
     return decision;
   });

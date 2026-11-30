@@ -53,7 +53,8 @@ test("customer order history is user-scoped, bounded, and requests only list fie
   assert.deepEqual(Object.keys(select).sort(), ["createdAt", "id", "payments", "status", "storeOrders", "total"].sort());
   assert.deepEqual(select.payments, {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { status: true },
+    // EPOINT-B2: + storeOrderId, so the list status comes from the store orders (still no amount, no reference).
+    select: { status: true, storeOrderId: true },
   });
   assert.equal(decodeCustomerOrderCursor(page.nextCursor!)?.id, "order-19");
 });

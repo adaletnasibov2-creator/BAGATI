@@ -236,16 +236,22 @@ test("tick: candidate query (oldest first, 20, cutoff, never-expirable payments 
   const result = await runOrderExpiryTick({ db, readSetting: on, epointConfigured: () => true, checkRemotePayment: async () => "FAILED", now: () => NOW, excludeIds: ["skip-me"] });
   assert.equal(result.state, "ran");
   assert.equal(result.state === "ran" && result.expired, 1);
+  // EPOINT-B2: the same filter for an older order (now the first OR branch, which also says "no per-store payment"),
+  // plus a second branch for an order paid per store (an unconfirmed store order whose OWN payment is not settled or
+  // claimed). The payment rows also carry their storeOrderId.
+  const neverExpirable = { OR: [{ status: { in: ["PAID", "AUTHORIZED", "REFUNDED"] } }, { status: "PENDING", providerReference: { startsWith: "claim:" } }] };
   assert.deepEqual(state.findManyArgs[0], {
     where: {
-      status: "PENDING",
       createdAt: { lt: minutesAgo(60) },
       id: { notIn: ["skip-me"] },
-      payments: { none: { OR: [{ status: { in: ["PAID", "AUTHORIZED", "REFUNDED"] } }, { status: "PENDING", providerReference: { startsWith: "claim:" } }] } },
+      OR: [
+        { status: "PENDING", AND: [{ payments: { none: { storeOrderId: { not: null } } } }, { payments: { none: neverExpirable } }] },
+        { status: { notIn: ["CANCELLED", "DELIVERED", "RETURNED"] }, storeOrders: { some: { status: { in: ["NEW", "PENDING"] }, AND: [{ payments: { some: {} } }, { payments: { none: neverExpirable } }] } } },
+      ],
     },
     orderBy: { createdAt: "asc" },
     take: ORDER_EXPIRY_BATCH,
-    select: { id: true, payments: { select: { id: true, status: true, providerReference: true } } },
+    select: { id: true, payments: { select: { id: true, status: true, providerReference: true, storeOrderId: true } } },
   });
   assert.equal(ORDER_EXPIRY_BATCH, 20);
 });

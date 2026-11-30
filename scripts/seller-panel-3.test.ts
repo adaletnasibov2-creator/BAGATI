@@ -145,7 +145,8 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
 
 test("dashboard: real data only; pending money is pending; Baku dates; bounded stock reads; new badges", () => {
   const page = read("app/vendor/[storeId]/page.tsx");
-  assert.match(page, /db\.storeOrder\.aggregate\(\{ where: \{ storeId, status: \{ notIn: \["DELIVERED", "CANCELLED", "RETURNED"\] \}, order: \{ payments: \{ none: \{ status: "PAID" \} \} \} \}, _sum: \{ subtotal: true, deliveryFee: true \} \}\)/);
+  // EPOINT-B2: "not PAID" is this store order's own payment (the shared filter), no longer any payment of the customer order.
+  assert.match(page, /db\.storeOrder\.aggregate\(\{ where: \{ storeId, status: \{ notIn: \["DELIVERED", "CANCELLED", "RETURNED"\] \}, \.\.\.storeOrderNotPaidWhere\(\) \}, _sum: \{ subtotal: true, deliveryFee: true \} \}\)/);
   assert.match(page, /\{ label: SELLER_PANEL_3_TEXT\.pendingPayment, value: formatPrice\(pendingAmount\), href: "orders", Icon: Wallet \}/);
   assert.equal(formatPrice(46.9), "46.90 ₼");
   assert.doesNotMatch(SELLER_PANEL_3_TEXT.pendingPayment, /gəlir|satış|qazanc/i, "never called income or sales");

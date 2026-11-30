@@ -77,6 +77,7 @@ test("an open request: no second request, no direct cancel; a rejected request a
 
 test("refund needed only for a cancelled store order of an order with a PAID payment", () => {
   for (const status of ORDER_STATUSES) for (const payments of PAYMENTS) {
-    assert.equal(refundNeeded({ payments: payments.map((s) => ({ status: s })) }, { status }), status === "CANCELLED" && payments.includes("PAID"), `${status} [${payments}]`);
+    // EPOINT-B2: the store order's id is needed (per-store payments); these rows are an older order-level payment set, so the rule is unchanged.
+    assert.equal(refundNeeded({ payments: payments.map((s) => ({ status: s })) }, { id: "so1", status }), status === "CANCELLED" && payments.includes("PAID"), `${status} [${payments}]`);
   }
 });

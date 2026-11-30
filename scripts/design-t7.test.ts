@@ -153,7 +153,8 @@ test("AccountPageHeader: kicker (Hesabım link by default), Fraunces h1, descrip
 test("account content: order cards with status badges, address cards, shared empty states, consistent forms", () => {
   const orders = read("app/(customer)/orders/page.tsx");
   assert.match(orders, /<Badge tone=\{orderStatusTone\(order\.status\)\}>\{statusLabel\(order\.status\)\}<\/Badge>/);
-  assert.match(orders, /<Badge tone=\{paymentStatusTone\(order\.payments\[0\]\?\.status\)\}>\{paymentStatusLabel\(order\.payments\[0\]\?\.status\)\}<\/Badge>/);
+  // EPOINT-B2: the same badge, fed with the one status the server computed from the order's store orders.
+  assert.match(orders, /<Badge tone=\{paymentStatusTone\(order\.paymentStatus\)\}>\{paymentStatusLabel\(order\.paymentStatus \?\? undefined\)\}<\/Badge>/);
   assert.match(orders, /<EmptyState icon=\{<Package size=\{24\}\/>\} title=\{validCursor \? "Bu səhifədə sifariş yoxdur" : "Hələ sifariş yoxdur"\}/);
   const detail = read("app/(customer)/orders/[orderId]/page.tsx");
   assert.match(detail, /\{cancellationEnabled&&<OrderCancelActions orderId=\{order\.id\} direct=\{cancelView\.direct\} storeOrders=\{cancelRows\}\/>\}/);

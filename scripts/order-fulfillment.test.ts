@@ -50,6 +50,9 @@ function makeTransaction(options: { paymentStatus?: string; status?: string; qua
     inventoryAdjustment: {
       create: async ({ data }: any) => { state.adjustments.push(data); return data; },
     },
+    // EPOINT-B2: a cancel ends the store order's OWN pending payment. These scenarios have an older order-level payment
+    // (no storeOrderId), so nothing matches and nothing changes.
+    payment: { updateMany: async () => ({ count: 0 }) },
   };
   return { state, tx };
 }

@@ -10,6 +10,7 @@ import { isStaticAssetPath } from "@/lib/static-asset-paths";
 import { EDGE_CACHE_HEADER, EDGE_CACHE_VALUE, shouldAddEdgeCacheHeader } from "@/lib/edge-cache";
 import { isPersonalApiPath, PERSONAL_API_CACHE_CONTROL } from "@/lib/personal-api-cache";
 import { isPrivateNoindexPath, PRIVATE_X_ROBOTS_TAG } from "@/lib/private-noindex";
+import { isPaymentReturnPath, PAYMENT_RETURN_CACHE_CONTROL, paymentReturnPostRedirect } from "@/lib/payment-return-pages";
 
 export async function middleware(request: NextRequest) {
   const canonical = canonicalHostRedirectUrl(request.url, request.headers.get("host"));
@@ -29,6 +30,9 @@ export async function middleware(request: NextRequest) {
     const session = request.cookies.get("bagati_session")?.value;
     if (maintenance.enabled && (isApi || !(await isAdminPreview(session, origin)))) return maintenanceResponse(pathname, maintenance.message);
   }
+  // EPOINT-C1: Epoint's cabinet success/error links may bring the customer back with a form POST. Exactly these two
+  // pages answer it with 303 to the same path (GET, no query); the body is never read. Not /api/, so no CSRF check.
+  if (request.method === "POST" && isPaymentReturnPath(pathname)) return paymentReturnPostRedirect(pathname, request.url, request.headers.get("host"));
   const adminSurface = isAdminSurface(pathname);
   if (pathname.startsWith("/api/") && !isCsrfExemptApiPath(pathname)) {
     const rejected = csrfRejection(request);
@@ -53,11 +57,13 @@ export async function middleware(request: NextRequest) {
   // Header (not robots.txt): noindex without advertising the admin path.
   if (adminSurface) response.headers.set("X-Robots-Tag", ADMIN_X_ROBOTS_TAG);
   // LAUNCH-TECH-1: private customer / seller / sign-in pages are never indexed (header only, no visible change).
-  else if (isPrivateNoindexPath(pathname)) response.headers.set("X-Robots-Tag", PRIVATE_X_ROBOTS_TAG);
+  else if (isPrivateNoindexPath(pathname) || isPaymentReturnPath(pathname)) response.headers.set("X-Robots-Tag", PRIVATE_X_ROBOTS_TAG);
   if (personalizedDocument(pathname, request.cookies.has("bagati_session"))) {
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Vary", "Cookie");
   }
+  // EPOINT-C1: the payment return pages are never stored, for guests too.
+  if (isPaymentReturnPath(pathname)) response.headers.set("Cache-Control", PAYMENT_RETURN_CACHE_CONTROL);
   // SECURITY-AUDIT-1: personal JSON (cart, orders, account, seller panel APIs) is never stored by a shared cache.
   if (isPersonalApiPath(pathname)) response.headers.set("Cache-Control", PERSONAL_API_CACHE_CONTROL);
   // PERF-1: guest-only Cloudflare edge cache (60 s + 60 s stale) for allow-listed public pages; the browser's

@@ -1,0 +1,17 @@
+import type { Metadata } from "next";
+import { Landmark } from "lucide-react";
+import { PaymentReturnPage } from "@/components/payment-return-page";
+import { PAYMENT_RETURN_TEXT } from "@/lib/payment-return-pages";
+
+/**
+ * EPOINT-C1: Epoint cabinet success link (fallback). Public, no personal data, reads nothing from the request (no order
+ * id, no query, no body) and never says the payment is paid: only the signed callback or the status request decides.
+ * noindex here and in the middleware header; Cache-Control no-store and the POST -> 303 come from middleware.ts.
+ */
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: PAYMENT_RETURN_TEXT.success.title, robots: { index: false, follow: false } };
+
+export default function PaymentSuccessPage() {
+  return <PaymentReturnPage kind="success" icon={<Landmark size={28} />} title={PAYMENT_RETURN_TEXT.success.title} body={PAYMENT_RETURN_TEXT.success.body} />;
+}

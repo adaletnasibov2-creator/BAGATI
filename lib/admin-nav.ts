@@ -9,7 +9,7 @@
 import {
   Activity, BadgeCheck, BadgePercent, Bell, FileText, ChartNoAxesCombined, ClipboardCheck, CreditCard, FileClock, Images, LayoutDashboard,
   LifeBuoy, MailCheck, Map, MessageSquareWarning, MonitorSmartphone, Package, Percent, RotateCcw, Send, Settings, ShieldCheck, ShoppingBag,
-  Star, Store, Tags, Upload, UserRound, Users, type LucideIcon,
+  Star, Store, Tags, Upload, UserRound, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 
 /** Customer-store messaging reports (phase 8). Hidden from the menu while messaging is OFF. */
@@ -26,6 +26,8 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       ["/admin/customers", "Müştərilər", UserRound],
       ["/admin/verification", "E-poçt təsdiqi gözləyənlər", MailCheck],
       ["/admin/returns", "Qaytarılma sorğuları", RotateCcw],
+      // EPOINT-F: the payments overview (was an information-only stub, hidden from the menu).
+      ["/admin/payments", "Ödənişlər", Wallet],
       ["/admin/reports", "Hesabatlar", ChartNoAxesCombined],
     ],
   },
@@ -73,8 +75,8 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
   },
 ];
 
-/** Routes that still work but are not in the menu: information-only stubs until payments are built. */
-export const ADMIN_HIDDEN_ROUTES = ["/admin/payments", "/admin/refunds"] as const;
+/** Routes that still work but are not in the menu (EPOINT-F moved /admin/payments into the menu). */
+export const ADMIN_HIDDEN_ROUTES = ["/admin/refunds"] as const;
 
 /** The most specific menu item for a path (e.g. /admin/security/sessions, not also /admin/security). */
 export function activeAdminNavHref(path: string): string | undefined {

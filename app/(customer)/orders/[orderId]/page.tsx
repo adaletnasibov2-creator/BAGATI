@@ -23,7 +23,7 @@ import { readEpointConfig } from "@/lib/payments/epoint-config";
 import { OrderPaymentLines } from "@/components/order-payment-lines";
 export const dynamic="force-dynamic";
 type OrderDetail={id:string;status:string;total:unknown;createdAt:Date;addressSnapshot:unknown;storeOrders:{id:string;subtotal:unknown;deliveryFee?:unknown;status:string;deliveryMethod:string|null;deliveryNote:string|null;deliveryCarrier:string|null;deliveryTrackingCode:string|null;shipmentStatus:ShipmentStatusValue|null;trackingUrl:string|null;shippedAt:Date|null;outForDeliveryAt:Date|null;deliveredAt:Date|null;customerConfirmedAt?:Date|null;store:{id:string;name:string};cancellationRequests:{id:string;status:string;storeResponse:string|null}[];items:{id:string;productName:string;quantity:number;unitPrice:unknown;lineTotal:unknown;variantName:string|null;variantOptions:unknown;variant?:{name:string;options?:unknown}|null}[]}[];payments:{id:string;status:string;amount:unknown;currency:string;createdAt:Date;storeOrderId:string|null}[]};
-export default async function OrderDetailPage({params,searchParams}:{params:Promise<{orderId:string}>;searchParams:Promise<{payment?:string;storeOrderId?:string}>}){
+export default async function OrderDetailPage({params,searchParams}:{params:Promise<{orderId:string}>;searchParams:Promise<{payment?:string;store?:string}>}){
   const user=await currentUser();if(!user||user.role!=="CUSTOMER")redirect(`/login?next=${encodeURIComponent("/orders")}`);
   const {orderId}=await params;
   const query=await searchParams;
@@ -33,8 +33,9 @@ export default async function OrderDetailPage({params,searchParams}:{params:Prom
   // own order, own payment PENDING, store order not cancelled); the browser only receives the resulting ids. Empty while
   // Epoint is off, so the page is then exactly as before.
   const payableIds=payableStoreOrderIds(Boolean(readEpointConfig()),order);
-  // The return link may name the store order that was paid; only an id of THIS order is passed on (otherwise the whole order is checked).
-  const returnStoreOrderId=typeof query.storeOrderId==="string"&&order.storeOrders.some(group=>group.id===query.storeOrderId)?query.storeOrderId:undefined;
+  // The return link names the store order that was paid (EPOINT-D: ?payment=return&store=<id>); only an id of THIS order
+  // is passed on, a foreign or malformed one is ignored (then the whole order is checked).
+  const returnStoreOrderId=typeof query.store==="string"&&order.storeOrders.some(group=>group.id===query.store)?query.store:undefined;
   // Master switch (admin setting, default OFF): when off, no cancellation panel at all (the returns flow is separate).
   const cancellationEnabled=await isCustomerCancellationEnabled();
   // "Mağazaya yaz" per store order (a thread about that store order); hidden while messaging is OFF.

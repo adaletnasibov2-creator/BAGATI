@@ -98,6 +98,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   EPOINT_SPLIT_ATTEMPT_STARTED: "Ödəniş cəhdi başladıldı",
   EPOINT_SPLIT_AMOUNT_MISMATCH: "Ödəniş məbləği uyğun gəlmədi",
   EPOINT_SPLIT_DUPLICATE_PAID: "Eyni sifariş iki dəfə ödənildi",
+  // EPOINT-D (owner's wording, 2026-12-01)
+  EPOINT_SPLIT_PAID: "Ödəniş daxil oldu",
+  EPOINT_SPLIT_ATTEMPT_FAILED: "Ödəniş cəhdi alınmadı",
   // Generic
   CREATE: "Yaradıldı",
   UPDATE: "Dəyişdirildi",

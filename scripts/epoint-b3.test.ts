@@ -238,12 +238,13 @@ test("(b) attempt order_id: payment id + marker, unique per try, found again fro
 
 test("(c) split-request: exactly the documented fields, goods amount, split_amount = seller share, existing signature", () => {
   const attemptOrderId = splitAttemptOrderId("payA", splitAttemptMarker(NOW, "0a1b2c3d"));
-  const { data, signature } = buildEpointSplitPayload(config, { attemptOrderId, amount: "103.99", splitAmount: "93.59", splitUser: "i000000002", orderId: "order1" });
+  const { data, signature } = buildEpointSplitPayload(config, { attemptOrderId, amount: "103.99", splitAmount: "93.59", splitUser: "i000000002", orderId: "order1", storeOrderId: "soA" });
   const payload = JSON.parse(Buffer.from(data, "base64").toString("utf8"));
+  // EPOINT-D: the return links also name the store order (&store=soA).
   assert.deepEqual(payload, {
     public_key: "i000000001", amount: "103.99", split_user: "i000000002", split_amount: "93.59", currency: "AZN", language: "az",
     order_id: attemptOrderId, description: "BAGATI order1",
-    success_redirect_url: "https://shopbagati.com/orders/order1?payment=return", error_redirect_url: "https://shopbagati.com/orders/order1?payment=return",
+    success_redirect_url: "https://shopbagati.com/orders/order1?payment=return&store=soA", error_redirect_url: "https://shopbagati.com/orders/order1?payment=return&store=soA",
   });
   // base64(raw sha1(private_key + data + private_key)), computed here without the library function.
   assert.equal(signature, createHash("sha1").update(`${TEST_PRIVATE}${data}${TEST_PRIVATE}`).digest("base64"));
@@ -251,21 +252,24 @@ test("(c) split-request: exactly the documented fields, goods amount, split_amou
   assert.doesNotMatch(data + JSON.stringify(payload), new RegExp(TEST_PRIVATE), "the private key never travels");
   assert.doesNotMatch(JSON.stringify(payload), /www\./);
   // Amounts are always two decimals; a numeric Epoint user ID is accepted as split_user.
-  const whole = JSON.parse(Buffer.from(buildEpointSplitPayload(config, { attemptOrderId, amount: "500", splitAmount: "450.5", splitUser: "12345", orderId: "order1" }).data, "base64").toString("utf8"));
+  const whole = JSON.parse(Buffer.from(buildEpointSplitPayload(config, { attemptOrderId, amount: "500", splitAmount: "450.5", splitUser: "12345", orderId: "order1", storeOrderId: "soA" }).data, "base64").toString("utf8"));
   assert.deepEqual([whole.amount, whole.split_amount, whole.split_user], ["500.00", "450.50", "12345"]);
   // Refused before anything is signed: a share that is not below the amount, a bad amount, a bad seller ID, a bad order_id.
   for (const bad of [
-    { attemptOrderId, amount: "100.00", splitAmount: "100.00", splitUser: "i000000002", orderId: "order1" },
-    { attemptOrderId, amount: "100.00", splitAmount: "0", splitUser: "i000000002", orderId: "order1" },
-    { attemptOrderId, amount: "100.001", splitAmount: "90.00", splitUser: "i000000002", orderId: "order1" },
-    { attemptOrderId, amount: "100.00", splitAmount: "90.00", splitUser: "I000000002", orderId: "order1" },
-    { attemptOrderId, amount: "100.00", splitAmount: "90.00", splitUser: " i000000002", orderId: "order1" },
-    { attemptOrderId: "payA", amount: "100.00", splitAmount: "90.00", splitUser: "i000000002", orderId: "order1" },
+    { attemptOrderId, amount: "100.00", splitAmount: "100.00", splitUser: "i000000002", orderId: "order1", storeOrderId: "soA" },
+    { attemptOrderId, amount: "100.00", splitAmount: "0", splitUser: "i000000002", orderId: "order1", storeOrderId: "soA" },
+    { attemptOrderId, amount: "100.001", splitAmount: "90.00", splitUser: "i000000002", orderId: "order1", storeOrderId: "soA" },
+    { attemptOrderId, amount: "100.00", splitAmount: "90.00", splitUser: "I000000002", orderId: "order1", storeOrderId: "soA" },
+    { attemptOrderId, amount: "100.00", splitAmount: "90.00", splitUser: " i000000002", orderId: "order1", storeOrderId: "soA" },
+    { attemptOrderId: "payA", amount: "100.00", splitAmount: "90.00", splitUser: "i000000002", orderId: "order1", storeOrderId: "soA" },
+    // EPOINT-D: ids that could change the return link are refused too.
+    { attemptOrderId, amount: "100.00", splitAmount: "90.00", splitUser: "i000000002", orderId: "order1", storeOrderId: "so&x=1" },
+    { attemptOrderId, amount: "100.00", splitAmount: "90.00", splitUser: "i000000002", orderId: "order/../x", storeOrderId: "soA" },
   ]) assert.throws(() => buildEpointSplitPayload(config, bad), /EPOINT_REQUEST_INVALID/, JSON.stringify(bad));
 });
 
 test("(c) the call goes to the configured split URL only; a non-success answer, a missing or plain-http bank link is an error", async () => {
-  const input = { attemptOrderId: splitAttemptOrderId("payA", splitAttemptMarker(NOW, "0a1b2c3d")), amount: "103.99", splitAmount: "93.59", splitUser: "i000000002", orderId: "order1" };
+  const input = { attemptOrderId: splitAttemptOrderId("payA", splitAttemptMarker(NOW, "0a1b2c3d")), amount: "103.99", splitAmount: "93.59", splitUser: "i000000002", orderId: "order1", storeOrderId: "soA" };
   const t = fakeTransport();
   assert.deepEqual(await requestEpointSplitPayment(config, input, t.run), { redirectUrl: "https://bank.example.test/pay/1", transaction: "te000000001", traceId: "trace-1" });
   assert.deepEqual(t.calls.map((call) => call.url), ["https://payments.example.test/split"]);
@@ -500,24 +504,29 @@ test("(e) claims: a running start blocks a second one, a crashed start's claim e
 const settled = (change: Partial<SplitSettlementPayment> = {}): SplitSettlementPayment => ({ id: "payA", orderId: "order1", storeOrderId: "soA", status: "PENDING", amount: "103.99", currency: "AZN", providerReference: "te000000001", storeOrderStatus: "NEW", orderStatus: "PENDING", ...change });
 const reported = (change: Partial<SplitResult> = {}): SplitResult => ({ paymentId: "payA", transaction: "te000000001", providerStatus: "success", amount: "103.99", currency: "AZN", operationCode: "100", traceId: "trace-9", ...change });
 
-test("(f) the amount comparison is one named function (assumption: Epoint reports the FULL amount; not confirmed)", () => {
-  assert.equal(splitCallbackAmountMatches("103.99", "103.99"), true);
-  assert.equal(splitCallbackAmountMatches("500.00", "500"), true);
-  assert.equal(splitCallbackAmountMatches("103.99", "93.59"), false, "the seller's share is NOT accepted as the amount");
-  assert.equal(splitCallbackAmountMatches("103.99", "104.00"), false);
-  assert.equal(splitCallbackAmountMatches("103.99", "abc"), false);
+// EPOINT-D changed this rule on purpose (owner decision): full amount OR seller share, and it says which matched.
+// The cases for the new rule are in scripts/epoint-d.test.ts; here only the B3 cases, with the new answers.
+test("(f) the amount comparison is one named function (EPOINT-D: full amount or seller share; not confirmed by Epoint)", () => {
+  assert.equal(splitCallbackAmountMatches({ amount: "103.99" }, "103.99"), "full");
+  assert.equal(splitCallbackAmountMatches({ amount: "500.00" }, "500"), "full");
+  assert.equal(splitCallbackAmountMatches({ amount: "103.99" }, "93.59"), null, "without a stored seller share, the share is not accepted");
+  assert.equal(splitCallbackAmountMatches({ amount: "103.99", sellerAmount: "93.59" }, "93.59"), "seller");
+  assert.equal(splitCallbackAmountMatches({ amount: "103.99" }, "104.00"), null);
+  assert.equal(splitCallbackAmountMatches({ amount: "103.99" }, "abc"), null);
   const source = read("lib/payments/epoint-split.ts");
   assert.equal(source.match(/export function splitCallbackAmountMatches\(/g)?.length, 1);
   assert.match(source, /NOT CONFIRMED by Epoint/);
   // Every amount decision of the settlement goes through it.
   const decide = source.slice(source.indexOf("export function decideSplitSettlement"), source.indexOf("/** Audit actions written"));
-  assert.equal(decide.match(/splitCallbackAmountMatches\(payment\.amount, result\.amount\)/g)?.length, 2);
+  assert.equal(decide.match(/splitCallbackAmountMatches\(payment, result\.amount\)/g)?.length, 2);
   assert.doesNotMatch(decide, /result\.amount\s*[!=]==/);
 });
 
 test("(f) status mapping: success, failed, error, returned, new, server_error; duplicates and downgrades", () => {
   const decide = (p: Partial<SplitSettlementPayment>, r: Partial<SplitResult>) => decideSplitSettlement(settled(p), reported(r));
-  assert.deepEqual(decide({}, {}), { type: "set", status: "PAID" });
+  // EPOINT-D: a "set" decision also says which amount matched (here always the full amount).
+  const PAID = { type: "set", status: "PAID", amountMatched: "full" };
+  assert.deepEqual(decide({}, {}), PAID);
   assert.deepEqual(decide({ status: "PAID" }, {}), { type: "unchanged", status: "PAID" }, "a repeated success changes nothing");
   assert.deepEqual(decide({ status: "PAID" }, { transaction: "te000000002" }), { type: "unchanged", status: "PAID", note: "DUPLICATE_PAID" });
   assert.deepEqual(decide({ status: "REFUNDED" }, {}), { type: "reject", code: "DOWNGRADE" });
@@ -525,10 +534,10 @@ test("(f) status mapping: success, failed, error, returned, new, server_error; d
   assert.deepEqual(decide({}, { amount: "93.59" }), { type: "reject", code: "AMOUNT" });
   assert.deepEqual(decide({}, { amount: "104.00" }), { type: "reject", code: "AMOUNT" });
   // A success of an OLDER try (the customer paid on a bank page left open) still pays the payment.
-  assert.deepEqual(decide({ providerReference: "te000000005" }, { transaction: "te000000001" }), { type: "set", status: "PAID" });
-  assert.deepEqual(decide({ providerReference: null }, {}), { type: "set", status: "PAID" });
+  assert.deepEqual(decide({ providerReference: "te000000005" }, { transaction: "te000000001" }), PAID);
+  assert.deepEqual(decide({ providerReference: null }, {}), PAID);
   // A payment failed by a cancellation that is paid afterwards is recorded as PAID (and audited by the settlement).
-  assert.deepEqual(decide({ status: "FAILED" }, {}), { type: "set", status: "PAID" });
+  assert.deepEqual(decide({ status: "FAILED" }, {}), PAID);
   // Declined card / error: the TRY fails, the payment stays PENDING (owner decision); an older try's failure is ignored.
   for (const providerStatus of ["failed", "error"] as const) {
     assert.deepEqual(decide({}, { providerStatus }), { type: "attempt_failed" }, providerStatus);
@@ -541,7 +550,7 @@ test("(f) status mapping: success, failed, error, returned, new, server_error; d
   }
   for (const providerStatus of ["new", "server_error"] as const) assert.deepEqual(decide({}, { providerStatus }), { type: "unchanged", status: "PENDING" }, providerStatus);
   // returned: only the paid transaction, with the full amount.
-  assert.deepEqual(decide({ status: "PAID" }, { providerStatus: "returned" }), { type: "set", status: "REFUNDED" });
+  assert.deepEqual(decide({ status: "PAID" }, { providerStatus: "returned" }), { type: "set", status: "REFUNDED", amountMatched: "full" });
   assert.deepEqual(decide({ status: "REFUNDED" }, { providerStatus: "returned" }), { type: "unchanged", status: "REFUNDED" });
   assert.deepEqual(decide({}, { providerStatus: "returned" }), { type: "reject", code: "STATUS" });
   assert.deepEqual(decide({ status: "PAID" }, { providerStatus: "returned", transaction: "te000000002" }), { type: "reject", code: "STATUS" });
@@ -569,9 +578,10 @@ test("(f) settlement effects: one row, idempotent, mismatch / second charge / pa
   const log = () => undefined;
   // success -> PAID once; the same callback again changes nothing.
   const a = locked(settled());
-  assert.deepEqual(await settleSplitResult(a.store, reported(), log), { type: "set", status: "PAID" });
+  assert.deepEqual(await settleSplitResult(a.store, reported(), log), { type: "set", status: "PAID", amountMatched: "full" });
   assert.deepEqual(await settleSplitResult(a.store, reported(), log), { type: "unchanged", status: "PAID" });
-  assert.deepEqual([a.payment!.status, a.payment!.providerReference, a.done, a.audits], ["PAID", "te000000001", ["set:PAID"], []]);
+  // EPOINT-D: becoming PAID writes one "paid" row saying which amount matched (no row for the repeat).
+  assert.deepEqual([a.payment!.status, a.payment!.providerReference, a.done, a.audits.map((x) => [x[0], x[3].amountMatched])], ["PAID", "te000000001", ["set:PAID"], [["EPOINT_SPLIT_PAID", "full"]]]);
   // amount mismatch: never PAID, one audit row with both amounts.
   const b = locked(settled());
   assert.deepEqual(await settleSplitResult(b.store, reported({ amount: "93.59" }), log), { type: "reject", code: "AMOUNT" });
@@ -581,21 +591,23 @@ test("(f) settlement effects: one row, idempotent, mismatch / second charge / pa
   const c = locked(settled({ status: "PAID" }));
   assert.deepEqual(await settleSplitResult(c.store, reported({ transaction: "te000000002" }), log), { type: "unchanged", status: "PAID", note: "DUPLICATE_PAID" });
   assert.deepEqual([c.payment!.providerReference, c.done, c.audits.map((x) => [x[0], x[3].paidTransaction, x[3].transaction, x[3].refund])], ["te000000001", [], [["EPOINT_SPLIT_DUPLICATE_PAID", "te000000001", "te000000002", "manual"]]]);
-  // declined card: PENDING, reference cleared, nothing else.
+  // declined card: PENDING, reference cleared; EPOINT-D: plus one "attempt failed" row with codes only.
   const d = locked(settled());
   assert.deepEqual(await settleSplitResult(d.store, reported({ providerStatus: "failed" }), log), { type: "attempt_failed" });
-  assert.deepEqual([d.payment!.status, d.payment!.providerReference, d.done, d.audits], ["PENDING", null, ["clear"], []]);
+  assert.deepEqual([d.payment!.status, d.payment!.providerReference, d.done, d.audits.map((x) => x[0])], ["PENDING", null, ["clear"], ["EPOINT_SPLIT_ATTEMPT_FAILED"]]);
   // paid after this store order (or the whole order) was cancelled: PAID + the existing audit action, refund manual.
   for (const change of [{ storeOrderStatus: "CANCELLED" }, { orderStatus: "CANCELLED", status: "FAILED" as const }]) {
     const e = locked(settled(change));
-    assert.deepEqual(await settleSplitResult(e.store, reported(), log), { type: "set", status: "PAID" });
-    assert.deepEqual(e.audits.map((x) => [x[0], x[1], x[2], x[3].cancelledStoreOrderIds, x[3].refund]), [["PAYMENT_PAID_AFTER_CANCELLATION", "Order", "order1", ["soA"], "manual"]]);
+    assert.deepEqual(await settleSplitResult(e.store, reported(), log), { type: "set", status: "PAID", amountMatched: "full" });
+    // EPOINT-D: the "paid" row comes first, then the existing cancellation row.
+    assert.deepEqual(e.audits.map((x) => [x[0], x[1], x[2], x[3].cancelledStoreOrderIds, x[3].refund]), [["EPOINT_SPLIT_PAID", "Payment", "payA", undefined, undefined], ["PAYMENT_PAID_AFTER_CANCELLATION", "Order", "order1", ["soA"], "manual"]]);
   }
   // unknown payment: nothing at all.
   const f = locked(null);
   assert.deepEqual(await settleSplitResult(f.store, reported(), log), { type: "reject", code: "NOT_FOUND" });
   assert.deepEqual([f.done, f.audits], [[], []]);
-  assert.deepEqual(SPLIT_AUDIT, { attemptStarted: "EPOINT_SPLIT_ATTEMPT_STARTED", amountMismatch: "EPOINT_SPLIT_AMOUNT_MISMATCH", duplicatePaid: "EPOINT_SPLIT_DUPLICATE_PAID", paidAfterCancellation: "PAYMENT_PAID_AFTER_CANCELLATION" });
+  // EPOINT-D: + paid and attemptFailed.
+  assert.deepEqual(SPLIT_AUDIT, { attemptStarted: "EPOINT_SPLIT_ATTEMPT_STARTED", amountMismatch: "EPOINT_SPLIT_AMOUNT_MISMATCH", duplicatePaid: "EPOINT_SPLIT_DUPLICATE_PAID", paidAfterCancellation: "PAYMENT_PAID_AFTER_CANCELLATION", paid: "EPOINT_SPLIT_PAID", attemptFailed: "EPOINT_SPLIT_ATTEMPT_FAILED" });
   // One status for the whole order (return page): PENDING while anything is pending.
   assert.deepEqual([splitOrderPaymentStatus([]), splitOrderPaymentStatus(["PAID", "PENDING"]), splitOrderPaymentStatus(["PAID", "PAID"]), splitOrderPaymentStatus(["PAID", "FAILED"]), splitOrderPaymentStatus(["FAILED", "FAILED"]), splitOrderPaymentStatus(["REFUNDED", "FAILED"])], ["PENDING", "PENDING", "PAID", "PAID", "FAILED", "REFUNDED"]);
 });
@@ -610,8 +622,9 @@ test("(g) initiate for store A: one split-request, transaction + attempt record 
   assert.deepEqual(t.calls.map((call) => call.url), ["https://payments.example.test/split"]);
   const sent = t.calls[0].payload;
   assert.deepEqual([sent.public_key, sent.amount, sent.split_user, sent.split_amount, sent.currency, sent.language, sent.description], ["i000000001", "103.99", "i000000002", "93.59", "AZN", "az", "BAGATI order1"]);
-  assert.equal(sent.success_redirect_url, "https://shopbagati.com/orders/order1?payment=return");
-  assert.equal(sent.error_redirect_url, "https://shopbagati.com/orders/order1?payment=return");
+  // EPOINT-D: + &store=<store order id>.
+  assert.equal(sent.success_redirect_url, "https://shopbagati.com/orders/order1?payment=return&store=soA");
+  assert.equal(sent.error_redirect_url, "https://shopbagati.com/orders/order1?payment=return&store=soA");
   assert.equal(t.calls[0].signature, createHash("sha1").update(`${TEST_PRIVATE}${t.calls[0].data}${TEST_PRIVATE}`).digest("base64"));
   assert.deepEqual(row(w, "payA"), ["PENDING", "te000000001"]);
   assert.deepEqual([row(w, "payB"), row(w, "payLegacy")], [["PENDING", null], ["PENDING", null]]);
@@ -651,10 +664,11 @@ test("(g) callback for store A: PAID once, a repeat is UNCHANGED, store B and th
   assert.deepEqual(row(w, "payA"), ["PAID", "te000000001"]);
   assert.deepEqual(row(w, "payB"), ["PENDING", "te000000002"], "store B stays PENDING");
   assert.deepEqual(row(w, "payLegacy"), ["PENDING", null]);
-  assert.deepEqual(w.writes, ["update:payA"]);
+  // EPOINT-D: + one "paid" audit row (which amount matched); still no other payment written.
+  assert.deepEqual(w.writes, ["update:payA", "audit:EPOINT_SPLIT_PAID"]);
   // The same callback again (Epoint may repeat it): nothing changes.
   assert.deepEqual(await quiet(() => acceptEpointCallback(callback.data, callback.signature, t.run)), { ok: true, status: 200, code: "UNCHANGED" });
-  assert.deepEqual(w.writes, ["update:payA"]);
+  assert.deepEqual(w.writes, ["update:payA", "audit:EPOINT_SPLIT_PAID"]);
   // The status is confirmed with get-status for that transaction, signed the same way.
   assert.ok(t.statusCalls().length === 2 && t.statusCalls().every((call) => call.payload.transaction === "te000000001" && call.payload.public_key === "i000000001"));
   // A paid store order cannot be started again.
@@ -677,17 +691,19 @@ test("(g) callback: bad signature, tampered data, unknown payment, amount mismat
   const tampered = encodeEpointData(JSON.stringify({ ...fields, amount: "1.00" }));
   assert.deepEqual(await quiet(() => acceptEpointCallback(tampered, good.signature, t.run)), { ok: false, status: 400, code: "EPOINT_SIGNATURE_INVALID" });
   assert.deepEqual([w.reads, w.writes, t.calls.length - before], [[], [], 0]);
-  assert.match(read("lib/payments/epoint-protocol.ts"), /!epointSignaturesMatch\(config\.privateKey, data, signature\)\) throw new Error\("EPOINT_SIGNATURE_INVALID"\);\s*let decoded: unknown;\s*try \{ decoded = decodeEpointData\(data\); \}/);
+  // EPOINT-D: the check moved into verifiedCallbackData (with the "+" fallback); only the verified string is decoded.
+  assert.match(read("lib/payments/epoint-protocol.ts"), /const data = verifiedCallbackData\(config\.privateKey, rawData, signature\);\s*if \(data === null\) throw new Error\("EPOINT_SIGNATURE_INVALID"\);\s*let decoded: unknown;\s*try \{ decoded = decodeEpointData\(data\); \}/);
   // Unknown payment id inside a well-formed, correctly signed attempt id.
   t.statuses.set("te000000009", { status: "success", amount: "10.00", operation_code: "100" });
   const unknown = signedCallback({ ...fields, order_id: `ghost1.${splitAttemptMarker(NOW, "0a1b2c3d")}`, transaction: "te000000009", amount: "10.00" });
   assert.deepEqual(await quiet(() => acceptEpointCallback(unknown.data, unknown.signature, t.run)), { ok: false, status: 404, code: "NOT_FOUND" });
-  // Epoint reports another amount than the payment's (here: the seller's share): NOT paid, recorded for review, 422 AMOUNT.
-  t.statuses.set("te000000001", { status: "success", amount: "93.59", operation_code: "100" });
-  const share = signedCallback({ ...fields, amount: "93.59" });
+  // Epoint reports an amount that is neither the full amount nor the seller's share: NOT paid, recorded for review,
+  // 422 AMOUNT. (EPOINT-D: the seller's share 93.59 is now accepted, so this case uses 50.00; scripts/epoint-d.test.ts.)
+  t.statuses.set("te000000001", { status: "success", amount: "50.00", operation_code: "100" });
+  const share = signedCallback({ ...fields, amount: "50.00" });
   assert.deepEqual(await quiet(() => acceptEpointCallback(share.data, share.signature, t.run)), { ok: false, status: 422, code: "AMOUNT" });
   assert.deepEqual(row(w, "payA"), ["PENDING", "te000000001"]);
-  assert.deepEqual(w.audits.filter((a) => a.action === "EPOINT_SPLIT_AMOUNT_MISMATCH").map((a) => [a.entityId, a.metadata.expectedAmount, a.metadata.reportedAmount]), [["payA", "103.99", "93.59"]]);
+  assert.deepEqual(w.audits.filter((a) => a.action === "EPOINT_SPLIT_AMOUNT_MISMATCH").map((a) => [a.entityId, a.metadata.expectedAmount, a.metadata.reportedAmount]), [["payA", "103.99", "50.00"]]);
   // Callback and get-status disagree about the amount: the existing 422 AMOUNT, nothing changes.
   assert.deepEqual(await quiet(() => acceptEpointCallback(good.data, good.signature, t.run)), { ok: false, status: 422, code: "AMOUNT" });
   // get-status unreachable: 503, nothing changes (Epoint will call again).
@@ -907,9 +923,9 @@ test("(k) initiate route: {storeOrderId} answers codes only; the whole-order bra
   // Signed-in CUSTOMER and the rate limit come before either branch.
   const at = (text: string) => { const index = route.indexOf(text); assert.ok(index >= 0, text); return index; };
   assert.ok(at('requireRole("CUSTOMER")') < at("consumePaymentRateLimit(") && at("consumePaymentRateLimit(") < at("storeOrderSchema.safeParse(raw)") && at("storeOrderSchema.safeParse(raw)") < at("schema.safeParse(raw)"));
-  // Every text in the route existed before this task.
+  // Every text in the route existed before this task. (EPOINT-D removed the whole-order branch and its two texts.)
   assert.deepEqual([...route.matchAll(/error: (?:result\.code === "ORDER_CANCELLED" \? )?"([^"]+)"(?: : "([^"]+)")?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean),
-    ["Authentication required", "Çox sayda cəhd", "Invalid JSON", "Sifariş identifikatoru yanlışdır", "Ləğv edilmiş sifariş üçün ödəniş başladıla bilməz", "Ödəniş başladılmadı"]);
+    ["Authentication required", "Çox sayda cəhd", "Invalid JSON", "Sifariş identifikatoru yanlışdır"]);
   assert.deepEqual([...route.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]), ["POST"], "a route file exports only its handler");
   const reconcile = read("app/api/payments/epoint/reconcile/route.ts");
   assert.match(reconcile, /storeOrderId: z\.string\(\)\.min\(1\)\.max\(80\)\.optional\(\)/);

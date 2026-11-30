@@ -17,7 +17,10 @@ test("payment start refuses a cancelled order before anything else is checked", 
   assert.equal(choosePaymentAttempt({ ...base, status: "PENDING" }, "u1").code, "READY");
   assert.equal(choosePaymentAttempt({ ...base, status: "CANCELLED" }, "someone-else").code, "ORDER_NOT_FOUND", "no information to other users");
   assert.match(read("lib/payments/epoint-checkout.ts"), /choosePaymentAttempt\(\{ userId: order\.userId, total: order\.total\.toFixed\(2\), status: order\.status,/);
-  assert.match(read("app/api/payments/epoint/initiate/route.ts"), /Ləğv edilmiş sifariş üçün ödəniş başladıla bilməz/);
+  // EPOINT-D: the whole-order start (and this text) left the route; a store order payment refuses a cancelled order
+  // with the code STORE_ORDER_CANCELLED / ORDER_CANCELLED (lib/payments/epoint-split.ts).
+  assert.doesNotMatch(read("app/api/payments/epoint/initiate/route.ts"), /startEpointCheckout/);
+  assert.match(read("lib/payments/epoint-split.ts"), /if \(view\.order\.status === "CANCELLED"\) return no\("ORDER_CANCELLED"\);\r?\n\s*if \(view\.storeOrder\.status === "CANCELLED"\) return no\("STORE_ORDER_CANCELLED"\);/);
 });
 
 test("a PAID settlement on an order with a cancelled store order writes an audit row, refund stays manual", () => {

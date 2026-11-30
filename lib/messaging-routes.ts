@@ -35,6 +35,7 @@ import {
 } from "@/lib/messaging-service";
 import type { MessagingSettings } from "@/lib/messaging-settings";
 import { prisma } from "@/lib/prisma";
+import { scheduleStoreMessagePush } from "@/lib/seller-push-runtime";
 
 type Params = Record<string, string | string[] | undefined>;
 export type MessagingRouteContext = { params: Promise<Params> };
@@ -118,7 +119,7 @@ export const startAction: Action = async ({ request, actor, settings }) => {
     const result = await startConversation(
       prisma,
       { customerId: actor.userId, storeId, context, contextId: context === "STORE" ? null : (contextId as string), body: text },
-      { settings, appBaseUrl: appBaseUrl() },
+      { settings, appBaseUrl: appBaseUrl(), onStoreMessage: scheduleStoreMessagePush },
     );
     return messagingJson(result, result.created ? 201 : 200);
   } catch (error) {
@@ -140,7 +141,7 @@ export const messagesAction = onConversation("messages", async ({ request, actor
 export const sendAction = onConversation("send", async ({ request, actor, settings, conversationId }) => {
   const body = await readMessagingBody(request);
   if (!body.ok) return body.response;
-  const result = await sendMessage(prisma, { conversationId, actor, body: body.value.body }, { settings, appBaseUrl: appBaseUrl() });
+  const result = await sendMessage(prisma, { conversationId, actor, body: body.value.body }, { settings, appBaseUrl: appBaseUrl(), onStoreMessage: scheduleStoreMessagePush });
   return messagingJson(result, 201);
 });
 

@@ -325,7 +325,11 @@ test("migration: additive, IF NOT EXISTS, nullable TIMESTAMP(3), LF (working cop
   assert.deepEqual(statements, ['ALTER TABLE "StoreOrder" ADD COLUMN IF NOT EXISTS "customerConfirmedAt" TIMESTAMP(3);']);
   assert.doesNotMatch(statements.join("\n"), /DROP|RENAME|ALTER COLUMN|UPDATE |DELETE|NOT NULL|DEFAULT/i);
   const folders = readdirSync(join(root, "prisma/migrations")).filter((name) => /^\d{14}_/.test(name)).sort();
-  assert.equal(folders.at(-1), "20261125120000_store_order_customer_confirmed");
+  // PUSH-1: was "sorts last", stale once a newer migration (20261130120000_push_subscription) exists. The intent is the
+  // order (the CLEANUP-2 store-hours fix): it exists and runs right after the migration it was written on top of.
+  const index = folders.indexOf("20261125120000_store_order_customer_confirmed");
+  assert.ok(index > 0, "the migration exists");
+  assert.equal(folders[index - 1], "20261122000000_store_business_hours", "it sorts right after the previous migration");
   assert.match(read("prisma/schema.prisma"), /\n {2}customerConfirmedAt {4}DateTime\?\n/);
 });
 

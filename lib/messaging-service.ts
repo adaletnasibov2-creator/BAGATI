@@ -46,7 +46,17 @@ export type MessagingContext = {
   now?: () => Date;
   /** For the link in notification e-mails (no link when unset or not http(s)). */
   appBaseUrl?: string;
+  /** PUSH-1: called after a CUSTOMER's message has committed (seller push). Must return at once; errors are ignored. */
+  onStoreMessage?: StoreMessageHook;
 };
+
+export type StoreMessageHook = (event: { storeId: string; conversationId: string; at: Date }) => void;
+
+/** Runs the hook outside every transaction; nothing it does can fail or slow the send. */
+function announceStoreMessage(hook: StoreMessageHook | undefined, event: { storeId: string; conversationId: string; at: Date }) {
+  if (!hook) return;
+  try { hook(event); } catch { /* best effort */ }
+}
 
 export class MessagingError extends Error {
   constructor(
@@ -200,7 +210,7 @@ export async function startConversation(db: Db, input: StartInput, ctx: Messagin
     [`store-in:${input.storeId}`, ctx.settings.limits.storeIncomingPerHour, MESSAGING_WINDOWS.storeIncomingPerHour],
   ]);
   try {
-    return await db.$transaction(async (tx) => {
+    const started = await db.$transaction(async (tx) => {
       const conversation = await tx.conversation.create({
         data: {
           storeId: input.storeId, customerId: input.customerId, context: input.context, contextKey, productId, storeOrderId,
@@ -212,12 +222,15 @@ export async function startConversation(db: Db, input: StartInput, ctx: Messagin
       const message = await appendMessage(tx, { conversationId: conversation.id, storeId: input.storeId, customerId: input.customerId, sender: { role: "CUSTOMER", userId: input.customerId }, body, now, appBaseUrl: ctx.appBaseUrl });
       return { conversationId: conversation.id, messageId: message.id, created: true };
     });
+    // PUSH-1: committed; tell the seller (same `now` as the e-mail's 15-minute key).
+    announceStoreMessage(ctx.onStoreMessage, { storeId: input.storeId, conversationId: started.conversationId, at: now });
+    return started;
   } catch (error) {
     // Two tabs started the same thread at once: the unique key let one in; add this message to that thread.
     if ((error as { code?: string })?.code !== "P2002") throw error;
     const winner = await db.conversation.findUnique({ where: { customerId_storeId_contextKey: { customerId: input.customerId, storeId: input.storeId, contextKey } }, select: { id: true } });
     if (!winner) throw error;
-    const sent = await sendMessageLocked(db, { conversationId: winner.id, actor: { role: "CUSTOMER", userId: input.customerId }, body, clock: () => ctx.now?.() ?? new Date(), appBaseUrl: ctx.appBaseUrl });
+    const sent = await sendMessageLocked(db, { conversationId: winner.id, actor: { role: "CUSTOMER", userId: input.customerId }, body, clock: () => ctx.now?.() ?? new Date(), appBaseUrl: ctx.appBaseUrl, onStoreMessage: ctx.onStoreMessage });
     return { conversationId: winner.id, messageId: sent.messageId, created: false };
   }
 }
@@ -250,15 +263,15 @@ export async function sendMessage(db: Db, input: { conversationId: string; actor
       [`store-in:${conversation!.storeId}`, ctx.settings.limits.storeIncomingPerHour, MESSAGING_WINDOWS.storeIncomingPerHour],
     ]
     : [[`store-out:${conversation!.storeId}`, ctx.settings.limits.storeMessagesPerHour, MESSAGING_WINDOWS.storeMessagesPerHour]]);
-  return sendMessageLocked(db, { conversationId: conversation!.id, actor: input.actor, body, clock: () => ctx.now?.() ?? new Date(), appBaseUrl: ctx.appBaseUrl });
+  return sendMessageLocked(db, { conversationId: conversation!.id, actor: input.actor, body, clock: () => ctx.now?.() ?? new Date(), appBaseUrl: ctx.appBaseUrl, onStoreMessage: ctx.onStoreMessage });
 }
 
 /**
  * The timestamp is taken AFTER the lock: messages and read times of one conversation are then ordered exactly like the
  * lock order, so "unread = the other side's messages after my last read" holds and polling by time never misses one.
  */
-async function sendMessageLocked(db: Db, input: { conversationId: string; actor: MessagingActor; body: string; clock: () => Date; appBaseUrl?: string }) {
-  return db.$transaction(async (tx) => {
+async function sendMessageLocked(db: Db, input: { conversationId: string; actor: MessagingActor; body: string; clock: () => Date; appBaseUrl?: string; onStoreMessage?: StoreMessageHook }) {
+  const sent = await db.$transaction(async (tx) => {
     await lockConversation(tx, input.conversationId);
     const now = input.clock();
     const conversation = await loadOwned(tx, input.conversationId, input.actor);
@@ -266,8 +279,11 @@ async function sendMessageLocked(db: Db, input: { conversationId: string; actor:
     // Re-checked under the lock: a block that committed a moment ago wins.
     if (await isBlocked(tx, conversation!.storeId, conversation!.customerId)) fail("BLOCKED", MESSAGING_TEXT.blocked);
     const message = await appendMessage(tx, { conversationId: conversation!.id, storeId: conversation!.storeId, customerId: conversation!.customerId, sender: input.actor, body: input.body, now, appBaseUrl: input.appBaseUrl });
-    return { conversationId: conversation!.id, messageId: message.id };
+    return { conversationId: conversation!.id, messageId: message.id, storeId: conversation!.storeId, at: now };
   });
+  // PUSH-1: committed; a customer's message tells the seller (same `at` as the e-mail's 15-minute key).
+  if (input.actor.role === "CUSTOMER") announceStoreMessage(input.onStoreMessage, { storeId: sent.storeId, conversationId: sent.conversationId, at: sent.at });
+  return { conversationId: sent.conversationId, messageId: sent.messageId };
 }
 
 // ---- Read state, lists, messages ------------------------------------------------------------------------------

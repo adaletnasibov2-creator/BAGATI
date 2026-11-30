@@ -184,6 +184,7 @@ model User {
   orders                        Order[]
   reviews                       Review[]
   notifications                 Notification[]
+  pushSubscriptions             PushSubscription[]
   inventoryAdjustments          InventoryAdjustment[]
   supportTickets                SupportTicket[]
   returnRequests                ReturnRequest[]
@@ -591,6 +592,7 @@ model Store {
   conversations               Conversation[]
   conversationBlocks          ConversationBlock[]
   notificationEmailTokens     StoreNotificationEmailToken[]
+  pushSubscriptions           PushSubscription[]
 
   @@index([vendorId, cityId])
   @@index([cityId, isActive])
@@ -1060,6 +1062,28 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@index([storeId, createdAt])
+}
+
+/// PUSH-1: one browser/device that asked for seller push notifications. p256dh/auth are AES-GCM encrypted
+/// (lib/email-outbox encryptEmailSecret). storeId = the store panel where it was switched on (information only;
+/// pushes go to all devices of the store's owner). At most 5 per user (lib/seller-push.ts).
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  storeId       String?
+  endpoint      String    @unique @db.VarChar(1024)
+  p256dh        String    @db.VarChar(512)
+  auth          String    @db.VarChar(256)
+  userAgent     String?   @db.VarChar(160)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastSuccessAt DateTime?
+  failureCount  Int       @default(0)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store         Store?    @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt])
+  @@index([storeId])
 }
 
 model ProductImport {

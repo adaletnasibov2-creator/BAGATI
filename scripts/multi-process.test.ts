@@ -62,6 +62,8 @@ const APPROVED: Record<string, string> = {
   "lib/auth-logging.ts#prismaCodes": "constant",
   "lib/az-phone.ts#MOBILE_CODES": "constant",
   "lib/csrf.ts#LOCAL_HOSTNAMES": "constant",
+  // PUSH-1: the allow-listed push-service hosts (never written).
+  "lib/seller-push.ts#PUSH_HOSTS": "constant",
   "lib/csrf.ts#SAFE_METHODS": "constant",
   "lib/edge-cache.ts#EXACT_PATHS": "constant",
   "lib/email-outbox-core.ts#AMBIGUOUS_CONN_CODES": "constant",
@@ -211,7 +213,7 @@ test("(c) password, code, payment and order paths use the database limiter, neve
     "app/api/auth/forgot-password/route.ts", "app/api/auth/reset-password/route.ts", "app/api/account/security/password/route.ts",
     "lib/admin-2fa.ts", "app/api/auth/google/link/route.ts",
     "app/api/orders/route.ts", "app/api/orders/[orderId]/store-orders/[storeOrderId]/receipt/route.ts",
-    "app/api/payments/epoint/reconcile/route.ts", "app/api/support/route.ts", "app/api/vendor/[storeId]/notification-email/route.ts",
+    "app/api/payments/epoint/reconcile/route.ts", "app/api/support/route.ts", "app/api/vendor/[storeId]/notification-email/route.ts", "app/api/vendor/[storeId]/push/route.ts",
     "lib/messaging-service.ts", "lib/shipment-email-guard.ts", "lib/admin-email-action-runtime.ts",
   ];
   for (const path of databaseLimited) {

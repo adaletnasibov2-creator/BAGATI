@@ -260,7 +260,9 @@ test("(e) store page shows the form once; the form posts to the route and confir
 });
 
 test("(e) nothing else reads the field: no seller, customer, checkout, order, payment or delivery code", () => {
-  const allowed = new Set([PURE, LIB, ROUTE, FORM, STORE_PAGE]);
+  // EPOINT-B3: three more readers. Order creation snapshots the ID on the Payment (route + row builder), and the split
+  // start validates that snapshot. Still no seller or customer page, no checkout page and no delivery code.
+  const allowed = new Set([PURE, LIB, ROUTE, FORM, STORE_PAGE, "app/api/orders/route.ts", "lib/payments/store-order-payments.ts", "lib/payments/epoint-split.ts"]);
   const readers = [...sourceFiles("app"), ...sourceFiles("components"), ...sourceFiles("lib"), "middleware.ts", "instrumentation.ts", "public/sw.js"]
     .filter((path) => /epointSplitUser|lib\/store-epoint-id|storeCanReceiveOnlinePayment|AdminStoreEpointId/.test(read(path)));
   assert.deepEqual(readers.filter((path) => !allowed.has(path)), []);

@@ -66,8 +66,9 @@ test("campaign prices are rounded to 2 decimals, so the cart's 2-decimal price e
   assert.equal(effective.unitPrice.toFixed(2), "28.33", "the cart API's effectivePrice string is the same value");
 });
 
-test("no Epoint 500 AZN warning exists in the cart or checkout today (audit fact, CART-GROUPS c)", () => {
-  // Kept unchanged by CART-DELIVERY: the owner waits for Epoint's documentation before any 500 AZN warning or limit.
+test("the cart and checkout files hold no 500 AZN number of their own (the Epoint limit lives in lib/payments)", () => {
+  // EPOINT-B3 (E) added the limit and its one approved sentence in lib/payments/store-goods-limit.ts, active only while
+  // Epoint is enabled. These files still carry no number of their own: they show what the library gives them.
   for (const path of ["components/cart-page-client.tsx", "components/checkout-form.tsx", "app/(customer)/checkout/page.tsx", "components/cart-summary.tsx", "lib/delivery-cents.ts", "lib/cart-item-availability.ts", "app/api/cart/route.ts"]) {
     assert.doesNotMatch(read(path), /\b500\b/, path);
   }

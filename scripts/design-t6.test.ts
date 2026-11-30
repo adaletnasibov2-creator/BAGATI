@@ -184,7 +184,8 @@ test("checkout: four step sections, shared inputs, consent wording and handling 
   assert.match(form, /const TERMS_ERROR="Sifarişi tamamlamaq üçün İstifadə şərtləri və Məxfilik siyasəti ilə razılığınızı təsdiqləyin\.";/);
   assert.match(form, /data-checkout-summary=""/);
   // CART-DELIVERY: also disabled while any item cannot be ordered (the same notes as the cart).
-  assert.match(form, /<button type="button" onClick=\{placeOrder\} disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\}/);
+  // EPOINT-B3 (E): and while a store group is above the Epoint limit (only while Epoint is enabled).
+  assert.match(form, /<button type="button" onClick=\{placeOrder\} disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\|\|overGoodsLimit\}/);
   // The legal checkbox component itself is not touched (wording stays exactly as it is).
   assert.doesNotMatch(read("components/legal-consent-checkbox.tsx"), /DESIGN-T6/);
   const summary = renderToStaticMarkup(h(CartSummary, { subtotal: "20.00", deliveryFee: "3.00", total: "23.00", totalLabel: "Sifarişin cəmi" }));

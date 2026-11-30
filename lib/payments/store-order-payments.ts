@@ -7,10 +7,15 @@
  * snapshotted on that store order. When the math refuses (no rate, zero goods, over the per-transaction limit, ...)
  * the Payment is still written, with the split fields NULL and splitRefusal = the refusal code.
  *
+ * EPOINT-B3: each row also keeps the seller's Epoint ID as it is on the store right now (splitUser, the future
+ * `split_user`), so a later admin change never redirects this payment. NULL when the store has none or the stored
+ * value is not well formed; that never refuses the order (only starting the online payment is refused later).
+ *
  * Pure: no database, no clock. It never throws, so it can never fail an order. Epoint stays off; nothing here starts
  * or settles a payment.
  */
 import { computeStoreSplit, type MoneyInput } from "@/lib/payments/split-math";
+import { parseEpointSplitUser } from "@/lib/store-epoint-id";
 
 /** Epoint's per-transaction limit (their written answer, 2026-11-17), applied to the goods amount of one store order. */
 export const EPOINT_MAX_PAYMENT_AZN = "500.00";
@@ -20,6 +25,8 @@ export const SPLIT_ERROR_CODE = "SPLIT_ERROR";
 
 export type StoreOrderPaymentSource<Amount extends MoneyInput> = {
   id: string;
+  /** EPOINT-B3: looks the seller's Epoint ID up in the map given to storeOrderPaymentRows. */
+  storeId?: string;
   subtotal: Amount;
   commissionRateSnapshot: MoneyInput | null | undefined;
 };
@@ -35,6 +42,8 @@ export type StoreOrderPaymentRow<Amount extends MoneyInput> = {
   platformAmount: string | null;
   commissionRateSnapshot: string | null;
   splitRefusal: string | null;
+  /** EPOINT-B3: Store.epointSplitUser at order time, only when well formed; otherwise NULL. */
+  splitUser: string | null;
   createdAt: Date;
 };
 
@@ -42,14 +51,24 @@ function rateText(value: MoneyInput): string {
   return typeof value === "string" ? value : value.toString();
 }
 
+/** The store's Epoint ID when it is a well-formed value, else null. Never throws. */
+export function splitUserSnapshot(value: unknown): string | null {
+  try {
+    const parsed = parseEpointSplitUser(value ?? null);
+    return parsed.ok ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * One PENDING row per store order, in the given order. createdAt is the order time plus the row's index in
  * milliseconds: the rows of one order keep a stable sequence and never share a timestamp (the customer order page
- * keys its payment rows by status and time).
+ * keys its payment rows by status and time). splitUsers: store id -> Store.epointSplitUser (EPOINT-B3), optional.
  */
-export function storeOrderPaymentRows<Amount extends MoneyInput>(orderId: string, storeOrders: ReadonlyArray<StoreOrderPaymentSource<Amount>>, createdAt: Date): StoreOrderPaymentRow<Amount>[] {
+export function storeOrderPaymentRows<Amount extends MoneyInput>(orderId: string, storeOrders: ReadonlyArray<StoreOrderPaymentSource<Amount>>, createdAt: Date, splitUsers: ReadonlyMap<string, unknown> = new Map()): StoreOrderPaymentRow<Amount>[] {
   return storeOrders.map((storeOrder, index) => {
-    const base = { orderId, storeOrderId: storeOrder.id, status: "PENDING" as const, currency: "AZN" as const, amount: storeOrder.subtotal, createdAt: new Date(createdAt.getTime() + index) };
+    const base = { orderId, storeOrderId: storeOrder.id, status: "PENDING" as const, currency: "AZN" as const, amount: storeOrder.subtotal, splitUser: splitUserSnapshot(storeOrder.storeId ? splitUsers.get(storeOrder.storeId) : null), createdAt: new Date(createdAt.getTime() + index) };
     const refusal = (code: string) => ({ ...base, sellerAmount: null, platformAmount: null, commissionRateSnapshot: null, splitRefusal: code.slice(0, 40) });
     try {
       const split = computeStoreSplit({ subtotal: storeOrder.subtotal, commissionRate: storeOrder.commissionRateSnapshot, maxAmount: EPOINT_MAX_PAYMENT_AZN });

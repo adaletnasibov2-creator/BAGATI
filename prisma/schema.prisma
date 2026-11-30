@@ -915,6 +915,9 @@ model Payment {
   platformAmount         Decimal?      @db.Decimal(12, 2)
   commissionRateSnapshot Decimal?      @db.Decimal(5, 4)
   splitRefusal           String?       @db.VarChar(40)
+  /// EPOINT-B3: the seller's Epoint ID (Store.epointSplitUser) as it was when the order was created: the `split_user` of
+  /// this payment. A later admin change of the store's ID never redirects an existing payment. NULL when the store had none.
+  splitUser              String?       @db.VarChar(32)
   order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   storeOrder        StoreOrder?   @relation(fields: [storeOrderId], references: [id], onDelete: Cascade)
 

@@ -1,26 +1,29 @@
 /**
- * Epoint split payments: the EXPECTED split of one store order's payment (release P1, pure functions only).
+ * Epoint split payments: the EXPECTED split of one store order's payment (pure functions only).
  *
  * One store order = one Epoint transaction, split between exactly one seller and the platform. This module only
  * computes the amounts we expect; nothing here talks to Epoint, the database or the clock. Epoint computes and reports
  * the real fee; those ACTUAL values are recorded separately in a later release and compared with these.
  *
+ * GOODS ONLY (owner rule, 2026-11-30, EPOINT-B1): the Epoint payment of a store order is its goods subtotal. Delivery
+ * is never part of the payment (the customer pays the courier directly, or the store covers it above its free-delivery
+ * limit), so delivery is not an input of this module at all.
+ *
  * Money is integer qəpik (1 AZN = 100 qəpik) in BigInt. Rates are integer ten-thousandths ("0.1000" = 1000) and
  * fee rates integer basis points (300 = 3%). There is no floating point anywhere in this file.
  *
  * Inputs (each a string, or an object whose toString() gives one, e.g. Prisma.Decimal):
- *   S  subtotal       items after discounts, StoreOrder.subtotal
- *   D  delivery fee   StoreOrder.deliveryFee
+ *   S  subtotal       goods after discounts, StoreOrder.subtotal
  *   r  commission     StoreOrder.commissionRateSnapshot, 0 <= r <= 1, at most 4 decimals
  *   M  max amount     largest allowed payment, e.g. Epoint's per-transaction limit
  * JavaScript numbers are refused (INVALID_AMOUNT / INVALID_RATE): a float may already be inexact, so it is never
  * guessed or coerced. Amounts: /^\d+(\.\d{1,2})?$/ with at most 10 integer digits (Decimal(12,2)).
  *
  * Formulas (roundHalfUp = round half up to the qəpik; one rounding function, roundHalfUpDivide, used everywhere):
- *   P            = S + D                                 payable, one Epoint transaction
- *   C            = roundHalfUp(S × r)                    platform commission; delivery is not commissioned
+ *   P            = S                                     payable, one Epoint transaction (goods only)
+ *   C            = roundHalfUp(S × r)                    platform commission
  *   platformAmount = C
- *   sellerAmount = P − C                                 remainder, never rounded separately
+ *   sellerAmount = S − C                                 remainder, never rounded separately (Epoint split_amount)
  *   feeTotal     = roundHalfUp(P × feeTotalBps / 10000)
  *   feeSeller    = roundHalfUp(P × feeSellerBps / 10000)
  *   feePlatform  = feeTotal − feeSeller                  remainder
@@ -31,10 +34,10 @@
  *
  * ASSUMPTION (not yet confirmed by Epoint in writing): the fee base is the payable total P, and the fee is 3% split
  * 1.5% seller / 1.5% platform. Both rates are options (feeTotalBps, feeSellerBps) so they can change without code
- * changes to the formulas.
+ * changes to the formulas. The fee values are an ESTIMATE only; nothing is charged or stored from them.
  *
  * Refusals are returned, never thrown, in this order:
- *   INVALID_AMOUNT            S, D or M malformed
+ *   INVALID_AMOUNT            S or M malformed
  *   NO_COMMISSION_RATE        r is null or undefined (no store rule and no default setting)
  *   INVALID_RATE              r malformed or above 1
  *   INVALID_FEE_RATE          fee options not integers with 0 <= feeSellerBps <= feeTotalBps <= 10000
@@ -58,7 +61,6 @@ export type SplitRefusalCode =
 
 export type SplitCents = {
   subtotal: bigint;
-  deliveryFee: bigint;
   payable: bigint;
   maxAmount: bigint;
   platformAmount: bigint;
@@ -74,7 +76,6 @@ export type SplitSuccess = {
   ok: true;
   /** Every money field: non-negative, exactly two decimals, e.g. "97.59". */
   subtotal: string;
-  deliveryFee: string;
   payable: string;
   platformAmount: string;
   sellerAmount: string;
@@ -101,7 +102,6 @@ export type SplitResult = SplitSuccess | SplitRefusal;
 
 export type SplitInput = {
   subtotal: MoneyInput;
-  deliveryFee: MoneyInput;
   commissionRate: MoneyInput | null | undefined;
   maxAmount: MoneyInput;
 };
@@ -189,13 +189,12 @@ export type PayableLimitResult =
   | { ok: true; payable: string; cents: bigint }
   | { ok: false; code: "INVALID_AMOUNT" | "ZERO_PAYABLE" | "OVER_LIMIT"; payable?: string };
 
-/** Cart and checkout check for one store group: P = S + D must be positive and at most M (P = M is allowed). */
-export function checkStorePayableLimit(subtotal: MoneyInput, deliveryFee: MoneyInput, maxAmount: MoneyInput): PayableLimitResult {
+/** Cart and checkout check for one store group: P = S (goods only) must be positive and at most M (P = M is allowed). */
+export function checkStorePayableLimit(subtotal: MoneyInput, maxAmount: MoneyInput): PayableLimitResult {
   const s = parseAmountToQepik(subtotal);
-  const d = parseAmountToQepik(deliveryFee);
   const max = parseAmountToQepik(maxAmount);
-  if (s === null || d === null || max === null) return { ok: false, code: "INVALID_AMOUNT" };
-  const payable = s + d;
+  if (s === null || max === null) return { ok: false, code: "INVALID_AMOUNT" };
+  const payable = s;
   if (payable === ZERO) return { ok: false, code: "ZERO_PAYABLE", payable: formatQepik(payable) };
   if (payable > max) return { ok: false, code: "OVER_LIMIT", payable: formatQepik(payable) };
   return { ok: true, payable: formatQepik(payable), cents: payable };
@@ -204,9 +203,8 @@ export function checkStorePayableLimit(subtotal: MoneyInput, deliveryFee: MoneyI
 /** The expected split of one store order's payment. See the header for every formula and refusal. */
 export function computeStoreSplit(input: SplitInput, options: FeeOptions = {}): SplitResult {
   const s = parseAmountToQepik(input.subtotal);
-  const d = parseAmountToQepik(input.deliveryFee);
   const max = parseAmountToQepik(input.maxAmount);
-  if (s === null || d === null || max === null) return { ok: false, code: "INVALID_AMOUNT" };
+  if (s === null || max === null) return { ok: false, code: "INVALID_AMOUNT" };
   if (input.commissionRate === null || input.commissionRate === undefined) return { ok: false, code: "NO_COMMISSION_RATE" };
   const rate = parseRateToE4(input.commissionRate);
   if (rate === null) return { ok: false, code: "INVALID_RATE" };
@@ -216,7 +214,7 @@ export function computeStoreSplit(input: SplitInput, options: FeeOptions = {}): 
     return { ok: false, code: "INVALID_FEE_RATE" };
   }
 
-  const payable = s + d;
+  const payable = s;
   if (payable === ZERO) return { ok: false, code: "ZERO_PAYABLE", payable: formatQepik(payable) };
   if (payable > max) return { ok: false, code: "OVER_LIMIT", payable: formatQepik(payable) };
 
@@ -231,11 +229,10 @@ export function computeStoreSplit(input: SplitInput, options: FeeOptions = {}): 
   if (platformAmount === ZERO || platformNet < ZERO) return { ok: false, code: "PLATFORM_SHARE_TOO_SMALL", payable: formatQepik(payable) };
   if (sellerAmount < ONE || sellerNet < ZERO) return { ok: false, code: "SELLER_SHARE_NON_POSITIVE", payable: formatQepik(payable) };
 
-  const cents: SplitCents = { subtotal: s, deliveryFee: d, payable, maxAmount: max, platformAmount, sellerAmount, feeTotal, feeSeller, feePlatform, sellerNet, platformNet };
+  const cents: SplitCents = { subtotal: s, payable, maxAmount: max, platformAmount, sellerAmount, feeTotal, feeSeller, feePlatform, sellerNet, platformNet };
   return {
     ok: true,
     subtotal: formatQepik(s),
-    deliveryFee: formatQepik(d),
     payable: formatQepik(payable),
     platformAmount: formatQepik(platformAmount),
     sellerAmount: formatQepik(sellerAmount),

@@ -8,7 +8,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatBakuDateTime } from "@/lib/admin-audit-log";
 import { AdminLegalAcceptances, adminLegalAcceptanceSelect } from "@/components/admin-legal-acceptances";
-import { SELLER_APPLICATION_SOURCE_LABELS, SELLER_TYPE_LABELS } from "@/lib/seller-application";
+import { SELLER_APPLICATION_BUSINESS_TEXT as BUSINESS, SELLER_APPLICATION_SOURCE_LABELS, SELLER_TYPE_LABELS } from "@/lib/seller-application";
 import { findDuplicateVoen } from "@/lib/seller-application-service";
 import { AdminVoenPanel } from "@/components/admin-voen-panel";
 import { AdminDetailHeader } from "@/components/admin-ui/detail-header";
@@ -73,6 +73,9 @@ export default async function AdminSellerApplicationPage({ params }: { params: P
         <section className={card}>
           <h2 className="font-semibold text-fg">Satıcı məlumatları</h2>
           <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+            {/* SELLER-APPLY-1: what the applicant sells, first. Older applications have neither value ("—"). */}
+            <div data-application-business-category="" className="sm:col-span-2"><Field label={BUSINESS.adminCategory}>{application.businessCategoryName}</Field></div>
+            <div data-application-business-description="" className="sm:col-span-2"><Field label={BUSINESS.adminDescription}>{application.businessDescription ? <span className="whitespace-pre-wrap">{application.businessDescription}</span> : null}</Field></div>
             <Field label="Satıcı / mağaza adı">{application.displayName}</Field>
             <Field label="Planlaşdırılan mağaza adı">{application.plannedStoreName}</Field>
             <Field label="Satıcı növü">{application.sellerType ? SELLER_TYPE_LABELS[application.sellerType] : null}</Field>

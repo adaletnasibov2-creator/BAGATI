@@ -162,7 +162,7 @@ test("Google callback: /login with an unknown email creates no user (the only us
 // 3. Seller application
 
 test("seller application schema: acceptSellerTerms must be exactly true, with a clear message", () => {
-  const base = { displayName: "Aysel Store", phone: "055 123 45 67", sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Aysel Məmmədova", voen: "1234 567 892" };
+  const base = { displayName: "Aysel Store", phone: "055 123 45 67", sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Aysel Məmmədova", voen: "1234 567 892", businessCategoryId: "cat-1", businessDescription: "Əl işi zərgərlik məhsulları satıram." };
   for (const value of [undefined, false, "on"]) {
     const parsed = sellerApplicationInputSchema.safeParse(value === undefined ? base : { ...base, acceptSellerTerms: value });
     assert.equal(parsed.success, false, String(value));

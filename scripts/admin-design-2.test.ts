@@ -118,7 +118,9 @@ test("the 2 approved API routes changed only their q-filter lines (+ the helper 
 
 test("lib changes: only the escaping swap (no other logic)", () => {
   for (const path of ["lib/security-center-data.ts", "lib/seller-application-service.ts", "lib/voen-verification.ts"]) {
-    const diff = git("diff", BASE, "--", path).split(/\r?\n/).filter((line) => /^[+-][^+-]/.test(line));
+    // SELLER-APPLY-1: the diff of this task (BASE..COMMIT), not of the working tree (a later owner-approved task may
+    // change these files; that is the same fix ADMIN-3-EXPORTS-1 made for the API routes above).
+    const diff = git("diff", BASE, COMMIT, "--", path).split(/\r?\n/).filter((line) => /^[+-][^+-]/.test(line));
     for (const line of diff) assert.match(line, /contains|adminSearchContains|adminLikePattern|ILIKE|^\+import \{ [\w, ]+ \} from "@\/lib\/admin-list-where";/, `${path}: ${line}`);
   }
 });

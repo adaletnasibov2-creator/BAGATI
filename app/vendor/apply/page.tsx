@@ -59,9 +59,11 @@ export default async function VendorApplyPage() {
   // Wait and count come from the settings engine (defaults 24 hours and 3 per 30 days); texts are built from them.
   const limits = await loadSellerApplicationLimits();
   const texts = sellerApplicationLimitTexts(limits);
-  const [profile, state] = await Promise.all([
+  const [profile, state, categories] = await Promise.all([
     prisma.customerProfile.findUnique({ where: { userId: user.id }, select: { firstName: true, lastName: true, phone: true } }),
     applicantState(prisma, user.id, new Date(), reapplyRulesFrom(limits)),
+    // SELLER-APPLY-1: "Nə satırsınız?" offers the active TOP-LEVEL categories (the server accepts only these).
+    prisma.category.findMany({ where: { parentId: null, isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
   const { latest, decision } = state;
   const previous = latest && latest.status !== "PENDING" ? latest : null;
@@ -73,6 +75,9 @@ export default async function VendorApplyPage() {
     voen: previous?.voen ?? "",
     legalAddress: previous?.legalAddress ?? "",
     plannedStoreName: previous?.plannedStoreName ?? "",
+    // A previous category is pre-selected only while it is still offered; otherwise the placeholder shows.
+    businessCategoryId: previous?.businessCategoryId && categories.some((category) => category.id === previous.businessCategoryId) ? previous.businessCategoryId : "",
+    businessDescription: previous?.businessDescription ?? "",
   };
   const waitUntil = !decision.allowed && "nextAllowedAt" in decision ? decision.nextAllowedAt : null;
 
@@ -119,7 +124,7 @@ export default async function VendorApplyPage() {
         </section>}
 
         {latest?.status !== "PENDING" && latest?.status !== "APPROVED" && (decision.allowed
-          ? <VendorApplyForm defaults={defaults} />
+          ? <VendorApplyForm defaults={defaults} categories={categories} />
           : waitUntil && <section className={card} role="status">
             <div className="flex items-start gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gold-100 text-gold-700 ring-1 ring-inset ring-gold-200"><Clock3 size={20}/></span>

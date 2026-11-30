@@ -55,7 +55,8 @@ export type SellerApplicationErrorCode =
   | "OPEN"
   | "APPROVED"
   | "WAIT"
-  | "LIMIT";
+  | "LIMIT"
+  | "CATEGORY";
 
 export class SellerApplicationError extends Error {
   constructor(public readonly code: SellerApplicationErrorCode, public readonly detail: Record<string, unknown> = {}) {
@@ -239,7 +240,7 @@ export async function listSellerApplications(db: Prisma.TransactionClient, filte
       skip: (page - 1) * SELLER_APPLICATION_PAGE_SIZE,
       take: SELLER_APPLICATION_PAGE_SIZE,
       select: {
-        id: true, status: true, source: true, displayName: true, sellerType: true, voenNormalized: true, createdAt: true, reviewedAt: true, userId: true,
+        id: true, status: true, source: true, displayName: true, sellerType: true, voenNormalized: true, createdAt: true, reviewedAt: true, userId: true, businessCategoryName: true,
         user: { select: { email: true } },
       },
     }),
@@ -278,7 +279,7 @@ export async function applicantState(db: Prisma.TransactionClient, userId: strin
     take: 20,
     select: {
       ...historySelect, id: true, displayName: true, phone: true, sellerType: true, legalName: true, voen: true,
-      legalAddress: true, plannedStoreName: true, rejectionReason: true,
+      legalAddress: true, plannedStoreName: true, rejectionReason: true, businessCategoryId: true, businessDescription: true,
     },
   });
   return { latest: applications[0] ?? null, decision: reapplyDecision(applications, now, rules) };
@@ -303,6 +304,9 @@ export async function submitSellerApplication(db: TransactionRunner, input: { us
       if (!decision.allowed) {
         throw new SellerApplicationError(decision.reason, "nextAllowedAt" in decision ? { nextAllowedAt: decision.nextAllowedAt.toISOString() } : {});
       }
+      // SELLER-APPLY-1: the chosen category must exist, be active and be top-level (read inside the transaction).
+      const category = await tx.category.findFirst({ where: { id: input.data.businessCategoryId, parentId: null, isActive: true }, select: { id: true, name: true } });
+      if (!category) throw new SellerApplicationError("CATEGORY");
       const voenDigits = normalizeVoen(input.data.voen);
       if (voenDigits && !await claimVoenForUser(tx, { voenDigits, userId: input.userId })) throw new SellerApplicationError("DUPLICATE_VOEN");
       const application = await tx.vendorApplication.create({
@@ -320,6 +324,10 @@ export async function submitSellerApplication(db: TransactionRunner, input: { us
           legalAddress: input.data.legalAddress,
           plannedStoreName: input.data.plannedStoreName,
           applicantNote: input.data.applicantNote,
+          // Reference plus a name snapshot: the category may be renamed or removed later.
+          businessCategoryId: category.id,
+          businessCategoryName: category.name,
+          businessDescription: input.data.businessDescription,
           createdAt: now,
         },
         select: { id: true, status: true, createdAt: true },

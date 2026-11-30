@@ -70,8 +70,33 @@ test("seller applications: submit, one open, reapply rules, withdraw, approve at
     // VÖEN may belong to one seller account only (lib/voen-uniqueness.ts).
     let voenCounter = 0;
     const nextVoen = () => `9${tag.replace(/\D/g, "").padEnd(6, "7").slice(0, 6)}${String(++voenCounter).padStart(2, "0")}2`;
+    // SELLER-APPLY-1: new applications need an active top-level category and a description.
+    const businessCategory = await prisma.category.create({ data: { name: `SA kateqoriya ${tag}`, slug: `sa-cat-${tag}`, isActive: true } });
     const input = (overrides: Record<string, unknown> = {}) => sellerApplicationInputSchema.parse({
-      displayName: "Fixture Seller", phone: "055 123 45 67", sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Fixture Sahibkar", voen: nextVoen(), acceptSellerTerms: true, ...overrides,
+      displayName: "Fixture Seller", phone: "055 123 45 67", sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Fixture Sahibkar", voen: nextVoen(),
+      businessCategoryId: businessCategory.id, businessDescription: "Fixture: əl işi məhsulları satırıq.", acceptSellerTerms: true, ...overrides,
+    });
+
+    await t.test("SELLER-APPLY-1: category must be active and top-level; reference + name snapshot + description stored", async () => {
+      const inactive = await prisma.category.create({ data: { name: `SA passiv ${tag}`, slug: `sa-cat-${tag}-off`, isActive: false } });
+      const child = await prisma.category.create({ data: { name: `SA alt ${tag}`, slug: `sa-cat-${tag}-child`, parentId: businessCategory.id, isActive: true } });
+      try {
+        const applicant = await user("category");
+        for (const categoryId of [inactive.id, child.id, "missing-category-id"]) {
+          assert.equal(await code(service.submitSellerApplication(prisma, { userId: applicant.id, data: input({ businessCategoryId: categoryId }), enqueue })), "CATEGORY", categoryId);
+        }
+        assert.equal(await prisma.vendorApplication.count({ where: { userId: applicant.id } }), 0, "nothing written on a refused category");
+        const application = await service.submitSellerApplication(prisma, { userId: applicant.id, data: input({ businessDescription: "  Ev tekstili və əl işi yastıqlar satırıq.  " }), enqueue });
+        const row = await prisma.vendorApplication.findUniqueOrThrow({ where: { id: application.id } });
+        assert.deepEqual([row.businessCategoryId, row.businessCategoryName, row.businessDescription], [businessCategory.id, businessCategory.name, "Ev tekstili və əl işi yastıqlar satırıq."]);
+        // Renaming the category later does not change the snapshot; the database refuses an over-long description.
+        await prisma.category.update({ where: { id: businessCategory.id }, data: { name: `SA yeni ad ${tag}` } });
+        assert.equal((await prisma.vendorApplication.findUniqueOrThrow({ where: { id: application.id } })).businessCategoryName, businessCategory.name);
+        await assert.rejects(prisma.vendorApplication.update({ where: { id: application.id }, data: { businessDescription: "x".repeat(501) } }));
+        await prisma.vendorApplication.update({ where: { id: application.id }, data: { status: "WITHDRAWN", openUserId: null, withdrawnAt: new Date() } });
+      } finally {
+        await prisma.category.deleteMany({ where: { id: { in: [child.id, inactive.id] } } });
+      }
     });
 
     await t.test("submit keeps CUSTOMER, writes PENDING + audit + outbox; a second open application is refused", async () => {
@@ -274,6 +299,7 @@ test("seller applications: submit, one open, reapply rules, withdraw, approve at
       const left = await prisma.user.count({ where: { email: { endsWith: `-${tag}@verify.invalid` } } });
       assert.equal(left, 0, "fixtures removed");
     }
+    await prisma.category.deleteMany({ where: { slug: `sa-cat-${tag}` } }).catch(() => undefined);
     await prisma.$disconnect();
   }
 });

@@ -7,7 +7,7 @@ import type { z } from "zod";
 import { SELLER_APPLICATION_MESSAGES, sellerApplicationInputSchema } from "@/lib/seller-application";
 
 /** Form fields in the order they appear on the page (the first invalid one gets focus). */
-export const SELLER_APPLICATION_FIELDS = ["sellerType", "displayName", "legalName", "voen", "phone", "legalAddress", "plannedStoreName", "applicantNote", "acceptSellerTerms"] as const;
+export const SELLER_APPLICATION_FIELDS = ["sellerType", "displayName", "legalName", "voen", "phone", "businessCategoryId", "businessDescription", "legalAddress", "plannedStoreName", "applicantNote", "acceptSellerTerms"] as const;
 export type SellerApplicationField = (typeof SELLER_APPLICATION_FIELDS)[number];
 export type SellerApplicationFieldErrors = Partial<Record<SellerApplicationField, string>>;
 

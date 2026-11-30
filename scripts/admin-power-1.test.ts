@@ -278,7 +278,8 @@ test("fonts: admin shell only (own .bagati-admin scope), never the public theme;
   const css = read("app/globals.css");
   assert.match(css, /\.bagati-admin \{[^}]*font-family: var\(--bagati-font-sans\);/);
   assert.doesNotMatch(css.slice(css.indexOf("body:has(> .bagati-public),"), css.indexOf("/* Seller panel (SELLER-DESIGN-1)")), /bagati-admin/, "public scope unchanged");
-  assert.equal(git("diff", "--name-only", BASE, "--", "app/admin/login", "app/admin/layout.tsx", "middleware.ts", "app/robots.ts", "components/public-theme.tsx", "components/vendor-theme.tsx").trim(), "");
+  // The task's own commits (EPOINT-C1: a later middleware.ts change must not break this ADMIN-POWER-1 pin).
+  assert.equal(git("diff", "--name-only", BASE, TASK, "--", "app/admin/login", "app/admin/layout.tsx", "middleware.ts", "app/robots.ts", "components/public-theme.tsx", "components/vendor-theme.tsx").trim(), "");
 });
 
 test("scope: only listed admin files and the two new admin routes; no packages, no migration, no Prisma change, legal untouched", () => {

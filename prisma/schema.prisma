@@ -573,6 +573,12 @@ model Store {
   /// time earlier than the opening time is overnight. Information only: never read by order/cart/checkout/payment/email.
   openingTime                 String?                         @db.VarChar(5)
   closingTime                 String?                         @db.VarChar(5)
+  /// EPOINT-A: the seller's Epoint public key ("i" + digits) or numeric Epoint user ID, the future `split_user` of a split
+  /// payment. Set and cleared by an admin only (audited). Not unique: one seller may own several stores. Read by nothing
+  /// customer-facing yet. SetAt / SetById: when and which admin last saved it (both NULL when the ID is empty).
+  epointSplitUser             String?                         @db.VarChar(32)
+  epointSplitUserSetAt        DateTime?
+  epointSplitUserSetById      String?
   createdAt                   DateTime                        @default(now())
   updatedAt                   DateTime                        @updatedAt
   vendor                      VendorProfile                   @relation(fields: [vendorId], references: [id])

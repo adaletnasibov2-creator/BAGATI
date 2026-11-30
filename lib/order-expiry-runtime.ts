@@ -13,6 +13,8 @@ import { getSetting } from "@/lib/settings/read";
 import { readEpointConfig } from "@/lib/payments/epoint-config";
 import { createEpointTransport, requestEpointStatus, type EpointTransport } from "@/lib/payments/epoint-protocol";
 import { settleVerifiedEpointResult } from "@/lib/payments/epoint-checkout";
+import { settleSplitResult } from "@/lib/payments/epoint-split";
+import { prismaSplitSettlementStore } from "@/lib/payments/epoint-split-store";
 import { runOrderExpiryTick, type ExpiryTickDependencies, type RemotePaymentCheck } from "@/lib/order-expiry";
 import { createOrderExpiryLoop, type OrderExpiryLoop } from "@/lib/order-expiry-loop";
 
@@ -28,12 +30,23 @@ export async function checkRemotePayment(paymentId: string, transport: EpointTra
   try {
     const config = readEpointConfig();
     if (!config) return "ERROR";
-    const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { status: true, providerReference: true, currency: true } });
+    const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { status: true, providerReference: true, currency: true, storeOrderId: true } });
     if (!payment) return "ERROR";
     if (payment.status === "PAID") return "PAID";
     if (payment.status === "FAILED") return "FAILED";
     if (payment.status !== "PENDING" || !payment.providerReference || payment.providerReference.startsWith("claim:")) return "UNCHANGED";
     const remote = await requestEpointStatus(config, payment.providerReference, transport);
+    if (payment.storeOrderId) {
+      // EPOINT-D: a per-store payment is settled through the SPLIT settlement (the whole-order one ignores it), so a
+      // store order Epoint reports as paid becomes PAID and is never expired. A failed try clears its reference: the
+      // payment stays PENDING without a try, and only then may that store order expire.
+      const decision = await settleSplitResult(prismaSplitSettlementStore(prisma), { ...remote, paymentId, currency: remote.currency ?? payment.currency }, () => undefined);
+      if (decision.type === "reject") return "ERROR";
+      const current = await prisma.payment.findUnique({ where: { id: paymentId }, select: { status: true, providerReference: true } });
+      if (current?.status === "PAID") return "PAID";
+      if (current?.status === "FAILED" || (current?.status === "PENDING" && current.providerReference === null)) return "FAILED";
+      return "UNCHANGED";
+    }
     const decision = await settleVerifiedEpointResult({ ...remote, paymentId, currency: remote.currency ?? payment.currency });
     if (decision.type === "reject") return "ERROR";
     const current = await prisma.payment.findUnique({ where: { id: paymentId }, select: { status: true } });

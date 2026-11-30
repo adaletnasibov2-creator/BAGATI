@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { orderStatusTone, paymentStatusTone } from "@/lib/vendor-status-tone";
+import { isStoreOrderPaid, storeOrderPaymentStatus } from "@/lib/payments/store-order-paid";
 import { VendorOrderPrintButton } from "@/components/vendor-order-print-button";
 import { customerInitials, formatOrderDateTime, itemThumbnail, orderNumber, orderTimeline, SELLER_CUSTOMER_CARD_TEXT, SELLER_ORDERS_DESIGN_2_TEXT, SELLER_ORDERS_TEXT, storeOrderTotal } from "@/lib/vendor-order-view";
 import { buildOnTheWayWhatsAppUrl } from "@/lib/seller-on-the-way";
@@ -48,7 +49,7 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
   const order = await db.storeOrder.findFirst({
     where: { id: storeOrderId, storeId: access.storeId },
     include: {
-      order: { select: { id: true, createdAt: true, addressSnapshot: true, payments: { select: { status: true }, orderBy: { createdAt: "desc" }, take: 1 }, user: { select: { customerProfile: { select: { firstName: true, lastName: true, phone: true } } } } } },
+      order: { select: { id: true, createdAt: true, addressSnapshot: true, payments: { select: { status: true, storeOrderId: true }, orderBy: { createdAt: "desc" } }, user: { select: { customerProfile: { select: { firstName: true, lastName: true, phone: true } } } } } },
       // Product images come with the items in this one query (no per-line lookup). Only this store's lines (storeId above).
       items: { include: { variant: { select: { name: true, options: true } }, product: { select: { images: true } } } },
       store: { select: { name: true } },
@@ -56,8 +57,10 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
     },
   });
   if (!order) notFound();
-  // All payments, not only the latest attempt: a paid order whose store order is cancelled needs a manual refund.
-  const paid = (await db.payment.count({ where: { orderId: order.order.id, status: "PAID" } })) > 0;
+  // EPOINT-B2: THIS store order's own payment (lib/payments/store-order-paid.ts); another store's payment of the same
+  // customer order is never shown here. An older order (one order-level payment) is judged as before: any PAID row, so
+  // a paid order whose store order is cancelled needs a manual refund.
+  const paid = isStoreOrderPaid(order.order.payments, order.id);
   const openRequest = order.cancellationRequests[0] ?? null;
   // The only stored moment of a cancellation: an approved request's decision time (status strip; never guessed).
   const approvedCancellation = order.status === "CANCELLED"
@@ -89,8 +92,8 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
 
   const number = orderNumber(order.order.id);
   const created = formatOrderDateTime(order.order.createdAt);
-  const paymentStatus = order.order.payments[0]?.status;
-  // Only the payment STATUS is shown: the payment amount is the whole customer order, which can include other stores.
+  const paymentStatus = storeOrderPaymentStatus(order.order.payments, order.id, "newest") ?? undefined;
+  // Only the payment STATUS is shown (for an older order the payment amount is the whole customer order, which can include other stores).
   const timeline = orderTimeline({ createdAt: order.order.createdAt, status: order.status, shippedAt: order.shippedAt, outForDeliveryAt: order.outForDeliveryAt, deliveredAt: order.deliveredAt, cancelledAt: approvedCancellation?.decidedAt });
   const variantLine = (item: OrderItemRow) => `${(item.variantName||item.variant) ? `Variant: ${item.variantName||item.variant?.name}${optionText(item.variantOptions??item.variant?.options) ? ` · ${optionText(item.variantOptions??item.variant?.options)}` : ""}` : "Standart məhsul"}${item.sku ? ` · Məhsul kodu: ${item.sku}` : ""}`;
   const addressText = addressLines.length ? addressLines.join(", ") : "Ünvan məlumatı yoxdur";

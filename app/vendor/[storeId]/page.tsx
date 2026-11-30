@@ -26,6 +26,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cx, focusRing } from "@/components/ui/cx";
 import { approvalTone, orderStatusTone, productStatusTone } from "@/lib/vendor-status-tone";
 import { formatPrice } from "@/lib/price";
+import { storeOrderNotPaidWhere } from "@/lib/payments/store-order-paid";
 
 export const dynamic = "force-dynamic";
 const db: any = prisma;
@@ -67,8 +68,9 @@ export default async function VendorOverview({ params }: Props) {
     getStorefrontBrandingCompatibility(storeId),
     db.notification.findMany({ where: vendorNotificationScope(access.user.id, access.storeId), select: { id: true, title: true, body: true, readAt: true, createdAt: true, storeId: true }, orderBy: { createdAt: "desc" }, take: 4 }),
     // SELLER-PANEL-3: open orders whose payment is not PAID (the "awaiting payment" rule of lib/vendor-finance.ts). Shown as
-    // pending, never as income or sales.
-    db.storeOrder.aggregate({ where: { storeId, status: { notIn: ["DELIVERED", "CANCELLED", "RETURNED"] }, order: { payments: { none: { status: "PAID" } } } }, _sum: { subtotal: true, deliveryFee: true } }),
+    // pending, never as income or sales. EPOINT-B2: "not PAID" is this store order's OWN payment (the order-level payment
+    // only for an older order), so another store's paid payment of the same customer order does not hide it.
+    db.storeOrder.aggregate({ where: { storeId, status: { notIn: ["DELIVERED", "CANCELLED", "RETURNED"] }, ...storeOrderNotPaidWhere() }, _sum: { subtotal: true, deliveryFee: true } }),
     db.storeInquiry.count({ where: { storeId, status: "NEW" } }),
     storeConversationsBadge(access.storeId, access.user.id),
     getStoreEntitlements(storeId, db),

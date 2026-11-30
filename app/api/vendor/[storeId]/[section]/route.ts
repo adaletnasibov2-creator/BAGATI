@@ -34,6 +34,7 @@ import { resetVoenVerificationOnChange } from "@/lib/voen-verification";
 import { vendorNotificationHref, vendorNotificationScope } from "@/lib/vendor-notifications";
 import { summarizeVendorFinance } from "@/lib/vendor-finance";
 import { summarizePaymentStatus, vendorOrderWhere } from "@/lib/vendor-order-search";
+import { storeOrderPaymentStatuses } from "@/lib/payments/store-order-paid";
 import { countsFromGroups, itemThumbnail } from "@/lib/vendor-order-view";
 import { ORDER_PROGRESS_STATUSES } from "@/lib/order-progress-emails";
 import { normalizeStoreHoursInput, STORE_HOURS_TEXTS } from "@/lib/store-hours";
@@ -63,8 +64,9 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   const [total,groups]=await Promise.all([db.storeOrder.count({where}),db.storeOrder.groupBy({by:["status"],where:vendorOrderWhere(storeId,null,req.nextUrl.searchParams.get("q")),_count:{_all:true}})]);
   const totalPages=Math.ceil(total/pageSize),page=totalPages?Math.min(requestedPageNumber,totalPages):1;
   // SELLER-ORDERS-DESIGN-2: product images load with the items in the same query; only the first URL (or null) is sent.
-  const rows=await db.storeOrder.findMany({where,include:{items:{select:{id:true,productName:true,quantity:true,variant:{select:{name:true,options:true}},product:{select:{images:true}}}},order:{select:{id:true,createdAt:true,payments:{select:{status:true}}}}},orderBy:{createdAt:"desc"},skip:(page-1)*pageSize,take:pageSize});
-  const items=rows.map((row:any)=>{const {payments,...order}=row.order;return {...row,items:row.items.map(({product,...item}:{product:{images:string[]}|null;[key:string]:unknown})=>({...item,image:itemThumbnail({product})})),order,payment:summarizePaymentStatus(payments.map((p:any)=>p.status))};});
+  const rows=await db.storeOrder.findMany({where,include:{items:{select:{id:true,productName:true,quantity:true,variant:{select:{name:true,options:true}},product:{select:{images:true}}}},order:{select:{id:true,createdAt:true,payments:{select:{status:true,storeOrderId:true}}}}},orderBy:{createdAt:"desc"},skip:(page-1)*pageSize,take:pageSize});
+  // EPOINT-B2: the badge is this store order's own payment (the order-level one only for an older order); the rows of the order never leave the server.
+  const items=rows.map((row:any)=>{const {payments,...order}=row.order;return {...row,items:row.items.map(({product,...item}:{product:{images:string[]}|null;[key:string]:unknown})=>({...item,image:itemThumbnail({product})})),order,payment:summarizePaymentStatus(storeOrderPaymentStatuses(payments,row.id))};});
   return NextResponse.json({items,page,pageSize,total,totalPages,counts:countsFromGroups(groups)});
  }
   if(section==="inventory")return NextResponse.json({items:await db.inventory.findMany({where:{product:{storeId}},include:{product:{select:{name:true,sku:true}},variant:{select:{id:true,name:true,sku:true,options:true,isActive:true}},adjustments:{orderBy:{createdAt:"desc"},take:5}},orderBy:{updatedAt:"desc"}})});
@@ -130,12 +132,12 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
    const lowStock=countProductsWithLowStock(lowStockProducts);
    advancedAnalytics={averageOrderValue:orders.length?revenue/orders.length:0,previousPeriod:{orders:previousCount,revenue:previousRevenue},topProducts:[...byProduct].map(([name,value])=>({name,...value})).sort((a,b)=>b.revenue-a.revenue).slice(0,10),topCategories:[...byCategory.values()].sort((a,b)=>b.revenue-a.revenue).slice(0,10),lowStockProducts:lowStock};}catch(error){if(!(error instanceof EntitlementError))throw error}
   // Finance: delivered orders in the selected period plus all currently open orders (their payment state is "now", not historical).
-  const financeSelect={id:true,status:true,subtotal:true,deliveryFee:true,commissionRateSnapshot:true,createdAt:true,deliveredAt:true,order:{select:{payments:{select:{status:true}}}},items:{select:{quantity:true}},returnRequests:{select:{status:true,refundAmount:true}}};
+  const financeSelect={id:true,status:true,subtotal:true,deliveryFee:true,commissionRateSnapshot:true,createdAt:true,deliveredAt:true,order:{select:{payments:{select:{status:true,storeOrderId:true}}}},items:{select:{quantity:true}},returnRequests:{select:{status:true,refundAmount:true}}};
   const [financeDelivered,financeOpen]=await Promise.all([
    db.storeOrder.findMany({where:{storeId,status:"DELIVERED",OR:[{deliveredAt:period},{deliveredAt:null,createdAt:period}]},select:financeSelect}),
    db.storeOrder.findMany({where:{storeId,status:{notIn:["DELIVERED","CANCELLED","RETURNED"]}},select:financeSelect}),
   ]);
-  const finance=summarizeVendorFinance([...financeDelivered,...financeOpen].map((row:any)=>({id:row.id,status:row.status,subtotal:row.subtotal,deliveryFee:row.deliveryFee,commissionRateSnapshot:row.commissionRateSnapshot,createdAt:row.createdAt,deliveredAt:row.deliveredAt,paymentStatuses:row.order.payments.map((p:any)=>p.status),itemQuantity:row.items.reduce((n:number,i:any)=>n+i.quantity,0),returnRequests:row.returnRequests})));
+  const finance=summarizeVendorFinance([...financeDelivered,...financeOpen].map((row:any)=>({id:row.id,status:row.status,subtotal:row.subtotal,deliveryFee:row.deliveryFee,commissionRateSnapshot:row.commissionRateSnapshot,createdAt:row.createdAt,deliveredAt:row.deliveredAt,paymentStatuses:storeOrderPaymentStatuses(row.order.payments,row.id),itemQuantity:row.items.reduce((n:number,i:any)=>n+i.quantity,0),returnRequests:row.returnRequests})));
   // SELLER-ANALYTICS-1: received orders (all statuses, not paid sales); comparisons, categories and cities only with ADVANCED_ANALYTICS.
   const analytics=await loadVendorSalesAnalytics(db,{storeId,start,end,advanced:advancedAnalytics!==null});
   const currentCommission=await db.commission.findFirst({where:{storeId,startsAt:{lte:new Date()},OR:[{endsAt:null},{endsAt:{gt:new Date()}}]},orderBy:{startsAt:"desc"},select:{rate:true}});

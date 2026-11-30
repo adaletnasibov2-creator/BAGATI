@@ -379,6 +379,9 @@ test("(8) checkout: with Epoint ON exactly the three approved texts; with Epoint
     confirm: "Sifarişi təsdiqlə",
     busy: "Sifariş göndərilir",
     step4: "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz.",
+    // EPOINT-F: two more owner-approved ON-only texts (step-4 heading, state pill); OFF stays byte-identical below.
+    heading: "Ödəniş",
+    selected: "Ödəniş seçilib",
   });
   const on = renderCheckout(true), off = renderCheckout(false);
   assert.ok(on.includes(CHECKOUT_EPOINT_TEXT.step4), "ON: new step 4 text");
@@ -395,7 +398,10 @@ test("(8) checkout: with Epoint ON exactly the three approved texts; with Epoint
     const restored = now
       .replace("import { CHECKOUT_EPOINT_TEXT, startStoreOrderPayment, STORE_ORDER_PAY_TEXT } from \"@/lib/payments/store-order-pay\";", "import { startStoreOrderPayment, STORE_ORDER_PAY_TEXT } from \"@/lib/payments/store-order-pay\";")
       .replace("{epointEnabled?CHECKOUT_EPOINT_TEXT.step4:", "{epointEnabled?\"Məbləğ serverdə sifarişdən hesablanır. Kart məlumatı BAGATI-də saxlanılmır. Uğur mesajı yalnız bank təsdiqindən sonra görünür.\":")
-      .replace("{busy?(epointEnabled?CHECKOUT_EPOINT_TEXT.busy:\"Sifariş yaradılır\"):epointEnabled?CHECKOUT_EPOINT_TEXT.confirm:\"Sifarişi təsdiqlə\"}", "{busy?(epointEnabled?\"Epoint-ə keçilir\":\"Sifariş yaradılır\"):epointEnabled?\"Epoint ilə ödə\":\"Sifarişi təsdiqlə\"}");
+      .replace("{busy?(epointEnabled?CHECKOUT_EPOINT_TEXT.busy:\"Sifariş yaradılır\"):epointEnabled?CHECKOUT_EPOINT_TEXT.confirm:\"Sifarişi təsdiqlə\"}", "{busy?(epointEnabled?\"Epoint-ə keçilir\":\"Sifariş yaradılır\"):epointEnabled?\"Epoint ilə ödə\":\"Sifarişi təsdiqlə\"}")
+      // EPOINT-F: the two later ON-only swaps (heading and state pill), reversed the same way.
+      .replace("useState(epointEnabled?CHECKOUT_EPOINT_TEXT.selected:", "useState(epointEnabled?\"Epoint seçilib\":")
+      .replace("{epointEnabled?CHECKOUT_EPOINT_TEXT.heading:", "{epointEnabled?\"Epoint\":");
     assert.equal(restored, before, "only the Epoint-ON branches changed");
   }
   // No other text source holds the old wording.

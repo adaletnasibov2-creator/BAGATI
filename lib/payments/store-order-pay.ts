@@ -30,6 +30,9 @@ export const CHECKOUT_EPOINT_TEXT = {
   confirm: "Sifarişi təsdiqlə",
   busy: "Sifariş göndərilir",
   step4: "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz.",
+  /** EPOINT-F (owner-approved): the step-4 heading and the small state pill, also only while Epoint is enabled. */
+  heading: "Ödəniş",
+  selected: "Ödəniş seçilib",
 } as const;
 
 /** The store (not the customer) has to fix something first: no Epoint ID, no commission rate, a split that cannot be made. */

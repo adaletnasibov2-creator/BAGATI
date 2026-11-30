@@ -33,7 +33,8 @@ test("every menu link points to an existing admin route", () => {
 });
 
 test("stub pages are hidden from the menu but still reachable", () => {
-  assert.deepEqual([...ADMIN_HIDDEN_ROUTES], ["/admin/payments", "/admin/refunds"]);
+  // EPOINT-F: /admin/payments is no longer a stub (the payments overview) and moved into the menu (Satış group).
+  assert.deepEqual([...ADMIN_HIDDEN_ROUTES], ["/admin/refunds"]);
   for (const href of ADMIN_HIDDEN_ROUTES) {
     assert.ok(!navItems.some((item) => item.href === href), `${href} hidden`);
     assert.ok(routeExists(href), `${href} still routed`);
@@ -43,7 +44,9 @@ test("stub pages are hidden from the menu but still reachable", () => {
 test("no page disappeared from the menu: every former menu item is still listed (except the two stubs)", () => {
   const former = ["/admin/security-center", "/admin/security", "/admin/security/sessions", "/admin", "/admin/settings", "/admin/homepage", "/admin/promotions", "/admin/stores", "/admin/vendors", "/admin/seller-applications", "/admin/customers", "/admin/verification", "/admin/products", "/admin/categories", "/admin/brands", "/admin/cities", "/admin/orders", "/admin/subscriptions", "/admin/commissions", "/admin/payments", "/admin/returns", "/admin/refunds", "/admin/reviews", "/admin/support", "/admin/imports", "/admin/reports", "/admin/notifications", "/admin/email", "/admin/system", "/admin/audit-log"];
   const listed = new Set(navItems.map((item) => item.href));
-  assert.deepEqual(former.filter((href) => !listed.has(href)), ["/admin/payments", "/admin/refunds"]);
+  // EPOINT-F: /admin/payments is listed again (the payments overview); only the refunds stub stays out.
+  assert.deepEqual(former.filter((href) => !listed.has(href)), ["/admin/refunds"]);
+  assert.equal(navItems.find((item) => item.href === "/admin/payments")?.group, "sales");
   // Phase C1 added Səhifələr (content pages); the seller VÖEN work added VÖEN yoxlaması (Mağazalar group); messaging
   // phase 8 added Mesaj şikayətləri (Məzmun group, shown only while messaging is ON).
   assert.deepEqual([...listed].filter((href) => !former.includes(href)).sort(), ["/admin/messages/reports", "/admin/pages", "/admin/voen"], "only the known additions");
@@ -67,10 +70,13 @@ test("active item is the most specific match and its group opens", () => {
   assert.equal(activeAdminNavHref("/admin/security/sessions"), "/admin/security/sessions");
   assert.equal(activeAdminNavHref("/admin/security"), "/admin/security");
   assert.equal(activeAdminNavHref("/admin/stores/abc123"), "/admin/stores");
-  assert.equal(activeAdminNavHref("/admin/payments"), undefined, "a hidden page highlights nothing");
+  // EPOINT-F: /admin/payments is a menu item now; the refunds stub is the hidden page that highlights nothing.
+  assert.equal(activeAdminNavHref("/admin/refunds"), undefined, "a hidden page highlights nothing");
+  assert.equal(activeAdminNavHref("/admin/payments"), "/admin/payments");
   assert.equal(activeAdminNavGroup("/admin/orders/x"), "sales");
   assert.equal(activeAdminNavGroup("/admin/security/sessions"), "system");
-  assert.equal(activeAdminNavGroup("/admin/payments"), undefined);
+  assert.equal(activeAdminNavGroup("/admin/refunds"), undefined);
+  assert.equal(activeAdminNavGroup("/admin/payments"), "sales");
 });
 
 test("shell: collapsible groups with aria-expanded, keyboard focus ring, active page marked; mobile drawer unchanged", () => {

@@ -332,7 +332,8 @@ test("(i) nothing secret can reach the browser bundle; the new files add no text
   assert.doesNotMatch(code(BUTTON) + code(HELPER), /amount|formatPrice|₼/);
   // Text scanner: every literal with a letter in the new files is an approved text, a code, a class name or an address.
   // EPOINT-D: + the three approved checkout texts (shown only while Epoint is enabled).
-  const APPROVED = new Set<string>([...Object.values(STORE_ORDER_PAY_TEXT), "Sifarişi təsdiqlə", "Sifariş göndərilir", "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz."]);
+  // EPOINT-F: + the two approved ON-only checkout texts (step-4 heading "Ödəniş", state pill "Ödəniş seçilib").
+  const APPROVED = new Set<string>([...Object.values(STORE_ORDER_PAY_TEXT), "Sifarişi təsdiqlə", "Sifariş göndərilir", "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz.", "Ödəniş", "Ödəniş seçilib"]);
   for (const file of [BUTTON, LINES, HELPER]) {
     const source = code(file).replace(/^import .*$/gm, "");
     const literals = [...source.matchAll(/"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2]);

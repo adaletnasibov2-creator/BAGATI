@@ -101,6 +101,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // EPOINT-D (owner's wording, 2026-12-01)
   EPOINT_SPLIT_PAID: "Ödəniş daxil oldu",
   EPOINT_SPLIT_ATTEMPT_FAILED: "Ödəniş cəhdi alınmadı",
+  // EPOINT-F (owner's wording, 2026-12-01): the two admin actions of /admin/payments
+  ADMIN_PAYMENT_MARKED_REFUNDED: "Ödəniş geri ödənilib kimi qeyd edildi",
+  ADMIN_PAYMENT_STATUS_CHECKED: "Admin ödənişi Epoint-də yoxladı",
   // Generic
   CREATE: "Yaradıldı",
   UPDATE: "Dəyişdirildi",

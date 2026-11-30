@@ -890,7 +890,8 @@ test("(j) schema: one optional column on Payment, nothing else", () => {
   const payment = schema.slice(schema.indexOf("model Payment {"), schema.indexOf("model Delivery {"));
   assert.match(payment, /\n {2}splitUser +String\? +@db\.VarChar\(32\)\n/);
   assert.match(payment, /\n {2}splitRefusal +String\? +@db\.VarChar\(40\)\n/);
-  assert.match(payment, /@@index\(\[orderId, status\]\)\n {2}@@index\(\[storeOrderId, status\]\)\n\}/, "no new index");
+  // EPOINT-F adds exactly one index after these two (Payment(status, createdAt), owner-approved migration); B3 added none.
+  assert.match(payment, /@@index\(\[orderId, status\]\)\n {2}@@index\(\[storeOrderId, status\]\)\n(?: {2}\/\/\/ EPOINT-F: [^\n]*\n {2}@@index\(\[status, createdAt\]\)\n)?\}/, "no new index from B3");
   assert.equal(payment.match(/^ {2}\w+ +\w+/gm)?.length, 16, "15 fields + relations before, one more now");
   // Same length as the store's field it is copied from.
   assert.match(schema, /\n {2}epointSplitUser +String\? +@db\.VarChar\(32\)\n/);

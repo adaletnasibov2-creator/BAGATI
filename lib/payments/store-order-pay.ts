@@ -22,6 +22,16 @@ export const STORE_ORDER_PAY_TEXT = {
   inProgress: "Ödəniş artıq başladılıb. Bir neçə saniyə sonra yenidən cəhd edin.",
 } as const;
 
+/**
+ * EPOINT-D: checkout texts shown ONLY while Epoint is enabled (the server-provided boolean the order page uses too).
+ * Owner-approved (2026-12-01). With Epoint off the checkout keeps its existing texts byte for byte.
+ */
+export const CHECKOUT_EPOINT_TEXT = {
+  confirm: "Sifarişi təsdiqlə",
+  busy: "Sifariş göndərilir",
+  step4: "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz.",
+} as const;
+
 /** The store (not the customer) has to fix something first: no Epoint ID, no commission rate, a split that cannot be made. */
 export const PAY_STORE_NOT_READY_CODES = [
   "NO_SPLIT_USER", "INVALID_SPLIT_USER", "NO_COMMISSION_RATE", "SPLIT_NOT_READY", "SPLIT_ERROR", "SPLIT_MISMATCH",
@@ -37,6 +47,7 @@ export type PayRefusalView = { kind: "refresh" } | { kind: "text"; text: string 
 
 /**
  * What to show for a refusal code of the start. Total: every code that is not listed (EPOINT_REQUEST_FAILED,
+ * STORE_ORDER_REQUIRED (EPOINT-D: the removed {orderId} start),
  * ATTEMPT_SUPERSEDED, ATTEMPT_INVALID, EPOINT_NOT_CONFIGURED, *_NOT_FOUND, RATE_LIMITED, a network error, anything
  * unknown) gets the existing "Ödəniş başladılmadı".
  */

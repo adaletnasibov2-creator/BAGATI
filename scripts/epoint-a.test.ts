@@ -241,7 +241,8 @@ test("(e) route: POST only, capped body, per-admin limiter scope, CSRF, one tran
   assert.match(route, /readJsonCapped\(request, JSON_BODY_LIMITS\.small\)/);
   assert.match(route, /bodyTooLargeResponse\(error\)/);
   assert.match(route, /prisma\.\$transaction\(/);
-  assert.match(read("lib/admin-request-limit.ts"), /\| "admin-store-epoint-id", adminId/);
+  // EPOINT-F appended two more scopes (admin-payment-check, admin-payment-refunded) after this one.
+  assert.match(read("lib/admin-request-limit.ts"), /\| "admin-store-epoint-id"(?: \| "[a-z-]+")*, adminId/);
   // The route path is under /api/admin, which the middleware CSRF check and the private no-store rule already cover.
   assert.ok(exists(ROUTE));
 });

@@ -119,7 +119,10 @@ test("admin payment route clearly reports that transactions are unavailable", ()
   const page = adminSectionSource();
   // The payments section is routed from app/admin/_sections/index.ts (moved out of the catch-all).
   assert.match(page, /match: \(\{ route \}\) => route==="payments", render: renderPayments/);
-  assert.match(page, /Bu səhifə kart məlumatı saxlamır və ödəniş əməliyyatı göndərmir/);
+  // EPOINT-F: the page became the payments overview; the same header sentence now lives in the page's text module and
+  // is still the page's description.
+  assert.match(source("lib/admin-payments-text.ts"), /Bu səhifə kart məlumatı saxlamır və ödəniş əməliyyatı göndərmir/);
+  assert.match(source("app/admin/_sections/payments.tsx"), /<PageHeader title=\{T\.title\} description=\{EXISTING\.detail\}\/>/);
 });
 
 test("homepage reads only active scheduled banners and retains existing seller promotion display", () => {

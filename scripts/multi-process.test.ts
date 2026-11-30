@@ -182,6 +182,10 @@ const WRAPPER_CALLS: Record<string, number> = {
   "app/api/admin/stores/[storeId]/assets/route.ts": 1,
   // ADMIN-PRODUCTS-3: admin adds one product to a store (30 per minute per admin and IP).
   "app/api/admin/stores/[storeId]/products/route.ts": 1,
+  // EPOINT-F: /admin/payments "Epoint-də yoxla" and "Geri ödənilib kimi qeyd et" (20 per minute each, per admin and IP;
+  // admin-only, audited; the mark is idempotent and locked in the database, so N processes = N x is harmless).
+  "app/api/admin/payments/[paymentId]/check/route.ts": 1,
+  "app/api/admin/payments/[paymentId]/refunded/route.ts": 1,
   // PILOT-READY-1: seller orders CSV (10 per minute per seller account and IP; own store only; N processes = N x).
   "app/api/vendor/[storeId]/orders-export/route.ts": 1,
 };

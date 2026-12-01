@@ -13,7 +13,10 @@ import { StoreFilterSelect } from "@/components/store-filter-select";
 import { ProductCard } from "@/components/product-card";
 import { EmptyState } from "@/components/state-panel";
 import { calculateEffectivePrice, productPromotions } from "@/lib/promotion-pricing";
-import { normalizeProductCatalogSort } from "@/lib/catalog-sort";
+import { normalizeSearchCatalogSort } from "@/lib/catalog-sort";
+import { relevanceSearchKey } from "@/lib/product-search-where";
+import { loadSearchNameLookup } from "@/lib/search-name-lookup";
+import { findSimilarProductIds } from "@/lib/product-search-fuzzy";
 import { getPublicCategoryData } from "@/lib/public-category-tree";
 import { categoryBreadcrumbs, categorySiblingLinks, findCategoryBySlug, isPublicCategory } from "@/lib/category-tree";
 import { categorySharePreviewMetadata } from "@/lib/share-preview";
@@ -38,6 +41,7 @@ import {
   catalogSearchParamsWithoutCategory,
   formatChipAmount,
   parseCatalogFilters,
+  SEARCH_QUALITY_TEXTS,
   type CatalogListState,
 } from "@/lib/catalog-filters";
 import { canonicalMetadata } from "@/lib/share-preview";
@@ -52,10 +56,11 @@ type Props = { searchParams: Promise<{ q?: string; city?: string; category?: str
  */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const params = await searchParams;
+  const q = normalizePublicSearchTerm(params.q, PRODUCT_SEARCH_MAX_LENGTH).value;
   const indexing = catalogListIndexing({
-    q: normalizePublicSearchTerm(params.q, PRODUCT_SEARCH_MAX_LENGTH).value,
+    q,
     city: params.city, category: params.category, store: params.store, cursor: params.cursor,
-    sort: normalizeProductCatalogSort(params.sort), filters: parseCatalogFilters(params),
+    sort: normalizeSearchCatalogSort(params.sort, Boolean(q)), filters: parseCatalogFilters(params),
   });
   if (indexing === "plain") return { title: "Məhsullar", ...canonicalMetadata("/products") };
   if (!params.category) return { title: "Məhsullar", ...CATALOG_NOINDEX };
@@ -76,7 +81,8 @@ export default async function ProductsPage({ searchParams }: Props) {
   const searchQuery = search.value;
   // SEC-FIX-2 L8: a search (?q=) uses the in-process public-search budget (no DB call); over it, the search query is skipped.
   const searchLimited = Boolean(searchQuery) && !allowPublicSearch(await headers());
-  const sort = normalizeProductCatalogSort(params.sort);
+  // SEARCH-QUALITY-1 (D2): with a search word the default sort is "relevance" (T1).
+  const sort = normalizeSearchCatalogSort(params.sort, Boolean(searchQuery));
   // SEARCH-FILTERS-1: price range and "in stock" from the URL, validated and clamped (invalid values are ignored).
   const filters = parseCatalogFilters(params);
   const panelFilterCount = activePanelFilterCount(filters);
@@ -84,7 +90,10 @@ export default async function ProductsPage({ searchParams }: Props) {
   // Only what the cards render (SCALE-FIX-2 A5): no full rows, only promotions that are on and not ended.
   const productSelect = productListCardSelect(now);
   const decodedCursor = params.cursor ? decodeProductCatalogCursor(params.cursor) : null;
-  const cursor = decodedCursor?.cursor.sort === sort ? params.cursor : undefined;
+  // A relevance cursor also belongs to one search (another search's cursor is invalid, like a cursor of another sort).
+  const cursorMatches = decodedCursor?.cursor.sort === sort
+    && (decodedCursor.cursor.sort !== "relevance" || decodedCursor.cursor.searchKey === relevanceSearchKey(searchQuery));
+  const cursor = cursorMatches ? params.cursor : undefined;
   const invalidCursor = Boolean(params.cursor && !cursor);
   // Plain reads, no interactive transactions (SCALE-FIX-1): before, the store list and the catalog each held a pool
   // connection in a RepeatableRead transaction for the whole scan, and under load other visitors got an error page
@@ -92,6 +101,8 @@ export default async function ProductsPage({ searchParams }: Props) {
   // CLEANUP-2: one store-eligibility read per request. The store-filter scan hands its store rows to the request memo;
   // the product scan and the ?store= check take their stores from it and read only stores it has not seen.
   const storeEligibility = requestPublicStoreEligibility();
+  // SEARCH-QUALITY-1 (D5): folded category / brand names (per-process cache), only for a search that runs.
+  const searchLookup = searchQuery && !searchLimited ? await loadSearchNameLookup(prisma) : undefined;
   const [categoryData, storePage, selectedStore, products] = await Promise.all([
     getPublicCategoryData(params.city || null),
     findPublicStoreDiscoveryCursorPage(
@@ -109,12 +120,30 @@ export default async function ProductsPage({ searchParams }: Props) {
         categorySlug: params.category,
         query: searchQuery,
         searchFields: "catalog",
+        searchLookup,
         minPrice: filters.minPrice,
         maxPrice: filters.maxPrice,
         inStock: filters.inStock,
       }, { sort, now, limit: 48, paginate: true, allowMissingRecords: true, ...(cursor ? { cursor } : {}) },
     )),
   ]);
+  // SEARCH-QUALITY-1 (D3): the first page of a search found nothing -> similar names (pg_trgm only; [] without it),
+  // read through the same public filters (city, category, store, price, stock), one page of at most 48, no paging.
+  const similarIds = searchQuery && !searchLimited && !cursor && products.items.length === 0 && !products.hasNext
+    ? await findSimilarProductIds(prisma, searchQuery)
+    : [];
+  // Most similar first: the ids are taken in their similarity order, 48 at a time, until 48 visible products are found.
+  const similarItems: (typeof products.items)[number][] = [];
+  for (let start = 0; start < similarIds.length && similarItems.length < 48; start += 48) {
+    const chunk = similarIds.slice(start, start + 48);
+    const page = await findPublicProductCatalogPage(
+      createPrismaPublicProductCatalogSelectClient(prisma, productSelect, storeEligibility),
+      { citySlug: params.city, storeId: params.store, categorySlug: params.category, onlyIds: chunk, minPrice: filters.minPrice, maxPrice: filters.maxPrice, inStock: filters.inStock },
+      { sort: "newest", now, limit: 48, allowMissingRecords: true },
+    );
+    const rank = new Map(chunk.map((id, index) => [id, index]));
+    similarItems.push(...[...page.items].sort((left, right) => rank.get(left.id)! - rank.get(right.id)!).slice(0, 48 - similarItems.length));
+  }
   const eligibleSelectedStoreIds = selectedStore
     ? await storeEligibility.resolve([selectedStore.id], now)
     : new Set<string>();
@@ -136,6 +165,36 @@ export default async function ProductsPage({ searchParams }: Props) {
   const showClear = chips.length > 0 || Boolean(params.store);
   const categoryFilterHref = (slug: string | null) => buildCategoryFilterHref(filterLink, slug);
   const filterTree = <CategoryFilterTree tree={categoryData.tree} selectedSlug={selectedCategory ? selectedCategory.category.slug : null} link={filterLink} />;
+  const productCard = (product: (typeof products.items)[number]) => {
+    const effective = calculateEffectivePrice(
+      product.price,
+      product.discountPrice,
+      productPromotions(product.promotionProducts, product.store.id),
+      now,
+    );
+    const discounted = effective.unitPrice.lt(effective.basePrice);
+    const stockRows = product.variants.length
+      ? product.variants.flatMap((variant) => variant.inventory)
+      : product.inventory.filter((row) => row.variantId === null);
+    const stock = stockRows.reduce((sum, row) => sum + row.quantity - row.reserved, 0);
+    const variantCount = product.variants.filter((variant) =>
+      variant.inventory.some((row) => row.quantity > row.reserved),
+    ).length || undefined;
+    return <ProductCard
+      key={product.id}
+      id={product.id}
+      name={product.name}
+      price={effective.unitPrice.toFixed(2)}
+      originalPrice={discounted ? effective.basePrice.toFixed(2) : null}
+      store={product.store.name}
+      storeHref={`/stores/${product.store.id}`}
+      campaignName={effective.promotion?.name}
+      image={product.images[0]}
+      secondaryImage={product.images[1]}
+      stock={stock}
+      variantCount={variantCount}
+    />;
+  };
   return <div className="container py-10 md:py-14">
     {selectedCategory && <CategoryBreadcrumbs crumbs={categoryBreadcrumbs(selectedCategory.category, selectedCategory.parent)} className="mb-4" jsonLd />}
     <p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald">BAGATI kataloqu</p><h1 className="mt-2 text-3xl font-semibold text-ink md:text-4xl">{searchQuery ? `“${searchQuery}” üçün nəticələr` : selectedCategory ? selectedCategory.category.name : "Məhsullar"}</h1>
@@ -147,8 +206,10 @@ export default async function ProductsPage({ searchParams }: Props) {
       <input name="q" maxLength={PRODUCT_SEARCH_MAX_LENGTH} defaultValue={searchQuery} placeholder="Məhsul axtar" className={cx(controlClass(), !params.category && "lg:col-span-2")} aria-label="Məhsul axtar"/>
       {params.category ? <p className="flex min-h-12 min-w-0 items-center gap-2 rounded-control border border-line bg-surface-sunken px-4 text-sm"><input type="hidden" name="category" value={params.category}/><span className="min-w-0 truncate">Kateqoriya: <b>{selectedCategory?.category.name ?? params.category}</b></span><Link href={categoryFilterHref(null)} aria-label="Kateqoriya filtrini sil" className={cx("ml-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-lg text-fg-muted hover:text-fg", focusRing)}>×</Link></p> : null}
       <StoreFilterSelect initialOptions={storeOptions} initialSelected={visibleSelectedStore?.id ?? ""} city={params.city ?? ""} />
-      {/* SEARCH-FILTERS-1: + the two price sorts; the visible sort label (T19) only on small screens (the select keeps its aria-label). */}
-      <label className="grid min-w-0 gap-1"><span aria-hidden="true" className="text-xs font-medium text-fg-muted lg:hidden">{T.sortLabel}</span><select name="sort" defaultValue={sort} aria-label="Məhsulları sırala" className={cx(controlClass(), "cursor-pointer")}><option value="newest">Ən yenilər</option><option value="price_asc">{T.sortPriceAsc}</option><option value="price_desc">{T.sortPriceDesc}</option><option value="name">Ad: A–Z</option></select></label>
+      {/* SEARCH-FILTERS-1: + the two price sorts; the visible sort label (T19) only on small screens (the select keeps its aria-label).
+          SEARCH-QUALITY-1: the relevance option (T1) only with a search word, where it is the default; without one the
+          newest option sends an empty value, so a new word typed into this form gets the search default too. */}
+      <label className="grid min-w-0 gap-1"><span aria-hidden="true" className="text-xs font-medium text-fg-muted lg:hidden">{T.sortLabel}</span><select name="sort" defaultValue={searchQuery || sort !== "newest" ? sort : ""} aria-label="Məhsulları sırala" className={cx(controlClass(), "cursor-pointer")}>{searchQuery && <option value="relevance">{SEARCH_QUALITY_TEXTS.sortRelevance}</option>}<option value={searchQuery ? "newest" : ""}>Ən yenilər</option><option value="price_asc">{T.sortPriceAsc}</option><option value="price_desc">{T.sortPriceDesc}</option><option value="name">Ad: A–Z</option></select></label>
       {params.city && <input type="hidden" name="city" value={params.city}/>}<button type="submit" className={buttonClass({ pill: false })}>Axtar və filtrlə</button>
       {/* SEARCH-FILTERS-1: native <details> (opens without JavaScript); open when one of its filters is on. Its fields belong to this GET form. */}
       <details open={panelFilterCount > 0} data-catalog-filter-panel="" className="rounded-control border border-line bg-surface-page sm:col-span-2 lg:col-span-5">
@@ -180,36 +241,7 @@ export default async function ProductsPage({ searchParams }: Props) {
     <aside className="hidden lg:block">{filterTree}</aside>
     <div className="min-w-0">
     {products.items.length ? <>
-      <div className={`mt-8 lg:mt-0 ${PRODUCT_GRID_WITH_SIDEBAR_CLASS}`}>{products.items.map((product) => {
-      const effective = calculateEffectivePrice(
-        product.price,
-        product.discountPrice,
-        productPromotions(product.promotionProducts, product.store.id),
-        now,
-      );
-      const discounted = effective.unitPrice.lt(effective.basePrice);
-      const stockRows = product.variants.length
-        ? product.variants.flatMap((variant) => variant.inventory)
-        : product.inventory.filter((row) => row.variantId === null);
-      const stock = stockRows.reduce((sum, row) => sum + row.quantity - row.reserved, 0);
-      const variantCount = product.variants.filter((variant) =>
-        variant.inventory.some((row) => row.quantity > row.reserved),
-      ).length || undefined;
-      return <ProductCard
-        key={product.id}
-        id={product.id}
-        name={product.name}
-        price={effective.unitPrice.toFixed(2)}
-        originalPrice={discounted ? effective.basePrice.toFixed(2) : null}
-        store={product.store.name}
-        storeHref={`/stores/${product.store.id}`}
-        campaignName={effective.promotion?.name}
-        image={product.images[0]}
-        secondaryImage={product.images[1]}
-        stock={stock}
-        variantCount={variantCount}
-      />;
-      })}</div>
+      <div className={`mt-8 lg:mt-0 ${PRODUCT_GRID_WITH_SIDEBAR_CLASS}`}>{products.items.map(productCard)}</div>
       <nav aria-label="Məhsul səhifələri" className="mt-7 flex flex-wrap justify-between gap-3">
         {products.hasPrevious && products.previousCursor ? <Link rel="prev" href={catalogHref(products.previousCursor)} className="min-h-11 rounded-xl border border-line bg-white px-4 py-3 text-sm font-medium">← Əvvəlki məhsullar</Link> : <span/>}
         {products.hasNext && products.nextCursor ? <Link rel="next" href={catalogHref(products.nextCursor)} className="min-h-11 rounded-xl bg-ink px-4 py-3 text-sm font-medium text-white">Daha çox məhsul →</Link> : <span className="self-center text-xs text-muted">Bütün uyğun məhsullar göstərildi</span>}
@@ -218,7 +250,9 @@ export default async function ProductsPage({ searchParams }: Props) {
       ? <CategoryEmptyState links={categorySiblingLinks(categoryData.tree, selectedCategory.category.id)} />
       : categoryUnavailable && !searchQuery
         ? <CategoryEmptyState title="Bu kateqoriya hazırda mövcud deyil." detail="Bütün məhsullara və ya digər kateqoriyalara baxa bilərsiniz." links={categorySiblingLinks(categoryData.tree, "")} />
-        : <EmptyState title="Məhsul tapılmadı" detail="Axtarış və filtrləri dəyişərək yenidən yoxlayın."/>}{products.hasPrevious && products.previousCursor && <Link rel="prev" href={catalogHref(products.previousCursor)} className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-3 text-sm font-medium">← Əvvəlki məhsullar</Link>}{products.hasNext && products.nextCursor && <Link rel="next" href={catalogHref(products.nextCursor)} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-ink px-4 py-3 text-sm font-medium text-white">{"N\u00f6vb\u0259ti n\u0259tic\u0259l\u0259ri yoxla \u2192"}</Link>}</div>}
+        : similarItems.length
+          ? <section data-similar-products="" aria-labelledby="similar-products-title"><h2 id="similar-products-title" className="text-lg font-semibold text-ink">{SEARCH_QUALITY_TEXTS.similarHeading(searchQuery ?? "")}</h2><div className={cx("mt-4", PRODUCT_GRID_WITH_SIDEBAR_CLASS)}>{similarItems.map(productCard)}</div></section>
+          : <EmptyState title="Məhsul tapılmadı" detail="Axtarış və filtrləri dəyişərək yenidən yoxlayın."/>}{products.hasPrevious && products.previousCursor && <Link rel="prev" href={catalogHref(products.previousCursor)} className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-3 text-sm font-medium">← Əvvəlki məhsullar</Link>}{products.hasNext && products.nextCursor && <Link rel="next" href={catalogHref(products.nextCursor)} className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-ink px-4 py-3 text-sm font-medium text-white">{"N\u00f6vb\u0259ti n\u0259tic\u0259l\u0259ri yoxla \u2192"}</Link>}</div>}
     </div>
     </div>
   </div>;

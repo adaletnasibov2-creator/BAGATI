@@ -8,6 +8,14 @@ import { isPriceSort, productCatalogOrderBy, type ProductCatalogOrderBy, type Pr
 import { productInStockWhere, type InStockFieldSource } from "@/lib/product-in-stock-where";
 import { productCardPromotionLinks } from "@/lib/product-card-select";
 import { calculateEffectivePrice, productPromotions, type PromotionPriceInput } from "@/lib/promotion-pricing";
+import {
+  productSearchWhere,
+  relevanceSearchKey,
+  relevanceSegments,
+  RELEVANCE_BUCKET_COUNT,
+  type SearchNameLookup,
+} from "@/lib/product-search-where";
+import { searchTokens } from "@/lib/search-fold";
 
 export const PUBLIC_PRODUCT_CATALOG_BATCH_SIZE = 100;
 export const PUBLIC_PRODUCT_CATALOG_MAX_PAGE_SIZE = 50;
@@ -76,17 +84,24 @@ export type PublicProductCatalogCandidate = CandidateRecord & { store: PublicSto
 export type ProductCursor =
   | { sort: "name"; name: string; id: string }
   | { sort: "newest"; createdAt: Date; id: string }
-  | { sort: "price_asc" | "price_desc"; price: string; id: string };
+  | { sort: "price_asc" | "price_desc"; price: string; id: string }
+  /** SEARCH-QUALITY-1 "Ən uyğun": segment (bucket x stock) b, newest first inside it; h = the search it belongs to. */
+  | { sort: "relevance"; segment: number; createdAt: Date; id: string; searchKey: string };
 
 type Direction = "after" | "before";
 const CURSOR_PRICE_PATTERN = /^\d{1,10}\.\d{2}$/;
+const CURSOR_SEARCH_KEY_PATTERN = /^[0-9a-f]{8}$/;
+/** Highest segment index: 5 buckets x (in stock, not in stock). */
+const MAX_RELEVANCE_SEGMENT = RELEVANCE_BUCKET_COUNT * 2 - 1;
 
 export function encodeProductCatalogCursor(cursor: ProductCursor, direction: Direction, recovery = false): string {
   const value = cursor.sort === "name"
     ? { s: cursor.sort, d: direction, n: cursor.name, i: cursor.id, r: recovery }
     : cursor.sort === "newest"
       ? { s: cursor.sort, d: direction, t: cursor.createdAt.toISOString(), i: cursor.id, r: recovery }
-      : { s: cursor.sort, d: direction, p: cursor.price, i: cursor.id, r: recovery };
+      : cursor.sort === "relevance"
+        ? { s: cursor.sort, d: direction, b: cursor.segment, t: cursor.createdAt.toISOString(), i: cursor.id, h: cursor.searchKey, r: recovery }
+        : { s: cursor.sort, d: direction, p: cursor.price, i: cursor.id, r: recovery };
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 
@@ -106,6 +121,13 @@ export function decodeProductCatalogCursor(value: string): { cursor: ProductCurs
         return { cursor: { sort: "newest", createdAt, id: parsed.i }, direction: parsed.d, recovery: parsed.r === true };
       }
     }
+    if (parsed.s === "relevance" && typeof parsed.t === "string" && typeof parsed.h === "string" && CURSOR_SEARCH_KEY_PATTERN.test(parsed.h)
+      && Number.isInteger(parsed.b) && (parsed.b as number) >= 0 && (parsed.b as number) <= MAX_RELEVANCE_SEGMENT) {
+      const createdAt = new Date(parsed.t);
+      if (Number.isFinite(createdAt.getTime()) && createdAt.toISOString() === parsed.t) {
+        return { cursor: { sort: "relevance", segment: parsed.b as number, createdAt, id: parsed.i, searchKey: parsed.h }, direction: parsed.d, recovery: parsed.r === true };
+      }
+    }
     if ((parsed.s === "price_asc" || parsed.s === "price_desc") && typeof parsed.p === "string" && CURSOR_PRICE_PATTERN.test(parsed.p)) {
       return { cursor: { sort: parsed.s, price: parsed.p, id: parsed.i }, direction: parsed.d, recovery: parsed.r === true };
     }
@@ -118,7 +140,12 @@ export type PublicProductCatalogFilters = {
   storeId?: string | null;
   categorySlug?: string | null;
   query?: string | null;
+  /** SEARCH-QUALITY-1: "name" = folded name only (the APIs); "catalog" = folded name + SKU + description. */
   searchFields?: "name" | "catalog";
+  /** SEARCH-QUALITY-1 (D5): folded category / brand names; a word may also match those (buyer pages). */
+  searchLookup?: SearchNameLookup;
+  /** SEARCH-QUALITY-1 typo fallback: only these products (ids from lib/product-search-fuzzy.ts), no text search. */
+  onlyIds?: string[];
   /** SEARCH-FILTERS-1: normalised amounts from lib/catalog-filters.ts ("12.50"), on the price the card shows. */
   minPrice?: string | null;
   maxPrice?: string | null;
@@ -197,19 +224,16 @@ export function publicProductCatalogCandidateWhere(
     // A top-level slug includes its subcategories; a subcategory slug only itself (lib/category-where.ts).
     where.category = categoryScopeWhere(filters.categorySlug);
   }
-  if (filters.query) {
-    const textFields = filters.searchFields === "catalog"
-      ? [
-        { name: { contains: filters.query, mode: "insensitive" as const } },
-        { description: { contains: filters.query, mode: "insensitive" as const } },
-        { sku: { contains: filters.query, mode: "insensitive" as const } },
-      ]
-      : [{ name: { contains: filters.query, mode: "insensitive" as const } }];
-    where.OR = textFields;
-  }
   // SEARCH-FILTERS-1: extra conditions inside the same public filter (status ACTIVE + store base filter above), added
   // only when set, so the filter without them is exactly the previous one.
   const extra: Prisma.ProductWhereInput[] = [];
+  // SEARCH-QUALITY-1: one search condition on the folded columns (lib/product-search-where.ts); the default fields
+  // stay "name" (the APIs), the buyer pages pass "catalog".
+  const search = filters.query
+    ? productSearchWhere(filters.query, { fields: filters.searchFields === "catalog" ? "catalog" : "name", lookup: filters.searchLookup })
+    : null;
+  if (search) extra.push(search);
+  if (filters.onlyIds) extra.push({ id: { in: filters.onlyIds } });
   if (hasPriceFilter(filters)) extra.push(priceRangeWhere(filters, now));
   if (filters.inStock) {
     if (!inStockFields) throw new Error("PUBLIC_PRODUCT_CATALOG_STOCK_FIELDS_MISSING");
@@ -350,7 +374,8 @@ function cursorWhere(cursor: ProductCursor, direction: Direction = "after"): Pri
       ],
     };
   }
-  if (cursor.sort === "newest") {
+  if (cursor.sort === "newest" || cursor.sort === "relevance") {
+    // relevance: inside the cursor's own segment (the segment condition is added by the scan).
     return {
       OR: [
         { createdAt: { [after ? "lt" : "gt"]: cursor.createdAt } },
@@ -368,13 +393,31 @@ function cursorWhere(cursor: ProductCursor, direction: Direction = "after"): Pri
   };
 }
 
-function cursorFor(candidate: PublicProductCatalogCandidate, sort: ProductCatalogSort): ProductCursor {
+type Relevance = { segment: number; searchKey: string };
+
+function cursorFor(candidate: PublicProductCatalogCandidate, sort: ProductCatalogSort, relevance?: Relevance): ProductCursor {
   if (sort === "name") return { sort, name: candidate.name, id: candidate.id };
+  if (sort === "relevance") {
+    if (!relevance) throw new Error("PUBLIC_PRODUCT_CATALOG_RELEVANCE_SEGMENT_MISSING");
+    return { sort, segment: relevance.segment, createdAt: candidate.createdAt, id: candidate.id, searchKey: relevance.searchKey };
+  }
   if (isPriceSort(sort)) {
     if (candidate.listPrice === null || candidate.listPrice === undefined) throw new Error("PUBLIC_PRODUCT_CATALOG_LIST_PRICE_MISSING");
     return { sort, price: new Prisma.Decimal(candidate.listPrice).toFixed(2), id: candidate.id };
   }
   return { sort, createdAt: candidate.createdAt, id: candidate.id };
+}
+
+/**
+ * SEARCH-QUALITY-1: the scan runs over "segments" in order. Every sort but "relevance" has one segment with no extra
+ * condition (the scan is exactly the previous one). "relevance" with a search word has the bucket x stock segments of
+ * lib/product-search-where.ts (10 with the stock fields, else 5); without a search word it is one segment.
+ */
+function scanSegments(sort: ProductCatalogSort, filters: PublicProductCatalogFilters, inStockFields?: InStockFieldSource): Prisma.ProductWhereInput[] {
+  if (sort !== "relevance" || !filters.query) return [{}];
+  const search = searchTokens(filters.query);
+  if (search.tokens.length === 0) return [{}];
+  return relevanceSegments(search, inStockFields ? productInStockWhere(inStockFields) : undefined);
 }
 
 export async function findPublicProductCatalogPage<T extends { id: string }>(
@@ -440,6 +483,21 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
   let scanContinuation = false;
   const pageEnd = offset + options.limit;
 
+  // SEARCH-QUALITY-1: segments (one for every sort but "relevance", see scanSegments). A relevance cursor carries its
+  // segment and the key of its search; a cursor of another search, or a segment that does not exist, is invalid.
+  const segments = scanSegments(options.sort, filters, client.inStockFields);
+  const searchKey = options.sort === "relevance" ? relevanceSearchKey(filters.query) : "";
+  if (parsedCursor?.cursor.sort === "relevance"
+    && (parsedCursor.cursor.searchKey !== searchKey || parsedCursor.cursor.segment >= segments.length)) {
+    throw new RangeError("PUBLIC_PRODUCT_CATALOG_CURSOR_INVALID");
+  }
+  const step = direction === "after" ? 1 : -1;
+  let segment = parsedCursor?.cursor.sort === "relevance" ? parsedCursor.cursor.segment : direction === "after" ? 0 : segments.length - 1;
+  // Position inside the current segment: the request's cursor, then the last scanned row; none after a segment change.
+  let boundary: ProductCursor | undefined = parsedCursor?.cursor;
+  const segmentWhere = (index: number) => (Object.keys(segments[index]).length ? [segments[index]] : []);
+  const relevanceOf = (index: number) => (options.sort === "relevance" ? { segment: index, searchKey } : undefined);
+
   // Cursor pages have a strict candidate scan ceiling plus one continuation
   // probe. Legacy offset/exact-total callers intentionally retain their old
   // semantics and may scan the complete candidate set.
@@ -447,15 +505,15 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
     const take = cursorPaging ? Math.min(batchSize, maxScanRows - scanned) : batchSize;
     if (take < 1) break;
     const candidates = await client.findCandidates({
-      where: { AND: [baseWhere, ...(cursor ? [cursorWhere(cursor, direction)] : []), ...(parsedCursor && !cursor ? [cursorWhere(parsedCursor.cursor, direction)] : [])] },
+      where: { AND: [baseWhere, ...segmentWhere(segment), ...(boundary ? [cursorWhere(boundary, direction)] : [])] },
       orderBy,
       take,
       ...(priceCheck ? { priceCheck } : {}),
     });
-    if (candidates.length === 0) break;
 
     for (const candidate of candidates) {
-      cursor = cursorFor(candidate, options.sort);
+      cursor = cursorFor(candidate, options.sort, relevanceOf(segment));
+      boundary = cursor;
       scanned += 1;
       if (candidate.status !== "ACTIVE" || !isPublicStoreEligible(candidate.store, now)) continue;
       if (priceFilter && !productInPriceRange(candidate, filters, now)) continue;
@@ -463,30 +521,39 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
       if (cursorPaging) {
         if (selectedIds.length >= options.limit) { hasMore = true; break; }
         selectedIds.push(candidate.id);
-        selectedCursors.push(cursorFor(candidate, options.sort));
+        selectedCursors.push(cursor);
       } else if (eligibleCount >= offset && eligibleCount < pageEnd) {
         selectedIds.push(candidate.id);
-        selectedCursors.push(cursorFor(candidate, options.sort));
+        selectedCursors.push(cursor);
       }
       eligibleCount += 1;
       if (!options.exactTotal && !cursorPaging && selectedIds.length >= options.limit) break;
     }
 
     if (cursorPaging && hasMore) break;
+    if (!options.exactTotal && !cursorPaging && selectedIds.length >= options.limit) break;
+    if (candidates.length < take) {
+      // This segment is exhausted: go on with the next one, or stop after the last.
+      const next = segment + step;
+      if (next < 0 || next >= segments.length) break;
+      segment = next;
+      boundary = undefined;
+    }
     if (cursorPaging && scanned >= maxScanRows) {
       // A one-row probe distinguishes exhaustion from a bounded continuation.
       // The probe is not consumed; the next page starts after lastScanned.
-      const probe = await client.findCandidates({
-        where: { AND: [baseWhere, cursor ? cursorWhere(cursor, direction) : cursorWhere(parsedCursor!.cursor, direction)] },
-        orderBy,
-        take: 1,
-        ...(priceCheck ? { priceCheck } : {}),
-      });
-      if (probe.length) { hasMore = true; scanContinuation = true; }
+      // With segments, the current one (after the boundary) and then the later ones are probed.
+      for (let index = segment; index >= 0 && index < segments.length; index += step) {
+        const probe = await client.findCandidates({
+          where: { AND: [baseWhere, ...segmentWhere(index), ...(index === segment && boundary ? [cursorWhere(boundary, direction)] : [])] },
+          orderBy,
+          take: 1,
+          ...(priceCheck ? { priceCheck } : {}),
+        });
+        if (probe.length) { hasMore = true; scanContinuation = true; break; }
+      }
       break;
     }
-    if (!options.exactTotal && !cursorPaging && selectedIds.length >= options.limit) break;
-    if (candidates.length < take) break;
   }
 
   if (selectedIds.length === 0) {

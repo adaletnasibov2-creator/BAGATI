@@ -7,7 +7,7 @@
  * and only ever reach Prisma as parameters (lib/public-product-catalog.ts), never as SQL text.
  */
 import type { Metadata } from "next";
-import type { ProductCatalogSort } from "@/lib/catalog-sort";
+import { defaultCatalogSort, type ProductCatalogSort } from "@/lib/catalog-sort";
 
 /** Same cap as product prices (lib/admin-store-product-publishing.ts MAX_PRICE, lib/product-import.ts). */
 export const CATALOG_PRICE_MAX = 9_999_999_999.99;
@@ -65,6 +65,12 @@ export function formatChipAmount(value: string): string {
   return value.endsWith(".00") ? value.slice(0, -3) : value;
 }
 
+/** SEARCH-QUALITY-1 approved texts (owner, 2026-12-02): T1 sort option (only with a search word), T2 similar products. */
+export const SEARCH_QUALITY_TEXTS = {
+  sortRelevance: "Ən uyğun", // T1
+  similarHeading: (q: string) => `“${q}” üçün dəqiq nəticə tapılmadı. Oxşar məhsullar:`, // T2
+} as const;
+
 export type CatalogListState = {
   q?: string | null;
   city?: string | null;
@@ -84,7 +90,8 @@ export function catalogSearchParams(state: CatalogListState, cursor?: string | n
   if (state.filters.minPrice !== null) query.set("minPrice", state.filters.minPrice);
   if (state.filters.maxPrice !== null) query.set("maxPrice", state.filters.maxPrice);
   if (state.filters.inStock) query.set("stock", "1");
-  if (state.sort !== "newest") query.set("sort", state.sort);
+  // SEARCH-QUALITY-1: with a search word the default is "relevance", so "newest" is then written out.
+  if (state.sort !== defaultCatalogSort(Boolean(state.q))) query.set("sort", state.sort);
   if (cursor) query.set("cursor", cursor);
   return query;
 }

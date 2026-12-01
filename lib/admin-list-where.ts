@@ -7,6 +7,7 @@ import type { Prisma } from "@prisma/client";
 import { normalizeAdminEnumFilter } from "@/lib/admin-pagination";
 import { adminOrderStatusWhere } from "@/lib/admin-order-filters";
 import { escapeLikePattern } from "@/lib/admin-audit-log";
+import { productSearchWhere } from "@/lib/product-search-where";
 
 /**
  * ADMIN-DESIGN-2 (security): the ONE helper for every admin `?q=` filter. Prisma `contains` does not escape LIKE
@@ -27,7 +28,17 @@ export function adminLikePattern(q: string): string {
   return `%${escapeLikePattern(q)}%`;
 }
 
-export const ADMIN_STORE_STATUSES = ["DRAFT", "PENDING_REVIEW", "ACTIVE", "SUSPENDED", "REJECTED"];
+/**
+ * SEARCH-QUALITY-1 (D7): admin products list + its CSV export. The product text goes through the shared folded search
+ * (lib/product-search-where.ts: name + SKU + description, "koynek" finds "Köynək"); the store name keeps the escaped
+ * case-insensitive match above.
+ */
+export function adminProductSearchWhere(q: string): Prisma.ProductWhereInput {
+  const product = productSearchWhere(q, { fields: "catalog" });
+  return { OR: [...(product ? [product] : []), { store: { name: adminSearchContains(q) } }] };
+}
+
+export const ADMIN_STORE_STATUSES =["DRAFT", "PENDING_REVIEW", "ACTIVE", "SUSPENDED", "REJECTED"];
 export const ADMIN_ORDER_STATUSES = ["PENDING", "NEW", "CONFIRMED", "PREPARING", "READY", "HANDED_TO_COURIER", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"];
 export const ADMIN_PRODUCT_STATUSES = ["DRAFT", "ACTIVE", "ARCHIVED"];
 

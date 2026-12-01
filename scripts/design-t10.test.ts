@@ -96,7 +96,7 @@ test("field names, limits, requests and hooks are unchanged", () => {
   assert.match(composer, /disabled=\{!text\.trim\(\)\}/);
   const list = read("app/(customer)/products/(list)/page.tsx");
   assert.match(list, /<form action="\/products" data-products-search-form=""/);
-  for (const field of [/<input name="q" maxLength=\{PRODUCT_SEARCH_MAX_LENGTH\} defaultValue=\{searchQuery\}/, /<select name="sort" defaultValue=\{sort\} aria-label="Məhsulları sırala"/, /<input type="hidden" name="category" value=\{params\.category\}\/>/, /<input type="hidden" name="city" value=\{params\.city\}\/>/]) assert.match(list, field);
+  for (const field of [/<input name="q" maxLength=\{PRODUCT_SEARCH_MAX_LENGTH\} defaultValue=\{searchQuery\}/, /<select name="sort" defaultValue=\{searchQuery \|\| sort !== "newest" \? sort : ""\} aria-label="Məhsulları sırala"/, /<input type="hidden" name="category" value=\{params\.category\}\/>/, /<input type="hidden" name="city" value=\{params\.city\}\/>/]) assert.match(list, field);
   assert.match(read("components/store-filter-select.tsx"), /fetch\(`\/api\/store-options\?\$\{params\}`/);
 });
 

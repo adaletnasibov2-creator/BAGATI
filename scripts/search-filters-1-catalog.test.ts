@@ -34,7 +34,9 @@ const eligibleStore: PublicStoreCandidate = {
 
 test("without the new filters the candidate filter is exactly the previous one (no AND key)", () => {
   const where = publicProductCatalogCandidateWhere({ citySlug: "baki", storeId: "s1", categorySlug: "geyim", query: "x", searchFields: "catalog" }, now);
-  assert.deepEqual(Object.keys(where), ["status", "store", "category", "OR"]);
+  // SEARCH-QUALITY-1: the text search is now one AND part (folded columns, lib/product-search-where.ts), not a top-level OR.
+  assert.deepEqual(Object.keys(where), ["status", "store", "category", "AND"]);
+  assert.deepEqual(where.AND, [{ AND: [{ searchText: { contains: "x" } }] }]);
   assert.equal(where.status, "ACTIVE");
 });
 

@@ -111,7 +111,8 @@ test("approved texts only (T1, T2, T4-T20); T3 and T21 are not added", () => {
   ]);
   for (const path of ["lib/catalog-filters.ts", "app/(customer)/products/(list)/page.tsx", "app/(customer)/stores/[storeId]/page.tsx", "lib/catalog-sort.ts"]) {
     const source = read(path);
-    for (const banned of ["Ən uyğun", "Uyğunluq", "Kampaniyadakı məhsullar", "relevance", "pulsuz çatdırılma", "Pulsuz çatdırılma", "reytinq", "Reytinq", "onlayn ödəniş"]) {
+    // SEARCH-QUALITY-1 (owner, 2026-12-02): "Ən uyğun" (its T1) and the relevance sort are approved there; the rest stay banned.
+    for (const banned of ["Uyğunluq", "Kampaniyadakı məhsullar", "pulsuz çatdırılma", "Pulsuz çatdırılma", "reytinq", "Reytinq", "onlayn ödəniş"]) {
       assert.equal(source.includes(banned), false, `${path}: ${banned}`);
     }
   }
@@ -132,6 +133,9 @@ test("text scanner: the two pages add no literal string except code (class names
     && !/\b(Filtr|Qiym|stok|Tətbiq|Sırala|ucuz|baha)\b/i.test(text);
   for (const path of ["app/(customer)/products/(list)/page.tsx", "app/(customer)/stores/[storeId]/page.tsx"]) {
     const before = literals(atBase(path));
+    // SEARCH-QUALITY-1: the store page's existing "too long" sentence now takes its number from the shared 120 limit
+    // (owner-approved; same words, the number was a literal 80).
+    before.add("Axtarış mətni ${MAX_STOREFRONT_SEARCH_LENGTH} simvoldan uzun ola bilməz; ilk ${MAX_STOREFRONT_SEARCH_LENGTH} simvol üzrə axtarılır.");
     const added = [...literals(read(path))].filter((text) => !before.has(text));
     const suspicious = added.filter((text) => !allowed(text));
     assert.deepEqual(suspicious, [], `${path}: new literal text`);
@@ -159,7 +163,8 @@ test("products page: one GET form, native <details> panel, chips list, filters p
   assert.match(page, /<a href=\{chip\.href\} aria-label=\{chip\.removeLabel\}/);
   assert.match(page, /<li><a href=\{catalogClearFiltersHref\(listState\)\}/);
   assert.match(page, /minPrice: filters\.minPrice,\s*maxPrice: filters\.maxPrice,\s*inStock: filters\.inStock,/);
-  assert.match(page, /<option value="newest">Ən yenilər<\/option><option value="price_asc">\{T\.sortPriceAsc\}<\/option><option value="price_desc">\{T\.sortPriceDesc\}<\/option><option value="name">Ad: A–Z<\/option>/);
+  // SEARCH-QUALITY-1: + the relevance option (T1) before it, only with a search word; "newest" is "" without one.
+  assert.match(page, /<option value=\{searchQuery \? "newest" : ""\}>Ən yenilər<\/option><option value="price_asc">\{T\.sortPriceAsc\}<\/option><option value="price_desc">\{T\.sortPriceDesc\}<\/option><option value="name">Ad: A–Z<\/option>/);
   assert.equal(/"use client"/.test(page), false, "server component: works without JavaScript");
   // A category with an active price/stock filter and no result is not the "empty category" message.
   assert.match(page, /selectedCategory && !searchQuery && !params\.store && panelFilterCount === 0 && !products\.hasPrevious/);

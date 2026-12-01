@@ -62,7 +62,9 @@ test("(a) products: bounded read (max + 1 in 250-row cursor pages), truncation l
 test("(a) products: same filters and byte-identical CSV format as before", () => {
   assert.deepEqual(productExportWhere({ q: "a%b", storeId: "s1", categoryId: "c1", status: "DRAFT" }), {
     status: "DRAFT", storeId: "s1", category: { OR: [{ id: "c1" }, { parentId: "c1" }] },
-    OR: [{ name: adminSearchContains("a%b") }, { sku: adminSearchContains("a%b") }, { store: { name: adminSearchContains("a%b") } }],
+    // SEARCH-QUALITY-1 (D7): name / SKU now through the folded search columns ("a%b" -> words "a" and "b", % is no
+    // wildcard); the store name keeps the escaped case-insensitive match. The CSV format below is unchanged.
+    OR: [{ AND: [{ searchText: { contains: "a" } }, { searchText: { contains: "b" } }] }, { store: { name: adminSearchContains("a%b") } }],
   });
   const csv = productExportCsv([product(1) as never]);
   // escapeAdminReportCsvCell quotes every cell (as the old streaming route did).

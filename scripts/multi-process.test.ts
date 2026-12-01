@@ -106,6 +106,12 @@ const APPROVED: Record<string, string> = {
   "lib/email.ts#smtpTrustedCertificates": "config read once",
   "lib/login-timing.ts#dummyHash": "constant-time dummy hash",
   "lib/security-events.ts#lastMismatchEventAt": "event de-dupe: up to N events per minute",
+  // SEARCH-QUALITY-1: a renamed category / brand is searchable by its new name in every process within 60 s; pg_trgm
+  // installed or not is re-checked every 5 min (the override is set by tests only).
+  "lib/search-fold.ts#FOLD_MAP": "constant",
+  "lib/search-name-lookup.ts#cached": "60 s category / brand name cache",
+  "lib/product-search-fuzzy.ts#trgmCheck": "5 min pg_trgm check cache",
+  "lib/product-search-fuzzy.ts#trgmOverride": "tests only",
   // Single use inside one process; the completion handler's database re-check blocks a second use across processes.
   "lib/google-pending-signup.ts#usedPendingSignups": "plus database re-check",
   // Upload concurrency: 3 per process (3 x N in total).

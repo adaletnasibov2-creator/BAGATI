@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { matchesProductStockFilter } from "@/lib/vendor-inventory";
 import { collectStockFilteredPage, type StockPageCursor } from "@/lib/vendor-product-stock-page";
 import { createStoreProduct } from "@/lib/store-product-create";
+import { productSearchWhere } from "@/lib/product-search-where";
 
 const db: any = prisma;
 type ProductStockLevel = { quantity: number; reserved: number; lowStockThreshold: number; variantId?: string | null };
@@ -52,7 +53,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Filtering by a top-level also lists products in its subcategories.
     ...(categoryId ? { category: { OR: [{ id: categoryId }, { parentId: categoryId }] } } : {}),
     ...(status ? { status } : {}),
-    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { sku: { contains: q, mode: "insensitive" } }] } : {}),
+    // SEARCH-QUALITY-1 (D7): the shared search condition on the folded columns (name + SKU + description).
+    ...(q ? { AND: [productSearchWhere(q, { fields: "catalog" }) ?? {}] } : {}),
   };
   const [categories, brands] = await Promise.all([
     // Pickers show every active category (also empty ones), with parentId and icon for the two-step picker.

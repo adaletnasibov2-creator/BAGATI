@@ -702,6 +702,13 @@ model Product {
   /// Kept ONLY by the database trigger "Product_listPrice_trigger" (migration 20261201200000_product_list_price);
   /// the app never writes it. Used for the price sorts and as the SQL pre-filter of the price range.
   listPrice         Decimal?                 @db.Decimal(12, 2)
+  /// SEARCH-QUALITY-1: the folded name (lib/search-fold.ts rules: ə→e, ı/İ/I→i, ö→o, ü→u, ş→s, ç→c, ğ→g, lower case).
+  /// Kept ONLY by the database trigger "Product_searchText_trigger" (migration 20261202120000_product_search_text);
+  /// the app never writes it. Read only by lib/product-search-where.ts and lib/product-search-fuzzy.ts.
+  searchName        String?
+  /// SEARCH-QUALITY-1: the folded name + SKU + the first 1000 characters of the description. Kept ONLY by the same
+  /// trigger; the app never writes it.
+  searchText        String?
   status            ProductStatus            @default(DRAFT)
   images            String[]
   createdAt         DateTime                 @default(now())

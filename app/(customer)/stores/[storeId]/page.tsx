@@ -6,6 +6,9 @@ import { notFound } from "next/navigation";
 import { PackageOpen, Search } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { PRODUCT_SEARCH_MAX_LENGTH } from "@/lib/search-term";
+import { productSearchWhere } from "@/lib/product-search-where";
+import { loadSearchNameLookup } from "@/lib/search-name-lookup";
 import { isPublicStoreEligible } from "@/lib/store-eligibility";
 import { publicProductVisibilityWhere, publicStoreByIdOrSlugWhere } from "@/lib/store-visibility";
 import { activeComplimentaryEntitlementSelect } from "@/lib/subscription-entitlements";
@@ -34,7 +37,8 @@ import { CATALOG_FILTER_TEXTS } from "@/lib/catalog-filters";
 export const dynamic = "force-dynamic";
 
 const STOREFRONT_PAGE_SIZE = 24;
-const MAX_STOREFRONT_SEARCH_LENGTH = 80;
+// SEARCH-QUALITY-1: same limit as /products (lib/search-term.ts).
+const MAX_STOREFRONT_SEARCH_LENGTH = PRODUCT_SEARCH_MAX_LENGTH;
 const inStockProductWhere: Prisma.ProductWhereInput = {
   OR: [
     { inventory: { some: { variantId: null, quantity: { gt: 0 } } } },
@@ -183,16 +187,13 @@ export default async function StorefrontPage({
     ...publicProductVisibilityWhere({ id: store.id }, now),
     storeId: store.id,
   };
+  // SEARCH-QUALITY-1: the shared search condition (folded name + SKU + description, category / brand names).
+  const searchWhere = query ? productSearchWhere(query, { fields: "catalog", lookup: await loadSearchNameLookup(prisma) }) : null;
   const catalogWhere = {
     ...productWhere,
     // A top-level slug includes its subcategories (same rule as /products).
     ...(category ? { category: categoryScopeWhere(category) } : {}),
-    ...(query ? {
-      OR: [
-        { name: { contains: query, mode: "insensitive" as const } },
-        { description: { contains: query, mode: "insensitive" as const } },
-      ],
-    } : {}),
+    ...(searchWhere ? { AND: [searchWhere] } : {}),
   };
 
   const hasFilters = Boolean(query || category);
@@ -354,7 +355,7 @@ export default async function StorefrontPage({
           </form>
         </div>
       </div>
-      {queryTooLong && <p role="alert" className="mt-3 text-sm font-medium text-danger">Axtarış mətni 80 simvoldan uzun ola bilməz; ilk 80 simvol üzrə axtarılır.</p>}
+      {queryTooLong && <p role="alert" className="mt-3 text-sm font-medium text-danger">{`Axtarış mətni ${MAX_STOREFRONT_SEARCH_LENGTH} simvoldan uzun ola bilməz; ilk ${MAX_STOREFRONT_SEARCH_LENGTH} simvol üzrə axtarılır.`}</p>}
       {hasCatalogSelection && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {query && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Axtarış: “{query}”</span>}
         {category && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Kateqoriya: {availableCategories.find((item) => item.slug === category)?.name ?? category}</span>}

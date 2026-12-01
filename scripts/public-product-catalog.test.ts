@@ -156,16 +156,15 @@ test("candidate predicate retains active, legal-base, city, store, category, and
   assert.match(serialized, /"slug":"baku"/);
   assert.match(serialized, /"id":"store-1"/);
   assert.match(serialized, /"slug":"clothing"/);
-  assert.match(serialized, /"contains":"cotton"/);
-  assert.match(serialized, /"description"/);
-  assert.match(serialized, /"sku"/);
+  // SEARCH-QUALITY-1: name + description + SKU are searched through the folded column "searchText".
+  assert.match(serialized, /"searchText":\{"contains":"cotton"\}/);
 });
 
 test("candidate predicate preserves API name-only text search", () => {
+  // SEARCH-QUALITY-1: name only = the folded column "searchName".
   const serialized = JSON.stringify(publicProductCatalogCandidateWhere({ query: "shirt" }));
-  assert.match(serialized, /"name":\{"contains":"shirt"/);
-  assert.doesNotMatch(serialized, /"description"/);
-  assert.doesNotMatch(serialized, /"sku"/);
+  assert.match(serialized, /"searchName":\{"contains":"shirt"\}/);
+  assert.doesNotMatch(serialized, /"searchText"|"description"|"sku"/);
 });
 
 test("trim-aware store policy rejects blanks and honors seller types and empty overrides", async () => {

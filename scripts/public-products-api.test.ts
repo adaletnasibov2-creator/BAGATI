@@ -50,7 +50,8 @@ test("the count where combines the catalog filters with the full public visibili
   const json = JSON.stringify(where);
   assert.ok(Array.isArray(where.AND) && where.AND.length === 2);
   assert.match(json, /"slug":"baki"/);
-  assert.match(json, /"contains":"köynək","mode":"insensitive"/);
+  // SEARCH-QUALITY-1: the folded name ("köynək" -> "koynek", or its "koyney" form), no ILIKE.
+  assert.match(json, /"searchName":\{"contains":"koynek"\}/);
   assert.match(json, /"legalInfoApproved":true/);
   assert.match(json, /"status":"ACTIVE"/);
 });

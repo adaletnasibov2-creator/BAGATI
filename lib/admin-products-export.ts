@@ -6,7 +6,7 @@
  * variants as JSON) are exactly as before; the rows are read in the same 250-row id-cursor pages, but bounded.
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { adminSearchContains } from "@/lib/admin-list-where";
+import { adminProductSearchWhere } from "@/lib/admin-list-where";
 import { escapeAdminReportCsvCell } from "@/lib/admin-report-csv";
 import { ADMIN_LIST_EXPORT_MAX_ROWS, capRows } from "@/lib/admin-power-1";
 
@@ -21,11 +21,8 @@ export function productExportWhere({ q, storeId, categoryId, status }: ProductEx
     ...(status ? { status } : {}),
     ...(storeId ? { storeId } : {}),
     ...(categoryId ? { category: { OR: [{ id: categoryId }, { parentId: categoryId }] } } : {}),
-    ...(q ? { OR: [
-      { name: adminSearchContains(q) },
-      { sku: adminSearchContains(q) },
-      { store: { name: adminSearchContains(q) } },
-    ] } : {}),
+    // SEARCH-QUALITY-1 (D7): the same search as the admin products list (lib/admin-list-where.ts).
+    ...(q ? adminProductSearchWhere(q) : {}),
   };
 }
 

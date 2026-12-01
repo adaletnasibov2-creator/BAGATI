@@ -18,6 +18,7 @@ import {
   withImportPersistenceSavepoint,
 } from "@/lib/catalog-import-persistence";
 import { checkImportRows, isSafeImportImageUrl, parseImportVariants, type ImportMode } from "@/lib/product-import";
+import { SELLER_IMPORT_IMAGE_ERROR } from "@/lib/catalog-import-values";
 import { categoriesWithOtherLast } from "@/lib/category-order";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
@@ -139,6 +140,7 @@ export async function POST(
         existing: existing.map((product) => ({ ...product, inventory: product.inventory[0] ?? null })),
         existingVariantSkuKeys,
         isImageUrlAllowed: (url) => isSafeImportImageUrl(url) && isOwnedStoreAssetUrl(access.storeId, url),
+        imageError: SELLER_IMPORT_IMAGE_ERROR,
       }).map((row, index) => {
         row.index = rows[index].rowNumber;
         if (duplicateRows.has(rows[index].rowNumber)) {

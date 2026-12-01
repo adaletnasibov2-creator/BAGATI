@@ -437,6 +437,20 @@ test("wizard: N7 in the help text for both modes, N11 for the admin, N9 when not
   assert.doesNotMatch(wizard, /function guess\(/, "the old loose guess is gone");
 });
 
+test("seller job: only chosen fields are sent (the job route refuses an empty column name); found in the browser check", () => {
+  // The rule on the server side, unchanged: every mapping value must be a non-empty string.
+  assert.match(read("lib/catalog-import-job-route.ts"), /mapping: z\.record\(z\.string\(\)\.trim\(\)\.min\(1\)\.max\(128\)\)/);
+  const wizard = read("components/vendor-import.tsx");
+  assert.match(wizard, /const chosenMapping = Object\.fromEntries\(Object\.entries\(mapping\)\.filter\(\(\[, column\]\) => column\)\);/);
+  assert.match(wizard, /const jobMapping = imageArchive\.length \? \{ \.\.\.chosenMapping, images: imageColumn \} : chosenMapping;/);
+  assert.match(wizard, /mode, mapping: jobMapping, chunkSize: 50/);
+  // A typical seller file has fields the guess leaves empty.
+  const mapping = guessImportMapping(["Məhsul kodu", "Məhsul adı", "Qiymət", "Kateqoriya"]);
+  const chosen = Object.fromEntries(Object.entries(mapping).filter(([, column]) => column));
+  assert.deepEqual(chosen, { name: "Məhsul adı", sku: "Məhsul kodu", price: "Qiymət", category: "Kateqoriya" });
+  assert.ok(Object.values(mapping).includes(""), "without the filter the request would carry empty values");
+});
+
 /** Changed and new files of this task. */
 const FILES = [
   "components/vendor-import.tsx", "lib/catalog-import-values.ts", "lib/catalog-import-mapping.ts", "lib/catalog-import-file.ts", "lib/catalog-import-template.ts",

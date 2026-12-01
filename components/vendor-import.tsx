@@ -247,7 +247,10 @@ export default function VendorImport({ storeId, endpointUrl, assetEndpointUrl, o
         imageUrlsByRow.set(image.rowIndex, [...(imageUrlsByRow.get(image.rowIndex) || []), { order: image.order, url: result.asset.url }]);
       }
       const imageColumn = mapping.images || "__bagati_import_image_urls";
-      const jobMapping = imageArchive.length ? { ...mapping, images: imageColumn } : mapping;
+      // SELLER-UPLOAD-CHECK-1: only the chosen fields. The job route refuses an empty column name, and a field left on
+      // "Uyğunlaşdırılmayıb" is "" here (before this, any file without all ten columns failed at this step).
+      const chosenMapping = Object.fromEntries(Object.entries(mapping).filter(([, column]) => column));
+      const jobMapping = imageArchive.length ? { ...chosenMapping, images: imageColumn } : chosenMapping;
       const jobRows = imageArchive.length ? rows.map((row, index) => {
         const urls = (imageUrlsByRow.get(index) || []).sort((left, right) => left.order - right.order).map((item) => item.url);
         const prior = mapping.images ? String(row[imageColumn] || "") : "";

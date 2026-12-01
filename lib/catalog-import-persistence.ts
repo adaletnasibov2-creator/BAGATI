@@ -5,6 +5,12 @@ import { generateProductCode } from "@/lib/product-code";
 
 type ImportSkuTransaction = Pick<Prisma.TransactionClient, "$queryRaw">;
 
+// PUBLISH-REHEARSAL-1 (P1): the two SKU lookups below repeat the WHERE condition of the partial canonical SKU
+// indexes (migration 20261106030000: "sku" IS NOT NULL AND btrim(normalize("sku", NFKC), …) <> ''). Without it
+// Postgres cannot use Product_storeId_sku_canonical_key / ProductVariant_sku_canonical_key and scans every product of
+// the store (and every variant of the marketplace) per call. Results are unchanged: incoming SKUs are canonical and
+// non-empty, so a row whose trimmed SKU is empty could never match.
+
 export class CatalogSkuConflictError extends Error {
   constructor(readonly scope: "PRODUCT" | "VARIANT") {
     super("CATALOG_SKU_CONFLICT");
@@ -41,6 +47,7 @@ export async function findExistingProductSkuMatches(
       AND (translate(btrim(normalize(product."sku", NFKC), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') COLLATE "C")
         = (translate(btrim(normalize(incoming."sku", NFKC), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') COLLATE "C")
     WHERE product."sku" IS NOT NULL
+      AND btrim(normalize(product."sku", NFKC), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)) <> ''
   `);
 }
 
@@ -63,6 +70,7 @@ export async function findExistingVariantSkuKeys(
         = (translate(btrim(normalize(incoming."sku", NFKC), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') COLLATE "C")
       ${excludeVariantIds.length ? Prisma.sql`AND variant."id" NOT IN (${Prisma.join(excludeVariantIds)})` : Prisma.empty}
     WHERE variant."sku" IS NOT NULL
+      AND btrim(normalize(variant."sku", NFKC), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)) <> ''
   `);
   return new Set(matches.flatMap(({ incomingSku }) => {
     const key = normalizeSku(incomingSku);

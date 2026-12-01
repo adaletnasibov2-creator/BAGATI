@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildImportErrorReport } from "../lib/catalog-import-wizard";
-import { catalogTableFromMatrix, EMPTY_HEADER_WITH_DATA_MESSAGE, LEGACY_XLS_MESSAGE, parseCatalogCsv, readCatalogImportFile } from "../lib/catalog-import-file";
+import { catalogTableFromMatrix, EMPTY_HEADER_WITH_DATA_MESSAGE, HEADER_ROW_MESSAGE, LEGACY_XLS_MESSAGE, parseCatalogCsv, readCatalogImportFile } from "../lib/catalog-import-file";
 import { duplicateColumnMessage, duplicateMappedColumn, guessImportMapping, IMPORT_FIELD_KEYS, nothingGuessed } from "../lib/catalog-import-mapping";
 import {
   buildCatalogTemplateXlsx,
@@ -83,7 +83,9 @@ test("the approved texts are used exactly (N1-N14)", () => {
   assert.equal(CATALOG_TEMPLATE_CATEGORY_HEADER, APPROVED.N5);
   assert.equal(importCategorySuggestion("Telefonlr", "Elektronika > Telefonlar"), APPROVED.N6.replace("{X}", "Telefonlr").replace("{Y}", "Elektronika > Telefonlar"));
   const wizard = read("components/vendor-import.tsx");
-  for (const key of ["N7", "N9", "N10"] as const) assert.ok(wizard.includes(`"${APPROVED[key]}"`), key);
+  for (const key of ["N7", "N10"] as const) assert.ok(wizard.includes(`"${APPROVED[key]}"`), key);
+  assert.equal(HEADER_ROW_MESSAGE, APPROVED.N9);
+  assert.match(wizard, /headerRowHint: HEADER_ROW_MESSAGE,/);
   assert.equal(EMPTY_HEADER_WITH_DATA_MESSAGE, APPROVED.N8);
   assert.equal(ADMIN_IMPORT_IMAGE_ERROR, APPROVED.N11);
   assert.equal(SELLER_IMPORT_IMAGE_ERROR, APPROVED.N12);
@@ -301,6 +303,18 @@ test("S7: an empty-header column without data is dropped; with data it is refuse
   assert.deepEqual(parseCatalogCsv("Ad;;Qiymət;\nKitab;;10;\n"), { headers: ["Ad", "Qiymət"], rows: [{ Ad: "Kitab", Qiymət: "10" }] });
   const xlsx = buildXlsxWorkbook({ sheetName: "A", columns: [{ header: "Ad", width: 10 }, { header: "", width: 10 }, { header: "Qiymət", width: 10 }], rows: [["Kitab", "qeyd", 10]] });
   await assert.rejects(readCatalogImportFile({ name: "a.xlsx", text: async () => "", arrayBuffer: async () => bufferOf(xlsx) }), { message: APPROVED.N8 });
+});
+
+test("S6/S7: a title row above the headers (one filled cell in row 1) gives N9, not N8 (CSV and XLSX)", async () => {
+  const titled = [["Mağazanın qiymət siyahısı 2026"], ["Məhsulun adı", "Qiymət (AZN)", "Kateqoriya"], ["Kitab", "10", "Kitablar"]];
+  assert.throws(() => catalogTableFromMatrix(titled, true), { message: APPROVED.N9 });
+  assert.throws(() => parseCatalogCsv("Qiymət siyahısı;;\nMəhsulun adı;Qiymət (AZN);Kateqoriya\nKitab;10;Kitablar\n"), { message: APPROVED.N9 });
+  const xlsx = buildXlsxWorkbook({ sheetName: "A", columns: [{ header: "Yay kolleksiyası", width: 10 }, { header: "", width: 10 }], rows: [["Məhsulun adı", "Qiymət"], ["Kitab", 10]] });
+  await assert.rejects(readCatalogImportFile({ name: "a.xlsx", text: async () => "", arrayBuffer: async () => bufferOf(xlsx) }), { message: APPROVED.N9 });
+  // One filled cell is N9 even when it is a column name: the other columns still need names in row 1.
+  assert.throws(() => catalogTableFromMatrix([["Ad"], ["Kitab", "10"]], true), { message: APPROVED.N9 });
+  // Two or more filled header cells: N8 as before.
+  assert.throws(() => catalogTableFromMatrix([["Rəng", "Çəki", ""], ["Qırmızı", "1", "x"]], true), { message: APPROVED.N8 });
 });
 
 test("S7: parseDelimited (server parsers) is unchanged on top of the new matrix reader", () => {

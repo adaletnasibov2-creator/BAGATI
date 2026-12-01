@@ -5,16 +5,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { chunkCatalogImportRows, offsetCatalogImportValidationRows } from "@/lib/catalog-import-client";
 import { matchCatalogImagesToRows, parseCatalogImageArchive, type CatalogArchiveImage } from "@/lib/catalog-image-archive";
-import { readCatalogImportFile } from "@/lib/catalog-import-file";
+import { HEADER_ROW_MESSAGE, readCatalogImportFile } from "@/lib/catalog-import-file";
 import { CATALOG_TEMPLATE_XLSX_FILENAME, catalogTemplateXlsxDataUrl, XLSX_MIME } from "@/lib/catalog-import-template";
 import { buildImportErrorReport, ERROR_REPORT_FILENAME, IMPORT_PUBLISH_HINT, importBlockReason, importResultLines, type ImportResultCounts } from "@/lib/catalog-import-wizard";
 import { duplicateColumnMessage, duplicateMappedColumn, guessImportMapping, nothingGuessed } from "@/lib/catalog-import-mapping";
 import { ADMIN_IMPORT_IMAGE_ERROR, IMPORT_DUPLICATE_NAME_WARNING, repeatedNameRows } from "@/lib/catalog-import-values";
 
-/** SELLER-UPLOAD-CHECK-1 owner-approved texts used only in this wizard (N7, N9, N10). */
+/** SELLER-UPLOAD-CHECK-1 owner-approved texts of this wizard (N7, N10; N9 is shared with the file reader). */
 const UPLOAD_CHECK_TEXT = {
   categoriesHint: "Kateqoriyaların düzgün adları şablonun “Kateqoriyalar” vərəqindədir.",
-  headerRowHint: "Birinci sətirdə sütun adları olmalıdır (məsələn “Məhsulun adı”, “Qiymət (AZN)”). Yuxarıdakı başlıq sətirlərini silin.",
+  headerRowHint: HEADER_ROW_MESSAGE,
   onlyErrors: "Yalnız xətalı sətirləri göstər",
 } as const;
 

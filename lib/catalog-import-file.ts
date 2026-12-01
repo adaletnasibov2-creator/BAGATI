@@ -16,6 +16,8 @@ import { readXlsxMatrix, type SheetTable } from "@/lib/xlsx-lite";
 export const LEGACY_ENCODING_MESSAGE = "Fayldakı hərflər düzgün oxunmadı (ə, ı, ş kimi hərflər pozulub). Excel-də faylı \"CSV UTF-8\" formatında saxlayın və ya Excel (.xlsx) şablonundan istifadə edin.";
 /** SELLER-UPLOAD-CHECK-1 N8: a column without a header that holds data. */
 export const EMPTY_HEADER_WITH_DATA_MESSAGE = "Başlığı boş olan sütunda məlumat var. Birinci sətirdə həmin sütuna ad yazın.";
+/** SELLER-UPLOAD-CHECK-1 N9: the first row is not the header row (a title row above the headers). */
+export const HEADER_ROW_MESSAGE = "Birinci sətirdə sütun adları olmalıdır (məsələn “Məhsulun adı”, “Qiymət (AZN)”). Yuxarıdakı başlıq sətirlərini silin.";
 /** SELLER-UPLOAD-CHECK-1 N14: the old binary Excel format. */
 export const LEGACY_XLS_MESSAGE = "Köhnə Excel (.xls) faylı oxunmur. Faylı Excel-də “.xlsx” formatında saxlayın.";
 
@@ -23,6 +25,9 @@ export const LEGACY_XLS_MESSAGE = "Köhnə Excel (.xls) faylı oxunmur. Faylı E
  * SELLER-UPLOAD-CHECK-1 S7: the import table from a raw matrix (header row first). A column whose header is empty is
  * dropped when it holds no data (Excel writes formatted empty cells), and refused with N8 when it does. Rows whose
  * cells are all empty are dropped. `trim` keeps each format's previous cell handling (CSV trimmed, XLSX as read).
+ * A typical title row ("Qiymət siyahısı" in A1 only, the rest empty) makes every other column header-less: when the
+ * first row has at most one filled cell, the message is N9 (the first row must hold the column names; delete the
+ * title rows) instead of N8.
  */
 export function catalogTableFromMatrix(matrix: readonly string[][], trim: boolean): SheetTable {
   if (!matrix.length) return { headers: [], rows: [] };
@@ -33,7 +38,7 @@ export function catalogTableFromMatrix(matrix: readonly string[][], trim: boolea
   for (let column = 0; column < width; column++) {
     const header = headerRow[column] ?? "";
     if (header) { kept.push(column); continue; }
-    if (data.some((values) => (values[column] || "").trim())) throw new Error(EMPTY_HEADER_WITH_DATA_MESSAGE);
+    if (data.some((values) => (values[column] || "").trim())) throw new Error(headerRow.filter(Boolean).length <= 1 ? HEADER_ROW_MESSAGE : EMPTY_HEADER_WITH_DATA_MESSAGE);
   }
   const headers = kept.map((column) => headerRow[column]);
   const rows = data.map((values) => Object.fromEntries(kept.map((column) => {

@@ -698,6 +698,10 @@ model Product {
   description       String?
   price             Decimal                  @db.Decimal(12, 2)
   discountPrice     Decimal?                 @db.Decimal(12, 2)
+  /// SEARCH-FILTERS-1: the price a buyer sees without a campaign (a valid manual discount, else the price).
+  /// Kept ONLY by the database trigger "Product_listPrice_trigger" (migration 20261201200000_product_list_price);
+  /// the app never writes it. Used for the price sorts and as the SQL pre-filter of the price range.
+  listPrice         Decimal?                 @db.Decimal(12, 2)
   status            ProductStatus            @default(DRAFT)
   images            String[]
   createdAt         DateTime                 @default(now())
@@ -720,6 +724,7 @@ model Product {
   @@index([storeId, status])
   @@index([status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([status, name, id])
+  @@index([status, listPrice, id])
   @@index([categoryId, status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([storeId, status, createdAt(sort: Desc), id(sort: Desc)])
 }

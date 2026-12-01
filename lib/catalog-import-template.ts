@@ -7,7 +7,7 @@
  *    the list separator, so the columns split on opening there (a comma file opened as ONE column). The importer
  *    accepts comma, semicolon and tab files alike.
  */
-import { buildXlsxWorkbook, type XlsxCell, type XlsxColumn } from "@/lib/xlsx-lite";
+import { buildXlsxWorkbook, buildXlsxWorkbookSheets, type XlsxCell, type XlsxColumn } from "@/lib/xlsx-lite";
 
 export const CATALOG_TEMPLATE_HEADERS = [
   "Məhsulun adı",
@@ -43,15 +43,44 @@ export function buildCatalogTemplateCsv(): string {
   return `﻿${line(CATALOG_TEMPLATE_HEADERS)}\r\n${line(CATALOG_TEMPLATE_SAMPLE)}\r\n`;
 }
 
-/** The .xlsx template; the product code column is text-formatted so codes like 00123 keep their zeros. */
-export function buildCatalogTemplateXlsx(): Uint8Array {
-  const columns: XlsxColumn[] = CATALOG_TEMPLATE_HEADERS.map((header, index) => ({ header, width: WIDTHS[index], text: index === 1 }));
-  return buildXlsxWorkbook({ sheetName: CATALOG_TEMPLATE_SHEET_NAME, columns, rows: [[...CATALOG_TEMPLATE_SAMPLE]] });
+/** SELLER-UPLOAD-CHECK-1 N4: the second sheet of the template. */
+export const CATALOG_TEMPLATE_CATEGORY_SHEET = "Kateqoriyalar";
+/** SELLER-UPLOAD-CHECK-1 N5: its only column. */
+export const CATALOG_TEMPLATE_CATEGORY_HEADER = "Kateqoriya (bu mətni kopyalayın)";
+
+/**
+ * SELLER-UPLOAD-CHECK-1 S3: the category values the import accepts, written as the seller should type them: "Üst > Alt"
+ * for every active subcategory (under an active parent) and the plain name for an active top level WITHOUT active
+ * subcategories (a top level that has subcategories only gives a warning). Parents in the given order, each followed by
+ * its subcategories.
+ */
+export function importCategoryPaths(categories: ReadonlyArray<{ id: string; name: string; parentId: string | null }>): string[] {
+  const tops = categories.filter((category) => !category.parentId);
+  return tops.flatMap((top) => {
+    const children = categories.filter((category) => category.parentId === top.id);
+    return children.length ? children.map((child) => `${top.name} > ${child.name}`) : [top.name];
+  });
 }
 
-/** A data: URL for a download link (the file is about 3 KB). */
-export function catalogTemplateXlsxDataUrl(): string {
-  const bytes = buildCatalogTemplateXlsx();
+/**
+ * The .xlsx template; the product code column is text-formatted so codes like 00123 keep their zeros.
+ * SELLER-UPLOAD-CHECK-1 S3: with `categoryPaths`, a second sheet "Kateqoriyalar" lists them and the sample row uses the
+ * first subcategory path (else the first path). The data sheet stays the FIRST tab, so the reader still reads it.
+ */
+export function buildCatalogTemplateXlsx(categoryPaths: readonly string[] = []): Uint8Array {
+  const columns: XlsxColumn[] = CATALOG_TEMPLATE_HEADERS.map((header, index) => ({ header, width: WIDTHS[index], text: index === 1 }));
+  const sample = [...CATALOG_TEMPLATE_SAMPLE];
+  const sampleCategory = categoryPaths.find((path) => path.includes(" > ")) ?? categoryPaths[0];
+  if (sampleCategory) sample[CATALOG_TEMPLATE_HEADERS.indexOf("Kateqoriya")] = sampleCategory;
+  const data = { sheetName: CATALOG_TEMPLATE_SHEET_NAME, columns, rows: [sample] };
+  if (!categoryPaths.length) return buildXlsxWorkbook(data);
+  const list = { sheetName: CATALOG_TEMPLATE_CATEGORY_SHEET, columns: [{ header: CATALOG_TEMPLATE_CATEGORY_HEADER, width: 48, text: true }], rows: categoryPaths.map((path) => [path]) };
+  return buildXlsxWorkbookSheets([data, list]);
+}
+
+/** A data: URL for a download link (the file is about 3 KB, plus the category list). */
+export function catalogTemplateXlsxDataUrl(categoryPaths: readonly string[] = []): string {
+  const bytes = buildCatalogTemplateXlsx(categoryPaths);
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
   return `data:${XLSX_MIME};base64,${btoa(binary)}`;

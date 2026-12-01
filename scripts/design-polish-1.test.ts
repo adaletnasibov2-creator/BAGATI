@@ -77,8 +77,9 @@ test("header actions: 44 px targets, visible labels, focus ring; badge hidden fr
 });
 
 test("cart changes notify the badge after success only", () => {
+  // VARIANT-CHECK-1 F9: components/add-to-cart-button.tsx was unused and is deleted (the product page uses
+  // product-variant-purchase.tsx, below).
   for (const [path, pattern] of [
-    ["components/add-to-cart-button.tsx", /notifyCartChanged\(\); setMessage\("Məhsul səbətə əlavə edildi\."\);/],
     ["components/quick-add-to-cart.tsx", /notifyCartChanged\(\); setMessage\("Səbətə əlavə edildi\."\);/],
     ["components/product-variant-purchase.tsx", /notifyCartChanged\(\); setMessage\(ADDED_TO_CART_MESSAGE\); router\.refresh\(\);/],
     ["components/cart-page-client.tsx", /setCart\(data\.cart\); notifyCartChanged\(/],

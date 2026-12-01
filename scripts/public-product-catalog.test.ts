@@ -119,7 +119,8 @@ function mockClient(
       if (options.failCandidates) throw options.failCandidates;
       const cursor = cursorFromWhere(query.where);
       const firstOrder = query.orderBy[0];
-      const reversed = "name" in firstOrder ? firstOrder.name === "desc" : firstOrder.createdAt === "asc";
+      // SEARCH-FILTERS-1: the order type also allows listPrice (price sorts are covered in scripts/search-filters-1-catalog.test.ts).
+      const reversed = "name" in firstOrder ? firstOrder.name === "desc" : "createdAt" in firstOrder && firstOrder.createdAt === "asc";
       const traversal = reversed ? [...ordered].reverse() : ordered;
       const remaining = cursor ? traversal.filter((row) => {
         const original = compareForSort(row, { ...row, id: cursor.id, ...(cursor.name === undefined ? {} : { name: cursor.name }), ...(cursor.createdAt === undefined ? {} : { createdAt: cursor.createdAt }) }, sort);

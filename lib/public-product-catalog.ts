@@ -4,7 +4,10 @@ import type { PublicStoreEligibilityMemo } from "@/lib/public-store-eligibility-
 import { publicStoreEligibilityBaseWhere } from "@/lib/seller-legal-policy";
 import { categoryScopeWhere } from "@/lib/category-where";
 import { activeComplimentaryEntitlementSelect } from "@/lib/subscription-entitlements";
-import { productCatalogOrderBy, type ProductCatalogSort } from "@/lib/catalog-sort";
+import { isPriceSort, productCatalogOrderBy, type ProductCatalogOrderBy, type ProductCatalogSort } from "@/lib/catalog-sort";
+import { productInStockWhere, type InStockFieldSource } from "@/lib/product-in-stock-where";
+import { productCardPromotionLinks } from "@/lib/product-card-select";
+import { calculateEffectivePrice, productPromotions, type PromotionPriceInput } from "@/lib/promotion-pricing";
 
 export const PUBLIC_PRODUCT_CATALOG_BATCH_SIZE = 100;
 export const PUBLIC_PRODUCT_CATALOG_MAX_PAGE_SIZE = 50;
@@ -16,6 +19,7 @@ const candidateSelect = {
   status: true,
   name: true,
   createdAt: true,
+  listPrice: true,
   store: {
     select: {
       id: true,
@@ -46,18 +50,43 @@ const candidateSelect = {
   },
 } satisfies Prisma.ProductSelect;
 
-type CandidateRecord = Prisma.ProductGetPayload<{ select: typeof candidateSelect }>;
-export type PublicProductCatalogCandidate = CandidateRecord & { store: PublicStoreCandidate };
+/**
+ * SEARCH-FILTERS-1: columns the exact price-range check needs (the card price = calculateEffectivePrice of these).
+ * Read only when a price filter is on.
+ */
+function priceCheckSelect(now: Date) {
+  return {
+    storeId: true,
+    price: true,
+    discountPrice: true,
+    promotionProducts: productCardPromotionLinks(now),
+  } satisfies Prisma.ProductSelect;
+}
+
+type DecimalLike = Prisma.Decimal | number | string;
+type CandidateRecord = Omit<Prisma.ProductGetPayload<{ select: typeof candidateSelect }>, "listPrice"> & { listPrice?: DecimalLike | null };
+/** Present only when the query asked for `priceCheck` (a price filter is on). */
+export type CandidatePriceFields = {
+  storeId: string;
+  price: DecimalLike;
+  discountPrice: DecimalLike | null;
+  promotionProducts: Array<{ promotion: PromotionPriceInput }>;
+};
+export type PublicProductCatalogCandidate = CandidateRecord & { store: PublicStoreCandidate } & Partial<CandidatePriceFields>;
 export type ProductCursor =
   | { sort: "name"; name: string; id: string }
-  | { sort: "newest"; createdAt: Date; id: string };
+  | { sort: "newest"; createdAt: Date; id: string }
+  | { sort: "price_asc" | "price_desc"; price: string; id: string };
 
 type Direction = "after" | "before";
+const CURSOR_PRICE_PATTERN = /^\d{1,10}\.\d{2}$/;
 
 export function encodeProductCatalogCursor(cursor: ProductCursor, direction: Direction, recovery = false): string {
   const value = cursor.sort === "name"
     ? { s: cursor.sort, d: direction, n: cursor.name, i: cursor.id, r: recovery }
-    : { s: cursor.sort, d: direction, t: cursor.createdAt.toISOString(), i: cursor.id, r: recovery };
+    : cursor.sort === "newest"
+      ? { s: cursor.sort, d: direction, t: cursor.createdAt.toISOString(), i: cursor.id, r: recovery }
+      : { s: cursor.sort, d: direction, p: cursor.price, i: cursor.id, r: recovery };
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 
@@ -77,6 +106,9 @@ export function decodeProductCatalogCursor(value: string): { cursor: ProductCurs
         return { cursor: { sort: "newest", createdAt, id: parsed.i }, direction: parsed.d, recovery: parsed.r === true };
       }
     }
+    if ((parsed.s === "price_asc" || parsed.s === "price_desc") && typeof parsed.p === "string" && CURSOR_PRICE_PATTERN.test(parsed.p)) {
+      return { cursor: { sort: parsed.s, price: parsed.p, id: parsed.i }, direction: parsed.d, recovery: parsed.r === true };
+    }
   } catch { /* malformed public cursor */ }
   return null;
 }
@@ -87,22 +119,71 @@ export type PublicProductCatalogFilters = {
   categorySlug?: string | null;
   query?: string | null;
   searchFields?: "name" | "catalog";
+  /** SEARCH-FILTERS-1: normalised amounts from lib/catalog-filters.ts ("12.50"), on the price the card shows. */
+  minPrice?: string | null;
+  maxPrice?: string | null;
+  /** SEARCH-FILTERS-1: only products a buyer can add now (lib/product-in-stock-where.ts). */
+  inStock?: boolean;
 };
 
 export type PublicProductCatalogQuery = {
   where: Prisma.ProductWhereInput;
-  orderBy: [{ name: "asc" | "desc" }, { id: "asc" | "desc" }] | [{ createdAt: "asc" | "desc" }, { id: "asc" | "desc" }];
+  orderBy: ProductCatalogOrderBy;
   take: number;
+  /** SEARCH-FILTERS-1: also read the price columns and current campaign links (a price filter is on). */
+  priceCheck?: { now: Date };
 };
 
 export type PublicProductCatalogClient<T extends { id: string }> = {
   findCandidates(query: PublicProductCatalogQuery): Promise<PublicProductCatalogCandidate[]>;
   findRecords(ids: string[]): Promise<T[]>;
+  /** Column reference source for the in-stock filter (the Prisma clients set it). */
+  inStockFields?: InStockFieldSource;
 };
+
+function hasPriceFilter(filters: PublicProductCatalogFilters): boolean {
+  return Boolean(filters.minPrice || filters.maxPrice);
+}
+
+/**
+ * SQL pre-filter of the price range: "listPrice" in range, OR a campaign is on now (its price is computed from the base
+ * price, so it can be inside the range while "listPrice" is not). The exact check on the card price runs in code
+ * (productInPriceRange); this only narrows the scan and never drops a product the card would show in range.
+ */
+function priceRangeWhere(filters: PublicProductCatalogFilters, now: Date): Prisma.ProductWhereInput {
+  const range: Prisma.DecimalNullableFilter<"Product"> = {};
+  if (filters.minPrice) range.gte = filters.minPrice;
+  if (filters.maxPrice) range.lte = filters.maxPrice;
+  return {
+    OR: [
+      { listPrice: range },
+      { promotionProducts: { some: { promotion: { isActive: true, startsAt: { lte: now }, endsAt: { gte: now } } } } },
+    ],
+  };
+}
+
+/** The exact check: the price the card shows (calculateEffectivePrice, same inputs as the card) is inside the range. */
+export function productInPriceRange(
+  candidate: Partial<CandidatePriceFields>,
+  filters: Pick<PublicProductCatalogFilters, "minPrice" | "maxPrice">,
+  now: Date,
+): boolean {
+  if (candidate.price === undefined || candidate.storeId === undefined) throw new Error("PUBLIC_PRODUCT_CATALOG_PRICE_FIELDS_MISSING");
+  const shown = calculateEffectivePrice(
+    candidate.price,
+    candidate.discountPrice ?? null,
+    productPromotions(candidate.promotionProducts ?? [], candidate.storeId),
+    now,
+  ).unitPrice;
+  if (filters.minPrice && shown.lt(filters.minPrice)) return false;
+  if (filters.maxPrice && shown.gt(filters.maxPrice)) return false;
+  return true;
+}
 
 export function publicProductCatalogCandidateWhere(
   filters: PublicProductCatalogFilters = {},
   now = new Date(),
+  inStockFields?: InStockFieldSource,
 ): Prisma.ProductWhereInput {
   const storeFilters: Prisma.StoreWhereInput[] = [publicStoreEligibilityBaseWhere(now)];
   if (filters.citySlug) storeFilters.push({ city: { isActive: true, slug: filters.citySlug } });
@@ -126,6 +207,15 @@ export function publicProductCatalogCandidateWhere(
       : [{ name: { contains: filters.query, mode: "insensitive" as const } }];
     where.OR = textFields;
   }
+  // SEARCH-FILTERS-1: extra conditions inside the same public filter (status ACTIVE + store base filter above), added
+  // only when set, so the filter without them is exactly the previous one.
+  const extra: Prisma.ProductWhereInput[] = [];
+  if (hasPriceFilter(filters)) extra.push(priceRangeWhere(filters, now));
+  if (filters.inStock) {
+    if (!inStockFields) throw new Error("PUBLIC_PRODUCT_CATALOG_STOCK_FIELDS_MISSING");
+    extra.push(productInStockWhere(inStockFields));
+  }
+  if (extra.length) where.AND = extra;
   return where;
 }
 
@@ -147,21 +237,28 @@ export function publicProductCatalogCursorResponse<T>(page: {
   };
 }
 
+type CatalogPrismaClient = (Pick<PrismaClient, "product"> | Pick<Prisma.TransactionClient, "product">) & Partial<InStockFieldSource>;
+
+function inStockFieldsOf(client: CatalogPrismaClient): InStockFieldSource | undefined {
+  return client.inventory ? { inventory: client.inventory } as InStockFieldSource : undefined;
+}
+
 export function createPrismaPublicProductCatalogClient<I extends Prisma.ProductInclude>(
-  client: Pick<PrismaClient, "product"> | Pick<Prisma.TransactionClient, "product">,
+  client: CatalogPrismaClient,
   include: I,
 ): PublicProductCatalogClient<Prisma.ProductGetPayload<{ include: I }>> {
   return {
-    findCandidates: ({ where, orderBy, take }) => client.product.findMany({
+    findCandidates: ({ where, orderBy, take, priceCheck }) => client.product.findMany({
       where,
-      select: candidateSelect,
+      select: priceCheck ? { ...candidateSelect, ...priceCheckSelect(priceCheck.now) } : candidateSelect,
       orderBy,
       take,
-    }),
+    }) as Promise<PublicProductCatalogCandidate[]>,
     findRecords: (ids) => client.product.findMany({
       where: { id: { in: ids } },
       include,
     }),
+    inStockFields: inStockFieldsOf(client),
   };
 }
 
@@ -171,6 +268,7 @@ const candidateWithoutStoreSelect = {
   status: true,
   name: true,
   createdAt: true,
+  listPrice: true,
   storeId: true,
 } satisfies Prisma.ProductSelect;
 
@@ -198,37 +296,48 @@ function unavailableStoreCandidate(id: string): PublicStoreCandidate {
  * isPublicStoreEligible gives the same answer. Without `stores`: unchanged nested select.
  */
 export function createPrismaPublicProductCatalogSelectClient<S extends Prisma.ProductSelect & { id: true }>(
-  client: Pick<PrismaClient, "product"> | Pick<Prisma.TransactionClient, "product">,
+  client: CatalogPrismaClient,
   select: S,
   stores?: Pick<PublicStoreEligibilityMemo, "load">,
 ): PublicProductCatalogClient<Prisma.ProductGetPayload<{ select: S }> & { id: string }> {
   return {
     findCandidates: stores
-      ? async ({ where, orderBy, take }) => {
-        const products = await client.product.findMany({ where, select: candidateWithoutStoreSelect, orderBy, take });
+      ? async ({ where, orderBy, take, priceCheck }) => {
+        const products = await client.product.findMany({
+          where,
+          select: priceCheck ? { ...candidateWithoutStoreSelect, ...priceCheckSelect(priceCheck.now) } : candidateWithoutStoreSelect,
+          orderBy,
+          take,
+        });
         const storesById = await stores.load(products.map((product) => product.storeId));
+        // storeId stays on the row only when the price check needs it (productInPriceRange).
         return products.map(({ storeId, ...product }) => ({
           ...product,
+          ...(priceCheck ? { storeId } : {}),
           store: storesById.get(storeId) ?? unavailableStoreCandidate(storeId),
         })) as PublicProductCatalogCandidate[];
       }
-      : ({ where, orderBy, take }) => client.product.findMany({
+      : ({ where, orderBy, take, priceCheck }) => client.product.findMany({
         where,
-        select: candidateSelect,
+        select: priceCheck ? { ...candidateSelect, ...priceCheckSelect(priceCheck.now) } : candidateSelect,
         orderBy,
         take,
-      }),
+      }) as Promise<PublicProductCatalogCandidate[]>,
     findRecords: (ids) => client.product.findMany({
       where: { id: { in: ids } },
       select,
     }) as unknown as Promise<(Prisma.ProductGetPayload<{ select: S }> & { id: string })[]>,
+    inStockFields: inStockFieldsOf(client),
   };
 }
 
 function orderByFor(sort: ProductCatalogSort, direction: Direction = "after"): PublicProductCatalogQuery["orderBy"] {
   const order = productCatalogOrderBy(sort);
   if (direction === "after") return order;
-  return sort === "name" ? [{ name: "desc" }, { id: "desc" }] : [{ createdAt: "asc" }, { id: "asc" }];
+  if (sort === "name") return [{ name: "desc" }, { id: "desc" }];
+  if (sort === "price_asc") return [{ listPrice: "desc" }, { id: "desc" }];
+  if (sort === "price_desc") return [{ listPrice: "asc" }, { id: "asc" }];
+  return [{ createdAt: "asc" }, { id: "asc" }];
 }
 
 function cursorWhere(cursor: ProductCursor, direction: Direction = "after"): Prisma.ProductWhereInput {
@@ -241,18 +350,31 @@ function cursorWhere(cursor: ProductCursor, direction: Direction = "after"): Pri
       ],
     };
   }
+  if (cursor.sort === "newest") {
+    return {
+      OR: [
+        { createdAt: { [after ? "lt" : "gt"]: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { [after ? "lt" : "gt"]: cursor.id } },
+      ],
+    };
+  }
+  // price_asc pages forward to higher prices, price_desc to lower ones; id breaks ties in the same direction.
+  const forward = (cursor.sort === "price_asc") === after ? "gt" : "lt";
   return {
     OR: [
-      { createdAt: { [after ? "lt" : "gt"]: cursor.createdAt } },
-      { createdAt: cursor.createdAt, id: { [after ? "lt" : "gt"]: cursor.id } },
+      { listPrice: { [forward]: cursor.price } },
+      { listPrice: cursor.price, id: { [forward]: cursor.id } },
     ],
   };
 }
 
 function cursorFor(candidate: PublicProductCatalogCandidate, sort: ProductCatalogSort): ProductCursor {
-  return sort === "name"
-    ? { sort, name: candidate.name, id: candidate.id }
-    : { sort, createdAt: candidate.createdAt, id: candidate.id };
+  if (sort === "name") return { sort, name: candidate.name, id: candidate.id };
+  if (isPriceSort(sort)) {
+    if (candidate.listPrice === null || candidate.listPrice === undefined) throw new Error("PUBLIC_PRODUCT_CATALOG_LIST_PRICE_MISSING");
+    return { sort, price: new Prisma.Decimal(candidate.listPrice).toFixed(2), id: candidate.id };
+  }
+  return { sort, createdAt: candidate.createdAt, id: candidate.id };
 }
 
 export async function findPublicProductCatalogPage<T extends { id: string }>(
@@ -301,7 +423,13 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
   if (cursorPaging && options.offset) throw new RangeError("PUBLIC_PRODUCT_CATALOG_CURSOR_OFFSET_CONFLICT");
   const direction = parsedCursor?.direction ?? "after";
   const now = options.now ?? new Date();
-  const baseWhere = publicProductCatalogCandidateWhere(filters, now);
+  const candidateWhere = publicProductCatalogCandidateWhere(filters, now, client.inStockFields);
+  // Price sorts page on "listPrice"; the trigger fills it on every write, so this only guards the cursor math.
+  const baseWhere: Prisma.ProductWhereInput = isPriceSort(options.sort)
+    ? { AND: [candidateWhere, { listPrice: { not: null } }] }
+    : candidateWhere;
+  const priceFilter = hasPriceFilter(filters);
+  const priceCheck = priceFilter ? { now } : undefined;
   const orderBy = orderByFor(options.sort, direction);
   const selectedIds: string[] = [];
   const selectedCursors: ProductCursor[] = [];
@@ -322,6 +450,7 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
       where: { AND: [baseWhere, ...(cursor ? [cursorWhere(cursor, direction)] : []), ...(parsedCursor && !cursor ? [cursorWhere(parsedCursor.cursor, direction)] : [])] },
       orderBy,
       take,
+      ...(priceCheck ? { priceCheck } : {}),
     });
     if (candidates.length === 0) break;
 
@@ -329,6 +458,7 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
       cursor = cursorFor(candidate, options.sort);
       scanned += 1;
       if (candidate.status !== "ACTIVE" || !isPublicStoreEligible(candidate.store, now)) continue;
+      if (priceFilter && !productInPriceRange(candidate, filters, now)) continue;
 
       if (cursorPaging) {
         if (selectedIds.length >= options.limit) { hasMore = true; break; }
@@ -350,6 +480,7 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
         where: { AND: [baseWhere, cursor ? cursorWhere(cursor, direction) : cursorWhere(parsedCursor!.cursor, direction)] },
         orderBy,
         take: 1,
+        ...(priceCheck ? { priceCheck } : {}),
       });
       if (probe.length) { hasMore = true; scanContinuation = true; }
       break;

@@ -27,21 +27,47 @@ import { cx, focusRing } from "@/components/ui/cx";
 import { controlClass } from "@/components/ui/field";
 import { normalizePublicSearchTerm, PRODUCT_SEARCH_MAX_LENGTH } from "@/lib/search-term";
 import { requestPublicStoreEligibility } from "@/lib/public-store-eligibility-memo";
+import {
+  activePanelFilterCount,
+  CATALOG_FILTER_TEXTS as T,
+  CATALOG_NOINDEX,
+  catalogClearFiltersHref,
+  catalogFilterChips,
+  catalogHref as buildCatalogHref,
+  catalogListIndexing,
+  catalogSearchParamsWithoutCategory,
+  formatChipAmount,
+  parseCatalogFilters,
+  type CatalogListState,
+} from "@/lib/catalog-filters";
+import { canonicalMetadata } from "@/lib/share-preview";
 
 export const dynamic = "force-dynamic";
-type Props = { searchParams: Promise<{ q?: string; city?: string; category?: string; store?: string; sort?: string; cursor?: string }> };
+type Props = { searchParams: Promise<{ q?: string; city?: string; category?: string; store?: string; sort?: string; cursor?: string; minPrice?: string; maxPrice?: string; stock?: string }> };
 
-/** Category pages (?category=<slug>) get their own title, description, canonical and noindex when empty. */
+/**
+ * Category pages (?category=<slug>) get their own title, description, canonical and noindex when empty.
+ * SEARCH-FILTERS-1 (D4, lib/catalog-filters.ts catalogListIndexing): a search, or filters/sort/paging without a
+ * category -> noindex, follow; plain /products -> canonical /products; category pages unchanged.
+ */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const params = await searchParams;
-  if (!params.category) return { title: "Məhsullar" };
+  const indexing = catalogListIndexing({
+    q: normalizePublicSearchTerm(params.q, PRODUCT_SEARCH_MAX_LENGTH).value,
+    city: params.city, category: params.category, store: params.store, cursor: params.cursor,
+    sort: normalizeProductCatalogSort(params.sort), filters: parseCatalogFilters(params),
+  });
+  if (indexing === "plain") return { title: "Məhsullar", ...canonicalMetadata("/products") };
+  if (!params.category) return { title: "Məhsullar", ...CATALOG_NOINDEX };
   const [data, settings] = await Promise.all([getPublicCategoryData(), getSiteSettings()]);
   const lookup = findCategoryBySlug(data.rows, params.category);
   // A deactivated category is "not found" publicly: its name never appears in the title.
   const found = lookup && isPublicCategory(data.rows, lookup.category.id) ? lookup : null;
   const visibleCount = found ? data.tree.flatMap((top) => [top, ...top.children]).find((node) => node.id === found.category.id)?.count ?? 0 : 0;
   // SMALL-FIXES-1 D: + share preview (og/twitter) for a public category only; a hidden one stays bare.
-  return categorySharePreviewMetadata({ category: found?.category ?? null, parent: found?.parent ?? null, visibleCount, siteName: settings.siteName });
+  const categoryMetadata = categorySharePreviewMetadata({ category: found?.category ?? null, parent: found?.parent ?? null, visibleCount, siteName: settings.siteName });
+  // A search inside a category: the category title, but not indexed and no canonical.
+  return indexing === "search" ? { title: categoryMetadata.title, ...CATALOG_NOINDEX } : categoryMetadata;
 }
 export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -51,6 +77,10 @@ export default async function ProductsPage({ searchParams }: Props) {
   // SEC-FIX-2 L8: a search (?q=) uses the in-process public-search budget (no DB call); over it, the search query is skipped.
   const searchLimited = Boolean(searchQuery) && !allowPublicSearch(await headers());
   const sort = normalizeProductCatalogSort(params.sort);
+  // SEARCH-FILTERS-1: price range and "in stock" from the URL, validated and clamped (invalid values are ignored).
+  const filters = parseCatalogFilters(params);
+  const panelFilterCount = activePanelFilterCount(filters);
+  const listState: CatalogListState = { q: searchQuery, city: params.city, category: params.category, store: params.store, sort, filters };
   // Only what the cards render (SCALE-FIX-2 A5): no full rows, only promotions that are on and not ended.
   const productSelect = productListCardSelect(now);
   const decodedCursor = params.cursor ? decodeProductCatalogCursor(params.cursor) : null;
@@ -79,6 +109,9 @@ export default async function ProductsPage({ searchParams }: Props) {
         categorySlug: params.category,
         query: searchQuery,
         searchFields: "catalog",
+        minPrice: filters.minPrice,
+        maxPrice: filters.maxPrice,
+        inStock: filters.inStock,
       }, { sort, now, limit: 48, paginate: true, allowMissingRecords: true, ...(cursor ? { cursor } : {}) },
     )),
   ]);
@@ -92,26 +125,15 @@ export default async function ProductsPage({ searchParams }: Props) {
   const categoryUnavailable = Boolean(params.category) && !selectedCategory;
   const storeOptions = storePage.items.map(({ id, name }) => ({ id, name }));
   if (visibleSelectedStore && !storeOptions.some(({ id }) => id === visibleSelectedStore.id)) storeOptions.unshift(visibleSelectedStore);
-  const catalogHref = (value: string | null) => {
-    const query = new URLSearchParams();
-    if (searchQuery) query.set("q", searchQuery);
-    if (params.city) query.set("city", params.city);
-    if (params.category) query.set("category", params.category);
-    if (params.store) query.set("store", params.store);
-    if (sort !== "newest") query.set("sort", sort);
-    if (value) query.set("cursor", value);
-    return `/products${query.size ? `?${query.toString()}` : ""}`;
-  };
-  // Filter links keep search, city, store and sort, drop the cursor, and change only the category (category first).
+  // Paging links keep every selection (SEARCH-FILTERS-1: + price and stock, lib/catalog-filters.ts).
+  const catalogHref = (value: string | null) => buildCatalogHref(listState, value);
+  // Filter links keep search, city, store, price, stock and sort, drop the cursor, and change only the category (category first).
   const filterLink: CategoryFilterLink = {
     path: "/products",
-    params: [
-      ...(searchQuery ? [["q", searchQuery] as [string, string]] : []),
-      ...(params.city ? [["city", params.city] as [string, string]] : []),
-      ...(params.store ? [["store", params.store] as [string, string]] : []),
-      ...(sort !== "newest" ? [["sort", sort] as [string, string]] : []),
-    ],
+    params: [...catalogSearchParamsWithoutCategory(listState)],
   };
+  const chips = catalogFilterChips(listState);
+  const showClear = chips.length > 0 || Boolean(params.store);
   const categoryFilterHref = (slug: string | null) => buildCategoryFilterHref(filterLink, slug);
   const filterTree = <CategoryFilterTree tree={categoryData.tree} selectedSlug={selectedCategory ? selectedCategory.category.slug : null} link={filterLink} />;
   return <div className="container py-10 md:py-14">
@@ -125,9 +147,31 @@ export default async function ProductsPage({ searchParams }: Props) {
       <input name="q" maxLength={PRODUCT_SEARCH_MAX_LENGTH} defaultValue={searchQuery} placeholder="Məhsul axtar" className={cx(controlClass(), !params.category && "lg:col-span-2")} aria-label="Məhsul axtar"/>
       {params.category ? <p className="flex min-h-12 min-w-0 items-center gap-2 rounded-control border border-line bg-surface-sunken px-4 text-sm"><input type="hidden" name="category" value={params.category}/><span className="min-w-0 truncate">Kateqoriya: <b>{selectedCategory?.category.name ?? params.category}</b></span><Link href={categoryFilterHref(null)} aria-label="Kateqoriya filtrini sil" className={cx("ml-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-lg text-fg-muted hover:text-fg", focusRing)}>×</Link></p> : null}
       <StoreFilterSelect initialOptions={storeOptions} initialSelected={visibleSelectedStore?.id ?? ""} city={params.city ?? ""} />
-      <select name="sort" defaultValue={sort} aria-label="Məhsulları sırala" className={cx(controlClass(), "cursor-pointer")}><option value="newest">Ən yenilər</option><option value="name">Ad: A–Z</option></select>
+      {/* SEARCH-FILTERS-1: + the two price sorts; the visible sort label (T19) only on small screens (the select keeps its aria-label). */}
+      <label className="grid min-w-0 gap-1"><span aria-hidden="true" className="text-xs font-medium text-fg-muted lg:hidden">{T.sortLabel}</span><select name="sort" defaultValue={sort} aria-label="Məhsulları sırala" className={cx(controlClass(), "cursor-pointer")}><option value="newest">Ən yenilər</option><option value="price_asc">{T.sortPriceAsc}</option><option value="price_desc">{T.sortPriceDesc}</option><option value="name">Ad: A–Z</option></select></label>
       {params.city && <input type="hidden" name="city" value={params.city}/>}<button type="submit" className={buttonClass({ pill: false })}>Axtar və filtrlə</button>
+      {/* SEARCH-FILTERS-1: native <details> (opens without JavaScript); open when one of its filters is on. Its fields belong to this GET form. */}
+      <details open={panelFilterCount > 0} data-catalog-filter-panel="" className="rounded-control border border-line bg-surface-page sm:col-span-2 lg:col-span-5">
+        <summary className={cx("flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-fg", focusRing)}>{panelFilterCount > 0 ? T.panelWithCount(panelFilterCount) : T.panel}</summary>
+        <div className="grid gap-4 border-t border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <fieldset className="grid min-w-0 gap-2">
+            <legend className="mb-2 text-sm font-medium text-fg">{T.priceLegend}</legend>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="grid min-w-0 gap-1 text-xs font-medium text-fg-muted">{T.minLabel}<input name="minPrice" type="text" inputMode="decimal" autoComplete="off" maxLength={13} placeholder={T.minPlaceholder} defaultValue={filters.minPrice === null ? "" : formatChipAmount(filters.minPrice)} className={controlClass()}/></label>
+              <label className="grid min-w-0 gap-1 text-xs font-medium text-fg-muted">{T.maxLabel}<input name="maxPrice" type="text" inputMode="decimal" autoComplete="off" maxLength={13} placeholder={T.maxPlaceholder} defaultValue={filters.maxPrice === null ? "" : formatChipAmount(filters.maxPrice)} className={controlClass()}/></label>
+            </div>
+            <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-fg"><input type="checkbox" name="stock" value="1" defaultChecked={filters.inStock} className={cx("h-5 w-5 shrink-0 accent-primary", focusRing)}/>{T.inStock}</label>
+          </fieldset>
+          <button type="submit" className={buttonClass({ variant: "secondary", pill: false })}>{T.apply}</button>
+        </div>
+      </details>
     </form>
+    {/* SEARCH-FILTERS-1: plain <a> (full page load, also without JavaScript). A Next <Link> that stays on /products did
+        not commit in the 5433 browser check, on main as well (release-output/search-filters-1-report.md). */}
+    {showClear && <ul aria-label={T.chipList} className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+      {chips.map((chip) => <li key={chip.key} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-subtle pl-3 text-fg-body"><span>{chip.label}</span><a href={chip.href} aria-label={chip.removeLabel} className={cx("inline-flex h-11 w-11 items-center justify-center rounded-full text-lg text-fg-muted hover:text-fg", focusRing)}>×</a></li>)}
+      <li><a href={catalogClearFiltersHref(listState)} className={cx("inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-primary hover:underline", focusRing)}>{T.clear}</a></li>
+    </ul>}
     <details className="mt-5 lg:hidden">
       <summary className="flex min-h-11 cursor-pointer items-center rounded-xl border border-line bg-white px-4 text-sm font-medium">Kateqoriyalar{selectedCategory ? `: ${selectedCategory.category.name}` : ""}</summary>
       <div className="mt-2">{filterTree}</div>
@@ -170,7 +214,7 @@ export default async function ProductsPage({ searchParams }: Props) {
         {products.hasPrevious && products.previousCursor ? <Link rel="prev" href={catalogHref(products.previousCursor)} className="min-h-11 rounded-xl border border-line bg-white px-4 py-3 text-sm font-medium">← Əvvəlki məhsullar</Link> : <span/>}
         {products.hasNext && products.nextCursor ? <Link rel="next" href={catalogHref(products.nextCursor)} className="min-h-11 rounded-xl bg-ink px-4 py-3 text-sm font-medium text-white">Daha çox məhsul →</Link> : <span className="self-center text-xs text-muted">Bütün uyğun məhsullar göstərildi</span>}
       </nav>
-    </> : <div className="mt-8 lg:mt-0">{selectedCategory && !searchQuery && !params.store && !products.hasPrevious
+    </> : <div className="mt-8 lg:mt-0">{selectedCategory && !searchQuery && !params.store && panelFilterCount === 0 && !products.hasPrevious
       ? <CategoryEmptyState links={categorySiblingLinks(categoryData.tree, selectedCategory.category.id)} />
       : categoryUnavailable && !searchQuery
         ? <CategoryEmptyState title="Bu kateqoriya hazırda mövcud deyil." detail="Bütün məhsullara və ya digər kateqoriyalara baxa bilərsiniz." links={categorySiblingLinks(categoryData.tree, "")} />

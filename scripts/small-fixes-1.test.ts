@@ -162,6 +162,12 @@ test("D: unknown/inactive/hidden category: no name, no og, no twitter (nothing l
     const page = read(path);
     // The pages pass `found` only when isPublicCategory says so (same rule as before).
     assert.match(page, /const found = lookup && isPublicCategory\(data\.rows, lookup\.category\.id\) \? lookup : null;/, path);
-    assert.match(page, /return categorySharePreviewMetadata\(\{ category: found\?\.category \?\? null, parent: found\?\.parent \?\? null, visibleCount, siteName: settings\.siteName \}\);/, path);
+    // SEARCH-FILTERS-1: the product list keeps the same call in a const; a search inside a category then returns only
+    // its title + noindex (no og/twitter), so a hidden category still leaks nothing.
+    const call = /categorySharePreviewMetadata\(\{ category: found\?\.category \?\? null, parent: found\?\.parent \?\? null, visibleCount, siteName: settings\.siteName \}\);/;
+    if (path.includes("/products/")) {
+      assert.match(page, new RegExp(`const categoryMetadata = ${call.source}`), path);
+      assert.match(page, /return indexing === "search" \? \{ title: categoryMetadata\.title, \.\.\.CATALOG_NOINDEX \} : categoryMetadata;/, path);
+    } else assert.match(page, new RegExp(`return ${call.source}`), path);
   }
 });

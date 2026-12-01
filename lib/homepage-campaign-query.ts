@@ -8,6 +8,7 @@
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { groupCampaignProductRows } from "@/lib/homepage-campaign-products";
+import { productInStockWhere } from "@/lib/product-in-stock-where";
 
 export const homepageCampaignProductSelect = {
   id: true, storeId: true, name: true, price: true, discountPrice: true, images: true,
@@ -19,14 +20,9 @@ export const homepageCampaignProductSelect = {
 type CampaignRef = { id: string; storeId?: string | null };
 type Reader = Pick<PrismaClient, "promotionProduct" | "inventory">;
 
-/** The product filter one campaign used before, unchanged. */
+/** The product filter one campaign used before, unchanged (the in-stock part lives in lib/product-in-stock-where.ts). */
 export function homepageCampaignProductWhere(db: Pick<PrismaClient, "inventory">, storeId: string, storeFilter: Prisma.StoreWhereInput): Prisma.ProductWhereInput {
-  return {
-    status: "ACTIVE", storeId, store: storeFilter, OR: [
-      { variants: { none: { isActive: true } }, inventory: { some: { variantId: null, quantity: { gt: db.inventory.fields.reserved } } } },
-      { variants: { some: { isActive: true, inventory: { some: { quantity: { gt: db.inventory.fields.reserved } } } } } },
-    ],
-  };
+  return { status: "ACTIVE", storeId, store: storeFilter, ...productInStockWhere(db) };
 }
 
 export async function findHomepageCampaignProductBatches(db: Reader, campaigns: readonly CampaignRef[], storeFilter: Prisma.StoreWhereInput, limit = 10) {

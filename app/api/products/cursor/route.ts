@@ -13,7 +13,7 @@ const querySchema = z.object({
   city: z.string().max(80).optional(),
   category: z.string().max(120).optional(),
   q: z.string().trim().max(120).optional(),
-  sort: z.enum(["newest", "name"]).optional(),
+  sort: z.enum(["newest", "name", "price_asc", "price_desc"]).optional(),
   cursor: z.string().max(1024).optional(),
 });
 

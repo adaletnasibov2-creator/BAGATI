@@ -29,6 +29,7 @@ import { calculateEffectivePrice } from "@/lib/promotion-pricing";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClass } from "@/components/ui/button";
 import { normalizeProductCatalogSort, productCatalogOrderBy } from "@/lib/catalog-sort";
+import { CATALOG_FILTER_TEXTS } from "@/lib/catalog-filters";
 
 export const dynamic = "force-dynamic";
 
@@ -346,6 +347,8 @@ export default async function StorefrontPage({
             <select id="store-product-sort" name="sort" defaultValue={sort} className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-full border border-line-strong bg-white px-4 text-sm text-fg transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:w-48 sm:flex-none">
               <option value="newest">Ən yenilər</option>
               <option value="name">Ada görə</option>
+              <option value="price_asc">{CATALOG_FILTER_TEXTS.sortPriceAsc}</option>
+              <option value="price_desc">{CATALOG_FILTER_TEXTS.sortPriceDesc}</option>
             </select>
             <button className={buttonClass({ variant: "secondary", size: "sm" })}>Tətbiq et</button>
           </form>
@@ -355,7 +358,7 @@ export default async function StorefrontPage({
       {hasCatalogSelection && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {query && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Axtarış: “{query}”</span>}
         {category && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Kateqoriya: {availableCategories.find((item) => item.slug === category)?.name ?? category}</span>}
-        {hasNonDefaultSort && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Çeşidləmə: ada görə</span>}
+        {sort === "name" && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Çeşidləmə: ada görə</span>}
         <Link href={`/stores/${store.id}#store-products`} className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Seçimləri sıfırla</Link>
       </div>}
       <div className="mt-5">

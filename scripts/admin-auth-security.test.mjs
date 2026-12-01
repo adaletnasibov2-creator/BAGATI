@@ -3,7 +3,8 @@ import test from "node:test";
 
 const target = process.env.BAGATI_BASE_URL;
 
-test("unauthenticated admin store-management requests are rejected by a local BAGATI server", async () => {
+// Live-server test: skipped (not failed) in a plain unit run where no server address is given.
+test("unauthenticated admin store-management requests are rejected by a local BAGATI server", { skip: target ? false : "BAGATI_BASE_URL is not set (needs a running local BAGATI server)" }, async () => {
   assert.ok(target, "Set BAGATI_BASE_URL to the controlled BAGATI server under test.");
   const base = new URL(target);
   assert.ok(["localhost", "127.0.0.1", "::1"].includes(base.hostname), "The test may only target a local server.");

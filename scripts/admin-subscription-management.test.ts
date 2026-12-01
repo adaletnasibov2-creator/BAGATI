@@ -9,8 +9,10 @@ const source = (path: string) => readFileSync(resolve(process.cwd(), path), "utf
 const active = { adminManaged: false, storeStatus: "ACTIVE", storeActive: true, vendorActive: true, cityActive: true, subscriptionStatus: "ACTIVE", planActive: true, periodStart: new Date("2026-10-01T00:00:00Z"), periodEnd: new Date("2026-11-01T00:00:00Z"), complimentary: null };
 
 test("Basic and Pro can bulk import; pending, suspended, expired and out-of-period access cannot", () => {
+  // PUBLISH-REHEARSAL-1: a fixed "now" inside the fixture period (the period ended 2026-11-01, so today's date failed).
+  const insidePeriod = new Date("2026-10-20T12:00:00Z");
   for (const state of [active, { ...active, planSlug: "basic" }, { ...active, planSlug: "professional" }]) {
-    const resolved = resolveStoreEntitlements({ ...active, planSlug: "basic", ...state });
+    const resolved = resolveStoreEntitlements({ ...active, planSlug: "basic", ...state }, insidePeriod);
     assert.equal(hasFeature(resolved, "BULK_IMPORT"), true);
     assert.doesNotThrow(() => assertFeature(resolved, "BULK_IMPORT"));
   }

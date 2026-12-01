@@ -333,12 +333,19 @@ test("public discovery, cart, and checkout share current store and product eligi
   const visibility = readFileSync(resolve(root, "lib/store-visibility.ts"), "utf8");
   assert.match(visibility, /export function publicStoreVisibilityWhere\(now = new Date\(\)\)/);
   assert.match(visibility, /return publicStoreWhere\(now\)/);
-  assert.match(readFileSync(resolve(root, "lib/public-store-map.ts"), "utf8"), /publicStoreVisibilityWhere/);
+  // PUBLISH-REHEARSAL-1: the map (since the first snapshot) reads candidates with the SQL base filter and keeps only
+  // stores that pass the full eligibility rule, like the catalog.
+  const storeMap = readFileSync(resolve(root, "lib/public-store-map.ts"), "utf8");
+  assert.match(storeMap, /publicStoreEligibilityBaseWhere\(\)/);
+  assert.match(storeMap, /isPublicStoreEligible\(store\)/);
   for (const path of ["app/api/cart/route.ts", "app/api/cart/items/route.ts", "app/api/cart/items/[itemId]/route.ts", "app/api/orders/route.ts"]) {
     assert.match(readFileSync(resolve(root, path), "utf8"), /resolvePublicProductEligibility/);
   }
   const storefront = readFileSync(resolve(root, "app/(customer)/stores/[storeId]/page.tsx"), "utf8");
-  assert.match(storefront, /OR: \[\{ id: storeId \}, \{ slug: storeId \}\]/);
+  // The id/slug match lives in publicStoreByIdOrSlugWhere (AND with eligibility), then the full rule filters the row.
+  assert.match(storefront, /where: publicStoreByIdOrSlugWhere\(storeId\)/);
+  assert.match(storefront, /return store && isPublicStoreEligible\(store\) \? store : null/);
+  assert.match(readFileSync(resolve(root, "lib/store-visibility.ts"), "utf8"), /AND: \[\s*\{ OR: \[\{ id: storeIdOrSlug \}, \{ slug: storeIdOrSlug \}\] \},\s*publicStoreEligibilityBaseWhere\(now\),\s*\]/);
   const catalog = readFileSync(resolve(root, "lib/public-product-catalog.ts"), "utf8");
   assert.match(catalog, /publicStoreEligibilityBaseWhere/);
   assert.match(catalog, /isPublicStoreEligible/);
@@ -349,7 +356,7 @@ test("public discovery, cart, and checkout share current store and product eligi
     assert.match(data, /publicProductVisibilityWhere|findPublicProductCatalogPage/);
     if (path.startsWith("app/(customer)/")) assert.match(source, /export const dynamic = "force-dynamic"/);
   }
-  assert.match(storefront, /publicProductVisibilityWhere\(\{ id: store\.id \}\)/);
+  assert.match(storefront, /publicProductVisibilityWhere\(\{ id: store\.id \}, now\)/);
 });
 
 test("admin-managed stores can enter review without a subscription and retain the chosen activation state", () => {
@@ -396,7 +403,8 @@ test("admin order UI and API use only supported fulfillment transitions", () => 
 
 test("admin product publishing preserves public store eligibility and subscription limits", () => {
   assert.match(adminRoute, /category: \{ select: \{ isActive: true \} \}/);
-  assert.match(adminRoute, /where: \{ id: current\.storeId, \.\.\.publicStoreWhere\(\) \}/);
+  // PUBLISH-REHEARSAL-1: since the first snapshot the route uses the full eligibility rule (incl. complimentary grants).
+  assert.match(adminRoute, /const eligibleStoreIds = await resolvePublicStoreEligibility\(\[current\.storeId\], tx\);\s*if \(!eligibleStoreIds\.has\(current\.storeId\)\) return \{ kind: "STORE_INELIGIBLE" as const \};/);
   assert.match(adminRoute, /lockStoreEntitlement\(tx, productStore\.storeId\)/);
   assert.match(adminRoute, /SELECT "id" FROM "Product" WHERE "id" = \$\{id\} FOR UPDATE/);
   assert.match(adminRoute, /assertProductLimit\(tx, current\.storeId, entitlement\.plan\)/);

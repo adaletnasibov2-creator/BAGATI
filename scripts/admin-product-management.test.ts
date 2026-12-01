@@ -100,11 +100,16 @@ test("admin product imports are bounded, store-scoped, audited, and transaction-
   assert.match(storeOptions, /requireRole\("ADMIN"\)/);
   assert.match(storeOptions, /take: 25/);
   assert.match(exportRoute, /requireRole\("ADMIN"\)/);
-  assert.match(exportRoute, /take: 250/);
-  assert.match(exportRoute, /escapeAdminReportCsvCell/);
+  // ADMIN-3-EXPORTS-1 (a72cde9) moved the bounded read and the CSV escaping into lib/admin-products-export.ts.
+  const exportLib = source("lib/admin-products-export.ts");
+  assert.match(exportRoute, /buildProductsExport/);
+  assert.match(exportLib, /max = ADMIN_LIST_EXPORT_MAX_ROWS/);
+  assert.match(exportLib, /take: want/);
+  assert.match(exportLib, /escapeAdminReportCsvCell/);
   assert.match(importForm, /\/api\/admin\/stores\/\$\{encodeURIComponent\(selected\.id\)\}\/imports/);
   assert.match(wizard, /Excel şablonunu yüklə/); // IMPORT-FIX-1: the CSV template link was removed
   assert.doesNotMatch(wizard, /CSV şablonunu yüklə/);
   assert.match(wizard, /Şəkillər/);
-  assert.match(wizard, /Variantlar \(JSON\)/);
+  // eeb9bfd (2026-11-11) removed the "Variantlar (JSON)" mapping field; the current image field label is pinned instead.
+  assert.match(wizard, /images: "Şəkil ünvanları"/);
 });

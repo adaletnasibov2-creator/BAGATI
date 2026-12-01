@@ -16,7 +16,7 @@ import { getProductDiscount } from "@/lib/product-card-pricing";
 import { addRememberedCartItem, browserSessionStorage, rememberPendingCartAdd } from "@/lib/pending-cart-add";
 import { notifyCartChanged } from "@/lib/cart-events";
 import { PILOT_READY_TEXT } from "@/lib/pilot-ready-text";
-import { chipState, chooseOption, colourRow, firstMissingAxis, galleryFor, initialSelection, showsVariantPhotos, variantAxes, variantValueOf } from "@/lib/product-variant-display";
+import { chipState, chooseOption, colourRow, firstMissingAxis, galleryFor, initialSelection, showsVariantPhotos, variantAxes, variantFromPrice, variantFromPriceText, variantValueOf } from "@/lib/product-variant-display";
 
 type Variant = { id: string; name: string; options: Record<string, unknown>; isActive: boolean; images: string[]; available: number; basePrice: string; unitPrice: string; campaignName: string | null };
 type Axis = { name: string; values: string[] };
@@ -68,7 +68,10 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const [pickedAny, setPickedAny] = useState(false);
   const gallery = galleryFor({ variants, axes, selection, selectedVariant, productImages, buyerPicked: showsVariantPhotos(axes, selection, pickedAny) });
   const selectedImages = gallery.images;
-  const { discounted: priceIsDiscounted } = getProductDiscount(currentPrice, currentBase);
+  // VARIANT-CHECK-1 F6: before a complete choice, the lowest price with text V2 when the active in-stock variants' prices differ.
+  const fromPrice = hasVariants ? variantFromPrice(variants, complete) : null;
+  const { discounted } = getProductDiscount(currentPrice, currentBase);
+  const priceIsDiscounted = !fromPrice && discounted;
   const maxQuantity = Math.min(selectedStock, 50);
 
   function choose(axis: string, value: string) {
@@ -135,7 +138,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   /** CUSTOMER-GALLERY-1: one option button; a sold-out value is struck through ("Tükənib" for screen readers only). */
   const optionChip = (axis: string, value: string, state: { selected: boolean; soldOut: boolean; disabled: boolean }, label = value) => <button key={value || "main"} type="button" disabled={state.disabled} aria-pressed={state.selected} onClick={() => choose(axis, value)} className={cx("min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, state.selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary hover:text-primary")}><span className={state.soldOut ? "line-through decoration-2" : undefined}>{label}</span>{state.soldOut && <span className="sr-only"> · Tükənib</span>}</button>;
   const price = <>
-    <span className="text-[1.75rem] font-semibold leading-none tracking-tight text-fg sm:text-[2rem]">{priceIsDiscounted ? currentPrice : currentBase} ₼</span>
+    <span className="text-[1.75rem] font-semibold leading-none tracking-tight text-fg sm:text-[2rem]">{fromPrice ? variantFromPriceText(fromPrice) : <>{priceIsDiscounted ? currentPrice : currentBase} ₼</>}</span>
     {priceIsDiscounted && <span className="text-base text-fg-muted line-through">{currentBase} ₼</span>}
   </>;
 
@@ -215,7 +218,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
       </div>
     </section>
     {slot && createPortal(<div data-product-buy-bar="" className="flex items-center gap-3">
-      <div className="min-w-0 flex-1"><p className="flex flex-wrap items-baseline gap-x-2 leading-tight"><span className="text-lg font-semibold text-fg">{priceIsDiscounted ? currentPrice : currentBase} ₼</span>{priceIsDiscounted && <span className="text-xs text-fg-muted line-through">{currentBase} ₼</span>}</p><p className="truncate text-xs text-fg-muted">{stockText}</p></div>
+      <div className="min-w-0 flex-1"><p className="flex flex-wrap items-baseline gap-x-2 leading-tight"><span className="text-lg font-semibold text-fg">{fromPrice ? variantFromPriceText(fromPrice) : <>{priceIsDiscounted ? currentPrice : currentBase} ₼</>}</span>{priceIsDiscounted && <span className="text-xs text-fg-muted line-through">{currentBase} ₼</span>}</p><p className="truncate text-xs text-fg-muted">{stockText}</p></div>
       <button type="button" onClick={() => missingAxis === null ? void add() : goToMissingChoice(missingAxis)} disabled={missingAxis === null && !canAdd} className={cx(buttonClass({ size: "md" }), "shrink-0")}><ShoppingBag aria-hidden="true" size={17}/>{addLabel}</button>
     </div>, slot)}
   </div>;

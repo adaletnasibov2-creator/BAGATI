@@ -1,6 +1,16 @@
 import { assertUniqueVariantCombinations } from "@/lib/product-variants";
 import { parseCategoryPath } from "@/lib/category-tree";
 import { isWellFormedSku, normalizeSku } from "@/lib/sku-normalization";
+import {
+  IMPORT_DUPLICATE_NAME_WARNING,
+  IMPORT_PRICE_FORMAT_ERROR,
+  IMPORT_STOCK_FORMAT_ERROR,
+  importCategorySuggestion,
+  importNameKey,
+  parseImportInteger,
+  parseImportPrice,
+  suggestImportCategory,
+} from "@/lib/catalog-import-values";
 
 export type ImportMode = "create" | "update" | "mixed";
 export type ImportAction = "create" | "update";
@@ -74,7 +84,11 @@ export function resolveImportCategory(categories: readonly ImportCategory[], val
       category = byName[0] ?? null;
     }
   }
-  if (!category) return { category: null, error: `Kateqoriya tapılmadı: ${raw}` };
+  if (!category) {
+    // SELLER-UPLOAD-CHECK-1 S3: the closest active category, when one is close (text N6).
+    const suggestion = suggestImportCategory(categories, raw);
+    return { category: null, error: suggestion ? importCategorySuggestion(raw, suggestion) : `Kateqoriya tapılmadı: ${raw}` };
+  }
   const hasChildren = !category.parentId && categories.some((item) => item.parentId === category!.id);
   return {
     category,
@@ -82,7 +96,8 @@ export function resolveImportCategory(categories: readonly ImportCategory[], val
   };
 }
 export type ImportBrand = { id: string; name: string };
-export type ImportExistingProduct = { id: string; sku: string | null; inventory?: { quantity: number; reserved: number } | null };
+/** `name` (SELLER-UPLOAD-CHECK-1 S16) is passed where all of the store's products are loaded; otherwise omitted. */
+export type ImportExistingProduct = { id: string; sku: string | null; name?: string | null; inventory?: { quantity: number; reserved: number } | null };
 
 export class ImportInventoryReservationError extends Error {
   constructor() {
@@ -103,10 +118,8 @@ export function isSafeImportImageUrl(value: string): boolean {
     return false;
   }
 }
-
-function parseNumber(raw: string): number {
-  return Number(raw.replace(/\s/g, "").replace(",", "."));
-}
+// SELLER-UPLOAD-CHECK-1 S1: the loose parseNumber (spaces removed, first comma -> dot) is replaced by
+// parseImportPrice / parseImportInteger in lib/catalog-import-values.ts.
 
 /** VARIANT-CHECK-1 B5 (owner-approved text V1): every variant of one product must have the same option names. */
 export const VARIANT_SAME_OPTION_KEYS_ERROR = "Bütün variantlarda eyni parametrlər olmalıdır.";
@@ -184,9 +197,12 @@ export function checkImportRows(input: {
   existing: ImportExistingProduct[];
   existingVariantSkuKeys?: ReadonlySet<string>;
   isImageUrlAllowed?: (url: string) => boolean;
+  /** SELLER-UPLOAD-CHECK-1: the text for a refused image link (admin N11, seller N12); default the older generic text. */
+  imageError?: string;
 }): ImportRowCheck[] {
   const { rows, mapping, mode, categories, brands, existing } = input;
   const isImageUrlAllowed = input.isImageUrlAllowed ?? isSafeImportImageUrl;
+  const existingNames = new Set(existing.flatMap((product) => (product.name ? [importNameKey(product.name)] : [])));
   const brandMap = new Map<string, ImportBrand>(brands.map((item) => [AZ_LOWER(item.name), item]));
   const existingBySku = new Map<string, ImportExistingProduct>();
   for (const product of existing) {
@@ -205,13 +221,21 @@ export function checkImportRows(input: {
     };
 
     const name = get("name");
-    const price = parseNumber(get("price"));
+    // SELLER-UPLOAD-CHECK-1 S1: strict formats (lib/catalog-import-values.ts); "1,250" is no longer read as 1.25.
+    const priceRaw = get("price");
+    const parsedPrice = priceRaw ? parseImportPrice(priceRaw) : null;
+    const priceFormatBad = Boolean(priceRaw) && parsedPrice === null;
+    const price = parsedPrice ?? (priceRaw ? Number.NaN : 0);
     const discountRaw = get("discountPrice");
-    const discountPrice = discountRaw ? parseNumber(discountRaw) : null;
+    const parsedDiscount = discountRaw ? parseImportPrice(discountRaw) : null;
+    const discountFormatBad = Boolean(discountRaw) && parsedDiscount === null;
+    const discountPrice = discountRaw ? (parsedDiscount ?? Number.NaN) : null;
     const quantityRaw = mapping.quantity ? get("quantity") : "";
-    const parsedQuantity = quantityRaw ? parseNumber(quantityRaw) : null;
+    const quantityParsed = quantityRaw ? parseImportInteger(quantityRaw) : null;
+    const quantityFormatBad = Boolean(quantityRaw) && quantityParsed === null;
+    const parsedQuantity = quantityRaw ? (quantityParsed ?? Number.NaN) : null;
     const thresholdRaw = get("lowStockThreshold");
-    const lowStockThreshold = thresholdRaw ? parseNumber(thresholdRaw) : 5;
+    const lowStockThreshold = thresholdRaw ? (parseImportInteger(thresholdRaw) ?? Number.NaN) : 5;
     const rawSku = mapping.sku ? String(row[mapping.sku] ?? "") : "";
     const sku = normalizeSku(rawSku) ?? "";
     const categoryName = get("category");
@@ -233,15 +257,18 @@ export function checkImportRows(input: {
     if (description && description.length > 5000) errors.push("Məhsul təsviri 5000 simvoldan çox ola bilməz");
     if (!isWellFormedSku(rawSku)) errors.push("Məhsul kodu yanlışdır");
     if (rawSku.length > 80 || sku.length > 80) errors.push("Məhsul kodu 80 simvoldan çox ola bilməz");
-    if (!Number.isFinite(price) || price <= 0 || price > MAX_IMPORT_PRICE) errors.push("Qiymət müsbət və icazə verilən həddə olmalıdır");
-    if (discountPrice !== null && (!Number.isFinite(discountPrice) || discountPrice <= 0 || discountPrice >= price || discountPrice > MAX_IMPORT_PRICE)) {
+    if (priceFormatBad) errors.push(IMPORT_PRICE_FORMAT_ERROR);
+    else if (!Number.isFinite(price) || price <= 0 || price > MAX_IMPORT_PRICE) errors.push("Qiymət müsbət və icazə verilən həddə olmalıdır");
+    if (discountFormatBad) errors.push(IMPORT_PRICE_FORMAT_ERROR);
+    else if (discountPrice !== null && (!Number.isFinite(discountPrice) || discountPrice <= 0 || discountPrice >= price || discountPrice > MAX_IMPORT_PRICE)) {
       errors.push("Endirimli qiymət əsas qiymətdən aşağı olmalıdır");
     }
     if (!categoryName) errors.push("Kateqoriya göstərilməyib");
     else if (categoryResult && "error" in categoryResult) errors.push(categoryResult.error);
     else if (categoryResult?.warning) warnings.push(categoryResult.warning);
     if (brandName && !brand) errors.push(`Brend tapılmadı: ${brandName}`);
-    if (parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) errors.push("Stok sıfır və ya müsbət tam ədəd olmalıdır");
+    if (quantityFormatBad) errors.push(IMPORT_STOCK_FORMAT_ERROR);
+    else if (parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) errors.push("Stok sıfır və ya müsbət tam ədəd olmalıdır");
     if (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0) {
       errors.push("Az stok həddi mənfi olmayan tam ədəd olmalıdır");
     }
@@ -290,7 +317,8 @@ export function checkImportRows(input: {
       errors.push("Məhsul üçün maksimum 12 və 500 simvoldan qısa şəkil ünvanı qəbul edilir");
     }
     if (images.some((url) => !isImageUrlAllowed(url))) {
-      errors.push("Şəkil ünvanı təhlükəsiz deyil və ya mağazaya aid deyil");
+      // SELLER-UPLOAD-CHECK-1 S12/S13: the routes pass their own text (admin N11, seller N12).
+      errors.push(input.imageError ?? "Şəkil ünvanı təhlükəsiz deyil və ya mağazaya aid deyil");
     }
 
     let action: ImportAction = "create";
@@ -329,9 +357,13 @@ export function checkImportRows(input: {
     } else {
       if (mode === "update") {
         errors.push("Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
-      } else {
+      } else if (mode === "mixed") {
+        // SELLER-UPLOAD-CHECK-1 S4: no warning in "create" mode (the template says the code is optional).
         warnings.push("SKU qeyd edilməyib; yeni məhsul yaradılacaq");
       }
+      // S16: a new product without a code whose name the store already has (the file's own repeats are marked in the
+      // browser, where the whole file is known).
+      if (mode !== "update" && name && existingNames.has(importNameKey(name))) warnings.push(IMPORT_DUPLICATE_NAME_WARNING);
     }
 
     const product: ImportProduct = {

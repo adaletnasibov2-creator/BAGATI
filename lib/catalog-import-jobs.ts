@@ -5,6 +5,17 @@ export const MAX_IMPORT_ROW_BYTES = 8 * 1024;
 export const MAX_IMPORT_ROWS_PER_UPLOAD = 50;
 export const MAX_IMPORT_JOB_ROWS = 100_000;
 
+/**
+ * SELLER-UPLOAD-CHECK-1 (found in the browser check): an ImportJob row as JSON. `sourceSizeBytes` is a BigInt column
+ * and JSON.stringify throws on BigInt, so the job routes that returned the full updated row (PATCH finalize / pause /
+ * cancel and the process call) answered 500 whenever the wizard sent the file size. The size is at most 100 MB,
+ * well inside Number's safe range.
+ */
+export function importJobForJson<T extends { sourceSizeBytes?: bigint | number | null }>(job: T): Omit<T, "sourceSizeBytes"> & { sourceSizeBytes?: number | null } {
+  if (typeof job.sourceSizeBytes !== "bigint") return job as Omit<T, "sourceSizeBytes"> & { sourceSizeBytes?: number | null };
+  return { ...job, sourceSizeBytes: Number(job.sourceSizeBytes) };
+}
+
 export type CatalogImportJobStatus =
   | "UPLOADING"
   | "QUEUED"

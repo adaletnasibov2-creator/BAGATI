@@ -4,7 +4,8 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { categoriesWithOtherLast } from "@/lib/category-order";
-import { checkImportRows, isSafeImportImageUrl } from "@/lib/product-import";
+import { checkImportRows } from "@/lib/product-import";
+import { ADMIN_IMPORT_IMAGE_ERROR, isAdminImportImageUrl } from "@/lib/catalog-import-values";
 import { prisma } from "@/lib/prisma";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { readBoundedRequestBytes } from "@/lib/request-body";
@@ -25,8 +26,12 @@ const importSchema = z.object({
 
 const slugify = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "mehsul";
 
-function safeImageForStore(storeId: string, value: string) {
-  return isSafeImportImageUrl(value) && (!value.startsWith("/") || isOwnedStoreAssetUrl(storeId, value));
+/**
+ * SELLER-UPLOAD-CHECK-1 S12: a direct https link to a .jpg/.jpeg/.png/.webp file, or this store's own upload (a Google
+ * Drive or Instagram page is not an image and showed as a broken photo). Checked inside checkImportRows (text N11).
+ */
+function adminImageForStore(storeId: string, value: string) {
+  return isAdminImportImageUrl(value, (url) => isOwnedStoreAssetUrl(storeId, url));
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ storeId: string }> }) {
@@ -65,7 +70,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const [categoryRows, brands, existing] = await Promise.all([
     prisma.category.findMany({ where: { isActive: true, OR: [{ parentId: null }, { parent: { is: { isActive: true } } }] }, select: { id: true, name: true, slug: true, parentId: true } }),
     prisma.brand.findMany({ select: { id: true, name: true } }),
-    prisma.product.findMany({ where: { storeId }, select: { id: true, sku: true } }),
+    prisma.product.findMany({ where: { storeId }, select: { id: true, sku: true, name: true } }),
   ]);
   const categories = categoriesWithOtherLast(categoryRows);
   const importCheckInput = {
@@ -75,17 +80,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     categories,
     brands,
     existing,
+    isImageUrlAllowed: (url: string) => adminImageForStore(storeId, url),
+    imageError: ADMIN_IMPORT_IMAGE_ERROR,
   } as const;
   const preliminaryRows = checkImportRows(importCheckInput);
   const candidateVariantSkus = preliminaryRows.flatMap((row) => row.product.variants.flatMap((variant) => variant.sku ? [variant.sku] : []));
   const existingVariantSkuKeys = await findExistingVariantSkuKeys(prisma, candidateVariantSkus);
-  const checked = checkImportRows({ ...importCheckInput, existingVariantSkuKeys }).map((row) => {
-    const imageUrls = [...row.product.images, ...row.product.variants.flatMap((variant) => variant.images ?? [])];
-    if (imageUrls.some((url) => !safeImageForStore(storeId, url))) {
-      return { ...row, status: "INVALID" as const, errors: [...row.errors, "Şəkil yalnız HTTPS və ya bu mağazaya aid yüklənmiş resurs olmalıdır"] };
-    }
-    return row;
-  });
+  // Product and variant image links are checked inside checkImportRows with the admin rule above.
+  const checked = checkImportRows({ ...importCheckInput, existingVariantSkuKeys });
   const validRows = checked.filter((row) => row.status !== "INVALID");
   if (action === "validate") {
     return NextResponse.json({

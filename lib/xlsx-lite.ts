@@ -305,13 +305,43 @@ export function readSheetMatrix(xml: string, strings: readonly string[]): string
   return matrix;
 }
 
-/** The first sheet as a table: the first row is the header row (trimmed); empty rows are skipped. */
-export async function readXlsxTable(buffer: ArrayBuffer): Promise<SheetTable> {
+/**
+ * SELLER-UPLOAD-CHECK-1 S6: the part name of the FIRST sheet in the workbook's tab order (xl/workbook.xml <sheets>,
+ * resolved through xl/_rels/workbook.xml.rels). The file name sheet1.xml is not always the first tab (a moved or
+ * added sheet). Falls back to xl/worksheets/sheet1.xml when the workbook parts are missing or unusual.
+ */
+export async function firstSheetPartName(buffer: ArrayBuffer): Promise<string> {
+  const fallback = "xl/worksheets/sheet1.xml";
+  const workbook = await unzipEntry(buffer, "xl/workbook.xml");
+  const rels = await unzipEntry(buffer, "xl/_rels/workbook.xml.rels");
+  if (!workbook || !rels) return fallback;
+  const sheetsStart = workbook.indexOf("<sheets");
+  const sheetTag = sheetsStart < 0 ? null : /<(?:\w+:)?sheet\s[^>]*>/.exec(workbook.slice(sheetsStart))?.[0] ?? null;
+  // attribute() compares local names, so "r:id" (any prefix) is found as "id".
+  const relationId = sheetTag ? attribute(sheetTag, "id") : null;
+  if (!relationId) return fallback;
+  for (const tag of rels.match(/<(?:\w+:)?Relationship\s[^>]*>/g) ?? []) {
+    if (attribute(tag, "Id") !== relationId) continue;
+    const target = attribute(tag, "Target");
+    if (!target) return fallback;
+    const path = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
+    return /^xl\/[A-Za-z0-9_/.-]+\.xml$/.test(path) && !path.includes("..") ? path : fallback;
+  }
+  return fallback;
+}
+
+/** The first sheet (tab order) as a matrix of cell texts, header row included, nothing trimmed or dropped. */
+export async function readXlsxMatrix(buffer: ArrayBuffer): Promise<string[][]> {
   const stringsXml = await unzipEntry(buffer, "xl/sharedStrings.xml");
-  const sheetXml = await unzipEntry(buffer, "xl/worksheets/sheet1.xml");
+  const sheetXml = await unzipEntry(buffer, await firstSheetPartName(buffer));
   if (!sheetXml) throw new XlsxReadError("Excel faylında ilk vərəq tapılmadı.");
   const strings = stringsXml ? readSharedStrings(stringsXml) : [];
-  const matrix = readSheetMatrix(sheetXml, strings);
+  return readSheetMatrix(sheetXml, strings);
+}
+
+/** The first sheet as a table: the first row is the header row (trimmed); empty rows are skipped. */
+export async function readXlsxTable(buffer: ArrayBuffer): Promise<SheetTable> {
+  const matrix = await readXlsxMatrix(buffer);
   const headers = Array.from(matrix.shift() || [], (header) => (header || "").trim());
   return { headers, rows: matrix.filter((values) => values.some(Boolean)).map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] || ""]))) };
 }
@@ -340,8 +370,15 @@ const REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationsh
  * One-sheet workbook: bold header row (frozen), column widths, optional text-format columns (so codes like
  * "00123" stay text when typed in Excel), and the given data rows. Strings are inline, numbers are numeric.
  */
-export function buildXlsxWorkbook(input: { sheetName: string; columns: XlsxColumn[]; rows: XlsxCell[][] }): Uint8Array {
-  const { sheetName, columns, rows } = input;
+export type XlsxSheetInput = { sheetName: string; columns: XlsxColumn[]; rows: XlsxCell[][] };
+
+export function buildXlsxWorkbook(input: XlsxSheetInput): Uint8Array {
+  return buildXlsxWorkbookSheets([input]);
+}
+
+/** One sheet's XML (bold frozen header row, widths, optional text-format columns). */
+function sheetXmlFor(input: XlsxSheetInput): string {
+  const { columns, rows } = input;
   // The import wizard accepts up to 50 columns; the error report adds one ("Xəta") (IMPORT-FIX-1).
   if (!columns.length || columns.length > 64) throw new Error("1..64 columns");
   const lastColumn = columnName(columns.length);
@@ -362,12 +399,24 @@ export function buildXlsxWorkbook(input: { sheetName: string; columns: XlsxColum
     return `<row r="${r}">${cells}</row>`;
   }).join("");
   const cols = columns.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${column.width}" customWidth="1"${column.text ? ' style="2"' : ""}/>`).join("");
-  const sheet = `${XML_HEAD}<worksheet xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><dimension ref="A1:${lastColumn}${rows.length + 1}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData><row r="1">${header}</row>${body}</sheetData></worksheet>`;
+  return `${XML_HEAD}<worksheet xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><dimension ref="A1:${lastColumn}${rows.length + 1}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData><row r="1">${header}</row>${body}</sheetData></worksheet>`;
+}
+
+/**
+ * A workbook with one or more sheets, in the given tab order (sheet1.xml = the first tab). SELLER-UPLOAD-CHECK-1: the
+ * import template has the data sheet first and the "Kateqoriyalar" list second.
+ */
+export function buildXlsxWorkbookSheets(sheets: readonly XlsxSheetInput[]): Uint8Array {
+  if (!sheets.length || sheets.length > 8) throw new Error("1..8 sheets");
+  const sheetXmls = sheets.map(sheetXmlFor);
   const styles = `${XML_HEAD}<styleSheet xmlns="${MAIN_NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
-  const workbook = `${XML_HEAD}<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><sheets><sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`;
-  const workbookRels = `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`;
+  const sheetEntries = sheets.map((sheet, index) => `<sheet name="${escapeXml(sheet.sheetName)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
+  const workbook = `${XML_HEAD}<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><sheets>${sheetEntries}</sheets></workbook>`;
+  const sheetRels = sheets.map((_, index) => `<Relationship Id="rId${index + 1}" Type="${REL_NS}/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join("");
+  const workbookRels = `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheetRels}<Relationship Id="rId${sheets.length + 1}" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`;
   const rootRels = `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
-  const contentTypes = `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const sheetTypes = sheets.map((_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("");
+  const contentTypes = `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheetTypes}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
   const encoder = new TextEncoder();
   return zipStore([
     { name: "[Content_Types].xml", data: encoder.encode(contentTypes) },
@@ -375,6 +424,6 @@ export function buildXlsxWorkbook(input: { sheetName: string; columns: XlsxColum
     { name: "xl/workbook.xml", data: encoder.encode(workbook) },
     { name: "xl/_rels/workbook.xml.rels", data: encoder.encode(workbookRels) },
     { name: "xl/styles.xml", data: encoder.encode(styles) },
-    { name: "xl/worksheets/sheet1.xml", data: encoder.encode(sheet) },
+    ...sheetXmls.map((sheet, index) => ({ name: `xl/worksheets/sheet${index + 1}.xml`, data: encoder.encode(sheet) })),
   ]);
 }

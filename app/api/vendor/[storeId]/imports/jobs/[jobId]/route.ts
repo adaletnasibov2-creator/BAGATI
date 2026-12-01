@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { canAccessImportJob, MAX_IMPORT_ROW_BYTES, normalizeImportSku } from "@/lib/catalog-import-jobs";
+import { canAccessImportJob, importJobForJson, MAX_IMPORT_ROW_BYTES, normalizeImportSku } from "@/lib/catalog-import-jobs";
 import { readJsonBodyLimited } from "@/lib/request-json";
 
 const db = prisma;
@@ -232,5 +232,5 @@ export async function PATCH(
   if (result.error === "NOT_FOUND") return NextResponse.json({ error: "İdxal işi tapılmadı" }, { status: 404 });
   if (result.error === "DUPLICATE_REPLACEMENT_SKU") return NextResponse.json({ error: "Düzəldilmiş sətirlərdə məhsul kodu təkrarlanır" }, { status: 409 });
   if (result.error) return NextResponse.json({ error: "Bu statusda əməliyyatı yerinə yetirmək mümkün deyil", code: result.error }, { status: 409 });
-  return NextResponse.json({ job: result.job });
+  return NextResponse.json({ job: importJobForJson(result.job) });
 }

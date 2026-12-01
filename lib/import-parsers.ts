@@ -71,6 +71,29 @@ export function detectDelimiter(text: string): string {
  * Ölçü "M" or 15" keeps its quote characters instead of swallowing the rest of the line.
  */
 export function parseDelimited(text: string, forcedDelimiter?: string): ParsedImport {
+  const matrix = parseDelimitedMatrix(text, forcedDelimiter);
+  const headers = (matrix.shift() ?? []).map((header) => header.trim());
+  const rows = matrix
+    .filter((values) => values.some((cell) => cell.trim()))
+    .map((values) => {
+      const obj: Record<string, string> = {};
+      headers.forEach((header, index) => {
+        obj[header] = (values[index] ?? "").trim();
+      });
+      return obj;
+    });
+
+  if (!headers.length || !rows.length) {
+    throw new ImportParseError("Faylda başlıq və ən azı bir məhsul sətri tapılmadı.");
+  }
+  return { headers, rows };
+}
+
+/**
+ * SELLER-UPLOAD-CHECK-1: the same parse as parseDelimited, as a raw matrix (header row first, nothing trimmed or
+ * dropped), so the catalog import can judge columns whose header is empty before rows become objects.
+ */
+export function parseDelimitedMatrix(text: string, forcedDelimiter?: string): string[][] {
   const clean = stripBom(text);
   const delimiter = forcedDelimiter ?? detectDelimiter(clean);
   const matrix: string[][] = [];
@@ -112,22 +135,7 @@ export function parseDelimited(text: string, forcedDelimiter?: string): ParsedIm
     row.push(value);
     matrix.push(row);
   }
-
-  const headers = (matrix.shift() ?? []).map((header) => header.trim());
-  const rows = matrix
-    .filter((values) => values.some((cell) => cell.trim()))
-    .map((values) => {
-      const obj: Record<string, string> = {};
-      headers.forEach((header, index) => {
-        obj[header] = (values[index] ?? "").trim();
-      });
-      return obj;
-    });
-
-  if (!headers.length || !rows.length) {
-    throw new ImportParseError("Faylda başlıq və ən azı bir məhsul sətri tapılmadı.");
-  }
-  return { headers, rows };
+  return matrix;
 }
 
 /** JSON: accept a bare array or { products: [...] }; coerce scalar cells to strings. */

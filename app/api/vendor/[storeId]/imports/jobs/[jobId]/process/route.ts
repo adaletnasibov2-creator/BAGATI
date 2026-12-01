@@ -6,6 +6,7 @@ import {
   applyImportOutcomes,
   duplicateImportRowNumbers,
   finalImportJobStatus,
+  importJobForJson,
   normalizeImportSku,
   shouldSkipExistingImportProduct,
   type CatalogImportMode,
@@ -18,6 +19,7 @@ import {
   withImportPersistenceSavepoint,
 } from "@/lib/catalog-import-persistence";
 import { checkImportRows, isSafeImportImageUrl, parseImportVariants, type ImportMode } from "@/lib/product-import";
+import { SELLER_IMPORT_IMAGE_ERROR } from "@/lib/catalog-import-values";
 import { categoriesWithOtherLast } from "@/lib/category-order";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
@@ -139,6 +141,7 @@ export async function POST(
         existing: existing.map((product) => ({ ...product, inventory: product.inventory[0] ?? null })),
         existingVariantSkuKeys,
         isImageUrlAllowed: (url) => isSafeImportImageUrl(url) && isOwnedStoreAssetUrl(access.storeId, url),
+        imageError: SELLER_IMPORT_IMAGE_ERROR,
       }).map((row, index) => {
         row.index = rows[index].rowNumber;
         if (duplicateRows.has(rows[index].rowNumber)) {
@@ -253,7 +256,7 @@ export async function POST(
     if (result.error === "NOT_FOUND") return NextResponse.json({ error: "İdxal işi tapılmadı" }, { status: 404 });
     if (result.error === "INVALID_STATE") return NextResponse.json({ error: "İdxal işi emala hazır deyil" }, { status: 409 });
     invalidatePublicCategoryCache();
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, job: importJobForJson(result.job) });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     if (error instanceof EntitlementError) return entitlementErrorResponse(error);

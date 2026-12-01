@@ -30,10 +30,11 @@ const rows = [
 
 test("1: sellers are told images come from the ZIP archive or this store's uploads; the admin import keeps its sentence", () => {
   const source = wizard();
-  assert.match(source, /\{jobUrl \? "Şəkilləri aşağıdakı ZIP arxivi ilə əlavə edin\. Cədvəldəki şəkil sütununa yalnız bu mağazaya artıq yüklənmiş şəkillərin ünvanlarını yazmaq olar; başqa saytlardakı şəkil linkləri qəbul edilmir\." : "Şəkil ünvanları HTTPS ilə başlamalıdır\."\}/);
-  // The seller flow (jobUrl) accepts only store-owned image URLs; the admin route accepts any https URL.
+  // SELLER-UPLOAD-CHECK-1 S12: the admin sentence is now the approved N11 (direct image-file links only).
+  assert.match(source, /\{jobUrl \? "Şəkilləri aşağıdakı ZIP arxivi ilə əlavə edin\. Cədvəldəki şəkil sütununa yalnız bu mağazaya artıq yüklənmiş şəkillərin ünvanlarını yazmaq olar; başqa saytlardakı şəkil linkləri qəbul edilmir\." : ADMIN_IMPORT_IMAGE_ERROR\}/);
+  // The seller flow (jobUrl) accepts only store-owned image URLs; the admin route accepts direct image-file https links.
   assert.match(read("app/api/vendor/[storeId]/imports/jobs/[jobId]/process/route.ts"), /isImageUrlAllowed: \(url\) => isSafeImportImageUrl\(url\) && isOwnedStoreAssetUrl\(access\.storeId, url\)/);
-  assert.match(read("app/api/admin/stores/[storeId]/imports/route.ts"), /return isSafeImportImageUrl\(value\) && \(!value\.startsWith\("\/"\) \|\| isOwnedStoreAssetUrl\(storeId, value\)\);/);
+  assert.match(read("app/api/admin/stores/[storeId]/imports/route.ts"), /isAdminImportImageUrl\(value, \(url\) => isOwnedStoreAssetUrl\(storeId, url\)\)/);
 });
 
 // ---------------------------------------------------------------- 2. warnings amber, errors red

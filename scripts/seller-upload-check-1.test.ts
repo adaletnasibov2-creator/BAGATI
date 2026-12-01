@@ -240,7 +240,7 @@ test("S3: the categories route is read-only, for signed-in sellers and admins, a
   assert.match(source, /export async function GET\(\)/);
   assert.doesNotMatch(source, /export async function (POST|PUT|PATCH|DELETE)/);
   assert.doesNotMatch(source, /\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(|\$executeRaw|\$queryRaw|\$transaction/);
-  assert.match(source, /const user = await requireRole\("VENDOR", "ADMIN"\);\n  if \(!user\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);/);
+  assert.match(source, /const user = await requireRole\("VENDOR", "ADMIN"\);\r?\n  if \(!user\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);/);
   assert.match(source, /where: \{ isActive: true, OR: \[\{ parentId: null \}, \{ parent: \{ is: \{ isActive: true \} \} \}\] \}/);
   assert.match(source, /select: \{ id: true, name: true, parentId: true \}/);
   assert.match(source, /"Cache-Control": "private, no-store"/);
@@ -496,7 +496,9 @@ function visibleTexts(source: string, jsx: boolean): Set<string> {
 const placeholders = (text: string) => text.replace(/\{[^}]*\}/g, "{}");
 
 test("no other new visible text: every new literal is an approved text (N1-N14) or already existed in the repo", () => {
-  const approved = Object.values(APPROVED).map(placeholders);
+  // Texts approved in later tasks for the same files (pinned in their own tests): IMPORT-STEP2-SIMPLE-1 T1-T3.
+  const LATER = ["Sütunlar avtomatik seçildi. Davam etmək üçün “Yoxla və önbaxış” düyməsini basın.", "Sütunları dəyiş", "Sütunları gizlət"];
+  const approved = [...Object.values(APPROVED), ...LATER].map(placeholders);
   const unexpected: string[] = [];
   const seenNew = new Set<string>();
   for (const path of FILES) {

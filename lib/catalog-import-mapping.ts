@@ -79,6 +79,20 @@ export function duplicateMappedColumn(mapping: Readonly<Record<string, string>>)
   return null;
 }
 
+/**
+ * IMPORT-STEP2-SIMPLE-1: true when every chosen column is the file's own copy of that field's template header (case
+ * and spaces ignored, the same comparison as the guess's first pass), no column is chosen twice, and name, price and
+ * category are chosen. Optional fields may be left out. The wizard then shows the column step collapsed.
+ */
+export function mappingIsExact(headers: readonly string[], mapping: Readonly<Record<string, string>>): boolean {
+  if (!mapping.name || !mapping.price || !mapping.category) return false;
+  if (duplicateMappedColumn(mapping)) return false;
+  return IMPORT_FIELD_KEYS.every((key) => {
+    const column = mapping[key];
+    return !column || (headers.includes(column) && normalised(column) === normalised(IMPORT_FIELD_HEADERS[key]));
+  });
+}
+
 /** True when the automatic choice found no field at all (the first row is probably not the header row; text N9). */
 export function nothingGuessed(mapping: Readonly<Record<string, string>>): boolean {
   return IMPORT_FIELD_KEYS.every((key) => !mapping[key]);

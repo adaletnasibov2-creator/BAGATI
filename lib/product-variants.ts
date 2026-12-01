@@ -86,6 +86,19 @@ export function cartVariantKey(productId: string, variantId: string | null) {
   return `${productId}\u0000${variantId ?? ""}`;
 }
 
+/**
+ * The base price and manual discount a variant line uses (VARIANT-CHECK-1 B1):
+ * - a variant with its OWN price uses only its OWN discount (none when empty): the product's discount is a fixed price
+ *   for the product's base price and does not fit another base price;
+ * - a variant without its own price uses the product price and (its own discount, else) the product discount, as the
+ *   existing hint of the seller form (components/vendor-variant-matrix-editor.tsx) says.
+ * Used by the price (page, cart, order) and by the publication check, so all of them follow one rule.
+ */
+export function variantPriceInputs<T>(productPrice: T, productDiscountPrice: T | null, variant?: { price: T | null; discountPrice: T | null } | null): { price: T; discountPrice: T | null } {
+  if (variant && variant.price !== null && variant.price !== undefined) return { price: variant.price, discountPrice: variant.discountPrice ?? null };
+  return { price: productPrice, discountPrice: variant?.discountPrice ?? productDiscountPrice };
+}
+
 export function calculateVariantEffectivePrice(input: {
   productPrice: Prisma.Decimal.Value;
   productDiscountPrice: Prisma.Decimal.Value | null;
@@ -94,8 +107,7 @@ export function calculateVariantEffectivePrice(input: {
   storeId: string;
   now?: Date;
 }) {
-  const price = input.variant?.price ?? input.productPrice;
-  const discountPrice = input.variant?.discountPrice ?? input.productDiscountPrice;
+  const { price, discountPrice } = variantPriceInputs(input.productPrice, input.productDiscountPrice, input.variant);
   return calculateEffectivePrice(price, discountPrice, productPromotions(input.promotions ?? [], input.storeId), input.now);
 }
 

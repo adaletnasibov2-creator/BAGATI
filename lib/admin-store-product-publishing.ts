@@ -129,7 +129,10 @@ export function getProductPublicationBlockers(product: DraftProductCandidate): s
       if (variantPrice === null) {
         blockers.push(`${variant.name} variantının qiyməti etibarlı, müsbət məbləğ olmalıdır.`);
       }
-      const variantDiscount = variant.discountPrice === null ? discount : validPrice(variant.discountPrice);
+      // VARIANT-CHECK-1 B1: the same rule as the price (variantPriceInputs): a variant with its own price inherits no
+      // product discount; without its own price it keeps the product discount.
+      const inherited = variant.price === null ? discount : null;
+      const variantDiscount = variant.discountPrice === null ? inherited : validPrice(variant.discountPrice);
       if (variant.discountPrice !== null && variantDiscount === null) {
         blockers.push(`${variant.name} variantının endirimli qiyməti etibarlı deyil.`);
       } else if (variantDiscount !== null && (variantPrice === null || variantDiscount >= variantPrice)) {

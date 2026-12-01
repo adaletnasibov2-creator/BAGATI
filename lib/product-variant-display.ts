@@ -1,6 +1,7 @@
 /**
  * SELLER-VARIANTS-1 (task 4 of release-output/seller-variants-audit-1-report.md): pure helpers for the customer product
- * page option groups and gallery (components/product-variant-purchase.tsx). Behaviour only, no texts.
+ * page option groups and gallery (components/product-variant-purchase.tsx). Behaviour only; one owner-approved text
+ * (VARIANT-CHECK-1 V2, variantFromPriceText).
  *  - Option groups come from ACTIVE variants (values that only exist on switched-off variants are not shown). A product
  *    with no active variant at all keeps today's behaviour (all variants).
  *  - Groups are ordered colour keys first, then size keys, then the rest in stored order (JSON key order from the
@@ -13,8 +14,11 @@ import { isColourKey, isSizeKey } from "@/lib/variant-matrix";
 export type DisplayVariant = { id: string; name: string; options: Record<string, unknown>; isActive: boolean; images: string[] };
 export type DisplayAxis = { name: string; values: string[] };
 
-/** The legacy name-only axis ("Seçim") reads the variant name, as before. */
-export const variantValueOf = (variant: DisplayVariant, axis: string) => axis === "Seçim" && !Object.keys(variant.options || {}).length ? variant.name : String(variant.options?.[axis] ?? "");
+/**
+ * The legacy name-only axis ("Seçim") reads the variant name, as before.
+ * VARIANT-CHECK-1 B4: option values are trimmed, like the chips (variantAxes), so a stored "M " matches the "M" chip.
+ */
+export const variantValueOf = (variant: DisplayVariant, axis: string) => axis === "Seçim" && !Object.keys(variant.options || {}).length ? variant.name : String(variant.options?.[axis] ?? "").trim();
 
 const axisRank = (name: string) => (isColourKey(name) ? 0 : isSizeKey(name) ? 1 : 2);
 
@@ -134,6 +138,20 @@ export function chooseOption(input: { variants: StockVariant[]; axes: DisplayAxi
   const matching = (variant: StockVariant) => axes.every((group) => !next[group.name] || variantValueOf(variant, group.name) === next[group.name]);
   for (const other of axes) if (other.name !== axis && next[other.name] && !variants.some((variant) => variant.isActive && variant.available > 0 && matching(variant))) next[other.name] = "";
   return next;
+}
+
+/** VARIANT-CHECK-1 F6 (owner-approved text V2): the lowest price, in the page's price format ("25.00"). */
+export const variantFromPriceText = (price: string) => `${price} ₼-dan`;
+
+/**
+ * VARIANT-CHECK-1 F6: before the buyer has made a complete choice, the lowest shown price of the ACTIVE in-stock
+ * variants, but only when their shown prices differ (otherwise null and the page keeps today's price line).
+ */
+export function variantFromPrice(variants: Array<StockVariant & { unitPrice: string }>, complete: boolean): string | null {
+  if (complete) return null;
+  const sellable = variants.filter((variant) => variant.isActive && variant.available > 0);
+  if (new Set(sellable.map((variant) => Number(variant.unitPrice))).size < 2) return null;
+  return sellable.reduce((lowest, variant) => (Number(variant.unitPrice) < Number(lowest.unitPrice) ? variant : lowest)).unitPrice;
 }
 
 /**

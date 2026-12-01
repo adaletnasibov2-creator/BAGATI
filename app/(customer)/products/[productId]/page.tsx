@@ -86,7 +86,10 @@ const getPublicProductRecord = cache((productId: string) =>
         },
       },
       category: { select: { name: true, slug: true, isActive: true, parent: { select: { name: true, slug: true, isActive: true } } } },
-      variants: { include: { inventory: true } },
+      // VARIANT-CHECK-1 B2/B3: only ACTIVE variants reach the page (a switched-off variant cannot be bought: the cart and
+      // the order refuse it), in a stable order. A product whose variants are all switched off is a simple product here,
+      // exactly as the cart and the order already treat it (lib/product-variants.ts resolveVariantInventory).
+      variants: { where: { isActive: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { inventory: true } },
       inventory: true,
       promotionProducts: { include: { promotion: true } },
       reviews: {

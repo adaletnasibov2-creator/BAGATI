@@ -108,6 +108,29 @@ function parseNumber(raw: string): number {
   return Number(raw.replace(/\s/g, "").replace(",", "."));
 }
 
+/** VARIANT-CHECK-1 B5 (owner-approved text V1): every variant of one product must have the same option names. */
+export const VARIANT_SAME_OPTION_KEYS_ERROR = "Bütün variantlarda eyni parametrlər olmalıdır.";
+
+/**
+ * VARIANT-CHECK-1 B4: option names and text values without surrounding spaces (the product page shows and matches
+ * trimmed values). If trimming would merge two names (the same word with and without a trailing space), the options are returned unchanged so the
+ * existing duplicate check refuses the row instead of silently dropping one value.
+ */
+function trimmedOptions(options: Record<string, unknown>): Record<string, unknown> {
+  const entries = new Map<string, unknown>();
+  for (const [key, value] of Object.entries(options)) {
+    const name = key.trim();
+    if (entries.has(name)) return options;
+    entries.set(name, typeof value === "string" ? value.trim() : value);
+  }
+  return Object.fromEntries(entries);
+}
+
+/** The option names of one variant, for the same-names check (trimmed, order-independent). */
+function optionNamesKey(options: Record<string, unknown>): string {
+  return Object.keys(options).map((key) => key.trim()).sort().join("\u0000");
+}
+
 /** Parse a variants cell (JSON string) into normalized variant drafts. */
 export function parseImportVariants(raw: string): { variants: ImportVariant[]; error: string | null } {
   const trimmed = raw.trim();
@@ -127,7 +150,7 @@ export function parseImportVariants(raw: string): { variants: ImportVariant[]; e
     const record = entry as Record<string, unknown>;
     if (!isWellFormedSku(record.sku)) return { variants: [], error: "Variant məhsul kodu yanlışdır" };
     const options = record.options && typeof record.options === "object" && !Array.isArray(record.options)
-      ? (record.options as Record<string, unknown>)
+      ? trimmedOptions(record.options as Record<string, unknown>)
       : {};
     variants.push({
       name: String(record.name ?? "").trim(),
@@ -260,6 +283,8 @@ export function checkImportRows(input: {
           errors.push("Eyni variant kombinasiyası təkrarlanıb");
         }
       }
+      // VARIANT-CHECK-1 B5: variants with different option names cannot all be chosen on the product page.
+      if (new Set(variants.map((variant) => optionNamesKey(variant.options))).size > 1) errors.push(VARIANT_SAME_OPTION_KEYS_ERROR);
     }
     if (images.length > 12 || images.some((url) => url.length > 500)) {
       errors.push("Məhsul üçün maksimum 12 və 500 simvoldan qısa şəkil ünvanı qəbul edilir");

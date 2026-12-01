@@ -123,7 +123,10 @@ export async function handlePublishStoreDrafts(storeId: string, deps: PublishDra
     if (outcome.kind === "NOT_FOUND") return NextResponse.json({ error: "Mağaza tapılmadı" }, { status: 404 });
     if (outcome.products.published.length) deps.onPublished();
     return NextResponse.json({ products: outcome.products });
-  } catch {
+  } catch (error) {
+    // PUBLISH-REHEARSAL-1 (P2): one log line so a timeout or database failure is visible. Store id and error name
+    // only (never the message, which can contain data).
+    console.error(JSON.stringify({ event: "admin_store_publish_drafts_failed", storeId, error: error instanceof Error ? error.name : typeof error }));
     return NextResponse.json({ error: "Qaralama məhsulları yoxlamaq mümkün olmadı." }, { status: 500 });
   }
 }

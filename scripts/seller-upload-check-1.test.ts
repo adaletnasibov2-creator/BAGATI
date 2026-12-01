@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildImportErrorReport } from "../lib/catalog-import-wizard";
+import { importJobForJson } from "../lib/catalog-import-jobs";
 import { catalogTableFromMatrix, EMPTY_HEADER_WITH_DATA_MESSAGE, HEADER_ROW_MESSAGE, LEGACY_XLS_MESSAGE, parseCatalogCsv, readCatalogImportFile } from "../lib/catalog-import-file";
 import { duplicateColumnMessage, duplicateMappedColumn, guessImportMapping, IMPORT_FIELD_KEYS, nothingGuessed } from "../lib/catalog-import-mapping";
 import {
@@ -449,6 +450,19 @@ test("seller job: only chosen fields are sent (the job route refuses an empty co
   const chosen = Object.fromEntries(Object.entries(mapping).filter(([, column]) => column));
   assert.deepEqual(chosen, { name: "Məhsul adı", sku: "Məhsul kodu", price: "Qiymət", category: "Kateqoriya" });
   assert.ok(Object.values(mapping).includes(""), "without the filter the request would carry empty values");
+});
+
+test("seller job routes answer JSON even with the BigInt file size (500 'serialize a BigInt' before); found in the browser check", () => {
+  const job = { id: "j1", status: "QUEUED", sourceSizeBytes: BigInt(5610) };
+  assert.throws(() => JSON.stringify(job), /BigInt/);
+  assert.equal(JSON.stringify(importJobForJson(job)), '{"id":"j1","status":"QUEUED","sourceSizeBytes":5610}');
+  assert.equal(JSON.stringify(importJobForJson({ id: "j2", sourceSizeBytes: null })), '{"id":"j2","sourceSizeBytes":null}');
+  assert.match(read("prisma/schema.prisma"), /sourceSizeBytes BigInt\?/);
+  assert.match(read("app/api/vendor/[storeId]/imports/jobs/[jobId]/route.ts"), /return NextResponse\.json\(\{ job: importJobForJson\(result\.job\) \}\);/);
+  assert.match(read("app/api/vendor/[storeId]/imports/jobs/[jobId]/process/route.ts"), /return NextResponse\.json\(\{ \.\.\.result, job: importJobForJson\(result\.job\) \}\);/);
+  // The other job responses never carry the full row: GET selects fields without the size; the list and create
+  // routes select fields; the rows route answers counts only.
+  assert.doesNotMatch(read("app/api/vendor/[storeId]/imports/jobs/[jobId]/route.ts").split("export async function PATCH")[0], /sourceSizeBytes/);
 });
 
 /** Changed and new files of this task. */

@@ -6,6 +6,7 @@ import {
   applyImportOutcomes,
   duplicateImportRowNumbers,
   finalImportJobStatus,
+  importJobForJson,
   normalizeImportSku,
   shouldSkipExistingImportProduct,
   type CatalogImportMode,
@@ -255,7 +256,7 @@ export async function POST(
     if (result.error === "NOT_FOUND") return NextResponse.json({ error: "İdxal işi tapılmadı" }, { status: 404 });
     if (result.error === "INVALID_STATE") return NextResponse.json({ error: "İdxal işi emala hazır deyil" }, { status: 409 });
     invalidatePublicCategoryCache();
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, job: importJobForJson(result.job) });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     if (error instanceof EntitlementError) return entitlementErrorResponse(error);

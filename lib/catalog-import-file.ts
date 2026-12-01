@@ -10,10 +10,44 @@
  * "ə" is lost as "?" and ı ş ğ ö ü ç İ become U+FFFD when read as UTF-8. Such text is refused with a clear
  * message instead of importing broken names.
  */
-import { detectDelimiter, ImportParseError, parseDelimited, stripBom } from "@/lib/import-parsers";
-import { readXlsxTable, type SheetTable } from "@/lib/xlsx-lite";
+import { detectDelimiter, parseDelimitedMatrix, stripBom } from "@/lib/import-parsers";
+import { readXlsxMatrix, type SheetTable } from "@/lib/xlsx-lite";
 
 export const LEGACY_ENCODING_MESSAGE = "Fayldakı hərflər düzgün oxunmadı (ə, ı, ş kimi hərflər pozulub). Excel-də faylı \"CSV UTF-8\" formatında saxlayın və ya Excel (.xlsx) şablonundan istifadə edin.";
+/** SELLER-UPLOAD-CHECK-1 N8: a column without a header that holds data. */
+export const EMPTY_HEADER_WITH_DATA_MESSAGE = "Başlığı boş olan sütunda məlumat var. Birinci sətirdə həmin sütuna ad yazın.";
+/** SELLER-UPLOAD-CHECK-1 N14: the old binary Excel format. */
+export const LEGACY_XLS_MESSAGE = "Köhnə Excel (.xls) faylı oxunmur. Faylı Excel-də “.xlsx” formatında saxlayın.";
+
+/**
+ * SELLER-UPLOAD-CHECK-1 S7: the import table from a raw matrix (header row first). A column whose header is empty is
+ * dropped when it holds no data (Excel writes formatted empty cells), and refused with N8 when it does. Rows whose
+ * cells are all empty are dropped. `trim` keeps each format's previous cell handling (CSV trimmed, XLSX as read).
+ */
+export function catalogTableFromMatrix(matrix: readonly string[][], trim: boolean): SheetTable {
+  if (!matrix.length) return { headers: [], rows: [] };
+  const headerRow = matrix[0].map((header) => (header || "").trim());
+  const data = matrix.slice(1).filter((values) => values.some((cell) => (cell || "").trim()));
+  const width = Math.max(headerRow.length, ...data.map((values) => values.length));
+  const kept: number[] = [];
+  for (let column = 0; column < width; column++) {
+    const header = headerRow[column] ?? "";
+    if (header) { kept.push(column); continue; }
+    if (data.some((values) => (values[column] || "").trim())) throw new Error(EMPTY_HEADER_WITH_DATA_MESSAGE);
+  }
+  const headers = kept.map((column) => headerRow[column]);
+  const rows = data.map((values) => Object.fromEntries(kept.map((column) => {
+    const cell = values[column] ?? "";
+    return [headerRow[column], trim ? cell.trim() : cell];
+  })));
+  return { headers, rows };
+}
+
+/** The OLE2 signature of an old binary .xls file (D0 CF 11 E0 A1 B1 1A E1). */
+function isLegacyXls(bytes: Uint8Array): boolean {
+  const signature = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  return bytes.length >= signature.length && signature.every((byte, index) => bytes[index] === byte);
+}
 
 /** Typical UTF-8 text that was read as Windows-1252/1254 and saved again ("É™" for ə, "Ä±" for ı, "ÅŸ" for ş …). */
 const MOJIBAKE = /É™|Ä[±°Ÿž]|Å[Ÿž]|Ã[¶¼§‡–œ]/;
@@ -37,19 +71,23 @@ export function splitSepLine(text: string): { delimiter: string | null; body: st
 /** CSV / TSV text -> table. Empty input gives an empty table (the wizard shows its own message). */
 export function parseCatalogCsv(text: string): SheetTable {
   const { delimiter, body } = splitSepLine(stripBom(text));
-  let table: SheetTable;
-  try {
-    table = parseDelimited(body, delimiter ?? detectDelimiter(body));
-  } catch (error) {
-    if (error instanceof ImportParseError) table = { headers: [], rows: [] };
-    else throw error;
-  }
-  if (looksLikeLegacyEncoding(text, table.headers)) throw new Error(LEGACY_ENCODING_MESSAGE);
-  return table;
+  const matrix = parseDelimitedMatrix(body, delimiter ?? detectDelimiter(body));
+  // The encoding check first: a broken file must get the encoding text, not a column message.
+  if (looksLikeLegacyEncoding(text, (matrix[0] ?? []).map((header) => header.trim()))) throw new Error(LEGACY_ENCODING_MESSAGE);
+  const table = catalogTableFromMatrix(matrix, true);
+  // As before: without a header row and at least one data row the wizard shows its own message.
+  return table.headers.length && table.rows.length ? table : { headers: [], rows: [] };
 }
 
-/** The wizard's file reader: .xlsx through the XLSX reader, anything else as CSV text. */
+/**
+ * The wizard's file reader: .xlsx through the XLSX reader (first sheet in tab order), an old .xls refused (N14),
+ * anything else as CSV text (UTF-8, like File.text()).
+ */
 export async function readCatalogImportFile(file: { name: string; text(): Promise<string>; arrayBuffer(): Promise<ArrayBuffer> }): Promise<SheetTable & { format: "csv" | "xlsx" }> {
-  if (file.name.toLowerCase().endsWith(".xlsx")) return { ...(await readXlsxTable(await file.arrayBuffer())), format: "xlsx" };
-  return { ...parseCatalogCsv(await file.text()), format: "csv" };
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".xlsx")) return { ...catalogTableFromMatrix(await readXlsxMatrix(await file.arrayBuffer()), false), format: "xlsx" };
+  if (name.endsWith(".xls")) throw new Error(LEGACY_XLS_MESSAGE);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (isLegacyXls(bytes)) throw new Error(LEGACY_XLS_MESSAGE);
+  return { ...parseCatalogCsv(new TextDecoder().decode(bytes)), format: "csv" };
 }

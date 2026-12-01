@@ -241,7 +241,8 @@ test("readCatalogImportFile picks the reader by extension and reports the format
   const xlsx = await readCatalogImportFile({ name: "Şablon.XLSX", text: async () => { throw new Error("not text"); }, arrayBuffer: async () => bufferOf(xlsxBytes) });
   assert.equal(xlsx.format, "xlsx");
   assert.deepEqual(xlsx.rows, [expectedSampleRow]);
-  const csv = await readCatalogImportFile({ name: "mehsullar.csv", text: async () => buildCatalogTemplateCsv(), arrayBuffer: async () => { throw new Error("not binary"); } });
+  // SELLER-UPLOAD-CHECK-1 S11/N14: a CSV is now read as bytes (UTF-8, like File.text()) so a renamed old .xls is recognised.
+  const csv = await readCatalogImportFile({ name: "mehsullar.csv", text: async () => { throw new Error("not text"); }, arrayBuffer: async () => bufferOf(new TextEncoder().encode(buildCatalogTemplateCsv())) });
   assert.equal(csv.format, "csv");
   assert.deepEqual(csv.rows, [expectedSampleRow]);
 });

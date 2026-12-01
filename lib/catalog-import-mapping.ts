@@ -1,0 +1,85 @@
+/**
+ * SELLER-UPLOAD-CHECK-1 S2: the import wizard's automatic column choice, and the "same column twice" check (text N3).
+ * Pure (no React), shared by the seller and the admin wizard (components/vendor-import.tsx).
+ *
+ * Before, each field took the FIRST header matching a loose pattern (`/name|məhsul|ad/` …), so with the seller's own
+ * header order "Məhsul kodu, Məhsul adı, Endirimli qiymət, Qiymət" the name became the code column and the price the
+ * discount column, and one column could fill two fields. Now:
+ *   1. a header equal to the template's header (case and spaces ignored) wins;
+ *   2. otherwise the header's WORDS decide, in a fixed field order (code, discount and stock warning before name, price
+ *      and stock), with exclusions (a "kod" header is never the name, an "endirim" header never the price);
+ *   3. a header is never pre-selected for two fields.
+ */
+import { CATALOG_TEMPLATE_HEADERS } from "@/lib/catalog-import-template";
+
+export const IMPORT_FIELD_KEYS = ["name", "sku", "description", "price", "discountPrice", "category", "brand", "quantity", "lowStockThreshold", "images"] as const;
+export type ImportFieldKey = (typeof IMPORT_FIELD_KEYS)[number];
+
+/** The template header of each field (same order as CATALOG_TEMPLATE_HEADERS); also the wizard's field labels. */
+export const IMPORT_FIELD_HEADERS = Object.fromEntries(IMPORT_FIELD_KEYS.map((key, index) => [key, CATALOG_TEMPLATE_HEADERS[index]])) as Record<ImportFieldKey, string>;
+
+/** N3 */
+export const duplicateColumnMessage = (column: string) => `Eyni sütun iki sahə üçün seçilib: ${column}. Hər sahəyə ayrı sütun seçin.`;
+
+const normalised = (value: string) => value.trim().normalize("NFKC").toLocaleLowerCase("az-AZ").replace(/\s+/g, " ");
+const words = (header: string) => new Set(normalised(header).split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+const any = (set: Set<string>, list: readonly string[]) => list.some((word) => set.has(word));
+
+const CODE = ["sku", "kod", "kodu", "artikul", "barkod", "code"];
+const DISCOUNT = ["endirim", "endirimli", "discount", "sale"];
+const THRESHOLD = ["xəbərdarlıq", "xəbərdarlığı", "hədd", "həddi", "threshold", "minimum"];
+const PRICE = ["qiymət", "qiyməti", "price"];
+const BRAND = ["brend", "brendi", "brand", "marka"];
+const CATEGORY = ["kateqoriya", "kateqoriyası", "category", "bölmə"];
+const NAME = ["ad", "adı", "name", "title", "başlıq"];
+const PRODUCT = ["məhsul", "məhsulun", "product"];
+const STOCK = ["stok", "anbar", "miqdar", "miqdarı", "qalıq", "qalığı", "say", "quantity", "stock", "qty"];
+const DESCRIPTION = ["təsvir", "təsviri", "açıqlama", "description"];
+const IMAGES = ["şəkil", "şəkli", "şəkillər", "şəkilləri", "foto", "image", "images", "photo", "photos"];
+
+/** Word rules per field, in the order they claim headers. */
+const RULES: ReadonlyArray<[ImportFieldKey, (w: Set<string>) => boolean]> = [
+  ["sku", (w) => any(w, CODE)],
+  ["discountPrice", (w) => any(w, DISCOUNT)],
+  ["lowStockThreshold", (w) => any(w, THRESHOLD)],
+  ["price", (w) => any(w, PRICE) && !any(w, DISCOUNT)],
+  ["category", (w) => any(w, CATEGORY)],
+  ["brand", (w) => any(w, BRAND)],
+  ["name", (w) => (any(w, NAME) || (any(w, PRODUCT) && w.size === 1)) && !any(w, [...CODE, ...BRAND, ...CATEGORY, ...PRICE, ...DESCRIPTION, ...IMAGES])],
+  ["quantity", (w) => any(w, STOCK) && !any(w, THRESHOLD)],
+  ["description", (w) => any(w, DESCRIPTION)],
+  ["images", (w) => any(w, IMAGES)],
+];
+
+/** The automatic choice: field -> header ("" = not chosen). Every header is used at most once. */
+export function guessImportMapping(headers: readonly string[]): Record<ImportFieldKey, string> {
+  const mapping = Object.fromEntries(IMPORT_FIELD_KEYS.map((key) => [key, ""])) as Record<ImportFieldKey, string>;
+  const used = new Set<string>();
+  for (const key of IMPORT_FIELD_KEYS) {
+    const exact = headers.find((header) => !used.has(header) && normalised(header) === normalised(IMPORT_FIELD_HEADERS[key]));
+    if (exact) { mapping[key] = exact; used.add(exact); }
+  }
+  for (const [key, rule] of RULES) {
+    if (mapping[key]) continue;
+    const header = headers.find((candidate) => !used.has(candidate) && candidate.trim() && rule(words(candidate)));
+    if (header) { mapping[key] = header; used.add(header); }
+  }
+  return mapping;
+}
+
+/** The first column chosen for two or more fields, or null. */
+export function duplicateMappedColumn(mapping: Readonly<Record<string, string>>): string | null {
+  const seen = new Set<string>();
+  for (const key of IMPORT_FIELD_KEYS) {
+    const column = mapping[key];
+    if (!column) continue;
+    if (seen.has(column)) return column;
+    seen.add(column);
+  }
+  return null;
+}
+
+/** True when the automatic choice found no field at all (the first row is probably not the header row; text N9). */
+export function nothingGuessed(mapping: Readonly<Record<string, string>>): boolean {
+  return IMPORT_FIELD_KEYS.every((key) => !mapping[key]);
+}

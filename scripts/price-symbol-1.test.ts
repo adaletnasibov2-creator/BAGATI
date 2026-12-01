@@ -89,7 +89,9 @@ test("no 'AZN' display text left in customer and seller screens (only the listed
     if (!hits) continue;
     assert.ok(allowed[path], `${path}: AZN shown as text`);
     assert.match(source, allowed[path], path);
-    assert.equal(hits, path === "components/vendor-import.tsx" ? 2 : 1, path);
+    // SELLER-UPLOAD-CHECK-1 N9 (approved) names the template column "Qiymət (AZN)" as an example header: a third column-name use.
+    if (path === "components/vendor-import.tsx") assert.match(source, /headerRowHint: "Birinci sətirdə sütun adları olmalıdır \(məsələn “Məhsulun adı”, “Qiymət \(AZN\)”\)/);
+    assert.equal(hits, path === "components/vendor-import.tsx" ? 3 : 1, path);
   }
 });
 

@@ -53,7 +53,9 @@ export default function AdminStoreReviewActions(props: Props) {
     finally { setBusy(false); }
   }
   const input = "w-full rounded-control border border-line-strong bg-white px-3.5 py-2.5 text-sm";
-  const actions = props.status === "PENDING_REVIEW" ? ["approve", "reject", "suspend"] as const : props.status === "ACTIVE" ? ["approve", "suspend"] as const : props.status === "SUSPENDED" ? ["reactivate"] as const : [];
+  // ADMIN-ACTIONS-FIX-1 (F2): on an ACTIVE store "Təsdiqlə" is offered only for the legal re-review (the seller changed
+  // legal details, legalInfoApproved=false). Visibility of an approved store is changed with the visibility buttons.
+  const actions = props.status === "PENDING_REVIEW" ? ["approve", "reject", "suspend"] as const : props.status === "ACTIVE" ? (props.legalInfoApproved ? ["suspend"] as const : ["approve", "suspend"] as const) : props.status === "SUSPENDED" ? ["reactivate"] as const : [];
   return <section className="mt-5 rounded-card border border-line bg-white p-5">{dialog}
     <h2 className="font-semibold text-fg">Satıcı məlumatları və admin qərarı</h2>
     <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2"><dt className="text-fg-secondary">Satıcı növü</dt><dd>{props.sellerType === "INDIVIDUAL_ENTREPRENEUR" ? "Fərdi sahibkar" : props.sellerType === "REGISTERED_COMPANY" ? "Qeydiyyatdan keçmiş şirkət" : "Seçilməyib"}</dd><dt className="text-fg-secondary">Hüquqi ad</dt><dd>{props.legalName || "Daxil edilməyib"}</dd><dt className="text-fg-secondary">VÖEN</dt><dd>{props.voen || "Daxil edilməyib"}</dd><dt className="text-fg-secondary">Hüquqi ünvan</dt><dd>{props.legalAddress || "Daxil edilməyib"}</dd><dt className="text-fg-secondary">Hüquqi məlumatların admin yoxlaması</dt><dd>{props.legalInfoApproved ? "Təsdiqlənib" : "Təsdiqlənməyib"}</dd></dl>

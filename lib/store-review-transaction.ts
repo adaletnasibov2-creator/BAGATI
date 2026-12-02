@@ -59,6 +59,9 @@ export async function runStoreReviewTransaction(tx: Prisma.TransactionClient, in
     input.reason,
   );
   if (!decision.ok) return { kind: "INVALID_DECISION" as const, error: decision.error, missing };
+  // ADMIN-ACTIONS-FIX-1 (F2): an ACTIVE store whose legal details are already approved has nothing to approve; the
+  // route answers with its existing "Bu statusda seçilmiş qərar mümkün deyil." (the button is not offered either).
+  if (input.action === "approve" && store.status === "ACTIVE" && store.legalInfoApproved) return { kind: "INVALID_DECISION" as const, error: "INVALID_STATUS" as const, missing };
   const existingGrant = complimentaryFromRows(store.complimentaryEntitlements);
   if (freeGrant && existingGrant) return { kind: "ALREADY_GRANTED" as const };
   // The requested free grant counts for the blockers below; its row is written only after the
@@ -66,9 +69,14 @@ export async function runStoreReviewTransaction(tx: Prisma.TransactionClient, in
   const complimentary = freeGrant ? { tier: freeGrant.tier, endsAt: freeGrantEndsAt } : existingGrant;
 
   const activating = input.action === "approve" || input.action === "reactivate";
+  // ADMIN-ACTIONS-FIX-1 (F2): approving a store that is ALREADY ACTIVE (the legal re-review after the seller changed
+  // legal details) never turns its public visibility on: an admin's "İctimai görünürlüyü deaktiv et" stays in force and
+  // the existing blocker text tells why sale stays closed. A new approval (PENDING_REVIEW) or a reactivation still
+  // opens the store when nothing blocks it, exactly as before.
+  const keepsVisibility = input.action === "approve" && store.status === "ACTIVE";
   const candidateState = activating ? {
     status: decision.update.status,
-    isActive: true,
+    isActive: keepsVisibility ? store.isActive : true,
     legalInfoApproved: decision.update.legalInfoApproved,
     adminManaged: store.adminManaged,
     vendorActive: store.vendor.user.isActive,

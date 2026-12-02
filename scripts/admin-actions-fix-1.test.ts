@@ -125,3 +125,21 @@ test("F1: the admin never changes his own account, and only CUSTOMER / VENDOR ac
   assert.match(route, /if \(outcome\.kind === "SELF"\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);/);
   assert.match(route, /if \(outcome\.kind === "NOT_FOUND"\) return NextResponse\.json\(\{ error: "Qeyd tapılmadı" \}, \{ status: 404 \}\);/);
 });
+
+// ---- F2 ----------------------------------------------------------------------------------------------------------
+test("F2: 'Təsdiqlə' is offered on an ACTIVE store only for the legal re-review; the server refuses it otherwise", () => {
+  const ui = read("components/admin-store-review-actions.tsx");
+  assert.match(ui, /props\.status === "ACTIVE" \? \(props\.legalInfoApproved \? \["suspend"\] as const : \["approve", "suspend"\] as const\)/);
+  const tx = read("lib/store-review-transaction.ts");
+  assert.match(tx, /if \(input\.action === "approve" && store\.status === "ACTIVE" && store\.legalInfoApproved\) return \{ kind: "INVALID_DECISION" as const, error: "INVALID_STATUS" as const, missing \};/);
+  // The refusal reuses the route's existing answer for INVALID_STATUS.
+  assert.ok(atBase("app/api/admin/stores/[storeId]/review/route.ts").includes('"Bu statusda seçilmiş qərar mümkün deyil."'));
+});
+
+test("F2: approving an already ACTIVE store keeps its visibility (a hidden store stays hidden); new approvals still open", () => {
+  const tx = read("lib/store-review-transaction.ts");
+  assert.match(tx, /const keepsVisibility = input\.action === "approve" && store\.status === "ACTIVE";/);
+  assert.match(tx, /isActive: keepsVisibility \? store\.isActive : true,/);
+  // A hidden store then gets the existing blocker text (no new words) and no drafts are published.
+  assert.ok(atBase("lib/admin-store-product-publishing.ts").includes('"Mağazanın ictimai görünürlüyü aktiv deyil."'));
+});

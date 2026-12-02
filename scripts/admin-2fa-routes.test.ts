@@ -167,6 +167,8 @@ test("every session revocation path writes an audit entry (regression: forced en
   assert.match(activate, /revokeOtherOwnSessions\(actor\.userId, null, "2fa-enrolled"\)/);
   assert.doesNotMatch(activate, /revokeUserSessions\(/, "the unaudited helper is not used directly");
   const sessions = read("lib/admin-sessions.ts");
-  assert.match(sessions, /export async function revokeOtherOwnSessions[\s\S]*?revokeUserSessions\(userId, currentSessionId\);[\s\S]*?action: "ADMIN_SESSIONS_REVOKED"/);
+  // ADMIN-ACTIONS-FIX-1 (F14): the same revoke (revokeUserSessions' where-clause) and its audit row in one transaction.
+  assert.match(sessions, /export async function revokeOtherOwnSessions[\s\S]*?return prisma\.\$transaction\(async \(tx\) => \{[\s\S]*?tx\.authSession\.updateMany\(\{\s*where: \{ userId, revokedAt: null, \.\.\.\(currentSessionId \? \{ id: \{ not: currentSessionId \} \} : \{\}\) \},[\s\S]*?tx\.auditLog\.create\(\{ data: \{ actorId: userId, action: "ADMIN_SESSIONS_REVOKED"/);
+  assert.match(read("lib/auth.ts"), /where: \{ userId, revokedAt: null, \.\.\.\(keepSessionId \? \{ id: \{ not: keepSessionId \} \} : \{\}\) \},/, "same rows as revokeUserSessions");
   assert.match(read("lib/admin-2fa.ts"), /"ADMIN_2FA_DISABLED", \{ method: factor\.method, revokedOtherSessions: revoked\.count \}/);
 });

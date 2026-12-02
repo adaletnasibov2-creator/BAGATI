@@ -336,3 +336,19 @@ test("F6: about / privacy / terms (code texts) cannot be saved or restored at a 
   }
   assert.match(read("app/admin/_sections/page-editor.tsx"), /if \(!isEditableContentPageSlug\(slug\)\) notFound\(\);/);
 });
+
+// ---- F14 ---------------------------------------------------------------------------------------------------------
+test("F14: every admin session revoke and its audit row are written in ONE transaction", () => {
+  const sessions = read("lib/admin-sessions.ts");
+  const single = sessions.slice(sessions.indexOf("export async function revokeOwnSession"), sessions.indexOf("export async function revokeOtherOwnSessions"));
+  const others = sessions.slice(sessions.indexOf("export async function revokeOtherOwnSessions"));
+  for (const [name, body, action] of [["single", single, "ADMIN_SESSION_REVOKED"], ["others", others, "ADMIN_SESSIONS_REVOKED"]] as const) {
+    const opens = body.indexOf("prisma.$transaction(async (tx) => {");
+    assert.ok(opens > 0, `${name}: transaction`);
+    assert.ok(body.indexOf("tx.authSession.updateMany(") > opens, `${name}: revoke on the transaction client`);
+    assert.ok(body.indexOf(`tx.auditLog.create({ data: { actorId: userId, action: "${action}"`) > body.indexOf("tx.authSession.updateMany("), `${name}: audit after the revoke, same transaction`);
+    assert.doesNotMatch(body, /prisma\.(authSession|auditLog)\./, `${name}: nothing outside the transaction`);
+  }
+  // The 2FA activation keeps using the audited helper (now transactional).
+  assert.match(read("app/api/admin/2fa/activate/route.ts"), /revokeOtherOwnSessions\(actor\.userId, null, "2fa-enrolled"\)/);
+});

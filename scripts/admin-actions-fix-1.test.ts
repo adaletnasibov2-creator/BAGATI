@@ -320,3 +320,19 @@ test("F12: the unreachable second 'subscriptions' PATCH branch is gone; the stor
   assert.match(read("app/admin/_sections/shared.tsx"), /if\(resource==="stores"\)return <AdminStoreActivationAction storeId=\{id\} status=\{status\} isActive=\{isActive\} legalInfoApproved=\{legalInfoApproved\}\/>;/);
   assert.match(read("app/admin/_sections/store-detail.tsx"), /<StatusForm resource="stores" id=\{store\.id\} status=\{store\.status\} options=\{storeStatuses\} isActive=\{store\.isActive\} legalInfoApproved=\{store\.legalInfoApproved\}\/>/);
 });
+
+// ---- F6 ----------------------------------------------------------------------------------------------------------
+test("F6: about / privacy / terms (code texts) cannot be saved or restored at a direct URL; help still can", async () => {
+  const { CODE_LEGAL_PAGE_SLUGS, CONTENT_PAGE_SLUGS, isEditableContentPageSlug } = await import("../lib/content-pages");
+  assert.deepEqual([...CODE_LEGAL_PAGE_SLUGS].sort(), ["about", "privacy", "terms"]);
+  assert.deepEqual(CONTENT_PAGE_SLUGS.filter((slug) => isEditableContentPageSlug(slug)), ["help"]);
+  assert.equal(isEditableContentPageSlug("seller-terms"), false);
+  // The same three the admin list already hides.
+  assert.match(read("app/admin/_sections/pages.tsx"), /STATIC_LEGAL_PAGE_SLUGS: readonly string\[\] = \["about", "privacy", "terms"\];/);
+  for (const file of ["app/api/admin/pages/[slug]/route.ts", "app/api/admin/pages/[slug]/restore/route.ts"]) {
+    assert.match(read(file), /if \(!isEditableContentPageSlug\(slug\)\) return NextResponse\.json\(\{ error: "Səhifə tapılmadı" \}, \{ status: 404, headers \}\);/, file);
+    assert.doesNotMatch(read(file), /isContentPageSlug\(/, `${file}: no other slug gate`);
+    assert.ok(atBase(file).includes('"Səhifə tapılmadı"'), `${file}: existing text`);
+  }
+  assert.match(read("app/admin/_sections/page-editor.tsx"), /if \(!isEditableContentPageSlug\(slug\)\) notFound\(\);/);
+});

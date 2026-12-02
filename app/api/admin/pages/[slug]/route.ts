@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { csrfRejection } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
 import { readJsonBodyLimited } from "@/lib/request-json";
-import { contentPageSaveSchema, isContentPageSlug } from "@/lib/content-pages";
+import { contentPageSaveSchema, isEditableContentPageSlug } from "@/lib/content-pages";
 import { ContentPageError, saveContentPage } from "@/lib/content-pages-admin";
 import { logSecurityOperationFailure } from "@/lib/security-logging";
 
@@ -19,7 +19,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ slug
   const admin = await requireRole("ADMIN");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403, headers });
   const { slug } = await params;
-  if (!isContentPageSlug(slug)) return NextResponse.json({ error: "Səhifə tapılmadı" }, { status: 404, headers });
+  // ADMIN-ACTIONS-FIX-1 (F6): about / privacy / terms come from the site's code; a save is refused like an unknown page.
+  if (!isEditableContentPageSlug(slug)) return NextResponse.json({ error: "Səhifə tapılmadı" }, { status: 404, headers });
   const body = await readJsonBodyLimited(request, CONTENT_PAGE_BODY_BYTES);
   if (!body.ok) return NextResponse.json({ error: "Sorğu məlumatı yanlışdır" }, { status: body.status, headers });
   const parsed = contentPageSaveSchema.safeParse(body.value);

@@ -6,12 +6,13 @@ import { PageHeader } from "@/components/admin-ui/page-header";
 import { buttonClass } from "@/components/admin-ui/styles";
 import AdminContentPageEditor from "@/components/admin-content-page-editor";
 import { loadContentPageEditor } from "@/lib/content-pages-admin";
-import { isContentPageSlug } from "@/lib/content-pages";
+import { isEditableContentPageSlug } from "@/lib/content-pages";
 import { type SectionContext } from "./shared";
 
 export async function renderPageEditor({ parts, shell }: SectionContext) {
   const slug = parts[1];
-  if (!isContentPageSlug(slug)) notFound();
+  // ADMIN-ACTIONS-FIX-1 (F6): about / privacy / terms are code texts (not listed on /admin/pages); no editor for them.
+  if (!isEditableContentPageSlug(slug)) notFound();
   const data = await loadContentPageEditor(prisma, slug);
   return shell(<>
     <PageHeader

@@ -73,7 +73,7 @@ const CASES = [
   { name: "user activate", run: (db: AuditedWriteDb) => setUserActiveAudited(db, "admin-1", "user-1", true), ops: ["user.updateMany", "user.findFirst", "auditLog.create"], audit: { actorId: "admin-1", action: "USER_ACTIVATE", entityType: "User", entityId: "user-1", metadata: { previousIsActive: false, nextIsActive: true, sessionsRevoked: 0 } } },
   { name: "brand rename", run: (db: AuditedWriteDb) => renameBrandAudited(db, "admin-1", "brand-1", "Yeni ad"), ops: ["brand.update", "auditLog.create"], audit: { actorId: "admin-1", action: "UPDATE", entityType: "Brand", entityId: "brand-1" } },
   { name: "city change", run: (db: AuditedWriteDb) => updateCityAudited(db, "admin-1", "city-1", "city-1", { isActive: false }), ops: ["city.update", "auditLog.create"], audit: { actorId: "admin-1", action: "UPDATE", entityType: "City", entityId: "city-1" } },
-  { name: "ticket status", run: (db: AuditedWriteDb) => setTicketStatusAudited(db, "admin-1", "ticket-1", "RESOLVED"), ops: ["supportTicket.update", "auditLog.create"], audit: { actorId: "admin-1", action: "TICKET_RESOLVED", entityType: "SupportTicket", entityId: "ticket-1" } },
+  { name: "ticket status", run: (db: AuditedWriteDb) => setTicketStatusAudited(db, "admin-1", "ticket-1", "RESOLVED"), ops: ["supportTicket.updateMany", "supportTicket.findUnique", "auditLog.create"], audit: { actorId: "admin-1", action: "TICKET_RESOLVED", entityType: "SupportTicket", entityId: "ticket-1" } },
 ] as const;
 
 test("(a) change and audit row are written in one transaction, with the same action names as before", async () => {

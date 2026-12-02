@@ -45,6 +45,51 @@ const patchErrors: Record<string, [number, string]> = {
   STOCK_BELOW_RESERVED: [422, "Stok rezerv edilmiş saydan aşağı ola bilməz"],
 };
 
+/** ADMIN-ACTIONS-FIX-1 (F8): what an admin product edit can change, read before and after the save. */
+export const PRODUCT_EDIT_SNAPSHOT_SELECT = {
+  name: true, description: true, sku: true, price: true, discountPrice: true, categoryId: true, brandId: true, images: true,
+  inventory: { select: { variantId: true, quantity: true, lowStockThreshold: true } },
+  variants: {
+    select: {
+      id: true, name: true, sku: true, price: true, discountPrice: true, isActive: true, options: true, images: true,
+      inventory: { select: { variantId: true, quantity: true, lowStockThreshold: true } },
+    },
+  },
+} as const;
+
+type SnapshotInventory = { variantId: string | null; quantity: number; lowStockThreshold: number };
+type ProductEditSnapshot = {
+  name?: unknown; description?: unknown; sku?: unknown; price?: unknown; discountPrice?: unknown; categoryId?: unknown; brandId?: unknown; images?: unknown;
+  inventory?: SnapshotInventory[];
+  variants?: Array<{ id: string; name?: unknown; sku?: unknown; price?: unknown; discountPrice?: unknown; isActive: boolean; options?: unknown; images?: unknown; inventory?: SnapshotInventory[] }>;
+};
+
+const money = (value: unknown) => (value === null || value === undefined ? null : Number(value).toFixed(2));
+const stock = (rows: SnapshotInventory[] | undefined) => {
+  const own = (rows ?? []).find((row) => row.variantId === null || row.variantId === undefined);
+  return own ? { quantity: own.quantity, lowStockThreshold: own.lowStockThreshold } : null;
+};
+const variantsKey = (snapshot: ProductEditSnapshot) => JSON.stringify([...(snapshot.variants ?? [])].sort((a, b) => a.id.localeCompare(b.id)).map((variant) => [
+  variant.id, variant.name ?? null, variant.sku ?? null, money(variant.price), money(variant.discountPrice), variant.isActive, variant.options ?? null, variant.images ?? null,
+  (variant.inventory ?? []).map((row) => [row.quantity, row.lowStockThreshold]),
+]));
+
+/**
+ * The submitted fields whose stored value differs between the two snapshots. `variantsEnabled` follows the variant
+ * list; `quantity` / `lowStockThreshold` compare the product's own stock row; money is compared to the cent.
+ */
+export function changedProductEditFields(before: ProductEditSnapshot, after: ProductEditSnapshot | null, submitted: string[]): string[] {
+  if (!after) return submitted;
+  const compare: Record<string, (snapshot: ProductEditSnapshot) => unknown> = {
+    name: (s) => s.name ?? null, description: (s) => s.description ?? null, sku: (s) => s.sku ?? null,
+    price: (s) => money(s.price), discountPrice: (s) => money(s.discountPrice),
+    categoryId: (s) => s.categoryId ?? null, brandId: (s) => s.brandId ?? null, images: (s) => JSON.stringify(s.images ?? []),
+    quantity: (s) => stock(s.inventory)?.quantity ?? null, lowStockThreshold: (s) => stock(s.inventory)?.lowStockThreshold ?? null,
+    variants: variantsKey, variantsEnabled: variantsKey,
+  };
+  return submitted.filter((field) => !compare[field] || compare[field](before) !== compare[field](after));
+}
+
 export async function handleAdminProductUpdate(productId: string, deps: AdminProductUpdateDeps): Promise<Response> {
   const admin = await deps.requireAdmin();
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
@@ -55,7 +100,7 @@ export async function handleAdminProductUpdate(productId: string, deps: AdminPro
   const body = read.body;
   const parsed = adminProductPatchSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Məhsul məlumatlarını yoxlayın", details: parsed.error.flatten() }, { status: 422 });
-  const product = await deps.db.product.findUnique({ where: { id: productId }, select: { id: true, storeId: true, status: true, categoryId: true, variants: { select: { id: true, isActive: true } } } });
+  const product = await deps.db.product.findUnique({ where: { id: productId }, select: { id: true, storeId: true, status: true, ...PRODUCT_EDIT_SNAPSHOT_SELECT, variants: PRODUCT_EDIT_SNAPSHOT_SELECT.variants } });
   if (!product) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
 
   const { categoryParentId: _categoryParentId, ...values } = parsed.data;
@@ -87,6 +132,9 @@ export async function handleAdminProductUpdate(productId: string, deps: AdminPro
       const blockers = await activeProductBlockersAfterEdit(tx as never, product.id);
       if (blockers.length) throw new AdminActiveProductBlockedError(blockers);
       const after: Array<{ id: string; isActive: boolean }> = saved.variants;
+      // ADMIN-ACTIONS-FIX-1 (F8): the audit lists only the fields whose stored value really changed (was: every field
+      // the form sent). Same snapshot before and after the save, inside the same transaction.
+      const afterSnapshot = await tx.product.findUnique({ where: { id: product.id }, select: PRODUCT_EDIT_SNAPSHOT_SELECT });
       await tx.auditLog.create({
         data: {
           actorId: admin.id,
@@ -95,7 +143,7 @@ export async function handleAdminProductUpdate(productId: string, deps: AdminPro
           entityId: product.id,
           metadata: {
             storeId: product.storeId,
-            changedFields: Object.keys(values),
+            changedFields: changedProductEditFields(product, afterSnapshot, Object.keys(values)),
             variantCount: values.variants?.length ?? 0,
             variantsAdded: after.filter((variant) => !product.variants.some((old: { id: string }) => old.id === variant.id)).length,
             variantsSwitchedOff: after.filter((variant) => activeBefore.has(variant.id) && !variant.isActive).length,

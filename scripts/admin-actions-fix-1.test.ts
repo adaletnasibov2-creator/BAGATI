@@ -172,3 +172,49 @@ test("F3: a grant, a conversation, a block, an inquiry or an import job keeps th
   // The detail page leaves only when the store is really gone; an archive keeps the page and its message.
   assert.match(read("components/admin-store-archive-action.tsx"), /if \(action === "delete" && redirectToList && result\.deleted\) router\.replace\("\/admin\/stores"\);/);
 });
+
+// ---- F8 ----------------------------------------------------------------------------------------------------------
+test("F8: support status: the same status writes nothing and no audit; a new one writes and audits once", async () => {
+  const { setTicketStatusAudited } = await import("../lib/admin-audited-writes");
+  const ticketDb = (status: string | null) => {
+    const ops: string[] = [];
+    const tx = {
+      supportTicket: {
+        updateMany: async ({ where, data }: { where: { status: { not: string } }; data: { status: string } }) => { ops.push("updateMany"); if (status === null || status === data.status || where.status.not !== data.status) return { count: 0 }; status = data.status; return { count: 1 }; },
+        findUnique: async () => { ops.push("findUnique"); return status === null ? null : { id: "t-1", status }; },
+      },
+      auditLog: { create: async () => { ops.push("audit"); return {}; } },
+    };
+    return { db: { $transaction: async (run: (client: unknown) => Promise<unknown>) => run(tx) } as unknown as AuditedWriteDb, ops };
+  };
+  const same = ticketDb("OPEN");
+  assert.deepEqual(await setTicketStatusAudited(same.db, "admin-1", "t-1", "OPEN"), { kind: "UNCHANGED", item: { id: "t-1", status: "OPEN" } });
+  assert.deepEqual(same.ops, ["updateMany", "findUnique"]);
+  const next = ticketDb("OPEN");
+  assert.deepEqual(await setTicketStatusAudited(next.db, "admin-1", "t-1", "RESOLVED"), { kind: "UPDATED", item: { id: "t-1", status: "RESOLVED" } });
+  assert.deepEqual(next.ops, ["updateMany", "findUnique", "audit"]);
+  assert.deepEqual(await setTicketStatusAudited(ticketDb(null).db, "admin-1", "t-1", "RESOLVED"), { kind: "NOT_FOUND" });
+  assert.match(read("app/api/admin/[...resource]/route.ts"), /const outcome = await setTicketStatusAudited\(db, admin\.id, id, parsed\.data\.status\);\s*if \(outcome\.kind === "NOT_FOUND"\) return NextResponse\.json\(\{ error: "Qeyd tapılmadı" \}, \{ status: 404 \}\);/);
+});
+
+test("F8: product status: saving the current status returns before any write or audit row", () => {
+  const route = read("app/api/admin/[...resource]/route.ts");
+  const unchanged = route.indexOf('if (current.status === parsed.data.status) return { kind: "UNCHANGED" as const, item: { id: current.id, status: current.status } };');
+  assert.ok(unchanged > 0, "unchanged guard");
+  assert.ok(unchanged < route.indexOf("const changed = await tx.product.updateMany({ where: { id, storeId: current.storeId, status: current.status }"), "before the write");
+  assert.ok(unchanged < route.indexOf("action: `PRODUCT_${parsed.data.status}`"), "before the audit row");
+  assert.match(route, /if \(outcome\.kind === "UNCHANGED"\) return NextResponse\.json\(\{ item: outcome\.item, changed: false \}\);/);
+});
+
+test("F8: the product edit audit lists only the fields whose stored value changed", async () => {
+  const { changedProductEditFields } = await import("../lib/admin-product-update");
+  const before = { name: "Köynək", description: null, sku: "k-1", price: "19.90", discountPrice: null, categoryId: "c1", brandId: null, images: ["/a.jpg"], inventory: [{ variantId: null, quantity: 5, lowStockThreshold: 5 }], variants: [] };
+  const all = ["name", "description", "sku", "price", "discountPrice", "categoryId", "brandId", "images", "quantity", "lowStockThreshold", "variantsEnabled", "variants"];
+  assert.deepEqual(changedProductEditFields(before, { ...before }, all), [], "nothing changed -> no field listed");
+  assert.deepEqual(changedProductEditFields(before, { ...before, price: 19.9 }, all), [], "19.90 and 19.9 are the same price");
+  assert.deepEqual(changedProductEditFields(before, { ...before, price: "21.00", inventory: [{ variantId: null, quantity: 7, lowStockThreshold: 5 }] }, all), ["price", "quantity"]);
+  const withVariant = { ...before, variants: [{ id: "v1", name: "S", sku: "k-1-s", price: null, discountPrice: null, isActive: true, options: { Ölçü: "S" }, images: [], inventory: [{ variantId: "v1", quantity: 2, lowStockThreshold: 5 }] }] };
+  assert.deepEqual(changedProductEditFields(before, withVariant, all), ["variantsEnabled", "variants"]);
+  assert.deepEqual(changedProductEditFields(withVariant, { ...withVariant, variants: [{ ...withVariant.variants[0], inventory: [{ variantId: "v1", quantity: 3, lowStockThreshold: 5 }] }] }, all), ["variantsEnabled", "variants"], "variant stock change");
+  assert.match(read("lib/admin-product-update.ts"), /changedFields: changedProductEditFields\(product, afterSnapshot, Object\.keys\(values\)\),/);
+});

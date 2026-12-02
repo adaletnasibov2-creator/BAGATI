@@ -17,7 +17,10 @@ export type AuditedWriteTx = {
   authSession: { updateMany(args: { where: { userId: string; revokedAt: null }; data: { revokedAt: Date } }): Promise<{ count: number }> };
   brand: { update(args: { where: { id: string }; data: { name: string } }): Promise<unknown> };
   city: { update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown> };
-  supportTicket: { update(args: { where: { id: string }; data: { status: string } }): Promise<unknown> };
+  supportTicket: {
+    updateMany(args: { where: { id: string; status: { not: string } }; data: { status: string } }): Promise<{ count: number }>;
+    findUnique(args: { where: { id: string }; select: { id: true; status: true } }): Promise<{ id: string; status: string } | null>;
+  };
 };
 export type AuditedWriteDb = { $transaction<T>(run: (tx: AuditedWriteTx) => Promise<T>): Promise<T> };
 
@@ -67,11 +70,19 @@ export function updateCityAudited(db: AuditedWriteDb, adminId: string, cityId: s
   });
 }
 
-/** Support ticket status (audit TICKET_<STATUS> on SupportTicket). */
-export function setTicketStatusAudited(db: AuditedWriteDb, adminId: string, ticketId: string, status: string) {
+export type TicketStatusOutcome = { kind: "UPDATED" | "UNCHANGED"; item: { id: string; status: string } } | { kind: "NOT_FOUND" };
+
+/**
+ * Support ticket status (audit TICKET_<STATUS> on SupportTicket).
+ * ADMIN-ACTIONS-FIX-1 (F8): compare-and-set; saving the status the ticket already has writes nothing and no audit row.
+ */
+export function setTicketStatusAudited(db: AuditedWriteDb, adminId: string, ticketId: string, status: string): Promise<TicketStatusOutcome> {
   return db.$transaction(async (tx) => {
-    const item = await tx.supportTicket.update({ where: { id: ticketId }, data: { status } });
+    const changed = await tx.supportTicket.updateMany({ where: { id: ticketId, status: { not: status } }, data: { status } });
+    const item = await tx.supportTicket.findUnique({ where: { id: ticketId }, select: { id: true, status: true } });
+    if (!item) return { kind: "NOT_FOUND" as const };
+    if (!changed.count) return { kind: "UNCHANGED" as const, item };
     await tx.auditLog.create({ data: { actorId: adminId, action: `TICKET_${status}`, entityType: "SupportTicket", entityId: ticketId } });
-    return item;
+    return { kind: "UPDATED" as const, item };
   });
 }

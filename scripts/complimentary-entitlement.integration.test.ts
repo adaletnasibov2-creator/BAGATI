@@ -43,7 +43,9 @@ test("free-selling grants: path (1) unchanged, path (2) publishes, SQL and JS ag
     catch { return t.skip("NOT VERIFIED: verify database on 127.0.0.1:5433 is unreachable"); }
     assert.ok(where[0]?.db.includes("verify"), "connected database name must contain \"verify\"");
     assert.equal(Number(where[0]?.port), 5433, "connected server port must be 5433");
-    const columns = await prisma.$queryRaw<Array<{ column_name: string }>>`SELECT column_name FROM information_schema.columns WHERE table_name = 'StoreComplimentaryEntitlement' AND column_name IN ('tier', 'endsAt')`;
+    // ADMIN-ACTIONS-FIX-1: only the connected schema counts (with several migrated schemas the old check saw 4+ rows and
+    // skipped as if the migrations were missing).
+    const columns = await prisma.$queryRaw<Array<{ column_name: string }>>`SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'StoreComplimentaryEntitlement' AND column_name IN ('tier', 'endsAt')`;
     if (columns.length !== 2) return t.skip("NOT VERIFIED: verify database lacks StoreComplimentaryEntitlement.tier/endsAt (migrations 20261109010000 and 20261112010000 not applied)");
 
     const { runStoreReviewTransaction } = await import("../lib/store-review-transaction");

@@ -59,11 +59,12 @@ export async function runStoreReviewTransaction(tx: Prisma.TransactionClient, in
     input.reason,
   );
   if (!decision.ok) return { kind: "INVALID_DECISION" as const, error: decision.error, missing };
-  // ADMIN-ACTIONS-FIX-1 (F2): an ACTIVE store whose legal details are already approved has nothing to approve; the
-  // route answers with its existing "Bu statusda seçilmiş qərar mümkün deyil." (the button is not offered either).
-  if (input.action === "approve" && store.status === "ACTIVE" && store.legalInfoApproved) return { kind: "INVALID_DECISION" as const, error: "INVALID_STATUS" as const, missing };
   const existingGrant = complimentaryFromRows(store.complimentaryEntitlements);
   if (freeGrant && existingGrant) return { kind: "ALREADY_GRANTED" as const };
+  // ADMIN-ACTIONS-FIX-1 (F2): an ACTIVE store whose legal details are already approved has nothing to approve; the
+  // route answers with its existing "Bu statusda seçilmiş qərar mümkün deyil." (the button is not offered either).
+  // After the grant check, so a second free grant keeps its own, more precise answer.
+  if (input.action === "approve" && store.status === "ACTIVE" && store.legalInfoApproved) return { kind: "INVALID_DECISION" as const, error: "INVALID_STATUS" as const, missing };
   // The requested free grant counts for the blockers below; its row is written only after the
   // store update succeeds, so a conflict leaves no grant behind.
   const complimentary = freeGrant ? { tier: freeGrant.tier, endsAt: freeGrantEndsAt } : existingGrant;

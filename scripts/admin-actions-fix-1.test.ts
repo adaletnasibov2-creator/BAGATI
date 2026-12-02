@@ -218,3 +218,75 @@ test("F8: the product edit audit lists only the fields whose stored value change
   assert.deepEqual(changedProductEditFields(withVariant, { ...withVariant, variants: [{ ...withVariant.variants[0], inventory: [{ variantId: "v1", quantity: 3, lowStockThreshold: 5 }] }] }, all), ["variantsEnabled", "variants"], "variant stock change");
   assert.match(read("lib/admin-product-update.ts"), /changedFields: changedProductEditFields\(product, afterSnapshot, Object\.keys\(values\)\),/);
 });
+
+// ---- F9 ----------------------------------------------------------------------------------------------------------
+async function homepagePngRequest() {
+  const { default: sharp } = await import("sharp");
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: { r: 10, g: 120, b: 90 } } }).png().toBuffer();
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array(png)], "banner.png", { type: "image/png" }));
+  return new Request("http://localhost/api/admin/homepage/assets", { method: "POST", body: form });
+}
+function homepageHarness(options: { allow?: boolean; failAudit?: boolean; admin?: boolean } = {}) {
+  const saved: string[] = [], deleted: string[] = [], audits: unknown[] = [];
+  const deps = {
+    requireAdmin: async () => (options.admin === false ? null : { id: "admin-1" }),
+    csrf: () => null,
+    allow: () => options.allow !== false,
+    namespace: "homepage",
+    storage: () => ({
+      save: async (namespace: string) => { const key = `${namespace}/0f3c2a1b-1111-4222-8333-444455556666.png`; saved.push(key); return { key, url: `/uploads/${key}` }; },
+      delete: async (_namespace: string, key: string) => { deleted.push(key); },
+    }) as never,
+    audit: async (data: unknown) => { if (options.failAudit) throw new Error("audit failed"); audits.push(data); },
+    withSlot: <T>(work: () => Promise<T>) => work(),
+  };
+  return { deps, saved, deleted, audits };
+}
+
+test("F9: a homepage / logo / category upload writes ONE audit row (key, type, size; no content)", async () => {
+  const { handleAdminHomepageAssetUpload } = await import("../lib/admin-homepage-assets");
+  const h = homepageHarness();
+  const response = await handleAdminHomepageAssetUpload(await homepagePngRequest(), h.deps);
+  assert.equal(response.status, 201);
+  assert.equal(h.saved.length, 1);
+  assert.equal(h.audits.length, 1);
+  const audit = h.audits[0] as { metadata: { sizeBytes: number } };
+  assert.deepEqual({ ...audit, metadata: { ...audit.metadata, sizeBytes: typeof audit.metadata.sizeBytes } }, {
+    actorId: "admin-1", action: "ADMIN_HOMEPAGE_ASSET_UPLOAD", entityType: "SiteAsset", entityId: "homepage",
+    metadata: { key: "homepage/0f3c2a1b-1111-4222-8333-444455556666.png", fileType: "png", sizeBytes: "number" },
+  });
+});
+
+test("F9: no stored file without its audit row; the rate limit answers before reading the file; admins only", async () => {
+  const { handleAdminHomepageAssetUpload } = await import("../lib/admin-homepage-assets");
+  const broken = homepageHarness({ failAudit: true });
+  const failed = await handleAdminHomepageAssetUpload(await homepagePngRequest(), broken.deps);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(broken.deleted, broken.saved, "the stored file is removed again");
+  const limited = homepageHarness({ allow: false });
+  assert.equal((await handleAdminHomepageAssetUpload(await homepagePngRequest(), limited.deps)).status, 429);
+  assert.deepEqual(limited.saved, []);
+  const guest = homepageHarness({ admin: false });
+  assert.equal((await handleAdminHomepageAssetUpload(await homepagePngRequest(), guest.deps)).status, 403);
+  assert.deepEqual(guest.saved, []);
+  const route = read("app/api/admin/homepage/assets/route.ts");
+  assert.match(route, /allow: \(adminId\) => allowAdminRequest\("admin-homepage-assets", adminId, request\.headers, ADMIN_HOMEPAGE_ASSETS_RATE_LIMIT\),/);
+  assert.match(route, /audit: async \(data\) => \{ await prisma\.auditLog\.create\(\{ data \}\); \},/);
+});
+
+test("F9: the upload code moved unchanged (same checks and the route's existing texts)", () => {
+  const before = atBase("app/api/admin/homepage/assets/route.ts");
+  const lib = read("lib/admin-homepage-assets.ts");
+  for (const line of [
+    'if (error instanceof Error && error.message === "BODY_TOO_LARGE") return NextResponse.json({ error: "Şəkil 5 MB-dan kiçik olmalıdır" }, { status: 413 });',
+    'if (!(file instanceof File)) return NextResponse.json({ error: "Yükləmək üçün şəkil seçin" }, { status: 400 });',
+    'if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return NextResponse.json({ error: "Yalnız JPEG, PNG və WebP şəkilləri qəbul edilir" }, { status: 415 });',
+    'if (!validated) return NextResponse.json({ error: "Fayl etibarlı JPEG, PNG və ya WebP şəkli deyil" }, { status: 415 });',
+    '? "Şəkil yaddaşı sazlanmayıb. Davamlı S3 yaddaşı və server tərəfində etimadnamələr konfiqurasiya edilməlidir."',
+    ': "Şəkil yadda saxlanıla bilmədi";',
+  ]) {
+    assert.ok(before.includes(line), `base: ${line}`);
+    assert.ok(lib.includes(line), `lib: ${line}`);
+  }
+});

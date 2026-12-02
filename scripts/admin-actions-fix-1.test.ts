@@ -143,3 +143,32 @@ test("F2: approving an already ACTIVE store keeps its visibility (a hidden store
   // A hidden store then gets the existing blocker text (no new words) and no drafts are published.
   assert.ok(atBase("lib/admin-store-product-publishing.ts").includes('"Mağazanın ictimai görünürlüyü aktiv deyil."'));
 });
+
+// ---- F3 ----------------------------------------------------------------------------------------------------------
+test("F3: every Store relation that would block (Restrict) or silently lose history (Cascade) is a deletion blocker", () => {
+  const schema = read("prisma/schema.prisma");
+  const storeModel = /model Store \{([\s\S]*?)\n\}/.exec(schema)![1];
+  const models = new Set([...schema.matchAll(/^model (\w+) \{/gm)].map((m) => m[1]));
+  // Rows that point AT the store (back-relations); fields the store itself points to (vendor, city, ...) carry `fields:`.
+  const relations = [...storeModel.matchAll(/^\s+(\w+)\s+([A-Z]\w*)(\[\]|\?)?([^\n]*)$/gm)].filter((m) => models.has(m[2]) && !/@relation\([^)]*fields:/.test(m[4])).map((m) => m[1]);
+  // Relations that may go with the store: its own sign-up tokens, push endpoints (SetNull), the homepage pick.
+  const harmless = new Set(["notificationEmailTokens", "pushSubscriptions", "homepageFeatured"]);
+  const counted = /_count: \{ select: \{ ([^}]*) \} \}/.exec(read("app/api/admin/stores/[storeId]/route.ts"))![1];
+  for (const relation of relations) {
+    if (harmless.has(relation)) continue;
+    if (relation === "subscription") { assert.match(read("app/api/admin/stores/[storeId]/route.ts"), /hasSubscription: Boolean\(store\.subscription\)/); continue; }
+    assert.ok(counted.includes(`${relation}: true`), `${relation} is counted before a permanent delete`);
+  }
+  assert.ok(relations.includes("complimentaryEntitlements") && relations.includes("conversations") && relations.includes("inquiries") && relations.includes("catalogImportJobs"));
+});
+
+test("F3: a grant, a conversation, a block, an inquiry or an import job keeps the store (archived instead of deleted)", async () => {
+  const { getStoreDeletionBlockers } = await import("../lib/admin-store-deletion");
+  const empty = { products: 0, storeOrders: 0, promotions: 0, commissions: 0, notifications: 0, returnRequests: 0, productImports: 0, hasSubscription: false, complimentaryEntitlements: 0, conversations: 0, conversationBlocks: 0, inquiries: 0, catalogImportJobs: 0 };
+  assert.deepEqual(getStoreDeletionBlockers(empty), []);
+  for (const key of ["complimentaryEntitlements", "conversations", "conversationBlocks", "inquiries", "catalogImportJobs"] as const) {
+    assert.deepEqual(getStoreDeletionBlockers({ ...empty, [key]: 1 }), [key]);
+  }
+  // The detail page leaves only when the store is really gone; an archive keeps the page and its message.
+  assert.match(read("components/admin-store-archive-action.tsx"), /if \(action === "delete" && redirectToList && result\.deleted\) router\.replace\("\/admin\/stores"\);/);
+});

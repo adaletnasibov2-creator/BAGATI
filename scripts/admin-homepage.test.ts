@@ -87,8 +87,11 @@ test("admin content and upload endpoints require ADMIN and record content change
   ]) {
     assert.match(source(path), /requireRole\("ADMIN"\)/, path);
   }
-  assert.match(source("app/api/admin/homepage/assets/route.ts"), /validateAndNormalizeStoreImage/);
-  assert.match(source("app/api/admin/homepage/assets/route.ts"), /getStoreAssetStorage\(\)\.save/);
+  // ADMIN-ACTIONS-FIX-1 (F9): the upload code moved unchanged to lib/admin-homepage-assets.ts (+ rate limit and audit).
+  assert.match(source("app/api/admin/homepage/assets/route.ts"), /return handleAdminHomepageAssetUpload\(request, \{/);
+  assert.match(source("app/api/admin/homepage/assets/route.ts"), /storage: getStoreAssetStorage,/);
+  assert.match(source("lib/admin-homepage-assets.ts"), /validateAndNormalizeStoreImage/);
+  assert.match(source("lib/admin-homepage-assets.ts"), /deps\.storage\(\)\.save\(deps\.namespace/);
   assert.match(source("app/api/admin/site-settings/route.ts"), /SITE_SETTINGS_UPDATE/);
   assert.match(source("app/api/admin/homepage/banners/route.ts"), /HOME_BANNER_CREATE/);
   assert.match(source("app/api/admin/homepage/featured/route.ts"), /HOMEPAGE_FEATURED_UPDATE/);

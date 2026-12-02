@@ -175,22 +175,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if ("conflict" in result) return NextResponse.json({ error: "Bu mağaza üçün həmin tarix aralığında komissiya qaydası mövcuddur" }, { status: 409 });
       return NextResponse.json({ item: result.item });
     }
-    if (section === "subscriptions") {
-      const parsed = z.object({ id: z.string().min(1), status: z.enum(["PENDING", "ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED", "EXPIRED"]) }).safeParse(body);
-      if (!parsed.success) return NextResponse.json({ error: "Abunəlik statusunu yoxlayın" }, { status: 422 });
-      const item = await db.$transaction(async (tx: any) => {
-        const prior = await tx.storeSubscription.findUnique({ where: { id: parsed.data.id }, include: { plan: true, store: { select: { name: true, vendor: { select: { user: { select: { email: true } } } } } } } });
-        if (!prior) return null;
-        const updated = await tx.storeSubscription.update({ where: { id: parsed.data.id }, data: { status: parsed.data.status, ...(parsed.data.status === "ACTIVE" ? { startedAt: new Date(), currentPeriodStart: new Date(), currentPeriodEnd: new Date(new Date().setMonth(new Date().getMonth() + 1)), cancelledAt: null } : parsed.data.status === "CANCELLED" ? { cancelledAt: new Date() } : {}) }, include: { plan: true } });
-        if (prior.status !== updated.status) {
-          const auditRow = await tx.auditLog.create({ data: { actorId: admin.id, action: `SUBSCRIPTION_ADMIN_${parsed.data.status}`, entityType: "StoreSubscription", entityId: updated.id, metadata: { activationIsManual: parsed.data.status === "ACTIVE", paymentProvider: null } }, select: { id: true } });
-          await enqueueEmail(tx, { eventKey: `subscription-status:${auditRow.id}`, recipient: prior.store.vendor.user.email, template: "SUBSCRIPTION_STATUS", payload: { storeName: prior.store.name, planName: prior.plan.name, status: updated.status } });
-        }
-        return updated;
-      });
-      if (!item) return NextResponse.json({ error: "Abunəlik tapılmadı" }, { status: 404 });
-      return NextResponse.json({ item, message: parsed.data.status === "ACTIVE" ? "Admin tərəfindən əl ilə aktivləşdirildi; ödəniş provayderi təsdiqi deyil." : "Abunəlik statusu yeniləndi." });
-    }
+    // ADMIN-ACTIONS-FIX-1 (F12): the second, status-only "subscriptions" branch that stood here was unreachable (the
+    // "subscriptions" branch at the top of PATCH returns on every path) and has been removed.
     if (section === "products") {
       const parsed = z.object({ id: z.string(), status: z.enum(productStatuses) }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "Məhsul statusunu yoxlayın" }, { status: 422 });
       const productStore = await db.product.findUnique({ where: { id }, select: { storeId: true } });
@@ -214,6 +200,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           },
         });
         if (!current || current.storeId !== productStore.storeId) return { kind: "NOT_FOUND" as const };
+        // ADMIN-ACTIONS-FIX-1 (F8): saving the status a product already has writes nothing and no audit row.
+        if (current.status === parsed.data.status) return { kind: "UNCHANGED" as const, item: { id: current.id, status: current.status } };
         if (parsed.data.status === "ACTIVE" && current.status !== "ACTIVE") {
           const productBlockers = getProductPublicationBlockers(current);
           if (productBlockers.length) return { kind: "PRODUCT_BLOCKED" as const, reasons: productBlockers };
@@ -230,12 +218,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (outcome.kind === "NOT_FOUND") return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
       if (outcome.kind === "PRODUCT_BLOCKED") return NextResponse.json({ error: "Məhsul yayımlanmaq üçün hazır deyil.", reasons: outcome.reasons }, { status: 422 });
       if (outcome.kind === "STORE_INELIGIBLE") return NextResponse.json({ error: "Məhsul yalnız təsdiqlənmiş, aktiv və satışa uyğun mağazada yayımlana bilər" }, { status: 409 });
+      if (outcome.kind === "UNCHANGED") return NextResponse.json({ item: outcome.item, changed: false });
       invalidatePublicCategoryCache();
-      return NextResponse.json({ item: outcome.item });
+      return NextResponse.json({ item: outcome.item, changed: true });
     }
     if (section === "users") {
       const parsed = z.object({ id: z.string(), isActive: z.boolean() }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "İstifadəçi statusunu yoxlayın" }, { status: 422 });
-      const item = await setUserActiveAudited(db, admin.id, id, parsed.data.isActive); return NextResponse.json({ item });
+      const outcome = await setUserActiveAudited(db, admin.id, id, parsed.data.isActive);
+      if (outcome.kind === "SELF") return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
+      if (outcome.kind === "NOT_FOUND") return NextResponse.json({ error: "Qeyd tapılmadı" }, { status: 404 });
+      return NextResponse.json({ item: outcome.item, changed: outcome.kind === "UPDATED" });
     }
     if (section === "categories") {
       // Audited with the category's own id (the old code logged the wrong variable) through the shared service.
@@ -251,7 +243,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const parsed = z.object({ id: z.string(), name: z.string().trim().min(2).max(100).optional(), slug: z.string().trim().min(2).max(120).optional(), countryCode: z.string().length(2).optional(), isActive: z.boolean().optional() }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "Şəhər məlumatlarını yoxlayın" }, { status: 422 }); const { id: cityId, ...values } = parsed.data; const item = await updateCityAudited(db, admin.id, cityId, id, { ...values, ...(values.slug ? { slug: slug(values.slug) } : {}) }); invalidateActiveCitiesCache(); return NextResponse.json({ item });
     }
     if (section === "support") {
-      const parsed = z.object({ id: z.string(), status: z.enum(ticketStatuses) }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "Müraciət statusunu yoxlayın" }, { status: 422 }); const item = await setTicketStatusAudited(db, admin.id, id, parsed.data.status); return NextResponse.json({ item });
+      const parsed = z.object({ id: z.string(), status: z.enum(ticketStatuses) }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "Müraciət statusunu yoxlayın" }, { status: 422 }); const outcome = await setTicketStatusAudited(db, admin.id, id, parsed.data.status);
+      if (outcome.kind === "NOT_FOUND") return NextResponse.json({ error: "Qeyd tapılmadı" }, { status: 404 });
+      return NextResponse.json({ item: outcome.item, changed: outcome.kind === "UPDATED" });
     }
     if (section === "orders") {
       const parsed = z.object({ id: z.string().min(1), status: z.enum(fulfillmentStatuses) }).safeParse(body);

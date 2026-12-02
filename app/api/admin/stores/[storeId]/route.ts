@@ -23,7 +23,8 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
           name: true,
           status: true,
           isActive: true,
-          _count: { select: { products: true, storeOrders: true, promotions: true, commissions: true, notifications: true, returnRequests: true } },
+          // ADMIN-ACTIONS-FIX-1 (F3): + grants (Restrict FK) and the history that used to cascade away silently.
+          _count: { select: { products: true, storeOrders: true, promotions: true, commissions: true, notifications: true, returnRequests: true, complimentaryEntitlements: true, conversations: true, conversationBlocks: true, inquiries: true, catalogImportJobs: true } },
           subscription: { select: { id: true } },
         },
       });

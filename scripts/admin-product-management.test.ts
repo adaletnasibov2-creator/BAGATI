@@ -89,7 +89,8 @@ test("admin product imports are bounded, store-scoped, audited, and transaction-
   assert.match(route, /isOwnedStoreAssetUrl/);
   for (const assetRoutePath of [
     "app/api/vendor/[storeId]/assets/route.ts",
-    "app/api/admin/homepage/assets/route.ts",
+    // ADMIN-ACTIONS-FIX-1 (F9): the homepage upload code moved unchanged from its route into this lib.
+    "lib/admin-homepage-assets.ts",
   ]) {
     const assetRoute = source(assetRoutePath);
     assert.match(assetRoute, /readBoundedRequestBytes\(request, MAX_FORM_BYTES\)/);

@@ -31,7 +31,9 @@ export default function AdminStoreArchiveAction({ storeId, storeName, redirectTo
       if (!response.ok) throw new Error(result.error || "Mağaza əməliyyatını tamamlamaq mümkün olmadı.");
       setMessage(result.message || (action === "archive" ? "Mağaza satışdan deaktiv edildi." : "Mağaza sistemdən çıxarıldı."));
       setAction(null);
-      if (action === "delete" && redirectToList) router.replace("/admin/stores");
+      // ADMIN-ACTIONS-FIX-1 (F3): leave the page only when the store is really gone; when "Sil" archived it instead
+      // (history kept), stay and show the route's message.
+      if (action === "delete" && redirectToList && result.deleted) router.replace("/admin/stores");
       else router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Mağaza əməliyyatını tamamlamaq mümkün olmadı.");

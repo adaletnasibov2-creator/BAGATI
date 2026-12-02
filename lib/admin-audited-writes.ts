@@ -5,23 +5,50 @@
  * (app/api/admin/[...resource]/route.ts), so the audit log and the security summary read the same rows.
  */
 
-type AuditRow = { actorId: string; action: string; entityType: string; entityId: string };
+type AuditRow = { actorId: string; action: string; entityType: string; entityId: string; metadata?: Record<string, unknown> };
+type UserStatusRow = { id: string; isActive: boolean; role: string };
 /** The parts of a Prisma transaction client these writes use. */
 export type AuditedWriteTx = {
   auditLog: { create(args: { data: AuditRow }): Promise<unknown> };
-  user: { update(args: { where: { id: string; role: { in: string[] } }; data: { isActive: boolean }; select: { id: true; isActive: true; role: true } }): Promise<unknown> };
+  user: {
+    updateMany(args: { where: { id: string; role: { in: string[] }; isActive: boolean }; data: { isActive: boolean } }): Promise<{ count: number }>;
+    findFirst(args: { where: { id: string; role: { in: string[] } }; select: { id: true; isActive: true; role: true } }): Promise<UserStatusRow | null>;
+  };
+  authSession: { updateMany(args: { where: { userId: string; revokedAt: null }; data: { revokedAt: Date } }): Promise<{ count: number }> };
   brand: { update(args: { where: { id: string }; data: { name: string } }): Promise<unknown> };
   city: { update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown> };
-  supportTicket: { update(args: { where: { id: string }; data: { status: string } }): Promise<unknown> };
+  supportTicket: {
+    updateMany(args: { where: { id: string; status: { not: string } }; data: { status: string } }): Promise<{ count: number }>;
+    findUnique(args: { where: { id: string }; select: { id: true; status: true } }): Promise<{ id: string; status: string } | null>;
+  };
 };
 export type AuditedWriteDb = { $transaction<T>(run: (tx: AuditedWriteTx) => Promise<T>): Promise<T> };
 
-/** Customer / seller account activate or deactivate (audit USER_ACTIVATE / USER_DEACTIVATE on User). */
-export function setUserActiveAudited(db: AuditedWriteDb, adminId: string, userId: string, isActive: boolean) {
+const MANAGED_USER_ROLES = ["CUSTOMER", "VENDOR"];
+
+export type UserStatusOutcome =
+  | { kind: "UPDATED"; item: UserStatusRow; sessionsRevoked: number }
+  | { kind: "UNCHANGED"; item: UserStatusRow }
+  | { kind: "NOT_FOUND" }
+  | { kind: "SELF" };
+
+/**
+ * Customer / seller account activate or deactivate (audit USER_ACTIVATE / USER_DEACTIVATE on User).
+ * ADMIN-ACTIONS-FIX-1 (F1 + F8): only CUSTOMER / VENDOR accounts; an admin never changes his own account here. The row
+ * is written (compare-and-set on the current value) and audited only when the value really changes, so a repeated or
+ * stale click writes nothing. Deactivating also ends every open session of that user in the same transaction, so a
+ * later re-activation does not bring old browser cookies back to life.
+ */
+export async function setUserActiveAudited(db: AuditedWriteDb, adminId: string, userId: string, isActive: boolean): Promise<UserStatusOutcome> {
+  if (userId === adminId) return { kind: "SELF" };
   return db.$transaction(async (tx) => {
-    const item = await tx.user.update({ where: { id: userId, role: { in: ["CUSTOMER", "VENDOR"] } }, data: { isActive }, select: { id: true, isActive: true, role: true } });
-    await tx.auditLog.create({ data: { actorId: adminId, action: isActive ? "USER_ACTIVATE" : "USER_DEACTIVATE", entityType: "User", entityId: userId } });
-    return item;
+    const changed = await tx.user.updateMany({ where: { id: userId, role: { in: MANAGED_USER_ROLES }, isActive: !isActive }, data: { isActive } });
+    const item = await tx.user.findFirst({ where: { id: userId, role: { in: MANAGED_USER_ROLES } }, select: { id: true, isActive: true, role: true } });
+    if (!item) return { kind: "NOT_FOUND" as const };
+    if (!changed.count) return { kind: "UNCHANGED" as const, item };
+    const sessionsRevoked = isActive ? 0 : (await tx.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } })).count;
+    await tx.auditLog.create({ data: { actorId: adminId, action: isActive ? "USER_ACTIVATE" : "USER_DEACTIVATE", entityType: "User", entityId: userId, metadata: { previousIsActive: !isActive, nextIsActive: isActive, sessionsRevoked } } });
+    return { kind: "UPDATED" as const, item, sessionsRevoked };
   });
 }
 
@@ -43,11 +70,19 @@ export function updateCityAudited(db: AuditedWriteDb, adminId: string, cityId: s
   });
 }
 
-/** Support ticket status (audit TICKET_<STATUS> on SupportTicket). */
-export function setTicketStatusAudited(db: AuditedWriteDb, adminId: string, ticketId: string, status: string) {
+export type TicketStatusOutcome = { kind: "UPDATED" | "UNCHANGED"; item: { id: string; status: string } } | { kind: "NOT_FOUND" };
+
+/**
+ * Support ticket status (audit TICKET_<STATUS> on SupportTicket).
+ * ADMIN-ACTIONS-FIX-1 (F8): compare-and-set; saving the status the ticket already has writes nothing and no audit row.
+ */
+export function setTicketStatusAudited(db: AuditedWriteDb, adminId: string, ticketId: string, status: string): Promise<TicketStatusOutcome> {
   return db.$transaction(async (tx) => {
-    const item = await tx.supportTicket.update({ where: { id: ticketId }, data: { status } });
+    const changed = await tx.supportTicket.updateMany({ where: { id: ticketId, status: { not: status } }, data: { status } });
+    const item = await tx.supportTicket.findUnique({ where: { id: ticketId }, select: { id: true, status: true } });
+    if (!item) return { kind: "NOT_FOUND" as const };
+    if (!changed.count) return { kind: "UNCHANGED" as const, item };
     await tx.auditLog.create({ data: { actorId: adminId, action: `TICKET_${status}`, entityType: "SupportTicket", entityId: ticketId } });
-    return item;
+    return { kind: "UPDATED" as const, item };
   });
 }

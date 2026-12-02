@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { revokeUserSessions } from "@/lib/auth";
 
 export type AdminSessionView = {
   id: string;
@@ -27,17 +26,28 @@ export function sessionReference(sessionId: string) {
   return sessionId.slice(0, 8);
 }
 
+// ADMIN-ACTIONS-FIX-1 (F14): each revoke and its audit row are written in ONE transaction (before: two statements, so
+// a failed audit write left an unaudited revoke). Same where-clauses, action names and metadata as before.
 export async function revokeOwnSession(userId: string, sessionId: string, currentSessionId: string | null) {
   if (sessionId === currentSessionId) return { revoked: 0, reason: "current" as const };
-  const result = await prisma.authSession.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
-  if (result.count) {
-    await prisma.auditLog.create({ data: { actorId: userId, action: "ADMIN_SESSION_REVOKED", entityType: "AuthSession", entityId: sessionReference(sessionId), metadata: { scope: "single" } } });
-  }
-  return { revoked: result.count, reason: result.count ? null : "not-found" as const };
+  const count = await prisma.$transaction(async (tx) => {
+    const result = await tx.authSession.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (result.count) {
+      await tx.auditLog.create({ data: { actorId: userId, action: "ADMIN_SESSION_REVOKED", entityType: "AuthSession", entityId: sessionReference(sessionId), metadata: { scope: "single" } } });
+    }
+    return result.count;
+  });
+  return { revoked: count, reason: count ? null : "not-found" as const };
 }
 
 export async function revokeOtherOwnSessions(userId: string, currentSessionId: string | null, reason: "manual" | "2fa-enrolled") {
-  const revoked = await revokeUserSessions(userId, currentSessionId);
-  await prisma.auditLog.create({ data: { actorId: userId, action: "ADMIN_SESSIONS_REVOKED", entityType: "User", entityId: userId, metadata: { scope: currentSessionId ? "others" : "all", reason, count: revoked } } });
-  return revoked;
+  return prisma.$transaction(async (tx) => {
+    // The same rows lib/auth.ts revokeUserSessions revokes, on the transaction client.
+    const revoked = (await tx.authSession.updateMany({
+      where: { userId, revokedAt: null, ...(currentSessionId ? { id: { not: currentSessionId } } : {}) },
+      data: { revokedAt: new Date() },
+    })).count;
+    await tx.auditLog.create({ data: { actorId: userId, action: "ADMIN_SESSIONS_REVOKED", entityType: "User", entityId: userId, metadata: { scope: currentSessionId ? "others" : "all", reason, count: revoked } } });
+    return revoked;
+  });
 }

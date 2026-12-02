@@ -128,6 +128,8 @@ test("no admin component uses window.confirm any more; each uses the dialog and 
     // ADMIN-PRODUCTS-1: "Hazır qaralamaları yayımla" asks before publishing (owner-approved text).
     "admin-store-publish-drafts.tsx",
     "admin-store-review-actions.tsx", "admin-subscription-manager.tsx", "admin-two-factor-settings.tsx",
+    // ADMIN-ACTIONS-FIX-1 (F1): the account status button asks before deactivating (the pages' existing question).
+    "admin-user-status-button.tsx",
   ]);
   const twoFactor = read("components/admin-two-factor-settings.tsx");
   assert.match(twoFactor, /const formElement = event\.currentTarget;\s*if \(!await confirm\(/, "form captured before the await");

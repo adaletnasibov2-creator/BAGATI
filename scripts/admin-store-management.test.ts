@@ -89,7 +89,7 @@ test("store archival is soft and leaves historical orders and reporting relation
 });
 
 test("permanent store deletion is restricted to stores without business history and is audited", () => {
-  const empty = { products: 0, storeOrders: 0, promotions: 0, commissions: 0, notifications: 0, returnRequests: 0, productImports: 0, hasSubscription: false };
+  const empty = { products: 0, storeOrders: 0, promotions: 0, commissions: 0, notifications: 0, returnRequests: 0, productImports: 0, hasSubscription: false, complimentaryEntitlements: 0, conversations: 0, conversationBlocks: 0, inquiries: 0, catalogImportJobs: 0 };
   assert.deepEqual(getStoreDeletionBlockers(empty), []);
   assert.ok(getStoreDeletionBlockers({ ...empty, storeOrders: 1 }).includes("storeOrders"));
   assert.ok(getStoreDeletionBlockers({ ...empty, returnRequests: 1 }).includes("returnRequests"));

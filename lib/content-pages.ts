@@ -18,6 +18,18 @@ export function isContentPageSlug(value: unknown): value is ContentPageSlug {
   return typeof value === "string" && (CONTENT_PAGE_SLUGS as readonly string[]).includes(value);
 }
 
+/**
+ * ADMIN-ACTIONS-FIX-1 (F6): about, privacy and terms show the final legal text from the site's code (versioned legal
+ * texts, app/(customer)/about|privacy|terms), so an admin save could never reach the site. Saving or restoring them is
+ * refused everywhere (editor page, save and restore API); /admin/pages already hides them (STATIC_LEGAL_PAGE_SLUGS).
+ */
+export const CODE_LEGAL_PAGE_SLUGS: readonly ContentPageSlug[] = ["about", "privacy", "terms"];
+
+/** A content page the admin can really change on the site (today: help). */
+export function isEditableContentPageSlug(value: unknown): value is ContentPageSlug {
+  return isContentPageSlug(value) && !CODE_LEGAL_PAGE_SLUGS.includes(value);
+}
+
 export const CONTENT_PAGE_META: Record<ContentPageSlug, { path: string; adminLabel: string; showUpdatedAt: boolean }> = {
   terms: { path: "/terms", adminLabel: "İstifadə şərtləri", showUpdatedAt: true },
   privacy: { path: "/privacy", adminLabel: "Gizlilik siyasəti", showUpdatedAt: true },

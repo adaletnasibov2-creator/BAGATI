@@ -1,7 +1,7 @@
 /** Satıcı hesabı (/admin/vendors/:id). Moved unchanged from app/admin/[...section]/page.tsx. */
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import AdminMutationForm from "@/components/admin-mutation-form";
+import { AdminUserStatusButton } from "@/components/admin-user-status-button";
 import { prisma } from "@/lib/prisma";
 import { type SectionContext, card, Table } from "./shared";
 import { AdminDetailHeader } from "@/components/admin-ui/detail-header";
@@ -47,7 +47,7 @@ export async function renderVendorDetail({ parts, shell }: SectionContext) {
     <AdminDetailHeader back={ADMIN_BACK_LINKS.vendors} title={vendor.displayName || "Satıcı adı yoxdur"} detail={vendor.user.email + " · Satıcı hesabı"} badge={<StatusBadge tone={vendor.user.isActive ? "success" : "neutral"}>{vendor.user.isActive ? "Aktiv" : "Deaktiv"}</StatusBadge>} facts={[["Qeydiyyat", vendor.user.createdAt.toLocaleDateString("az-AZ")], ["Mağazalar", vendor._count.stores]]}/>
     <section className={card + " mb-5"}>
      <p>Hesab statusu: <b>{vendor.user.isActive ? "Aktiv" : "Deaktiv"}</b> · Qeydiyyat: {vendor.user.createdAt.toLocaleDateString("az-AZ")}</p>
-     <AdminMutationForm resource="users" method="PATCH" fields={[{name:"id",label:"",type:"hidden",value:vendor.user.id},{name:"isActive",label:vendor.user.isActive?"Hesabı deaktiv et":"Hesabı aktiv et",type:"checkbox",value:!vendor.user.isActive}]} button="Hesab statusunu dəyiş" confirmMessage="Satıcı hesabının statusunu dəyişmək istəyirsiniz?"/>
+     <AdminUserStatusButton userId={vendor.user.id} isActive={vendor.user.isActive} kind="vendor"/>
     </section>
     <AdminLegalAcceptances rows={vendor.user.legalAcceptances} className={card + " mb-5"}/>
     <h2 className="mb-3 text-h3 text-fg">Mağazalar ({vendor.stores.length} / {vendor._count.stores})</h2>

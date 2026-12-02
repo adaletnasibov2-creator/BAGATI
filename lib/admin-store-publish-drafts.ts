@@ -77,22 +77,30 @@ export async function publishStoreReadyDrafts(tx: any, input: { storeId: string;
     plan: storeBlockers.length ? null : entitlement.plan,
     storeBlockers,
   });
-  await tx.auditLog.create({
-    data: {
-      actorId: input.adminId,
-      action: ADMIN_STORE_PUBLISH_DRAFTS_ACTION,
-      entityType: "Store",
-      entityId: store.id,
-      metadata: {
-        totalDrafts: products.totalDrafts,
-        published: products.published.length,
-        skipped: products.skipped.length,
-        plan: storeBlockers.length ? null : entitlement.plan,
-        storeBlocked: storeBlockers.length > 0,
-      },
-    },
-  });
+  await tx.auditLog.create({ data: publishDraftsAuditData({ adminId: input.adminId, storeId: store.id, products, plan: storeBlockers.length ? null : entitlement.plan, storeBlocked: storeBlockers.length > 0 }) });
   return { kind: "DONE", products };
+}
+
+/**
+ * The store-level audit row of a draft-publish run. ADMIN-ACTIONS-FIX-1 (F10): written by BOTH draft-publish buttons on
+ * /admin/stores/<id> ("Hazır qaralamaları yayımla" and "Uyğun qaralama məhsulları yoxla və yayımla"), so one action
+ * name records the run; each published product keeps its own ADMIN_STORE_AUTO_PUBLISH_PRODUCT row.
+ */
+export function publishDraftsAuditData(input: { adminId: string; storeId: string; products: ProductPublicationResult; plan: string | null; storeBlocked: boolean; reason?: string | null }) {
+  return {
+    actorId: input.adminId,
+    action: ADMIN_STORE_PUBLISH_DRAFTS_ACTION,
+    entityType: "Store",
+    entityId: input.storeId,
+    metadata: {
+      totalDrafts: input.products.totalDrafts,
+      published: input.products.published.length,
+      skipped: input.products.skipped.length,
+      plan: input.plan,
+      storeBlocked: input.storeBlocked,
+      ...(input.reason !== undefined ? { reason: input.reason } : {}),
+    },
+  };
 }
 
 const STORE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;

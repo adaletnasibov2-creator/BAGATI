@@ -175,22 +175,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if ("conflict" in result) return NextResponse.json({ error: "Bu mağaza üçün həmin tarix aralığında komissiya qaydası mövcuddur" }, { status: 409 });
       return NextResponse.json({ item: result.item });
     }
-    if (section === "subscriptions") {
-      const parsed = z.object({ id: z.string().min(1), status: z.enum(["PENDING", "ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED", "EXPIRED"]) }).safeParse(body);
-      if (!parsed.success) return NextResponse.json({ error: "Abunəlik statusunu yoxlayın" }, { status: 422 });
-      const item = await db.$transaction(async (tx: any) => {
-        const prior = await tx.storeSubscription.findUnique({ where: { id: parsed.data.id }, include: { plan: true, store: { select: { name: true, vendor: { select: { user: { select: { email: true } } } } } } } });
-        if (!prior) return null;
-        const updated = await tx.storeSubscription.update({ where: { id: parsed.data.id }, data: { status: parsed.data.status, ...(parsed.data.status === "ACTIVE" ? { startedAt: new Date(), currentPeriodStart: new Date(), currentPeriodEnd: new Date(new Date().setMonth(new Date().getMonth() + 1)), cancelledAt: null } : parsed.data.status === "CANCELLED" ? { cancelledAt: new Date() } : {}) }, include: { plan: true } });
-        if (prior.status !== updated.status) {
-          const auditRow = await tx.auditLog.create({ data: { actorId: admin.id, action: `SUBSCRIPTION_ADMIN_${parsed.data.status}`, entityType: "StoreSubscription", entityId: updated.id, metadata: { activationIsManual: parsed.data.status === "ACTIVE", paymentProvider: null } }, select: { id: true } });
-          await enqueueEmail(tx, { eventKey: `subscription-status:${auditRow.id}`, recipient: prior.store.vendor.user.email, template: "SUBSCRIPTION_STATUS", payload: { storeName: prior.store.name, planName: prior.plan.name, status: updated.status } });
-        }
-        return updated;
-      });
-      if (!item) return NextResponse.json({ error: "Abunəlik tapılmadı" }, { status: 404 });
-      return NextResponse.json({ item, message: parsed.data.status === "ACTIVE" ? "Admin tərəfindən əl ilə aktivləşdirildi; ödəniş provayderi təsdiqi deyil." : "Abunəlik statusu yeniləndi." });
-    }
+    // ADMIN-ACTIONS-FIX-1 (F12): the second, status-only "subscriptions" branch that stood here was unreachable (the
+    // "subscriptions" branch at the top of PATCH returns on every path) and has been removed.
     if (section === "products") {
       const parsed = z.object({ id: z.string(), status: z.enum(productStatuses) }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "Məhsul statusunu yoxlayın" }, { status: 422 });
       const productStore = await db.product.findUnique({ where: { id }, select: { storeId: true } });

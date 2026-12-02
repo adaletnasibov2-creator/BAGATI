@@ -290,3 +290,33 @@ test("F9: the upload code moved unchanged (same checks and the route's existing 
     assert.ok(lib.includes(line), `lib: ${line}`);
   }
 });
+
+// ---- F10 / F12 ---------------------------------------------------------------------------------------------------
+test("F10: both draft-publish buttons record the run with ONE store-level action (ADMIN_STORE_PUBLISH_DRAFTS)", async () => {
+  const { publishDraftsAuditData } = await import("../lib/admin-store-publish-drafts");
+  const products = { totalDrafts: 3, published: [{ id: "p1", name: "A" }], skipped: [{ id: "p2", name: "B", reasons: ["x"] }, { id: "p3", name: "C", reasons: ["y"] }] };
+  assert.deepEqual(publishDraftsAuditData({ adminId: "admin-1", storeId: "s-1", products, plan: "PRO", storeBlocked: false }), {
+    actorId: "admin-1", action: "ADMIN_STORE_PUBLISH_DRAFTS", entityType: "Store", entityId: "s-1",
+    metadata: { totalDrafts: 3, published: 1, skipped: 2, plan: "PRO", storeBlocked: false },
+  });
+  assert.deepEqual(publishDraftsAuditData({ adminId: "a", storeId: "s", products, plan: null, storeBlocked: true, reason: "yoxlama" }).metadata, { totalDrafts: 3, published: 1, skipped: 2, plan: null, storeBlocked: true, reason: "yoxlama" });
+  // "Hazır qaralamaları yayımla" and the re-check button on a visible store both use it.
+  assert.match(read("lib/admin-store-publish-drafts.ts"), /await tx\.auditLog\.create\(\{ data: publishDraftsAuditData\(\{ adminId: input\.adminId, storeId: store\.id, products,/);
+  const activation = read("app/api/admin/stores/[storeId]/activation/route.ts");
+  assert.match(activation, /if \(products && !changedVisibility\) \{\s*await tx\.auditLog\.create\(\{ data: publishDraftsAuditData\(\{ adminId: admin\.id, storeId: store\.id, products,/);
+  // Per-product rows are unchanged (shared publisher).
+  assert.match(read("lib/admin-store-product-publishing.ts"), /action: "ADMIN_STORE_AUTO_PUBLISH_PRODUCT",/);
+});
+
+test("F12: the unreachable second 'subscriptions' PATCH branch is gone; the store status form passes no ignored props", () => {
+  const route = read("app/api/admin/[...resource]/route.ts");
+  assert.equal(route.split('if (section === "subscriptions") {').length, 2, "exactly one subscriptions branch");
+  assert.doesNotMatch(route, /SUBSCRIPTION_ADMIN_\$\{/);
+  // The remaining branch returns on every path (the reason the removed one never ran).
+  const branch = route.slice(route.indexOf('if (section === "subscriptions") {'), route.indexOf("const idSchema = z.object({ id: z.string().min(1) });"));
+  assert.match(branch, /if \(!parsed\.success\) return /);
+  assert.match(branch, /try \{[\s\S]*return NextResponse\.json\(\{ item: result\.item,[\s\S]*\} catch \(error\) \{\s*return createFailure\(/);
+  // StatusForm renders AdminStoreActivationAction for stores and never used button / confirm there.
+  assert.match(read("app/admin/_sections/shared.tsx"), /if\(resource==="stores"\)return <AdminStoreActivationAction storeId=\{id\} status=\{status\} isActive=\{isActive\} legalInfoApproved=\{legalInfoApproved\}\/>;/);
+  assert.match(read("app/admin/_sections/store-detail.tsx"), /<StatusForm resource="stores" id=\{store\.id\} status=\{store\.status\} options=\{storeStatuses\} isActive=\{store\.isActive\} legalInfoApproved=\{store\.legalInfoApproved\}\/>/);
+});

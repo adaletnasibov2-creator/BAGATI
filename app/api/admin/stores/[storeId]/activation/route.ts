@@ -7,6 +7,7 @@ import { adminStoreVisibilityMutation, type StoreWorkflowStatus } from "@/lib/st
 import { DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS, getStorePublicationBlockers, publishEligibleDraftProducts } from "@/lib/admin-store-product-publishing";
 import { activeComplimentaryEntitlementSelect, complimentaryFromRows, resolveStoreEntitlements } from "@/lib/subscription-entitlements";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
+import { publishDraftsAuditData } from "@/lib/admin-store-publish-drafts";
 
 const requestSchema = z.object({ isActive: z.boolean(), reason: z.string().trim().min(3).max(500) });
 
@@ -132,6 +133,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ st
           reason: parsed.data.reason,
         })
         : null;
+      // ADMIN-ACTIONS-FIX-1 (F10): "Uyğun qaralama məhsulları yoxla və yayımla" on an already visible store records the
+      // run with the same store-level action as "Hazır qaralamaları yayımla" (a visibility change has its own row).
+      if (products && !changedVisibility) {
+        await tx.auditLog.create({ data: publishDraftsAuditData({ adminId: admin.id, storeId: store.id, products, plan: storeBlockers.length ? null : entitlement.plan, storeBlocked: storeBlockers.length > 0, reason: parsed.data.reason || null }) });
+      }
       return {
         kind: changedVisibility ? "UPDATED" as const : "UNCHANGED" as const,
         isActive: visibilityUpdate.isActive,

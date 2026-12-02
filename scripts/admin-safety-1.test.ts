@@ -42,6 +42,9 @@ function fakeDb(options: { failAudit?: boolean } = {}) {
       get: (_m, op: string) => async (args: unknown) => {
         if (model === "auditLog" && options.failAudit) throw new Error("audit write failed");
         sink.push({ model, op, args });
+        // ADMIN-ACTIONS-FIX-1: the user status write is a compare-and-set (updateMany) followed by a read of the row.
+        if (op === "updateMany") return { count: 1 };
+        if (op === "findFirst") return { id: "row", isActive: false, role: "CUSTOMER" };
         return { id: "row", ...((args as { data?: object })?.data ?? {}) };
       },
     }),
@@ -63,12 +66,14 @@ function fakeDb(options: { failAudit?: boolean } = {}) {
   return { db, committed, outsideTx, transactions: () => transactions };
 }
 
+// ADMIN-ACTIONS-FIX-1 (F1): the user write is now a compare-and-set + read; deactivating also ends the user's sessions
+// in the same transaction, and the audit row carries the before/after values. Same action names as before.
 const CASES = [
-  { name: "user deactivate", run: (db: AuditedWriteDb) => setUserActiveAudited(db, "admin-1", "user-1", false), model: "user", audit: { actorId: "admin-1", action: "USER_DEACTIVATE", entityType: "User", entityId: "user-1" } },
-  { name: "user activate", run: (db: AuditedWriteDb) => setUserActiveAudited(db, "admin-1", "user-1", true), model: "user", audit: { actorId: "admin-1", action: "USER_ACTIVATE", entityType: "User", entityId: "user-1" } },
-  { name: "brand rename", run: (db: AuditedWriteDb) => renameBrandAudited(db, "admin-1", "brand-1", "Yeni ad"), model: "brand", audit: { actorId: "admin-1", action: "UPDATE", entityType: "Brand", entityId: "brand-1" } },
-  { name: "city change", run: (db: AuditedWriteDb) => updateCityAudited(db, "admin-1", "city-1", "city-1", { isActive: false }), model: "city", audit: { actorId: "admin-1", action: "UPDATE", entityType: "City", entityId: "city-1" } },
-  { name: "ticket status", run: (db: AuditedWriteDb) => setTicketStatusAudited(db, "admin-1", "ticket-1", "RESOLVED"), model: "supportTicket", audit: { actorId: "admin-1", action: "TICKET_RESOLVED", entityType: "SupportTicket", entityId: "ticket-1" } },
+  { name: "user deactivate", run: (db: AuditedWriteDb) => setUserActiveAudited(db, "admin-1", "user-1", false), ops: ["user.updateMany", "user.findFirst", "authSession.updateMany", "auditLog.create"], audit: { actorId: "admin-1", action: "USER_DEACTIVATE", entityType: "User", entityId: "user-1", metadata: { previousIsActive: true, nextIsActive: false, sessionsRevoked: 1 } } },
+  { name: "user activate", run: (db: AuditedWriteDb) => setUserActiveAudited(db, "admin-1", "user-1", true), ops: ["user.updateMany", "user.findFirst", "auditLog.create"], audit: { actorId: "admin-1", action: "USER_ACTIVATE", entityType: "User", entityId: "user-1", metadata: { previousIsActive: false, nextIsActive: true, sessionsRevoked: 0 } } },
+  { name: "brand rename", run: (db: AuditedWriteDb) => renameBrandAudited(db, "admin-1", "brand-1", "Yeni ad"), ops: ["brand.update", "auditLog.create"], audit: { actorId: "admin-1", action: "UPDATE", entityType: "Brand", entityId: "brand-1" } },
+  { name: "city change", run: (db: AuditedWriteDb) => updateCityAudited(db, "admin-1", "city-1", "city-1", { isActive: false }), ops: ["city.update", "auditLog.create"], audit: { actorId: "admin-1", action: "UPDATE", entityType: "City", entityId: "city-1" } },
+  { name: "ticket status", run: (db: AuditedWriteDb) => setTicketStatusAudited(db, "admin-1", "ticket-1", "RESOLVED"), ops: ["supportTicket.update", "auditLog.create"], audit: { actorId: "admin-1", action: "TICKET_RESOLVED", entityType: "SupportTicket", entityId: "ticket-1" } },
 ] as const;
 
 test("(a) change and audit row are written in one transaction, with the same action names as before", async () => {
@@ -77,8 +82,8 @@ test("(a) change and audit row are written in one transaction, with the same act
     await c.run(db);
     assert.equal(transactions(), 1, `${c.name}: one transaction`);
     assert.deepEqual(outsideTx, [], `${c.name}: nothing written outside the transaction`);
-    assert.deepEqual(committed.map((w) => `${w.model}.${w.op}`), [`${c.model}.update`, "auditLog.create"], `${c.name}: change, then audit, both in the transaction`);
-    assert.deepEqual((committed[1].args as { data: unknown }).data, c.audit, `${c.name}: audit row unchanged`);
+    assert.deepEqual(committed.map((w) => `${w.model}.${w.op}`), [...c.ops], `${c.name}: change, then audit, both in the transaction`);
+    assert.deepEqual((committed.at(-1)!.args as { data: unknown }).data, c.audit, `${c.name}: audit row`);
   }
 });
 
@@ -93,7 +98,10 @@ test("(a) when the audit write fails, the change is not committed either (rolled
 
 test("(a) the user update keeps its role guard and selection; the route uses the audited writes only", () => {
   const lib = read("lib/admin-audited-writes.ts");
-  assert.match(lib, /where: \{ id: userId, role: \{ in: \["CUSTOMER", "VENDOR"\] \} \}, data: \{ isActive \}, select: \{ id: true, isActive: true, role: true \}/);
+  // ADMIN-ACTIONS-FIX-1: the same role guard (CUSTOMER / VENDOR) and selection, now with a compare-and-set.
+  assert.match(lib, /const MANAGED_USER_ROLES = \["CUSTOMER", "VENDOR"\];/);
+  assert.match(lib, /tx\.user\.updateMany\(\{ where: \{ id: userId, role: \{ in: MANAGED_USER_ROLES \}, isActive: !isActive \}, data: \{ isActive \} \}\)/);
+  assert.match(lib, /select: \{ id: true, isActive: true, role: true \}/);
   const route = atTask(ROUTE);
   assert.doesNotMatch(route, /[^a-zA-Z.]audit\(/, "the old after-the-change audit helper is gone");
   for (const call of ["setUserActiveAudited(db, admin.id, id, parsed.data.isActive)", "renameBrandAudited(db, admin.id, id, parsed.data.name)", "updateCityAudited(db, admin.id, cityId, id, { ...values, ...(values.slug ? { slug: slug(values.slug) } : {}) })", "setTicketStatusAudited(db, admin.id, id, parsed.data.status)"]) {

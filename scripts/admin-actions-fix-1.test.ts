@@ -1,0 +1,127 @@
+/**
+ * ADMIN-ACTIONS-FIX-1 (release-output/admin-actions-audit-1-report.md). Unit part; the database effects are proven on
+ * the 5433 verify cluster by scripts/admin-actions-fix-1.integration.test.ts and by the browser run in the report.
+ * F1: the account status control on /admin/customers/<id> and /admin/vendors/<id> was an inverted checkbox (ticking
+ *     "Hesabı deaktiv et" sent isActive:true). Now one button sends the opposite of the current state; the write and
+ *     its audit happen only when the value changes; deactivating ends the user's sessions; never the admin himself.
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { setUserActiveAudited, type AuditedWriteDb } from "../lib/admin-audited-writes";
+import { USER_STATUS_TEXT, userStatusButtonLabel, userStatusConfirm, userStatusPayload } from "../lib/admin-user-status";
+
+const root = process.cwd();
+const BASE = "6031072";
+const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+const read = (path: string) => readFileSync(resolve(root, path), "utf8").replace(/\r\n/g, "\n");
+const atBase = (path: string) => { try { return git("show", `${BASE}:${path}`).replace(/\r\n/g, "\n"); } catch { return ""; } };
+const files = (dir: string): string[] => readdirSync(resolve(root, dir)).flatMap((name) => {
+  const path = join(dir, name);
+  return statSync(resolve(root, path)).isDirectory() ? files(path) : /\.(tsx?|mts)$/.test(name) ? [path.replace(/\\/g, "/")] : [];
+});
+
+// ---- F1 ----------------------------------------------------------------------------------------------------------
+test("F1: the button does what its label says (active -> 'Hesabı deaktiv et' sends false; inactive -> 'Hesabı aktiv et' sends true)", () => {
+  assert.equal(userStatusButtonLabel(true), "Hesabı deaktiv et");
+  assert.deepEqual(userStatusPayload("u-1", true), { id: "u-1", isActive: false });
+  assert.equal(userStatusButtonLabel(false), "Hesabı aktiv et");
+  assert.deepEqual(userStatusPayload("u-1", false), { id: "u-1", isActive: true });
+  for (const current of [true, false]) assert.equal(typeof userStatusPayload("u", current).isActive, "boolean");
+  // Deactivating asks the page's existing question; activating does not ask.
+  assert.equal(userStatusConfirm("customer", true), "Müştəri hesabının statusunu dəyişmək istəyirsiniz?");
+  assert.equal(userStatusConfirm("vendor", true), "Satıcı hesabının statusunu dəyişmək istəyirsiniz?");
+  assert.equal(userStatusConfirm("customer", false), null);
+  assert.equal(userStatusConfirm("vendor", false), null);
+});
+
+test("F1: both detail pages use the button; the button asks before the request and refreshes after it", () => {
+  assert.match(read("app/admin/_sections/customer-detail.tsx"), /<AdminUserStatusButton userId=\{user\.id\} isActive=\{user\.isActive\} kind="customer"\/>/);
+  assert.match(read("app/admin/_sections/vendor-detail.tsx"), /<AdminUserStatusButton userId=\{vendor\.user\.id\} isActive=\{vendor\.user\.isActive\} kind="vendor"\/>/);
+  const button = read("components/admin-user-status-button.tsx");
+  const ask = button.indexOf("if (question && !(await confirm({ message: question, danger: true }))) return;");
+  assert.ok(ask > 0 && ask < button.indexOf("await fetch("), "asks before the request");
+  assert.match(button, /fetch\("\/api\/admin\/users", \{ method: "PATCH", headers: \{ "Content-Type": "application\/json" \}, body: JSON\.stringify\(userStatusPayload\(userId, isActive\)\) \}\)/);
+  assert.ok(button.indexOf("router.refresh();") > button.indexOf("await fetch("), "refreshes after a successful save");
+});
+
+test("F1: no inverted checkbox is left anywhere in the admin (no checkbox field whose value is a negation)", () => {
+  const sources = [...files("app/admin"), ...files("components").filter((path) => /\/admin[-/]/.test(path))];
+  assert.ok(sources.length > 40);
+  for (const path of sources) {
+    const text = read(path);
+    assert.doesNotMatch(text, /type:\s*"checkbox",\s*value:\s*!/, `${path}: checkbox with a negated value`);
+    assert.doesNotMatch(text, /value:\s*![^,}]*,\s*type:\s*"checkbox"/, `${path}: checkbox with a negated value`);
+    assert.doesNotMatch(text, /defaultChecked=\{!/, `${path}: checkbox ticked by a negation`);
+  }
+});
+
+test("F1: no new visible text: the four texts are the existing words of the two pages at the base commit", () => {
+  const base = atBase("app/admin/_sections/customer-detail.tsx") + atBase("app/admin/_sections/vendor-detail.tsx");
+  for (const text of Object.values(USER_STATUS_TEXT)) assert.ok(base.includes(`"${text}"`), `existing: ${text}`);
+  // The button's own messages are the generic admin form's words.
+  const form = atBase("components/admin-mutation-form.tsx");
+  for (const text of ["Gözləyin…", "Dəyişiklik yadda saxlanıldı.", "Əməliyyat tamamlanmadı"]) assert.ok(form.includes(text), text);
+  // The route's two answers already existed in the same route file.
+  const route = atBase("app/api/admin/[...resource]/route.ts");
+  for (const text of ['"İcazə yoxdur"', '"Qeyd tapılmadı"']) assert.ok(route.includes(text), text);
+});
+
+type Op = { model: string; op: string; args: Record<string, unknown> };
+function userDb(row: { isActive: boolean; role: string } | null) {
+  const ops: Op[] = [];
+  let transactions = 0;
+  const tx = {
+    user: {
+      updateMany: async (args: { where: { isActive: boolean }; data: { isActive: boolean } }) => {
+        ops.push({ model: "user", op: "updateMany", args });
+        if (!row || !["CUSTOMER", "VENDOR"].includes(row.role) || row.isActive !== args.where.isActive) return { count: 0 };
+        row.isActive = args.data.isActive;
+        return { count: 1 };
+      },
+      findFirst: async (args: Record<string, unknown>) => { ops.push({ model: "user", op: "findFirst", args }); return row && ["CUSTOMER", "VENDOR"].includes(row.role) ? { id: "u-1", ...row } : null; },
+    },
+    authSession: { updateMany: async (args: Record<string, unknown>) => { ops.push({ model: "authSession", op: "updateMany", args }); return { count: 2 }; } },
+    auditLog: { create: async (args: Record<string, unknown>) => { ops.push({ model: "auditLog", op: "create", args }); return {}; } },
+  };
+  const db = { $transaction: async (run: (client: unknown) => Promise<unknown>) => { transactions += 1; return run(tx); } } as unknown as AuditedWriteDb;
+  return { db, ops, transactions: () => transactions };
+}
+
+test("F1: a click that changes nothing writes no audit and revokes nothing (stale page / double click)", async () => {
+  for (const isActive of [true, false]) {
+    const { db, ops } = userDb({ isActive, role: "CUSTOMER" });
+    const outcome = await setUserActiveAudited(db, "admin-1", "u-1", isActive);
+    assert.equal(outcome.kind, "UNCHANGED");
+    assert.deepEqual(ops.map((o) => `${o.model}.${o.op}`), ["user.updateMany", "user.findFirst"]);
+  }
+});
+
+test("F1: deactivating ends the user's open sessions and audits it; activating does not touch sessions", async () => {
+  const off = userDb({ isActive: true, role: "VENDOR" });
+  const result = await setUserActiveAudited(off.db, "admin-1", "u-1", false);
+  assert.deepEqual(result, { kind: "UPDATED", item: { id: "u-1", isActive: false, role: "VENDOR" }, sessionsRevoked: 2 });
+  const revoke = off.ops.find((o) => o.model === "authSession")!;
+  assert.deepEqual((revoke.args as { where: unknown }).where, { userId: "u-1", revokedAt: null });
+  assert.ok((revoke.args as { data: { revokedAt: unknown } }).data.revokedAt instanceof Date);
+  assert.equal(off.transactions(), 1, "one transaction");
+  const on = userDb({ isActive: false, role: "CUSTOMER" });
+  assert.equal((await setUserActiveAudited(on.db, "admin-1", "u-1", true)).kind, "UPDATED");
+  assert.ok(!on.ops.some((o) => o.model === "authSession"));
+});
+
+test("F1: the admin never changes his own account, and only CUSTOMER / VENDOR accounts are touched", async () => {
+  const self = userDb({ isActive: true, role: "CUSTOMER" });
+  assert.deepEqual(await setUserActiveAudited(self.db, "admin-1", "admin-1", false), { kind: "SELF" });
+  assert.equal(self.transactions(), 0, "nothing is even read");
+  const admin = userDb({ isActive: true, role: "ADMIN" });
+  assert.deepEqual(await setUserActiveAudited(admin.db, "admin-1", "u-1", false), { kind: "NOT_FOUND" });
+  assert.ok(!admin.ops.some((o) => o.model === "auditLog"));
+  const missing = userDb(null);
+  assert.deepEqual(await setUserActiveAudited(missing.db, "admin-1", "u-1", false), { kind: "NOT_FOUND" });
+  const route = read("app/api/admin/[...resource]/route.ts");
+  assert.match(route, /if \(outcome\.kind === "SELF"\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);/);
+  assert.match(route, /if \(outcome\.kind === "NOT_FOUND"\) return NextResponse\.json\(\{ error: "Qeyd tapılmadı" \}, \{ status: 404 \}\);/);
+});

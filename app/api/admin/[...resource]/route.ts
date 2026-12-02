@@ -235,7 +235,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     if (section === "users") {
       const parsed = z.object({ id: z.string(), isActive: z.boolean() }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "İstifadəçi statusunu yoxlayın" }, { status: 422 });
-      const item = await setUserActiveAudited(db, admin.id, id, parsed.data.isActive); return NextResponse.json({ item });
+      const outcome = await setUserActiveAudited(db, admin.id, id, parsed.data.isActive);
+      if (outcome.kind === "SELF") return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
+      if (outcome.kind === "NOT_FOUND") return NextResponse.json({ error: "Qeyd tapılmadı" }, { status: 404 });
+      return NextResponse.json({ item: outcome.item, changed: outcome.kind === "UPDATED" });
     }
     if (section === "categories") {
       // Audited with the category's own id (the old code logged the wrong variable) through the shared service.

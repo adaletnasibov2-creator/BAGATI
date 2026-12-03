@@ -77,7 +77,7 @@ const CAPPED: Array<[string, number]> = [
   ["app/api/admin/homepage/featured/route.ts", 1], ["app/api/admin/login/route.ts", 1], ["app/api/admin/products/[productId]/route.ts", 1],
   ["app/api/admin/promotions/route.ts", 2], ["app/api/admin/returns/route.ts", 1], ["app/api/admin/site-settings/route.ts", 1],
   ["app/api/admin/stores/[storeId]/activation/route.ts", 1], /* ADMIN-PRODUCTS-2: the admin assets route's body handling moved unchanged into lib/admin-store-assets.ts */ ["lib/admin-store-assets.ts", 1],
-  ["app/api/admin/stores/[storeId]/complimentary/route.ts", 1], /* EPOINT-A */ ["app/api/admin/stores/[storeId]/epoint-id/route.ts", 1], /* ADMIN-PRODUCTS-3 */ ["app/api/admin/stores/[storeId]/products/route.ts", 1], ["app/api/admin/stores/[storeId]/review/route.ts", 1], ["app/api/admin/vendors/route.ts", 1],
+  ["app/api/admin/stores/[storeId]/complimentary/route.ts", 1], /* EPOINT-A */ ["app/api/admin/stores/[storeId]/epoint-id/route.ts", 1], /* ADMIN-STORE-BRANDING-1 */ ["app/api/admin/stores/[storeId]/branding/route.ts", 1],/* ADMIN-PRODUCTS-3 */ ["app/api/admin/stores/[storeId]/products/route.ts", 1], ["app/api/admin/stores/[storeId]/review/route.ts", 1], ["app/api/admin/vendors/route.ts", 1],
   ["app/api/auth/forgot-password/route.ts", 1], ["app/api/auth/google/link/route.ts", 1], ["app/api/auth/login/route.ts", 1], ["app/api/auth/register/route.ts", 1],
   ["app/api/auth/reset-password/route.ts", 1], ["app/api/auth/vendor-login/route.ts", 1], ["app/api/cart/items/[itemId]/route.ts", 1], ["app/api/cart/items/route.ts", 1],
   ["app/api/orders/[orderId]/cancellation-requests/[requestId]/route.ts", 1], ["app/api/orders/[orderId]/cancellation-requests/route.ts", 1],

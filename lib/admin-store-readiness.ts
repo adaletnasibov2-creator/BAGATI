@@ -91,7 +91,7 @@ export function buildAdminStoreReadiness(
       ready: profileReady,
       detail: profileReady
         ? "Ad, t\u0259svir, loqo, \u0259laq\u0259 v\u0259 \u00fcnvan m\u0259lumatlar\u0131 m\u00f6vcuddur."
-        : "Ad, t\u0259svir, loqo, telefon, e-po\u00e7t, \u015f\u0259h\u0259r v\u0259 \u00fcnvan\u0131 tamamlay\u0131n.",
+        : "Ad, t\u0259svir, loqo, \u00f6rt\u00fck \u015f\u0259kli, telefon, e-po\u00e7t, \u015f\u0259h\u0259r v\u0259 \u00fcnvan\u0131 tamamlay\u0131n.",
     },
     {
       label: "Sat\u0131c\u0131 h\u00fcquqi m\u0259lumatlar\u0131",

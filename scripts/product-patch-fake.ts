@@ -50,7 +50,7 @@ export function patchWorld(opts: { stores: PatchStore[]; products: PatchProduct[
       if (sql.includes('JOIN "Product"')) {
         const storeId = values.find((value) => storeOf(value));
         const incoming = values.map(norm);
-        return state.products.filter((p) => p.storeId === storeId && incoming.includes(norm(p.sku)) && !values.includes(p.id)).map((p) => ({ id: p.id, sku: p.sku, incomingSku: p.sku }));
+        return state.products.filter((p) => p.storeId === storeId && incoming.includes(norm(p.sku)) && !values.includes(p.id)).map((p) => ({ id: p.id, sku: p.sku, incomingSku: p.sku, status: p.status }));
       }
       return [];
     },
@@ -69,10 +69,12 @@ export function patchWorld(opts: { stores: PatchStore[]; products: PatchProduct[
       },
     },
     productVariant: {
-      count: async ({ where }: { where: { isActive: boolean; productId?: string; product?: { storeId: string } } }) => {
-        if (where.productId !== undefined) return state.variants.filter((v) => v.isActive && v.productId === where.productId).length;
+      count: async ({ where }: { where: { isActive: boolean; productId?: string; product?: { storeId?: string; status?: { not: string } } } }) => {
+        // PRODUCT-LIFECYCLE-1 (G3): honours `product.status.not` (archived products' variants are not counted).
+        const statusOk = (productId: unknown) => !where.product?.status || state.products.some((p) => p.id === productId && p.status !== where.product!.status!.not);
+        if (where.productId !== undefined) return state.variants.filter((v) => v.isActive && v.productId === where.productId && statusOk(v.productId)).length;
         const storeId = where.product?.storeId;
-        return (storeOf(storeId)?.activeVariantsElsewhere ?? 0) + state.variants.filter((v) => v.isActive && state.products.some((p) => p.id === v.productId && p.storeId === storeId)).length;
+        return (storeOf(storeId)?.activeVariantsElsewhere ?? 0) + state.variants.filter((v) => v.isActive && statusOk(v.productId) && state.products.some((p) => p.id === v.productId && p.storeId === storeId)).length;
       },
       updateMany: async ({ where, data }: { where: { productId: string; id?: { notIn: string[] } }; data: Row }) => {
         let count = 0;

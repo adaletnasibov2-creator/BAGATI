@@ -121,6 +121,12 @@ export function productLimitReachedMessage(plan: EntitlementPlan | null | undefi
 }
 
 export function entitlementErrorResponse(error: EntitlementError) {
+  const status = error.code === "SUBSCRIPTION_REQUIRED" ? 409 : 403;
+  return Response.json({ error: entitlementErrorMessage(error), code: error.code, ...(error.current !== undefined ? { current: error.current } : {}), ...(error.limit !== undefined ? { limit: error.limit } : {}), plan: error.plan, upgradeTarget: error.plan === "BASIC" ? "PRO" : null, subscriptionUrl: "/vendor/subscription" }, { status });
+}
+
+/** The text of an entitlement refusal (also used per product by lib/product-removal.ts, PRODUCT-LIFECYCLE-1). */
+export function entitlementErrorMessage(error: EntitlementError): string {
   const messages: Record<string, string> = {
     SUBSCRIPTION_REQUIRED: "Bu əməliyyat üçün aktiv mağaza və abunəlik tələb olunur.",
     BULK_IMPORT_PRO_ONLY: "Toplu məhsul idxalı yalnız PRO paketində mövcuddur.",
@@ -129,8 +135,7 @@ export function entitlementErrorResponse(error: EntitlementError) {
     PRODUCT_LIMIT_REACHED: productLimitReachedMessage(error.plan),
     VARIANT_LIMIT_REACHED: error.plan === "PRO" ? "PRO paketində maksimum 10 000 aktiv variant mümkündür." : "BASIC paketində maksimum 3 000 aktiv variant mümkündür. Daha çox variant üçün PRO paketinə keçin.",
   };
-  const status = error.code === "SUBSCRIPTION_REQUIRED" ? 409 : 403;
-  return Response.json({ error: messages[error.code] ?? "Abunəlik imkanları bu əməliyyata icazə vermir.", code: error.code, ...(error.current !== undefined ? { current: error.current } : {}), ...(error.limit !== undefined ? { limit: error.limit } : {}), plan: error.plan, upgradeTarget: error.plan === "BASIC" ? "PRO" : null, subscriptionUrl: "/vendor/subscription" }, { status });
+  return messages[error.code] ?? "Abunəlik imkanları bu əməliyyata icazə vermir.";
 }
 
 export function hasFeature(entitlement: { eligible: boolean; plan: EntitlementPlan | null }, feature: SubscriptionFeature) {
@@ -155,11 +160,18 @@ export async function assertProductLimit(tx: any, storeId: string, plan: Entitle
   if (exceedsEntitlementLimit(current, 1, limit)) throw new EntitlementError("PRODUCT_LIMIT_REACHED", plan, current, limit);
 }
 
+/** The variants counted toward the plan's active-variant limit (PRODUCT-LIFECYCLE-1 G3); also the seller meter. */
+export function activeVariantLimitWhere(storeId: string) {
+  return { isActive: true, product: { storeId, status: { not: "ARCHIVED" as const } } };
+}
+
 export async function assertVariantLimit(tx: any, storeId: string, plan: EntitlementPlan, productId: string, incomingActive: number) {
   const limit = planEntitlements[plan].activeVariants;
+  // PRODUCT-LIFECYCLE-1 (G3, owner decision): active variants count only on products that are NOT archived (drafts
+  // still count), so archiving a product frees its variant slots. Leaving the archive is checked by the callers.
   const [current, currentProduct] = await Promise.all([
-    tx.productVariant.count({ where: { isActive: true, product: { storeId } } }),
-    tx.productVariant.count({ where: { isActive: true, productId } }),
+    tx.productVariant.count({ where: activeVariantLimitWhere(storeId) }),
+    tx.productVariant.count({ where: { isActive: true, productId, product: { status: { not: "ARCHIVED" } } } }),
   ]);
   if (exceedsVariantLimit(current, currentProduct, incomingActive, limit)) throw new EntitlementError("VARIANT_LIMIT_REACHED", plan, current, limit);
 }

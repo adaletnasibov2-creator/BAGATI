@@ -8,7 +8,7 @@ import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 
 type ProcessLimiter = (key: string, limit: number, windowMs: number) => boolean;
 
-export function allowAdminRequest(scope: "admin-search" | "admin-list-export" | "admin-store-publish-drafts" | "admin-store-assets" | "admin-homepage-assets" | "admin-store-product-create" | "admin-store-epoint-id" | "admin-store-branding" | "admin-payment-check" | "admin-payment-refunded", adminId: string, headers: Headers, budget: { limit: number; windowMs: number }, consume: ProcessLimiter = consumeAuthProcessRateLimit): boolean {
+export function allowAdminRequest(scope: "admin-search" | "admin-list-export" | "admin-store-publish-drafts" | "admin-store-assets" | "admin-homepage-assets" | "admin-store-product-create" | "admin-store-epoint-id" | "admin-store-branding" | "admin-product-actions" | "admin-payment-check" | "admin-payment-refunded", adminId: string, headers: Headers, budget: { limit: number; windowMs: number }, consume: ProcessLimiter = consumeAuthProcessRateLimit): boolean {
   if (!consume(`${scope}:admin:${adminId}`, budget.limit, budget.windowMs)) return false;
   const ip = trustedCloudflareClientIp(headers);
   return !ip || consume(`${scope}:ip:${ip}`, budget.limit, budget.windowMs);

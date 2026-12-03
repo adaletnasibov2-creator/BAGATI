@@ -15,6 +15,10 @@ import { productCodeFor } from "@/lib/product-code";
 import { hasDuplicateNormalizedSkus, nullableSkuSchema } from "@/lib/sku-normalization";
 import { hasAcceptedCurrent } from "@/lib/legal-acceptance";
 import { SELLER_TERMS_REQUIRED } from "@/lib/legal-gates";
+import type { StorePublicationState } from "@/lib/admin-store-product-publishing";
+import { PRODUCT_LIFECYCLE_AUDIT } from "@/lib/product-lifecycle-text";
+
+const SELLER_PRODUCT_STATUS_AUDIT = PRODUCT_LIFECYCLE_AUDIT.sellerStatus;
 
 const variantSchema = z.object({
   id: z.string().optional(),
@@ -118,8 +122,10 @@ export async function updateVendorProduct(
   // A blank code keeps the product's existing code; a code is only generated when the product has none,
   // so a seller clearing the field never silently changes a code already printed on labels or orders.
   const productSku = values.sku || product.sku || productCodeFor(product.id);
-  if (productSku !== product.sku && (await findExistingProductSkuMatches(tx, storeId, [productSku], product.id)).length) {
-    throw new VendorProductPatchError("SKU_CONFLICT");
+  if (productSku !== product.sku) {
+    const skuMatches = await findExistingProductSkuMatches(tx, storeId, [productSku], product.id);
+    // PRODUCT-LIFECYCLE-1 (G8): a code still held by an archived product gets its own, clearer text (T21).
+    if (skuMatches.length) throw new VendorProductPatchError(skuMatches.some((match) => match.status === "ARCHIVED") ? "SKU_CONFLICT_ARCHIVED" : "SKU_CONFLICT");
   }
   if (values.images.some((url) => !input.isOwnedImage(storeId, url) && !product.images.includes(url))) {
     throw new VendorProductPatchError("IMAGE_NOT_OWNED");
@@ -200,55 +206,11 @@ export async function updateVendorProduct(
       : values.categoryId
         ? await tx.category.findFirst({ where: { id: values.categoryId, isActive: true }, select: { isActive: true } })
         : null;
-    const store = await tx.store.findUnique({
-      where: { id: storeId },
-      select: {
-        status: true,
-        isActive: true,
-        legalInfoApproved: true,
-        adminManaged: true,
-        city: { select: { isActive: true } },
-        vendor: {
-          select: {
-            sellerType: true,
-            legalName: true,
-            voen: true,
-            legalAddress: true,
-            user: { select: { isActive: true } },
-          },
-        },
-        subscription: {
-          select: {
-            status: true,
-            currentPeriodStart: true,
-            currentPeriodEnd: true,
-            plan: { select: { slug: true, isActive: true } },
-          },
-        },
-        complimentaryEntitlements: activeComplimentaryEntitlementSelect,
-      },
-    });
+    const store = await loadVendorActivationStoreState(tx, storeId);
     if (!store) throw new VendorProductPatchError("STORE_NOT_ELIGIBLE", ["Mağaza tapılmadı."]);
     const activeProductCount = await tx.product.count({ where: { storeId, status: "ACTIVE" } });
     const check = checkVendorProductActivation({
-      store: {
-        status: store.status,
-        isActive: store.isActive,
-        legalInfoApproved: store.legalInfoApproved,
-        adminManaged: store.adminManaged,
-        vendorActive: store.vendor.user.isActive,
-        cityActive: store.city.isActive,
-        sellerType: store.vendor.sellerType,
-        legalName: store.vendor.legalName,
-        voen: store.vendor.voen,
-        legalAddress: store.vendor.legalAddress,
-        subscriptionStatus: store.subscription?.status ?? null,
-        planSlug: store.subscription?.plan.slug ?? null,
-        planActive: store.subscription?.plan.isActive ?? false,
-        periodStart: store.subscription?.currentPeriodStart ?? null,
-        periodEnd: store.subscription?.currentPeriodEnd ?? null,
-        complimentary: complimentaryFromRows(store.complimentaryEntitlements),
-      },
+      store,
       product: {
         id: product.id,
         name: values.name,
@@ -283,6 +245,12 @@ export async function updateVendorProduct(
     if (!entitlement.eligible || !entitlement.plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null);
     await assertVariantLimit(tx, storeId, entitlement.plan, product.id, incomingActiveVariants);
   }
+  // PRODUCT-LIFECYCLE-1 (G3): an archived product's variants do not count toward the plan's variant limit, so taking
+  // it out of the archive counts them again and must fit. Without a selling plan there is no limit to compare with.
+  if (product.status === "ARCHIVED" && values.status !== "ARCHIVED" && entitlement.eligible && entitlement.plan) {
+    const comingBack = values.variants !== undefined ? incomingActiveVariants : existingActiveVariants;
+    if (comingBack > 0) await assertVariantLimit(tx, storeId, entitlement.plan, product.id, comingBack);
+  }
 
   const existingById = new Map(existingVariants.map((variant) => [variant.id, variant] as const));
   const suppliedIds = (values.variants || []).flatMap((variant) => variant.id ? [variant.id] : []);
@@ -302,6 +270,11 @@ export async function updateVendorProduct(
     });
   }
   await tx.product.update({ where: { id: product.id }, data: productValues });
+  // PRODUCT-LIFECYCLE-1: a seller's status change (editor select) is written to the audit log; the admin edit keeps
+  // its own ADMIN_PRODUCT_UPDATE row and never changes the status here.
+  if (input.actor !== "ADMIN" && product.status !== values.status) {
+    await tx.auditLog.create({ data: { actorId: input.actorUserId, action: SELLER_PRODUCT_STATUS_AUDIT, entityType: "Product", entityId: product.id, metadata: { storeId, previousStatus: product.status, nextStatus: values.status } } });
+  }
   for (const variant of values.variants || []) {
     const variantValues = {
       name: variant.name,
@@ -356,4 +329,58 @@ export function runVendorProductPatch(
     (tx) => updateVendorProduct(tx, input),
     { isolationLevel: "Serializable" },
   );
+}
+
+/**
+ * The store facts the seller activation rule (checkVendorProductActivation) reads, or null when the store is missing.
+ * Moved unchanged out of updateVendorProduct (PRODUCT-LIFECYCLE-1) so lib/product-removal.ts uses the same rule.
+ */
+export async function loadVendorActivationStoreState(tx: Prisma.TransactionClient, storeId: string): Promise<StorePublicationState | null> {
+  const store = await tx.store.findUnique({
+    where: { id: storeId },
+    select: {
+      status: true,
+      isActive: true,
+      legalInfoApproved: true,
+      adminManaged: true,
+      city: { select: { isActive: true } },
+      vendor: {
+        select: {
+          sellerType: true,
+          legalName: true,
+          voen: true,
+          legalAddress: true,
+          user: { select: { isActive: true } },
+        },
+      },
+      subscription: {
+        select: {
+          status: true,
+          currentPeriodStart: true,
+          currentPeriodEnd: true,
+          plan: { select: { slug: true, isActive: true } },
+        },
+      },
+      complimentaryEntitlements: activeComplimentaryEntitlementSelect,
+    },
+  });
+  if (!store) return null;
+  return {
+    status: store.status,
+    isActive: store.isActive,
+    legalInfoApproved: store.legalInfoApproved,
+    adminManaged: store.adminManaged,
+    vendorActive: store.vendor.user.isActive,
+    cityActive: store.city.isActive,
+    sellerType: store.vendor.sellerType,
+    legalName: store.vendor.legalName,
+    voen: store.vendor.voen,
+    legalAddress: store.vendor.legalAddress,
+    subscriptionStatus: store.subscription?.status ?? null,
+    planSlug: store.subscription?.plan.slug ?? null,
+    planActive: store.subscription?.plan.isActive ?? false,
+    periodStart: store.subscription?.currentPeriodStart ?? null,
+    periodEnd: store.subscription?.currentPeriodEnd ?? null,
+    complimentary: complimentaryFromRows(store.complimentaryEntitlements),
+  };
 }

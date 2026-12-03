@@ -59,6 +59,12 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ADMIN_PRODUCT_UPDATE: "Admin məhsulu dəyişdi",
   ADMIN_PRODUCT_IMPORT: "Admin məhsul idxal etdi",
   ADMIN_PRODUCT_CREATE: "Admin məhsul yaratdı",
+  // PRODUCT-LIFECYCLE-1 (T24-T28)
+  ADMIN_PRODUCT_DELETE: "Admin məhsulu sildi",
+  ADMIN_PRODUCT_ARCHIVE: "Admin məhsulu arxivə keçirdi (sifarişi var)",
+  SELLER_PRODUCT_DELETE: "Satıcı məhsulu sildi",
+  SELLER_PRODUCT_ARCHIVE: "Satıcı məhsulu arxivə keçirdi",
+  SELLER_PRODUCT_STATUS: "Satıcı məhsul statusunu dəyişdi",
   ADMIN_STORE_AUTO_PUBLISH_PRODUCT: "Məhsul avtomatik dərc edildi",
   ADMIN_STORE_PUBLISH_DRAFTS: "Admin hazır qaralamaları yayımladı",
   ADMIN_STORE_EPOINT_ID: "Mağazanın Epoint ID-si dəyişdirildi",

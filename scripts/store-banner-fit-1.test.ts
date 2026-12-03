@@ -277,7 +277,8 @@ test("(e) no other new visible text: changed files add only reused words; new fi
 // ---------------------------------------------------------------- (f) scope
 
 test("(f) scope: no server route, schema, migration or package change on this branch", () => {
-  const changed = git("diff", "--name-only", BASE).split("\n").filter(Boolean);
+  // Pinned to the branch's own last commit (4569342), so later branches (PRODUCT-LIFECYCLE-1) do not change the answer.
+  const changed = git("diff", "--name-only", BASE, "4569342").split("\n").filter(Boolean);
   const allowed = new Set([SELLER, ADMIN, PAGE, DIALOG, "lib/banner-crop.ts", "lib/banner-crop-text.ts", "scripts/design-t7.test.ts", "scripts/seller-design-2.test.ts", "scripts/store-banner-fit-1.test.ts", "scripts/admin-store-branding-1.test.ts"]);
   for (const path of changed) assert.ok(allowed.has(path), `unexpected change: ${path}`);
   assert.ok(!changed.some((path) => /^app\/api\/|^prisma\/|^package(-lock)?\.json$|^lib\/storage\//.test(path)));

@@ -12,7 +12,8 @@ type ImportSkuTransaction = Pick<Prisma.TransactionClient, "$queryRaw">;
 // non-empty, so a row whose trimmed SKU is empty could never match.
 
 export class CatalogSkuConflictError extends Error {
-  constructor(readonly scope: "PRODUCT" | "VARIANT") {
+  /** `archived`: PRODUCT-LIFECYCLE-1 (G8), the code belongs to an archived product of the store (text T21). */
+  constructor(readonly scope: "PRODUCT" | "VARIANT", readonly archived = false) {
     super("CATALOG_SKU_CONFLICT");
     this.name = "CatalogSkuConflictError";
   }
@@ -31,15 +32,16 @@ export async function findExistingProductSkuMatches(
   storeId: string,
   skus: readonly string[],
   excludeProductId?: string,
-): Promise<Array<{ id: string; sku: string; incomingSku: string }>> {
+): Promise<Array<{ id: string; sku: string; incomingSku: string; status?: string }>> {
   const candidates = [...new Set(skus.flatMap((sku) => {
     const canonical = normalizeSku(sku);
     return canonical ? [canonical] : [];
   }))];
   if (!candidates.length) return [];
   const values = candidates.map((sku) => Prisma.sql`(${sku}::text)`);
+  // PRODUCT-LIFECYCLE-1 (G8): the matched product's status too, so a code held by an archived product gets text T21.
   return tx.$queryRaw(Prisma.sql`
-    SELECT product."id", product."sku", incoming."sku" AS "incomingSku"
+    SELECT product."id", product."sku", incoming."sku" AS "incomingSku", product."status"::text AS "status"
     FROM (VALUES ${Prisma.join(values)}) AS incoming("sku")
     JOIN "Product" AS product
       ON product."storeId" = ${storeId}

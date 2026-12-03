@@ -404,3 +404,33 @@ test("(g) texts: every visible string of the card is N1-N8 or already existed on
   }
   assert.ok(card.includes('"Yadda saxlamaq alınmadı."') && atBase("components/admin-store-epoint-id.tsx").includes('"Yadda saxlamaq alınmadı."'));
 });
+
+// ---------------------------------------------------------------- (h) no pasted logo link any more
+
+const PROFILE_FORM = "components/admin-store-profile-form.tsx";
+const RESOURCE_ROUTE = "app/api/admin/[...resource]/route.ts";
+
+test("(h) profile form: the 'Logo HTTPS linki' field is gone, nothing else changed", () => {
+  const form = read(PROFILE_FORM);
+  assert.doesNotMatch(form, /logoUrl|Logo HTTPS/);
+  assert.match(atBase(PROFILE_FORM), /\{ name: "logoUrl", label: "Logo HTTPS linki", type: "url", value: store\.logoUrl \},\n/);
+  assert.equal(form, atBase(PROFILE_FORM).replace(/ {8}\{ name: "logoUrl", label: "Logo HTTPS linki", type: "url", value: store\.logoUrl \},\n/, ""));
+  assert.deepEqual(multisetDiff(visibleStrings(atBase(PROFILE_FORM)), visibleStrings(form)), { removed: ["Logo HTTPS linki"], added: [] });
+});
+
+test("(h) generic store PATCH: logoUrl is no longer in the schema (zod drops it), nothing else in the store block changed", () => {
+  // The PATCH store block: from its status refusal to the commissions block.
+  const block = (source: string) => { const start = source.indexOf('"status" in body) return NextResponse.json({ error: "Mağaza statusu yalnız'); return source.slice(start, source.indexOf('if (section === "commissions") {', start)); };
+  const now = block(read(RESOURCE_ROUTE)), before = block(atBase(RESOURCE_ROUTE));
+  assert.ok(now.length > 1000 && before.length > 1000, "store PATCH block found");
+  assert.match(before, /logoUrl: z\.string\(\)\.url\(\)\.max\(1000\)\.nullable\(\)\.optional\(\)\.refine\(\(value\) => !value \|\| value\.startsWith\("https:\/\/"\)\), /);
+  const schema = now.slice(now.indexOf("const parsed = z.object("), now.indexOf(".safeParse(body);"));
+  assert.ok(schema.startsWith("const parsed = z.object("));
+  assert.doesNotMatch(schema, /logoUrl|bannerUrl/);
+  // A default zod object (not .strict() / .passthrough()): an old tab that still sends logoUrl has the key dropped.
+  assert.doesNotMatch(schema, /\.strict\(\)|\.passthrough\(\)/);
+  const strip = (source: string) => source.replace(/logoUrl: z\.string\(\)\.url\(\)\.max\(1000\)\.nullable\(\)\.optional\(\)\.refine\(\(value\) => !value \|\| value\.startsWith\("https:\/\/"\)\), /, "")
+    .replace(/ {6}\/\/ ADMIN-STORE-BRANDING-1: no logoUrl here any more[^\n]*\n[^\n]*\n/, "");
+  assert.equal(strip(now), strip(before));
+  assert.deepEqual(multisetDiff(visibleStrings(atBase(RESOURCE_ROUTE)), visibleStrings(read(RESOURCE_ROUTE))), { removed: [], added: [] });
+});

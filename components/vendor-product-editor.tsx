@@ -17,6 +17,8 @@ import { VendorPublishChecklist } from "@/components/vendor-publish-checklist";
 import { VendorPlanMeter } from "@/components/vendor-plan-meter";
 import { useUnsavedGuard } from "@/components/use-unsaved-guard";
 import { fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_TEXT, type ErrorFieldKey } from "@/lib/seller-panel-3";
+import { ProductRowActions } from "@/components/product-actions";
+import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 
 const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
 const box = "rounded-card border border-line bg-white p-5 text-sm text-fg-secondary";
@@ -38,10 +40,15 @@ export default function VendorProductEditor({ storeId, productId }: { storeId: s
   const [blockers, setBlockers] = useState<string[]>([]);
   const [serverBlockers, setServerBlockers] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [orderCount, setOrderCount] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   useUnsavedGuard(dirty);
   const url = `/api/vendor/${storeId}/products/${productId}`;
-  useEffect(() => { void fetch(url).then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error || "Məhsul tapılmadı"); setData(result); }).catch(reason => setError(reason instanceof Error ? reason.message : "Məhsul yüklənmədi")); }, [url]);
+  useEffect(() => { void fetch(url).then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error || "Məhsul tapılmadı"); setData(result); }).catch(reason => setError(reason instanceof Error ? reason.message : "Məhsul yüklənmədi")); }, [url, reloadKey]);
+  // PRODUCT-LIFECYCLE-1: the delete dialog needs the server's order count (T11 / T12); kept from the first load because
+  // the save answer carries no count.
+  useEffect(() => { const count = data?.product?._count?.orderItems; if (typeof count === "number") setOrderCount(count); }, [data]);
 
   const reserved = (data?.product?.inventory ?? []).find((item: any) => item.variantId === null)?.reserved ?? 0;
   const recompute = useCallback(() => {
@@ -108,6 +115,7 @@ export default function VendorProductEditor({ storeId, productId }: { storeId: s
       <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
       <VendorStickyActions status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty&&!error&&!message&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
         {product.status!=="ARCHIVED"&&<button type="button" disabled={busy} onClick={()=>void archive()} className={`${buttonClass({ variant: "ghost", size: "sm" })} text-danger hover:bg-danger-subtle`}>Məhsulu arxivlə</button>}
+        <ProductRowActions actionsUrl={`/api/vendor/${storeId}/products/actions`} product={{ id: product.id, status: product.status, orderCount }} deletedHref={`/vendor/${storeId}/products`} labels={{ activate: PRODUCT_LIFECYCLE_TEXT.reactivate, remove: PRODUCT_LIFECYCLE_TEXT.removeProduct }} hideArchive showActivate={product.status === "ARCHIVED"} onOutcome={(outcome) => { setErrorField(null); if (outcome.ok) { setError(""); setMessage(outcome.text); } else { setMessage(""); setError([outcome.text, ...(outcome.reasons ?? [])].filter(Boolean).join(" ")); } }} onDone={() => { setDirty(false); setReloadKey((key) => key + 1); }}/>
         <button disabled={busy} className={buttonClass({ size: "sm" })}>{busy?"Yadda saxlanılır…":"Dəyişiklikləri yadda saxla"}</button>
       </VendorStickyActions>
     </form>

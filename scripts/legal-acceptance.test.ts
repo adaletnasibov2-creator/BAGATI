@@ -117,6 +117,7 @@ test("Phase B: exactly the expected application code calls the helper (registrat
     "app/vendor/stores/new/page.tsx",
     "lib/google-customer-account.ts", // SIGNUP-EASY-2: Google creation (callback + complete-register), was the callback
     "lib/legal-gates.ts",
+    "lib/product-removal.ts", // PRODUCT-LIFECYCLE-1: "Aktiv et" by the seller needs the current seller terms (same gate as the editor)
     "lib/seller-application-service.ts",
     "lib/vendor-product-patch.ts",
   ]);

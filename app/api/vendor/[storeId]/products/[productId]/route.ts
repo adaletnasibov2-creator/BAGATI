@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { productCategoryChoiceError, readCategoryParentId } from "@/lib/product-category-choice";
-import type { Prisma } from "@prisma/client";
 import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
@@ -11,6 +10,9 @@ import { vendorProductPatchSchema, VendorProductPatchError, hasVendorProductStor
 import { isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { LEGAL_GATE_MESSAGES, SELLER_TERMS_REQUIRED } from "@/lib/legal-gates";
+import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
+import { runProductAction } from "@/lib/product-removal";
+import { productActionRuntime } from "@/lib/product-actions-runtime";
 
 const db = prisma;
 
@@ -18,7 +20,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { storeId, productId } = await params;
   const access = await requireStoreAccess(storeId);
   if (!hasVendorProductStoreAccess(access)) return NextResponse.json({ error: "Mağazaya giriş icazəsi yoxdur" }, { status: 403 });
-  const product = await db.product.findFirst({ where: { id: productId, storeId: access.storeId }, include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true } });
+  const product = await db.product.findFirst({ where: { id: productId, storeId: access.storeId }, include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true, _count: { select: { orderItems: true } } } });
   if (!product) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
   const [categories, brands] = await Promise.all([
     // Active categories, plus the product's own (even if inactive now) so the picker can show it.
@@ -75,6 +77,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (error.code === "VARIANT_IMAGE_NOT_OWNED") return NextResponse.json({ error: "Seçim şəkillərini bu mağazanın yükləmə bölməsindən əlavə edin" }, { status: 422 });
       if (error.code === "STOCK_BELOW_RESERVED") return NextResponse.json({ error: "Stok rezerv edilmiş miqdardan az ola bilməz" }, { status: 422 });
       if (error.code === "SKU_CONFLICT") return NextResponse.json({ error: "Məhsul və ya seçim kodu artıq istifadə olunur" }, { status: 409 });
+      if (error.code === "SKU_CONFLICT_ARCHIVED") return NextResponse.json({ error: PRODUCT_LIFECYCLE_TEXT.skuArchived }, { status: 409 });
       if (error.code === "INVALID_VARIANT_OPTIONS") return NextResponse.json({ error: "Məhsul seçimi məlumatları düzgün deyil" }, { status: 422 });
       if (error.code === "DUPLICATE_VARIANTS") return NextResponse.json({ error: "Eyni məhsul seçimi iki dəfə əlavə edilib" }, { status: 422 });
       if (error.code === "INVALID_VARIANT_DISCOUNT") return NextResponse.json({ error: "Seçimin endirimli qiyməti onun əsas qiymətindən aşağı olmalıdır" }, { status: 422 });
@@ -112,16 +115,10 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const access = await requireStoreAccess(storeId);
   if (!hasVendorProductStoreAccess(access)) return NextResponse.json({ error: "Mağazaya giriş icazəsi yoxdur" }, { status: 403 });
   try {
-    const archived = await db.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id" = ${access.storeId} FOR UPDATE`;
-      await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${productId} AND "storeId" = ${access.storeId} FOR UPDATE`;
-      const changed = await tx.product.updateMany({
-        where: { id: productId, storeId: access.storeId },
-        data: { status: "ARCHIVED" },
-      });
-      return changed.count === 1;
-    }, { isolationLevel: "Serializable" });
-    if (!archived) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
+    // PRODUCT-LIFECYCLE-1: same meaning as before (archive only, never a real delete), now through the shared lib so
+    // the seller's archive writes an audit row. A real delete is POST .../products/actions {action:"delete"}.
+    const { rows } = await runProductAction(productActionRuntime, { actor: { kind: "SELLER", userId: access.user.id }, action: "archive", ids: [productId], storeId: access.storeId });
+    if (rows[0]?.result === "NOT_FOUND") return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
     invalidatePublicCategoryCache();
     return NextResponse.json({ archived: true });
   } catch (error) {

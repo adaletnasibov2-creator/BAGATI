@@ -20,6 +20,7 @@ import { vendorProductCreateSchema } from "@/lib/vendor-product-schemas";
 import { generateProductCode } from "@/lib/product-code";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { sellerTermsGate } from "@/lib/legal-gates";
+import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 
 export const ADMIN_PRODUCT_CREATE_ACTION = "ADMIN_PRODUCT_CREATE";
 
@@ -63,8 +64,9 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
         const eligibleStoreIds = await resolvePublicStoreEligibility([storeId], tx);
         if (!eligibleStoreIds.has(storeId)) throw new StoreNotEligibleError();
       }
-      if (value.sku && (await findExistingProductSkuMatches(tx, storeId, [value.sku])).length) {
-        throw new CatalogSkuConflictError("PRODUCT");
+      const skuMatches = value.sku ? await findExistingProductSkuMatches(tx, storeId, [value.sku]) : [];
+      if (skuMatches.length) {
+        throw new CatalogSkuConflictError("PRODUCT", skuMatches.some((match) => match.status === "ARCHIVED"));
       }
       const variantSkus = value.variants.flatMap((variant) => variant.sku ? [variant.sku] : []);
       if (variantSkus.length) {
@@ -102,7 +104,7 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
     if (error instanceof EntitlementError) return entitlementErrorResponse(error);
     if (error instanceof CatalogSkuConflictError) {
       const errorMessage = error.scope === "PRODUCT"
-        ? "Bu məhsul kodu mağazanızda artıq istifadə olunur"
+        ? (error.archived ? PRODUCT_LIFECYCLE_TEXT.skuArchived : "Bu məhsul kodu mağazanızda artıq istifadə olunur")
         : "Bu seçim məhsul kodu başqa seçimdə istifadə olunur";
       return NextResponse.json({ error: errorMessage }, { status: 409 });
     }

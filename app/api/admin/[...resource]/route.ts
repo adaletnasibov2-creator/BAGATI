@@ -9,7 +9,7 @@ import { deliveryAmountSchema } from "@/lib/delivery";
 import { OrderFulfillmentError, transitionAdminOrder } from "@/lib/order-fulfillment";
 import { VENDOR_ORDER_STATUSES } from "@/lib/order-status";
 import { resolvePublicStoreEligibility } from "@/lib/store-eligibility";
-import { assertProductLimit, EntitlementError, entitlementErrorResponse, lockStoreEntitlement } from "@/lib/subscription-entitlements";
+import { assertProductLimit, assertVariantLimit, EntitlementError, entitlementErrorResponse, lockStoreEntitlement } from "@/lib/subscription-entitlements";
 import { commissionRateInput, hasCommissionRuleConflict } from "@/lib/commission-rules";
 import { logSecurityOperationFailure } from "@/lib/security-logging";
 import { getProductPublicationBlockers } from "@/lib/admin-store-product-publishing";
@@ -184,7 +184,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const productStore = await db.product.findUnique({ where: { id }, select: { storeId: true } });
       if (!productStore) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
       const outcome = await db.$transaction(async (tx: Prisma.TransactionClient) => {
-        const entitlement = parsed.data.status === "ACTIVE"
+        // PRODUCT-LIFECYCLE-1 (G3): leaving the archive (to DRAFT too) may need the plan's variant limit, so the store
+        // is locked first for every status except ARCHIVED (same Store -> Product lock order as before).
+        const entitlement = parsed.data.status !== "ARCHIVED"
           ? await lockStoreEntitlement(tx, productStore.storeId)
           : null;
         await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${id} FOR UPDATE`;
@@ -211,6 +213,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           if (!eligibleStoreIds.has(current.storeId)) return { kind: "STORE_INELIGIBLE" as const };
           if (!entitlement?.eligible || !entitlement.plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null);
           await assertProductLimit(tx, current.storeId, entitlement.plan);
+        }
+        if (current.status === "ARCHIVED" && entitlement?.eligible && entitlement.plan) {
+          const comingBack = current.variants.filter((variant) => variant.isActive).length;
+          if (comingBack > 0) await assertVariantLimit(tx, current.storeId, entitlement.plan, id, comingBack);
         }
         const changed = await tx.product.updateMany({ where: { id, storeId: current.storeId, status: current.status }, data: { status: parsed.data.status } });
         if (!changed.count) throw new Error("PRODUCT_STATUS_CHANGED");

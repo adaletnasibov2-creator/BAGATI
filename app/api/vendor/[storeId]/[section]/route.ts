@@ -15,7 +15,7 @@ import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { deliveryAmountSchema } from "@/lib/delivery";
 import { allowedShipmentTransitions, shipmentChangeAllowedForOrder, shipmentTimestamps, SHIPMENT_STATUSES, type ShipmentStatusValue } from "@/lib/shipment-tracking";
 import { countProductsWithLowStock } from "@/lib/vendor-inventory";
-import { assertFeature, EntitlementError, entitlementErrorResponse, getStoreEntitlements } from "@/lib/subscription-entitlements";
+import { activeVariantLimitWhere, assertFeature, EntitlementError, entitlementErrorResponse, getStoreEntitlements } from "@/lib/subscription-entitlements";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { checkImportRows, ImportInventoryReservationError, isSafeImportImageUrl, parseImportVariants } from "@/lib/product-import";
 import { SELLER_IMPORT_IMAGE_ERROR } from "@/lib/catalog-import-values";
@@ -70,7 +70,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   const items=rows.map((row:any)=>{const {payments,...order}=row.order;return {...row,items:row.items.map(({product,...item}:{product:{images:string[]}|null;[key:string]:unknown})=>({...item,image:itemThumbnail({product})})),order,payment:summarizePaymentStatus(storeOrderPaymentStatuses(payments,row.id))};});
   return NextResponse.json({items,page,pageSize,total,totalPages,counts:countsFromGroups(groups)});
  }
-  if(section==="inventory")return NextResponse.json({items:await db.inventory.findMany({where:{product:{storeId}},include:{product:{select:{name:true,sku:true}},variant:{select:{id:true,name:true,sku:true,options:true,isActive:true}},adjustments:{orderBy:{createdAt:"desc"},take:5}},orderBy:{updatedAt:"desc"}})});
+  if(section==="inventory")return NextResponse.json({items:await db.inventory.findMany({where:{product:{storeId}},include:{product:{select:{name:true,sku:true,status:true}},variant:{select:{id:true,name:true,sku:true,options:true,isActive:true}},adjustments:{orderBy:{createdAt:"desc"},take:5}},orderBy:{updatedAt:"desc"}})});
  if(section==="profile"){
   const [store,branding,cities]=await Promise.all([
    db.store.findUnique({
@@ -150,7 +150,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
    db.storeSubscription.findUnique({where:{storeId},include:{plan:true}}),
    db.subscriptionPlan.findMany({where:{isActive:true},orderBy:{monthlyPrice:"asc"}}),
    db.product.count({where:{storeId,status:"ACTIVE"}}),
-   db.productVariant.count({where:{isActive:true,product:{storeId}}}),
+   db.productVariant.count({where:activeVariantLimitWhere(storeId)}),
    getStoreEntitlements(storeId,db),
   ]);
   return NextResponse.json({subscription,plans,usage:{products,variants},entitlement:{eligible:entitlement.eligible,plan:entitlement.plan,limits:entitlement.limits}});

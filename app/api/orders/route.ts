@@ -82,8 +82,17 @@ export async function POST(request:NextRequest) {
    // Checked before the cart and stock are locked; the snapshot keeps the normalized +994XXXXXXXXX form.
    const orderPhone=normalizeAzMobilePhone(address.phone);if(!orderPhone)throw new Error("PHONE_INVALID");
    await tx.$queryRawUnsafe('SELECT "id" FROM "Cart" WHERE "userId" = $1 FOR UPDATE',user.id);
-    const cart=await tx.cart.findUnique({where:{userId:user.id},include:{items:{include:{variant:true,product:{include:{store:{select:{id:true,name:true,freeDeliveryThreshold:true,deliveryFee:true,epointSplitUser:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},inventory:true,variants:{select:{id:true,productId:true,isActive:true}},promotionProducts:{where:{promotion:{isActive:true,startsAt:{lte:now},endsAt:{gte:now}}},include:{promotion:true}}}}}}}});
+   // PRODUCT-LIFECYCLE-1: BEFORE the cart is read with its relations, its products are locked (lockCartProducts below):
+   // the product ids and stores come from ONE statement (one snapshot), then stores FOR KEY SHARE and products FOR SHARE.
+   // A product delete / archive running now makes this wait; afterwards a deleted or non-ACTIVE product is refused with
+   // the existing "unavailable" text, so a checkout never ends in a 500 or an order line pointing to nothing. A delete
+   // that comes later waits for this order, sees its order line and archives instead (lib/product-removal.ts).
+   const cartRows:{productId:string;storeId:string|null}[]=await tx.$queryRawUnsafe('SELECT DISTINCT ci."productId", p."storeId" FROM "CartItem" ci JOIN "Cart" c ON c."id" = ci."cartId" LEFT JOIN "Product" p ON p."id" = ci."productId" WHERE c."userId" = $1',user.id);
+   const lockedProductIds=await lockCartProducts(tx,cartRows);
+    const cart=await tx.cart.findUnique({where:{userId:user.id},include:{items:{include:{variant:true,product:{include:{store:{select:{id:true,name:true,freeDeliveryThreshold:true,deliveryFee:true,epointSplitUser:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},inventory:true,variants:{select:{id:true,productId:true,isActive:true}},promotionProducts:{where:{promotion:{isActive:true,startsAt:{lte:now},endsAt:{gte:now}}},include:{promotion:true}}}}}}}}).catch(cartReadRace);
    const items:any[]=cart?.items??[];if(!items.length)throw new Error("CART_EMPTY");
+   // A line added meanwhile (another tab; adding does not lock the cart row) is locked and checked the same way.
+   await lockCartProducts(tx,items.filter((item)=>!lockedProductIds.has(item.product.id)).map((item)=>({productId:item.product.id,storeId:item.product.store.id})),lockedProductIds);
    const productCandidates=[...new Map(items.map((item:any)=>[item.product.id,item.product])).values()];
    const eligibleProductIds=await resolvePublicProductEligibility(productCandidates,tx,now);if(productCandidates.some((product:any)=>!eligibleProductIds.has(product.id)))throw new Error("STORE_UNAVAILABLE");
     const expectedPriceMap=new Map((parsed.data.expectedPrices||[]).map(row=>[row.cartItemId,new Prisma.Decimal(row.unitPrice)]));if(parsed.data.expectedPrices&&expectedPriceMap.size!==parsed.data.expectedPrices.length)throw new Error("PRICE_CHANGED");
@@ -160,4 +169,29 @@ export async function POST(request:NextRequest) {
   const publicCode=publicOrderErrorCode(code,messages);
   return NextResponse.json({error:(publicCode==="ERROR"?undefined:messages[publicCode])||"Sifaris yaradilma. Bir az sonra yeniden yoxlayin.",code:publicCode},{status});
  }
+}
+
+/**
+ * PRODUCT-LIFECYCLE-1: locks the cart's stores FOR KEY SHARE and then its products FOR SHARE (both in id order: the
+ * Store -> Product order of the edit paths) and reads the product status again under the lock. A missing (deleted) or
+ * non-ACTIVE product -> PRODUCT_UNAVAILABLE (the existing 409 text). Returns the locked product ids (added to `locked`).
+ */
+async function lockCartProducts(tx:{$queryRawUnsafe:<T=unknown>(query:string,...values:unknown[])=>Promise<T>},rows:{productId:string;storeId:string|null}[],locked=new Set<string>()):Promise<Set<string>>{
+ const productIds=[...new Set(rows.map((row)=>row.productId))].sort();if(!productIds.length)return locked;
+ const storeIds=[...new Set(rows.flatMap((row)=>row.storeId?[row.storeId]:[]))].sort();
+ if(storeIds.length)await tx.$queryRawUnsafe('SELECT "id" FROM "Store" WHERE "id" = ANY($1::text[]) ORDER BY "id" FOR KEY SHARE',storeIds);
+ const lockedProducts=await tx.$queryRawUnsafe<{id:string;status:string}[]>('SELECT "id", "status"::text AS "status" FROM "Product" WHERE "id" = ANY($1::text[]) ORDER BY "id" FOR SHARE',productIds);
+ if(lockedProducts.length!==productIds.length||lockedProducts.some((row)=>row.status!=="ACTIVE"))throw new Error("PRODUCT_UNAVAILABLE");
+ for(const id of productIds)locked.add(id);
+ return locked;
+}
+
+/**
+ * PRODUCT-LIFECYCLE-1: Prisma reads `include` relations in separate statements, so a product deleted between two of them
+ * looks like "Inconsistent query result" (a required relation came back empty). With the locks above that can only
+ * happen to a line added meanwhile; it is answered like a removed product, never as a 500.
+ */
+function cartReadRace(error:unknown):never{
+ if(error instanceof Error&&error.message.includes("Inconsistent query result"))throw new Error("PRODUCT_UNAVAILABLE");
+ throw error;
 }

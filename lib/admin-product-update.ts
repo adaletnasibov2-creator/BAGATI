@@ -15,6 +15,7 @@ import { productCategoryChoiceError, readCategoryParentId } from "@/lib/product-
 import { hasDuplicateNormalizedSkus } from "@/lib/sku-normalization";
 import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
 import { updateVendorProduct, VendorProductPatchError, type StockReasons } from "@/lib/vendor-product-patch";
+import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 
 /** The admin's existing stock-history reasons (unchanged texts). */
 export const ADMIN_STOCK_REASONS: StockReasons = {
@@ -39,6 +40,7 @@ export type AdminProductUpdateDeps = {
 const patchErrors: Record<string, [number, string]> = {
   NOT_FOUND: [404, "Məhsul tapılmadı"],
   SKU_CONFLICT: [409, "Məhsul və ya variant SKU-su həmin unikal sahədə artıq istifadə olunur"],
+  SKU_CONFLICT_ARCHIVED: [409, PRODUCT_LIFECYCLE_TEXT.skuArchived],
   IMAGE_NOT_OWNED: [422, "Məhsul şəkilləri həmin mağazanın yüklənmiş resurslarından seçilməlidir"],
   VARIANT_IMAGE_NOT_OWNED: [422, "Məhsul şəkilləri həmin mağazanın yüklənmiş resurslarından seçilməlidir"],
   VARIANT_NOT_OWNED: [409, "Variant siyahısı dəyişdirilib; yenidən yükləyin və mövcud variantları saxlayın"],

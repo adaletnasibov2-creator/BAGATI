@@ -70,7 +70,8 @@ test("crc32 matches the standard check value and Node's zlib", () => {
 
 test("the .xlsx template is a valid STORE zip: every entry's CRC and size match its data", () => {
   const entries = listZip(buildCatalogTemplateXlsx());
-  assert.deepEqual(entries.map((entry) => entry.name), ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/worksheets/sheet1.xml"]);
+  // PRODUCT-ENTRY-P1: sheet2 = the instructions sheet "Necə doldurmalı".
+  assert.deepEqual(entries.map((entry) => entry.name), ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"]);
   for (const entry of entries) {
     assert.equal(entry.method, 0, `${entry.name}: STORE`);
     assert.equal(entry.crc, zlibCrc32(entry.data), `${entry.name}: CRC`);
@@ -109,7 +110,8 @@ test("template .xlsx content: bold frozen header, column widths, text-formatted 
   assert.match(sheet, /<col min="2" max="2" width="24" customWidth="1" style="2"\/>/);
   assert.match(sheet, /<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/>/);
   assert.match(sheet, /<dimension ref="A1:J2"\/>/);
-  assert.match(sheet, /<c r="D2"><v>10<\/v><\/c>/, "price is a number cell");
+  // PRODUCT-ENTRY-P1: price is a Text column, so the sample price is a text cell in it (Excel cannot make it a date).
+  assert.match(sheet, /<c r="D2" t="inlineStr" s="2"><is><t xml:space="preserve">10<\/t><\/is><\/c>/, "price is a text cell");
   assert.match(parts["xl/styles.xml"], /<font><b\/>/);
   assert.match(parts["xl/styles.xml"], /numFmtId="49"/);
   assert.match(parts["xl/workbook.xml"], /<sheet name="Məhsullar" sheetId="1" r:id="rId1"\/>/);

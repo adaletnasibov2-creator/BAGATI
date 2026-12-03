@@ -27,7 +27,8 @@ export function importResultLines(result: ImportResultCounts): string[] {
   ];
 }
 
-export const IMPORT_PUBLISH_HINT = "Qaralamalar saytda görünmür. Satışa çıxarmaq üçün “Məhsullarım” bölməsində məhsulun “Redaktə” düyməsini basın və statusu “Aktiv” edin.";
+/** PRODUCT-ENTRY-P1 E12 (owner-approved): the products list has a bulk "Aktiv et" (PRODUCT-LIFECYCLE-1). */
+export const IMPORT_PUBLISH_HINT = "Qaralamalar saytda görünmür. “Məhsullarım” bölməsində statusu “Qaralama” seçin, məhsulları işarələyin və “Aktiv et” düyməsini basın.";
 
 const NO_REASON = "Nəticə məlumatı mövcud deyil.";
 

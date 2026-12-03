@@ -96,8 +96,10 @@ test("M4: the body the import wizard sends is still accepted; other unknown fiel
   assert.equal(vendorLegacyImportBodySchema.safeParse({ action: "import", sourceName: "a.xlsx", mapping: {}, rows: [{}] }).success, true, "mode keeps its default");
   assert.equal(vendorLegacyImportBodySchema.safeParse({ ...body, extra: 1 }).success, false);
   assert.equal(vendorLegacyImportBodySchema.safeParse({ ...body, rows: Array.from({ length: 1001 }, () => ({})) }).success, false, "1000-row cap kept");
-  // The wizard posts exactly these keys (components/vendor-import.tsx).
-  assert.match(read("components/vendor-import.tsx"), /JSON\.stringify\(\{ action: "validate", mode, sourceName: fileName, mapping, rows: rows\.slice\(offset, offset \+ 100\) \}\)/);
+  // The wizard posts exactly these keys (components/vendor-import.tsx). PRODUCT-ENTRY-P1: the rows are the marked copy
+  // (prepareImportRows: same keys per row plus one string key with the cell positions).
+  assert.match(read("components/vendor-import.tsx"), /JSON\.stringify\(\{ action: "validate", mode, sourceName: fileName, mapping, rows: prepared\.slice\(offset, offset \+ 100\) \}\)/);
+  assert.equal(vendorLegacyImportBodySchema.safeParse({ ...body, rows: [{ Ad: "Kitab", __bagati_cells: '{"row":2,"columns":{"name":"A"}}' }] }).success, true);
 });
 
 test("M4: XML is no longer parsed: parseXmlImport is gone and a 5,000,000-character .xml text is refused at once", () => {

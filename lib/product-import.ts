@@ -3,14 +3,29 @@ import { parseCategoryPath } from "@/lib/category-tree";
 import { isWellFormedSku, normalizeSku } from "@/lib/sku-normalization";
 import {
   IMPORT_DUPLICATE_NAME_WARNING,
+  IMPORT_HIGH_PRICE_FROM,
+  IMPORT_MERGED_CELL_ERROR,
   IMPORT_PRICE_FORMAT_ERROR,
+  IMPORT_SAMPLE_ROW_ERROR,
   IMPORT_STOCK_FORMAT_ERROR,
   importCategorySuggestion,
+  importCellPrefix,
+  importExcelDateError,
+  importFileDuplicateCodeError,
+  importHighPriceWarning,
   importNameKey,
+  importRoundedWarning,
+  looksLikeDateText,
   parseImportInteger,
+  parseImportNumberCell,
   parseImportPrice,
   suggestImportCategory,
 } from "@/lib/catalog-import-values";
+import { CATALOG_TEMPLATE_SAMPLE_NAME } from "@/lib/catalog-import-template";
+import { decodeRowCells, readCellMark, ROW_CELLS_KEY, type CellMark } from "@/lib/import-cell-marks";
+import { formatPrice } from "@/lib/price";
+
+const THRESHOLD_ERROR = "Az stok həddi mənfi olmayan tam ədəd olmalıdır";
 
 export type ImportMode = "create" | "update" | "mixed";
 export type ImportAction = "create" | "update";
@@ -48,6 +63,8 @@ export type ImportRowCheck = {
   action: ImportAction;
   product: ImportProduct;
   existingId?: string;
+  /** PRODUCT-ENTRY-P1: the row number Excel shows (sent by the wizard); shown in the preview's row column. */
+  excelRow?: number;
 };
 
 /** parentId: null/undefined = top-level. Pass parentId so "Üst > Alt" paths and the subcategory warning work. */
@@ -215,28 +232,78 @@ export function checkImportRows(input: {
   return rows.map((row, index) => {
     const errors: string[] = [];
     const warnings: string[] = [];
-    const get = (key: string) => {
+    // PRODUCT-ENTRY-P1: cell positions (E3 prefix) and marks set by the wizard (lib/import-cell-marks.ts).
+    const rowCells = decodeRowCells(row[ROW_CELLS_KEY]);
+    const fail = (field: string | null, message: string) => {
+      const letter = field ? rowCells?.columns[field] : undefined;
+      const column = field ? mapping[field] : undefined;
+      errors.push(letter && column && rowCells ? `${importCellPrefix(`${letter}${rowCells.row}`, column)}${message}` : message);
+    };
+    const mergedFields = new Set<string>();
+    const cellOf = (key: string): { text: string; mark: CellMark | null } => {
       const column = mapping[key];
-      return column ? String(row[column] ?? "").trim() : "";
+      if (!column) return { text: "", mark: null };
+      const mark = readCellMark(row[column]);
+      return { text: mark ? "" : String(row[column] ?? "").trim(), mark };
+    };
+    const get = (key: string) => {
+      const cell = cellOf(key);
+      if (cell.mark?.kind === "merged") {
+        if (!mergedFields.has(key)) { mergedFields.add(key); fail(key, IMPORT_MERGED_CELL_ERROR); }
+        return "";
+      }
+      if (cell.mark?.kind === "date") return cell.mark.text;
+      if (cell.mark?.kind === "number") return cell.mark.value;
+      return cell.text;
+    };
+    /**
+     * Price / discount: E14 merged, E1 date (mark or CSV date text), exact number cell (E5 when rounded), else the text
+     * parser (E7). `reported` = an error was already given for this cell.
+     */
+    const readAmount = (key: "price" | "discountPrice"): { present: boolean; value: number; reported: boolean } => {
+      const cell = cellOf(key);
+      const bad = (message: string) => { fail(key, message); return { present: true, value: Number.NaN, reported: true }; };
+      if (cell.mark?.kind === "merged") { mergedFields.add(key); return bad(IMPORT_MERGED_CELL_ERROR); }
+      if (cell.mark?.kind === "date") return bad(importExcelDateError(cell.mark.text));
+      if (cell.mark?.kind === "number") {
+        const parsed = parseImportNumberCell(cell.mark.value);
+        if (!parsed) return bad(IMPORT_PRICE_FORMAT_ERROR);
+        if (parsed.rounded) warnings.push(importRoundedWarning(cell.mark.value.trim(), formatPrice(parsed.value)));
+        return { present: true, value: parsed.value, reported: false };
+      }
+      if (!cell.text) return { present: false, value: Number.NaN, reported: false };
+      if (looksLikeDateText(cell.text)) return bad(importExcelDateError(cell.text));
+      const parsed = parseImportPrice(cell.text);
+      return parsed === null ? bad(IMPORT_PRICE_FORMAT_ERROR) : { present: true, value: parsed, reported: false };
+    };
+    /** Stock / low stock: E14, E1, else the whole-number parser (`formatError`, as before). */
+    const readWhole = (key: "quantity" | "lowStockThreshold", formatError: string): { present: boolean; value: number; reported: boolean } => {
+      const cell = cellOf(key);
+      const bad = (message: string) => { fail(key, message); return { present: true, value: Number.NaN, reported: true }; };
+      if (cell.mark?.kind === "merged") { mergedFields.add(key); return bad(IMPORT_MERGED_CELL_ERROR); }
+      if (cell.mark?.kind === "date") return bad(importExcelDateError(cell.mark.text));
+      const text = cell.mark?.kind === "number" ? cell.mark.value : cell.text;
+      if (!text) return { present: false, value: Number.NaN, reported: false };
+      if (looksLikeDateText(text)) return bad(importExcelDateError(text));
+      const parsed = parseImportInteger(text);
+      return parsed === null ? bad(formatError) : { present: true, value: parsed, reported: false };
     };
 
     const name = get("name");
     // SELLER-UPLOAD-CHECK-1 S1: strict formats (lib/catalog-import-values.ts); "1,250" is no longer read as 1.25.
-    const priceRaw = get("price");
-    const parsedPrice = priceRaw ? parseImportPrice(priceRaw) : null;
-    const priceFormatBad = Boolean(priceRaw) && parsedPrice === null;
-    const price = parsedPrice ?? (priceRaw ? Number.NaN : 0);
-    const discountRaw = get("discountPrice");
-    const parsedDiscount = discountRaw ? parseImportPrice(discountRaw) : null;
-    const discountFormatBad = Boolean(discountRaw) && parsedDiscount === null;
-    const discountPrice = discountRaw ? (parsedDiscount ?? Number.NaN) : null;
-    const quantityRaw = mapping.quantity ? get("quantity") : "";
-    const quantityParsed = quantityRaw ? parseImportInteger(quantityRaw) : null;
-    const quantityFormatBad = Boolean(quantityRaw) && quantityParsed === null;
-    const parsedQuantity = quantityRaw ? (quantityParsed ?? Number.NaN) : null;
-    const thresholdRaw = get("lowStockThreshold");
-    const lowStockThreshold = thresholdRaw ? (parseImportInteger(thresholdRaw) ?? Number.NaN) : 5;
-    const rawSku = mapping.sku ? String(row[mapping.sku] ?? "") : "";
+    const priceCell = readAmount("price");
+    const price = priceCell.present ? priceCell.value : 0;
+    const discountCell = readAmount("discountPrice");
+    const discountPrice = discountCell.present ? discountCell.value : null;
+    const quantityCell = mapping.quantity ? readWhole("quantity", IMPORT_STOCK_FORMAT_ERROR) : { present: false, value: Number.NaN, reported: false };
+    const parsedQuantity = quantityCell.present ? quantityCell.value : null;
+    const thresholdCell = readWhole("lowStockThreshold", THRESHOLD_ERROR);
+    const lowStockThreshold = thresholdCell.present ? thresholdCell.value : 5;
+    // PRODUCT-ENTRY-P1: a code cell shown as a date (E1) or merged and empty (E14) is not a code.
+    const skuCell = cellOf("sku");
+    if (skuCell.mark?.kind === "date") fail("sku", importExcelDateError(skuCell.mark.text));
+    if (skuCell.mark?.kind === "merged") fail("sku", IMPORT_MERGED_CELL_ERROR);
+    const rawSku = mapping.sku && !skuCell.mark ? String(row[mapping.sku] ?? "") : "";
     const sku = normalizeSku(rawSku) ?? "";
     const categoryName = get("category");
     const brandName = get("brand");
@@ -252,25 +319,26 @@ export function checkImportRows(input: {
     const category = categoryResult?.category ?? null;
     const brand = brandName ? brandMap.get(AZ_LOWER(brandName)) ?? null : null;
 
-    if (!name) errors.push("Məhsul adı yoxdur");
-    if (name.length > 160) errors.push("Məhsul adı 160 simvoldan çox ola bilməz");
-    if (description && description.length > 5000) errors.push("Məhsul təsviri 5000 simvoldan çox ola bilməz");
-    if (!isWellFormedSku(rawSku)) errors.push("Məhsul kodu yanlışdır");
-    if (rawSku.length > 80 || sku.length > 80) errors.push("Məhsul kodu 80 simvoldan çox ola bilməz");
-    if (priceFormatBad) errors.push(IMPORT_PRICE_FORMAT_ERROR);
-    else if (!Number.isFinite(price) || price <= 0 || price > MAX_IMPORT_PRICE) errors.push("Qiymət müsbət və icazə verilən həddə olmalıdır");
-    if (discountFormatBad) errors.push(IMPORT_PRICE_FORMAT_ERROR);
-    else if (discountPrice !== null && (!Number.isFinite(discountPrice) || discountPrice <= 0 || discountPrice >= price || discountPrice > MAX_IMPORT_PRICE)) {
-      errors.push("Endirimli qiymət əsas qiymətdən aşağı olmalıdır");
+    if (!name && !mergedFields.has("name")) fail("name", "Məhsul adı yoxdur");
+    if (name.length > 160) fail("name", "Məhsul adı 160 simvoldan çox ola bilməz");
+    // PRODUCT-ENTRY-P1 E8: the template's own sample row.
+    if (name && importNameKey(name) === importNameKey(CATALOG_TEMPLATE_SAMPLE_NAME)) fail("name", IMPORT_SAMPLE_ROW_ERROR);
+    if (description && description.length > 5000) fail("description", "Məhsul təsviri 5000 simvoldan çox ola bilməz");
+    if (!isWellFormedSku(rawSku)) fail("sku", "Məhsul kodu yanlışdır");
+    if (rawSku.length > 80 || sku.length > 80) fail("sku", "Məhsul kodu 80 simvoldan çox ola bilməz");
+    if (!priceCell.reported && (!Number.isFinite(price) || price <= 0 || price > MAX_IMPORT_PRICE)) fail("price", "Qiymət müsbət və icazə verilən həddə olmalıdır");
+    // PRODUCT-ENTRY-P1 E4: a warning only; the row is still imported.
+    if (!priceCell.reported && Number.isFinite(price) && price >= IMPORT_HIGH_PRICE_FROM && price <= MAX_IMPORT_PRICE) warnings.push(importHighPriceWarning(formatPrice(price)));
+    if (!discountCell.reported && discountPrice !== null && (!Number.isFinite(discountPrice) || discountPrice <= 0 || discountPrice >= price || discountPrice > MAX_IMPORT_PRICE)) {
+      fail("discountPrice", "Endirimli qiymət əsas qiymətdən aşağı olmalıdır");
     }
-    if (!categoryName) errors.push("Kateqoriya göstərilməyib");
-    else if (categoryResult && "error" in categoryResult) errors.push(categoryResult.error);
+    if (!categoryName) { if (!mergedFields.has("category")) fail("category", "Kateqoriya göstərilməyib"); }
+    else if (categoryResult && "error" in categoryResult) fail("category", categoryResult.error);
     else if (categoryResult?.warning) warnings.push(categoryResult.warning);
-    if (brandName && !brand) errors.push(`Brend tapılmadı: ${brandName}`);
-    if (quantityFormatBad) errors.push(IMPORT_STOCK_FORMAT_ERROR);
-    else if (parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) errors.push("Stok sıfır və ya müsbət tam ədəd olmalıdır");
-    if (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0) {
-      errors.push("Az stok həddi mənfi olmayan tam ədəd olmalıdır");
+    if (brandName && !brand) fail("brand", `Brend tapılmadı: ${brandName}`);
+    if (!quantityCell.reported && parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) fail("quantity", "Stok sıfır və ya müsbət tam ədəd olmalıdır");
+    if (!thresholdCell.reported && (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0)) {
+      fail("lowStockThreshold", THRESHOLD_ERROR);
     }
 
     if (variants.length > 50) errors.push("Bir məhsul üçün maksimum 50 variant qəbul edilir");
@@ -314,11 +382,11 @@ export function checkImportRows(input: {
       if (new Set(variants.map((variant) => optionNamesKey(variant.options))).size > 1) errors.push(VARIANT_SAME_OPTION_KEYS_ERROR);
     }
     if (images.length > 12 || images.some((url) => url.length > 500)) {
-      errors.push("Məhsul üçün maksimum 12 və 500 simvoldan qısa şəkil ünvanı qəbul edilir");
+      fail("images", "Məhsul üçün maksimum 12 və 500 simvoldan qısa şəkil ünvanı qəbul edilir");
     }
     if (images.some((url) => !isImageUrlAllowed(url))) {
       // SELLER-UPLOAD-CHECK-1 S12/S13: the routes pass their own text (admin N11, seller N12).
-      errors.push(input.imageError ?? "Şəkil ünvanı təhlükəsiz deyil və ya mağazaya aid deyil");
+      fail("images", input.imageError ?? "Şəkil ünvanı təhlükəsiz deyil və ya mağazaya aid deyil");
     }
 
     let action: ImportAction = "create";
@@ -327,19 +395,19 @@ export function checkImportRows(input: {
     if (sku) {
       const key = normalizeSku(sku)!;
       if (seenSkus.has(key)) {
-        errors.push(`Faylda məhsul kodu təkrarlanır: ${sku}`);
+        fail("sku", importFileDuplicateCodeError(sku));
       }
       seenSkus.add(key);
       const match = existingBySku.get(key);
       if (mode === "create") {
-        if (match) errors.push(`Məhsul kodu artıq mövcuddur: ${sku}`);
+        if (match) fail("sku", `Məhsul kodu artıq mövcuddur: ${sku}`);
       } else if (mode === "update") {
-        if (!match) errors.push(`Yeniləmək üçün məhsul kodu tapılmadı: ${sku}`);
+        if (!match) fail("sku", `Yeniləmək üçün məhsul kodu tapılmadı: ${sku}`);
         else {
           action = "update";
           existingId = match.id;
           if (match.inventory && parsedQuantity !== null && parsedQuantity < match.inventory.reserved) {
-            errors.push("Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz");
+            fail("quantity", "Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz");
           }
         }
       } else {
@@ -347,7 +415,7 @@ export function checkImportRows(input: {
           action = "update";
           existingId = match.id;
           if (match.inventory && parsedQuantity !== null && parsedQuantity < match.inventory.reserved) {
-            errors.push("Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz");
+            fail("quantity", "Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz");
           }
         }
       }
@@ -356,7 +424,7 @@ export function checkImportRows(input: {
       }
     } else {
       if (mode === "update") {
-        errors.push("Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
+        if (!skuCell.mark) fail("sku", "Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
       } else if (mode === "mixed") {
         // SELLER-UPLOAD-CHECK-1 S4: no warning in "create" mode (the template says the code is optional).
         warnings.push("SKU qeyd edilməyib; yeni məhsul yaradılacaq");
@@ -388,6 +456,7 @@ export function checkImportRows(input: {
       action,
       product,
       existingId,
+      ...(rowCells ? { excelRow: rowCells.row } : {}),
     };
   });
 }

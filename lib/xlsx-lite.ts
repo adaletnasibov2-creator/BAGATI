@@ -255,19 +255,115 @@ export function readSharedStrings(xml: string): string[] {
   return strings;
 }
 
-/** Cell matrix of a worksheet (sheetData rows; cells placed by their r="A1" column). */
-export function readSheetMatrix(xml: string, strings: readonly string[]): string[][] {
+// ---------------------------------------------------------------- PRODUCT-ENTRY-P1: cell styles, dates, merges
+
+/**
+ * True when an Excel number format shows a date or a time. Built-in ids: 14-22 (dates/times), 27-36 and 50-58 (East
+ * Asian dates), 45-47 (times). A custom format is a date when, after removing quoted text, escapes, fill/space
+ * characters, [colour]/[$-locale] blocks and the scientific "E+", it still contains d, m, y, h or s ("dd.mmm",
+ * "mmm.yy", "dd.mm.yyyy", "[$-42C]dd.mm.yyyy", "h:mm"). "#,##0 ₼", "0.00", "0,00E+00", "@" and "General" are not.
+ */
+export function isDateNumberFormat(id: number, code: string | null | undefined): boolean {
+  if ((id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58)) return true;
+  if (!code) return false;
+  if (/\[(?:h+|m+|s+)\]/i.test(code)) return true;
+  const stripped = code
+    .replace(/"[^"]*"/g, "")
+    .replace(/\\./g, "")
+    .replace(/[_*]./g, "")
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/general/gi, "")
+    .replace(/e[+-]/gi, "");
+  return /[dmyhs]/i.test(stripped);
+}
+
+/** Per cell style index (the c s="N" attribute): does the style show a date? From xl/styles.xml (numFmts + cellXfs). */
+export function readDateStyles(xml: string): boolean[] {
+  const customCodes = new Map<number, string>();
+  const styles: boolean[] = [];
+  let inCellXfs = false;
+  const ids: number[] = [];
+  for (const token of xmlTokens(xml)) {
+    if (token.kind === "open" || token.kind === "self") {
+      if (token.name === "numFmt") {
+        const id = Number(attribute(token.attrs, "numFmtId"));
+        const code = attribute(token.attrs, "formatCode");
+        if (Number.isInteger(id) && code !== null) customCodes.set(id, code);
+      } else if (token.name === "cellXfs") inCellXfs = token.kind === "open";
+      else if (token.name === "xf" && inCellXfs) ids.push(Number(attribute(token.attrs, "numFmtId") ?? 0) || 0);
+    } else if (token.kind === "close" && token.name === "cellXfs") inCellXfs = false;
+  }
+  for (const id of ids) styles.push(isDateNumberFormat(id, customCodes.get(id)));
+  return styles;
+}
+
+/**
+ * An Excel date serial number as Excel shows it in Azerbaijan: "dd.mm.yyyy" (46154 -> "12.05.2026"). The 1900 system
+ * keeps Excel's leap-year bug (60 = "29.02.1900"); `date1904` is the Mac workbook option. The time part is dropped.
+ */
+export function excelSerialToDateText(serial: number, date1904 = false): string {
+  const whole = Math.floor(serial);
+  if (!date1904 && whole === 60) return "29.02.1900";
+  const days = date1904 ? whole + 1462 : whole < 60 ? whole + 1 : whole;
+  const date = new Date(Date.UTC(1899, 11, 30) + days * 86_400_000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}.${date.getUTCFullYear()}`;
+}
+
+/** "B12" -> { row: 12, column: 2 }. Null for an invalid reference. */
+function cellReference(reference: string): { row: number; column: number } | null {
+  const match = /^([A-Za-z]{1,3})([0-9]{1,7})$/.exec(reference.trim());
+  if (!match) return null;
+  const column = columnIndex(match[1]);
+  const row = Number(match[2]);
+  return column === null || row < 1 ? null : { row, column };
+}
+
+/** Key of a cell in SheetCells maps: `${excelRow}:${column}` (both 1-based). */
+export const sheetCellKey = (row: number, column: number) => `${row}:${column}`;
+
+/**
+ * A worksheet read with what the import needs besides the text (PRODUCT-ENTRY-P1):
+ * - `rowNumbers[i]`: the Excel row number of `matrix[i]` (Excel leaves empty rows out of the file);
+ * - `dates`: cells holding a NUMBER shown as a date, by sheetCellKey -> "dd.mm.yyyy" (also written into the matrix,
+ *   so the seller sees the date, not 46154);
+ * - `numeric`: cells stored as numbers (their text is Excel's own "12.5": dot decimal, no thousands);
+ * - `merged`: cells covered by a merged range other than its top-left cell (Excel keeps their value only there).
+ */
+export type SheetCells = { matrix: string[][]; rowNumbers: number[]; dates: Map<string, string>; numeric: Set<string>; merged: Set<string> };
+
+const MAX_MERGED_CELLS = 200_000;
+
+export function readSheetCells(xml: string, strings: readonly string[], dateStyles: readonly boolean[] = [], date1904 = false): SheetCells {
   const matrix: string[][] = [];
-  let inSheetData = false, row: string[] | null = null, nextColumn = 1;
-  let cell: { index: number; type: string | null } | null = null;
+  const rowNumbers: number[] = [];
+  const dates = new Map<string, string>();
+  const numeric = new Set<string>();
+  const merged = new Set<string>();
+  let inSheetData = false, row: string[] | null = null, nextColumn = 1, rowNumber = 0;
+  let cell: { index: number; type: string | null; style: number } | null = null;
   let valueText = "", inlineText = "", inValue = 0, inInline = 0, inPhonetic = 0, inInlineText = 0;
   for (const token of xmlTokens(xml)) {
     if (token.kind === "open" || token.kind === "self") {
       const name = token.name;
       if (name === "sheetData") { inSheetData = token.kind === "open"; continue; }
+      if (name === "mergeCell" && !inSheetData) {
+        const [from, to] = (attribute(token.attrs, "ref") ?? "").split(":");
+        const start = from ? cellReference(from) : null, end = to ? cellReference(to) : null;
+        if (start && end) {
+          for (let r = start.row; r <= end.row; r++) for (let c = start.column; c <= end.column; c++) {
+            if (r === start.row && c === start.column) continue;
+            if (merged.size >= MAX_MERGED_CELLS) break;
+            merged.add(sheetCellKey(r, c));
+          }
+        }
+        continue;
+      }
       if (!inSheetData) continue;
       if (name === "row") {
-        if (token.kind === "self") { matrix.push([]); continue; }
+        const declared = Number(attribute(token.attrs, "r"));
+        rowNumber = Number.isInteger(declared) && declared > rowNumber ? declared : rowNumber + 1;
+        if (token.kind === "self") { matrix.push([]); rowNumbers.push(rowNumber); continue; }
         row = []; nextColumn = 1;
       } else if (name === "c" && row) {
         const reference = attribute(token.attrs, "r");
@@ -275,7 +371,7 @@ export function readSheetMatrix(xml: string, strings: readonly string[]): string
         if (index === null) throw new XlsxReadError(XML_INVALID);
         nextColumn = index + 1;
         if (token.kind === "self") { row[index - 1] = ""; continue; }
-        cell = { index, type: attribute(token.attrs, "t") };
+        cell = { index, type: attribute(token.attrs, "t"), style: Number(attribute(token.attrs, "s") ?? 0) || 0 };
         valueText = ""; inlineText = "";
       } else if (cell && token.kind === "open") {
         if (name === "v") inValue++;
@@ -287,9 +383,17 @@ export function readSheetMatrix(xml: string, strings: readonly string[]): string
       const name = token.name;
       if (name === "sheetData") { inSheetData = false; continue; }
       if (!inSheetData) continue;
-      if (name === "row" && row) { matrix.push(row); row = null; }
+      if (name === "row" && row) { matrix.push(row); rowNumbers.push(rowNumber); row = null; }
       else if (name === "c" && cell && row) {
-        row[cell.index - 1] = cell.type === "s" ? strings[Number(valueText.trim())] ?? "" : cell.type === "inlineStr" ? inlineText : valueText;
+        const key = sheetCellKey(rowNumber, cell.index);
+        const isNumber = (cell.type === null || cell.type === "n") && valueText.trim() !== "";
+        let text = cell.type === "s" ? strings[Number(valueText.trim())] ?? "" : cell.type === "inlineStr" ? inlineText : valueText;
+        if (isNumber) {
+          numeric.add(key);
+          const serial = Number(valueText.trim());
+          if (dateStyles[cell.style] && Number.isFinite(serial)) { text = excelSerialToDateText(serial, date1904); dates.set(key, text); }
+        } else if (cell.type === "d" && text.trim()) dates.set(key, text.trim());
+        row[cell.index - 1] = text;
         cell = null; inValue = inInline = inPhonetic = inInlineText = 0;
       } else if (cell) {
         if (name === "v" && inValue) inValue--;
@@ -302,7 +406,12 @@ export function readSheetMatrix(xml: string, strings: readonly string[]): string
       else if (inInline && inInlineText && !inPhonetic) inlineText += token.text;
     }
   }
-  return matrix;
+  return { matrix, rowNumbers, dates, numeric, merged };
+}
+
+/** Cell matrix of a worksheet (sheetData rows; cells placed by their r="A1" column). Styles are not applied. */
+export function readSheetMatrix(xml: string, strings: readonly string[]): string[][] {
+  return readSheetCells(xml, strings).matrix;
 }
 
 /**
@@ -311,32 +420,68 @@ export function readSheetMatrix(xml: string, strings: readonly string[]): string
  * added sheet). Falls back to xl/worksheets/sheet1.xml when the workbook parts are missing or unusual.
  */
 export async function firstSheetPartName(buffer: ArrayBuffer): Promise<string> {
-  const fallback = "xl/worksheets/sheet1.xml";
+  return (await sheetPartNames(buffer))[0];
+}
+
+const MAX_SHEETS_READ = 8;
+
+/**
+ * PRODUCT-ENTRY-P1: the part names of the sheets in tab order (at most 8; the same resolution as before for each).
+ * Falls back to ["xl/worksheets/sheet1.xml"] when the workbook parts are missing or unusual.
+ */
+export async function sheetPartNames(buffer: ArrayBuffer): Promise<string[]> {
+  const fallback = ["xl/worksheets/sheet1.xml"];
   const workbook = await unzipEntry(buffer, "xl/workbook.xml");
   const rels = await unzipEntry(buffer, "xl/_rels/workbook.xml.rels");
   if (!workbook || !rels) return fallback;
   const sheetsStart = workbook.indexOf("<sheets");
-  const sheetTag = sheetsStart < 0 ? null : /<(?:\w+:)?sheet\s[^>]*>/.exec(workbook.slice(sheetsStart))?.[0] ?? null;
-  // attribute() compares local names, so "r:id" (any prefix) is found as "id".
-  const relationId = sheetTag ? attribute(sheetTag, "id") : null;
-  if (!relationId) return fallback;
-  for (const tag of rels.match(/<(?:\w+:)?Relationship\s[^>]*>/g) ?? []) {
-    if (attribute(tag, "Id") !== relationId) continue;
-    const target = attribute(tag, "Target");
-    if (!target) return fallback;
-    const path = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
-    return /^xl\/[A-Za-z0-9_/.-]+\.xml$/.test(path) && !path.includes("..") ? path : fallback;
+  if (sheetsStart < 0) return fallback;
+  const relTags = rels.match(/<(?:\w+:)?Relationship\s[^>]*>/g) ?? [];
+  const parts: string[] = [];
+  for (const sheetTag of (workbook.slice(sheetsStart).match(/<(?:\w+:)?sheet\s[^>]*>/g) ?? []).slice(0, MAX_SHEETS_READ)) {
+    // attribute() compares local names, so "r:id" (any prefix) is found as "id".
+    const relationId = attribute(sheetTag, "id");
+    const tag = relationId ? relTags.find((candidate) => attribute(candidate, "Id") === relationId) : undefined;
+    const target = tag ? attribute(tag, "Target") : null;
+    const path = target ? (target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`) : "";
+    const safe = /^xl\/[A-Za-z0-9_/.-]+\.xml$/.test(path) && !path.includes("..");
+    if (!safe) { if (!parts.length) return fallback; continue; }
+    parts.push(path);
   }
-  return fallback;
+  return parts.length ? parts : fallback;
 }
 
 /** The first sheet (tab order) as a matrix of cell texts, header row included, nothing trimmed or dropped. */
 export async function readXlsxMatrix(buffer: ArrayBuffer): Promise<string[][]> {
+  return (await readXlsxSheet(buffer)).matrix;
+}
+
+const hasText = (matrix: readonly string[][]) => matrix.some((values) => values.some((value) => (value ?? "").trim()));
+
+/**
+ * PRODUCT-ENTRY-P1: the first sheet (tab order) with dates, row numbers and merges (readSheetCells), and
+ * `dataOnLaterSheet`: the first sheet is empty while a later sheet has text (the caller shows E13).
+ */
+export async function readXlsxSheet(buffer: ArrayBuffer): Promise<SheetCells & { dataOnLaterSheet: boolean }> {
   const stringsXml = await unzipEntry(buffer, "xl/sharedStrings.xml");
-  const sheetXml = await unzipEntry(buffer, await firstSheetPartName(buffer));
+  const stylesXml = await unzipEntry(buffer, "xl/styles.xml");
+  const workbookXml = await unzipEntry(buffer, "xl/workbook.xml");
+  const parts = await sheetPartNames(buffer);
+  const sheetXml = await unzipEntry(buffer, parts[0]);
   if (!sheetXml) throw new XlsxReadError("Excel faylında ilk vərəq tapılmadı.");
   const strings = stringsXml ? readSharedStrings(stringsXml) : [];
-  return readSheetMatrix(sheetXml, strings);
+  const dateStyles = stylesXml ? readDateStyles(stylesXml) : [];
+  const workbookPr = workbookXml ? /<(?:\w+:)?workbookPr\s[^>]*>/.exec(workbookXml)?.[0] ?? null : null;
+  const date1904 = workbookPr ? ["1", "true"].includes((attribute(workbookPr, "date1904") ?? "").toLowerCase()) : false;
+  const first = readSheetCells(sheetXml, strings, dateStyles, date1904);
+  let dataOnLaterSheet = false;
+  if (!hasText(first.matrix)) {
+    for (const part of parts.slice(1)) {
+      const xml = await unzipEntry(buffer, part);
+      if (xml && hasText(readSheetCells(xml, strings).matrix)) { dataOnLaterSheet = true; break; }
+    }
+  }
+  return { ...first, dataOnLaterSheet };
 }
 
 /** The first sheet as a table: the first row is the header row (trimmed); empty rows are skipped. */
@@ -352,7 +497,8 @@ export function escapeXml(value: string): string {
   return value.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 }
 
-function columnName(index: number): string {
+/** 1 -> "A", 27 -> "AA" (Excel column letters). */
+export function columnName(index: number): string {
   let name = "";
   for (let n = index; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
   return name;
@@ -370,7 +516,11 @@ const REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationsh
  * One-sheet workbook: bold header row (frozen), column widths, optional text-format columns (so codes like
  * "00123" stay text when typed in Excel), and the given data rows. Strings are inline, numbers are numeric.
  */
-export type XlsxSheetInput = { sheetName: string; columns: XlsxColumn[]; rows: XlsxCell[][] };
+/**
+ * PRODUCT-ENTRY-P1: `prompts` = Excel's input message (Data > Data Validation > Input Message, type "any value"),
+ * shown when a cell of those columns (0-based indexes, rows 2..1048576) is selected. It does not restrict input.
+ */
+export type XlsxSheetInput = { sheetName: string; columns: XlsxColumn[]; rows: XlsxCell[][]; prompts?: { columns: number[]; text: string }[] };
 
 export function buildXlsxWorkbook(input: XlsxSheetInput): Uint8Array {
   return buildXlsxWorkbookSheets([input]);
@@ -390,6 +540,11 @@ function sheetXmlFor(input: XlsxSheetInput): string {
       const ref = `${columnName(index + 1)}${r}`;
       const style = columns[index]?.text ? 2 : 0;
       if (value === null || value === "") return "";
+      // PRODUCT-ENTRY-P1: a number in a Text column is written as text, like a value typed into that column.
+      if (typeof value === "number" && columns[index]?.text) {
+        if (!Number.isFinite(value)) throw new Error("finite numbers only");
+        return textCell(ref, String(value), style);
+      }
       if (typeof value === "number") {
         if (!Number.isFinite(value)) throw new Error("finite numbers only");
         return `<c r="${ref}"${style ? ` s="${style}"` : ""}><v>${value}</v></c>`;
@@ -399,7 +554,13 @@ function sheetXmlFor(input: XlsxSheetInput): string {
     return `<row r="${r}">${cells}</row>`;
   }).join("");
   const cols = columns.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${column.width}" customWidth="1"${column.text ? ' style="2"' : ""}/>`).join("");
-  return `${XML_HEAD}<worksheet xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><dimension ref="A1:${lastColumn}${rows.length + 1}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData><row r="1">${header}</row>${body}</sheetData></worksheet>`;
+  const prompts = (input.prompts ?? []).filter((prompt) => prompt.columns.length && prompt.columns.every((column) => Number.isInteger(column) && column >= 0 && column < columns.length));
+  // Input messages are limited to 255 characters by Excel.
+  if (prompts.some((prompt) => !prompt.text || prompt.text.length > 255)) throw new Error("XLSX_PROMPT_LENGTH");
+  const validations = prompts.length
+    ? `<dataValidations count="${prompts.length}">${prompts.map((prompt) => `<dataValidation type="none" allowBlank="1" showInputMessage="1" prompt="${escapeXml(prompt.text)}" sqref="${prompt.columns.map((column) => `${columnName(column + 1)}2:${columnName(column + 1)}1048576`).join(" ")}"/>`).join("")}</dataValidations>`
+    : "";
+  return `${XML_HEAD}<worksheet xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><dimension ref="A1:${lastColumn}${rows.length + 1}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData><row r="1">${header}</row>${body}</sheetData>${validations}</worksheet>`;
 }
 
 /**

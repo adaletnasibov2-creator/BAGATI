@@ -3,8 +3,23 @@
  * the image-link rules, with the owner-approved texts (N1, N2, N6, N11, N12, N13). Pure (no database, no React).
  */
 
-/** N1 */
-export const IMPORT_PRICE_FORMAT_ERROR = "Qiyməti rəqəmlə yazın, məsələn 1250 və ya 12,50. Min ayırıcısı (1,250) qoymayın.";
+/** PRODUCT-ENTRY-P1 E7 (owner-approved, replaces N1). */
+export const IMPORT_PRICE_FORMAT_ERROR = "Qiyməti rəqəmlə yazın, məsələn 12,50 və ya 1250.";
+/** PRODUCT-ENTRY-P1 E1: a number Excel turned into a date (price, discount, stock, low stock, code). Never repaired. */
+export const importExcelDateError = (date: string) => `Excel bu rəqəmi tarixə çevirib (${date}). Rəqəmi vergüllə yazın, məsələn 12,50, və ya yeni şablonu yükləyin.`;
+/** PRODUCT-ENTRY-P1 E3: the start of a row error that belongs to one cell ("D5", "Qiymət (AZN)"). */
+export const importCellPrefix = (cell: string, column: string) => `${cell} xanası, “${column}”: `;
+/** PRODUCT-ENTRY-P1 E4 (warning: the row is still imported) from this price up (owner: 10 000 AZN). */
+export const importHighPriceWarning = (price: string) => `Qiymət çox yüksəkdir: ${price}. Düzdürsə, belə saxlayın.`;
+export const IMPORT_HIGH_PRICE_FROM = 10_000;
+/** PRODUCT-ENTRY-P1 E5 (warning): a number cell with more than 2 decimals (usually a formula result). */
+export const importRoundedWarning = (value: string, price: string) => `${value} yuvarlaqlaşdırıldı: ${price}.`;
+/** PRODUCT-ENTRY-P1 E8: the template's sample row left in the file. */
+export const IMPORT_SAMPLE_ROW_ERROR = "Bu nümunə sətirdir. Silin və ya öz məhsulunuzla əvəz edin.";
+/** The existing "repeated code in the file" text (now also used by the wizard's whole-file check). */
+export const importFileDuplicateCodeError = (code: string) => `Faylda məhsul kodu təkrarlanır: ${code}`;
+/** PRODUCT-ENTRY-P1 E14: an empty cell covered by a merged range. */
+export const IMPORT_MERGED_CELL_ERROR = "Bu xana birləşdirilib və boşdur. Birləşdirməni ləğv edin və hər sətirdə dəyəri yazın.";
 /** N2 */
 export const IMPORT_STOCK_FORMAT_ERROR = "Stoku tam ədədlə yazın, məsələn 1000.";
 /** N11 (admin import: image links) */
@@ -25,21 +40,58 @@ const PRICE_PATTERN = /^(?:\d{1,3}(?: \d{3})+|\d+)(?:[.,]\d{1,2})?$/;
 const FLOAT_ARTEFACT = /^\d+\.\d{6,}$/;
 
 /**
- * A price cell -> number, or null when the format is not accepted (the caller shows N1). An optional trailing "₼" or
- * "AZN" is ignored. "1,250" (thousands with a comma), "1.250,50", "12.", "-5" and words are refused.
+ * PRODUCT-ENTRY-P1: "1.250,50" / "1.250.000,5": dot thousands (groups of exactly 3) AND a comma decimal (1-2 digits).
+ * Not ambiguous: the comma comes last, so it is the decimal separator, and a dot before it can only group thousands
+ * (no number format has two decimal separators). "1.250" alone (1.25 or 1250?) stays refused.
+ */
+const DOT_THOUSANDS_COMMA_DECIMAL = /^\d{1,3}(?:\.\d{3})+,\d{1,2}$/;
+
+/**
+ * A price cell -> number, or null when the format is not accepted (the caller shows E7). A "₼" or "AZN" before or
+ * after the number is ignored (PRODUCT-ENTRY-P1: before too, "₼12", "AZN 12": a currency sign has no numeric meaning).
+ * "1,250" (thousands with a comma), "1,250.50", "12.", "-5" and words are refused.
  * The value itself (0, too large) is checked by the caller, as before.
  */
 export function parseImportPrice(raw: string): number | null {
   let text = spaces(raw);
-  text = text.replace(/\s*(?:₼|azn)$/i, "");
+  text = text.replace(/^(?:₼|azn)\s*/i, "").replace(/\s*(?:₼|azn)$/i, "");
   if (!text) return null;
   if (FLOAT_ARTEFACT.test(text)) {
     const value = Number(text);
     const rounded = Math.round(value * 100) / 100;
     return Number.isFinite(value) && Math.abs(value - rounded) < 1e-6 ? rounded : null;
   }
+  if (DOT_THOUSANDS_COMMA_DECIMAL.test(text)) return Number(text.replace(/\./g, "").replace(",", "."));
   if (!PRICE_PATTERN.test(text)) return null;
   return Number(text.replace(/ /g, "").replace(",", "."));
+}
+
+/**
+ * PRODUCT-ENTRY-P1: a cell Excel stored as a NUMBER (the reader's own text: "12.5", "17.991", "23.599999999999998",
+ * "-5", "1.5E+3"). Exact; rounded to 2 decimals, `rounded` = the value really changed (float noise below 0.000001 is not
+ * a change). Null when it is not a plain number.
+ */
+export function parseImportNumberCell(raw: string): { value: number; rounded: boolean } | null {
+  const text = raw.trim();
+  if (!/^-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$/.test(text)) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value)) return null;
+  const rounded = Math.round(value * 100) / 100;
+  return { value: rounded, rounded: Math.abs(value - rounded) >= 1e-6 };
+}
+
+const CURRENCY_WORDS = new Set(["azn", "man", "manat"]);
+/**
+ * PRODUCT-ENTRY-P1: text that is a date as Excel writes it in a CSV ("12.05.2026", "12.may", "05.dek", "yan.15",
+ * "05/12/2026"). Used for price, discount, stock and low stock only; "12.05" (a valid price) is NOT a date here.
+ */
+export function looksLikeDateText(raw: string): boolean {
+  const text = spaces(raw).toLocaleLowerCase("az-AZ");
+  if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(text)) return true;
+  const dayMonth = /^\d{1,2}[./-](\p{L}{3,9})\.?(?:[./-]\d{2,4})?$/u.exec(text);
+  const monthYear = /^(\p{L}{3,9})\.?[./-]\d{2,4}$/u.exec(text);
+  const word = dayMonth?.[1] ?? monthYear?.[1];
+  return Boolean(word && !CURRENCY_WORDS.has(word));
 }
 
 /** A whole-number cell (stock, stock warning level) -> number, or null: digits, spaces only as thousands ("1 000"). */

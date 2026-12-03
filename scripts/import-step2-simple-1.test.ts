@@ -118,7 +118,9 @@ function texts(source: string, jsx: boolean): Set<string> {
 }
 
 test("no other new visible text versus main: the only new literals are T1-T3 (+ code words)", () => {
-  const CODE_WORDS = new Set(["button", "status", "import-column-fields", "mt-4 grid gap-2", "min-h-11 w-fit text-sm font-semibold text-[#173c40] underline", "rounded-xl bg-[#f8f7f4] p-3 text-sm text-[#173c40]"]);
+  const CODE_WORDS = new Set(["button", "status", "import-column-fields", "mt-4 grid gap-2", "min-h-11 w-fit text-sm font-semibold text-[#173c40] underline", "rounded-xl bg-[#f8f7f4] p-3 text-sm text-[#173c40]",
+    // PRODUCT-ENTRY-P1: an import path and a code fragment the simple scanner cuts out of a template literal (no text).
+    "@/lib/import-cell-marks", "${importCellPrefix(", ", mapping.sku)}{}"]);
   const added: string[] = [];
   for (const [path, jsx] of [["components/vendor-import.tsx", true], ["lib/catalog-import-mapping.ts", false]] as const) {
     const before = texts(execFileSync("git", ["show", `${BASE}:${path}`], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }), jsx);

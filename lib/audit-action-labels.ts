@@ -64,6 +64,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ADMIN_STORE_EPOINT_ID: "Mağazanın Epoint ID-si dəyişdirildi",
   ADMIN_STORE_ASSET_UPLOAD: "Admin mağaza şəkli yüklədi",
   ADMIN_STORE_ASSET_DELETE: "Admin mağaza şəkli sildi",
+  ADMIN_STORE_BRANDING_UPDATE: "Admin mağaza loqosunu və ya örtüyünü dəyişdi", // ADMIN-STORE-BRANDING-1 (owner-approved A1)
   ADMIN_PROMOTION_CREATE: "Kampaniya yaradıldı",
   ADMIN_PROMOTION_UPDATE: "Kampaniya dəyişdi",
   ADMIN_PROMOTION_DEACTIVATE: "Kampaniya dayandırıldı",

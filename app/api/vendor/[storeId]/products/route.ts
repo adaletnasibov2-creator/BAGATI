@@ -107,6 +107,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           category: { select: { id: true, name: true } },
           inventory: true,
           variants: { select: { id: true, name: true, sku: true, options: true, isActive: true, inventory: true } },
+          // PRODUCT-LIFECYCLE-1: the delete dialog picks T11 / T12 from this count (any order line, any status).
+          _count: { select: { orderItems: true } },
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       })
@@ -121,6 +123,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         category: { select: { id: true, name: true } },
         inventory: true,
         variants: { select: { id: true, name: true, sku: true, options: true, isActive: true, inventory: true } },
+          // PRODUCT-LIFECYCLE-1: the delete dialog picks T11 / T12 from this count (any order line, any status).
+          _count: { select: { orderItems: true } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * take,

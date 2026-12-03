@@ -434,3 +434,18 @@ test("(h) generic store PATCH: logoUrl is no longer in the schema (zod drops it)
   assert.equal(strip(now), strip(before));
   assert.deepEqual(multisetDiff(visibleStrings(atBase(RESOURCE_ROUTE)), visibleStrings(read(RESOURCE_ROUTE))), { removed: [], added: [] });
 });
+
+// ---------------------------------------------------------------- (i) readiness hint names the cover image
+
+const READINESS = "lib/admin-store-readiness.ts";
+
+test("(i) readiness 'Mağaza profili' hint: the approved sentence (the check already needed the banner); nothing else changed", () => {
+  const literal = (source: string) => JSON.parse(/: "(Ad, t\\u0259svir, loqo, [^"]*)",/.exec(source)?.[0].slice(2, -1) ?? '""') as string;
+  assert.equal(literal(atBase(READINESS)), "Ad, təsvir, loqo, telefon, e-poçt, şəhər və ünvanı tamamlayın.");
+  assert.equal(literal(read(READINESS)), "Ad, təsvir, loqo, örtük şəkli, telefon, e-poçt, şəhər və ünvanı tamamlayın.");
+  // Still written with \u escapes like the rest of the file, and the rule itself is unchanged (logo AND banner).
+  assert.match(read(READINESS), /loqo, \\u00f6rt\\u00fck \\u015f\\u0259kli, telefon/);
+  assert.match(read(READINESS), /input\.description\?\.trim\(\) && input\.logoUrl\n\s+&& input\.bannerUrl && input\.contactPhone/);
+  const before = atBase(READINESS), now = read(READINESS);
+  assert.equal(now.replace("loqo, \\u00f6rt\\u00fck \\u015f\\u0259kli, telefon", "loqo, telefon"), before);
+});

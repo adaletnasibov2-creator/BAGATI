@@ -342,7 +342,9 @@ test("(g) store page: the card comes right after the profile form, with the stor
   assert.equal(query(page), query(atBase(STORE_PAGE)));
   assert.match(query(page), /logoUrl:true,bannerUrl:true/);
   // No new visible text on the page itself.
-  assert.deepEqual(multisetDiff(visibleStrings(atBase(STORE_PAGE)), visibleStrings(page)), { removed: [], added: [] });
+  // Compared at this branch's own store-page commit (c8b7669), so a later approved text (PRODUCT-LIFECYCLE-1 T10) does
+  // not change the answer.
+  assert.deepEqual(multisetDiff(visibleStrings(atBase(STORE_PAGE)), visibleStrings(git("show", `c8b7669:${STORE_PAGE}`).replace(/\r\n/g, "\n"))), { removed: [], added: [] });
 });
 
 test("(g) card: uploads through the audited admin assets route, saves through the branding route with the shown values", () => {

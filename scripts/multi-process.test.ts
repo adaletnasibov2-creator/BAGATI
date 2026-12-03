@@ -196,6 +196,10 @@ const WRAPPER_CALLS: Record<string, number> = {
   // admin-only, audited; the mark is idempotent and locked in the database, so N processes = N x is harmless).
   "app/api/admin/payments/[paymentId]/check/route.ts": 1,
   "app/api/admin/payments/[paymentId]/refunded/route.ts": 1,
+  // PRODUCT-LIFECYCLE-1: admin archive / activate / delete of 1-50 products (30 per 10 minutes per admin and IP;
+  // admin-only, audited, locked in the database; N processes = N x the budget). The seller twin uses the same budget
+  // through allowSellerProductActions (lib/product-actions-runtime.ts).
+  "app/api/admin/products/actions/route.ts": 1,
   // PILOT-READY-1: seller orders CSV (10 per minute per seller account and IP; own store only; N processes = N x).
   "app/api/vendor/[storeId]/orders-export/route.ts": 1,
 };

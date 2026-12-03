@@ -1,2 +1,4 @@
 # CLEANUP-1: SQL files (Prisma migrations, scale-audit scripts) are always LF, also in Windows working copies.
 *.sql text eol=lf
+# PRODUCT-ENTRY-P1: real Excel/CSV files used by scripts/product-entry-p1.test.ts are kept byte for byte (CRLF, ANSI).
+scripts/fixtures/product-entry/** -text

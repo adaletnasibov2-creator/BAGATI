@@ -6,6 +6,7 @@
  * No database: an in-memory transaction fake (state snapshot restored when the transaction throws).
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -297,4 +298,109 @@ test("(f) texts N1-N8 exactly as approved", () => {
   // Every error text of the new lib already existed before this task (seller route, assets route, EPOINT-A).
   const existing = ["app/api/vendor/[storeId]/[section]/route.ts", "lib/admin-store-assets.ts", "lib/admin-store-epoint-id.ts"].map(read).join("\n");
   for (const text of Object.values(ADMIN_STORE_BRANDING_ERRORS)) assert.ok(existing.includes(`"${text}"`), text);
+});
+
+// ---------------------------------------------------------------- (g) the card on /admin/stores/<id>
+
+const BASE = "9a85edc";
+const CARD = "components/admin-store-branding.tsx";
+const STORE_PAGE = "app/admin/_sections/store-detail.tsx";
+const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
+const atBase = (path: string) => { try { return git("show", `${BASE}:${path}`).replace(/\r\n/g, "\n"); } catch { return ""; } };
+
+/** The ADMIN-3-TEXTS-1 scanner: quoted, template and JSX text with a space, an Azerbaijani letter or a Capitalised word. */
+function visibleStrings(source: string): string[] {
+  const out: string[] = [];
+  for (const raw of source.split("\n")) {
+    if (/^\s*(\/\/|\*|\/\*\*|\{\/\*)/.test(raw)) continue;
+    const line = raw.replace(/\s\/\/\s.*$/, "");
+    for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"|`([^`]*)`|>([^<>{}]+)</g)) {
+      const text = (m[1] ?? m[2] ?? m[3] ?? "").trim();
+      if (!text || !/[A-Za-zƏəĞğİıÖöÜüŞşÇç]/.test(text)) continue;
+      if (/\s/.test(text) || /[əğıöüşçƏĞİÖÜŞÇ]|\\u0/.test(text) || /^[A-ZƏĞİÖÜŞÇ][a-zəğıöüşç]/.test(text)) out.push(text);
+    }
+  }
+  return out;
+}
+const multisetDiff = (a: string[], b: string[]) => {
+  const count = new Map<string, number>();
+  for (const x of a) count.set(x, (count.get(x) ?? 0) - 1);
+  for (const x of b) count.set(x, (count.get(x) ?? 0) + 1);
+  return { removed: [...count].filter(([, n]) => n < 0).map(([x]) => x).sort(), added: [...count].filter(([, n]) => n > 0).map(([x]) => x).sort() };
+};
+/** Tailwind class lists and sizes attributes are not text a person reads. */
+const isClassList = (text: string) => text.split(/\s+/).every((token) => /^[a-z0-9:\-[\]/.%()!_]+$/.test(token) || /^\(max-width:/.test(token) || /^\d+(px|vw)\)?,?$/.test(token));
+
+test("(g) store page: the card comes right after the profile form, with the stored values, the public rule and the link check", () => {
+  const page = read(STORE_PAGE);
+  assert.match(page, /<AdminStoreProfileForm store=\{toAdminStoreProfileView\(store\)\} vendorOptions=\{vendorOptions\} cityOptions=\{cityOptions\}\/><AdminStoreBranding storeId=\{store\.id\} storeName=\{store\.name\} logoUrl=\{store\.logoUrl\} bannerUrl=\{store\.bannerUrl\} isPublic=\{storeIsPublic\} logoIsExternal=\{logoIsExternal\}\/>/);
+  assert.match(page, /const storeIsPublic=\(await resolvePublicStoreEligibility\(\[store\.id\]\)\)\.has\(store\.id\);/);
+  assert.match(page, /const logoIsExternal=Boolean\(store\.logoUrl&&!isOwnedStoreAssetUrl\(store\.id,store\.logoUrl\)\);/);
+  assert.equal(page.match(/<AdminStoreBranding /g)?.length, 1);
+  // The store query already selected both fields; it is unchanged.
+  const query = (source: string) => source.slice(source.indexOf("prisma.store.findUnique"), source.indexOf("if(!store)notFound()"));
+  assert.equal(query(page), query(atBase(STORE_PAGE)));
+  assert.match(query(page), /logoUrl:true,bannerUrl:true/);
+  // No new visible text on the page itself.
+  assert.deepEqual(multisetDiff(visibleStrings(atBase(STORE_PAGE)), visibleStrings(page)), { removed: [], added: [] });
+});
+
+test("(g) card: uploads through the audited admin assets route, saves through the branding route with the shown values", () => {
+  const card = read(CARD);
+  assert.match(card, /^"use client";/);
+  assert.match(card, /const base = `\/api\/admin\/stores\/\$\{encodeURIComponent\(storeId\)\}`;/);
+  assert.match(card, /fetch\(`\$\{base\}\/assets`, \{ method: "POST", body: form \}\)/);
+  assert.match(card, /fetch\(`\$\{base\}\/branding`, \{\n\s+method: "POST",/);
+  assert.match(card, /JSON\.stringify\(\{ logoUrl: logo \|\| null, bannerUrl: banner \|\| null, expectedLogoUrl: saved\.logo, expectedBannerUrl: saved\.banner \}\)/);
+  assert.match(card, /accept="image\/jpeg,image\/png,image\/webp"/);
+  assert.match(card, /const MAX_IMAGE_BYTES = 5 \* 1024 \* 1024;/);
+  // Never the seller route, never a pasted link field.
+  assert.doesNotMatch(card, /\/api\/vendor\//);
+  assert.doesNotMatch(card, /type="url"|type: "url"/);
+});
+
+test("(g) card clean-up: replaced files after a save; an unsaved first upload when a second one replaces it (E2)", () => {
+  const card = read(CARD);
+  // DELETE only through the admin assets route (audited, refuses a picture in use).
+  assert.match(card, /fetch\(`\$\{base\}\/assets`, \{ method: "DELETE", headers: \{ "Content-Type": "application\/json" \}, body: JSON\.stringify\(\{ url \}\) \}\)/);
+  assert.match(card, /for \(const url of Array\.isArray\(data\.replaced\) \? data\.replaced : \[\]\) if \(typeof url === "string"\) await removeFile\(url\);/);
+  // E2: the earlier unsaved upload of the same kind, never the saved picture.
+  assert.match(card, /const previous = unsaved\.current\[kind\];\n\s+unsaved\.current\[kind\] = data\.asset\.url;/);
+  assert.match(card, /if \(previous && previous !== saved\[kind\]\) await removeFile\(previous\);/);
+  assert.match(card, /unsaved\.current = \{ logo: null, banner: null \};/);
+  assert.equal(card.match(/removeFile\(/g)?.length, 3, "definition + two callers only");
+});
+
+test("(g) card: an old pasted logo link is never loaded in the admin page; N7 / N8 conditions", () => {
+  const card = read(CARD);
+  assert.match(card, /const showExternal = logoIsExternal && logo !== "" && logo === saved\.logo;/);
+  assert.match(card, /\{logo && !showExternal\n\s+\? <Image src=\{logo\}/);
+  assert.match(card, /\{showExternal && <p className="text-sm text-amber-950">\{TEXT\.externalLogo\}<\/p>\}/);
+  assert.match(card, /\{!isPublic && <p className="mb-4 rounded-control bg-amber-50 p-3 text-sm text-amber-950">\{TEXT\.notPublic\}<\/p>\}/);
+});
+
+test("(g) texts: every visible string of the card is N1-N8 or already existed on main (seller panel / admin kit)", () => {
+  const corpus = [
+    "components/vendor-store-profile-editor.tsx", "components/admin-store-epoint-id.tsx", "components/admin-store-profile-form.tsx",
+    "lib/admin-store-assets.ts", "lib/admin-store-epoint-id.ts", "components/vendor-form.tsx", "app/api/vendor/[storeId]/[section]/route.ts",
+  ].map(atBase).join("\n");
+  assert.ok(corpus.length > 10_000, "base files read");
+  const approved = new Set<string>(Object.values(ADMIN_STORE_BRANDING_TEXT));
+  const technical = new Set(["Content-Type"]);
+  const unexpected: string[] = [];
+  for (const path of [CARD, LIB, ROUTE, "lib/admin-store-branding-text.ts"]) {
+    for (const text of visibleStrings(read(path))) {
+      if (approved.has(text) || technical.has(text) || isClassList(text) || corpus.includes(text)) continue;
+      unexpected.push(`${path}: ${text}`);
+    }
+  }
+  assert.deepEqual(unexpected, []);
+  // The texts that are shown come from the approved object or are the seller's own words.
+  const card = read(CARD);
+  for (const reused of ["Mağaza loqosu", "Loqo yüklə", "Yüklənir…", "Loqonu sil", "Loqo yüklənməyib; mağaza adının baş hərfi görünəcək.", "JPEG, PNG və ya WebP · maksimum 5 MB",
+    "Mağaza örtük şəkli", "Örtük şəkli yüklə", "Örtüyü sil", "Örtük şəkli seçilməyib; seçilmiş rəng mövzusu istifadə olunacaq.", "Şəkil faylı 5 MB-dan böyük olmamalıdır.", "Şəkil yüklənmədi.", "Saxlanılır…"]) {
+    assert.ok(card.includes(reused), reused);
+    assert.ok(atBase("components/vendor-store-profile-editor.tsx").includes(reused), `seller panel has ${reused}`);
+  }
+  assert.ok(card.includes('"Yadda saxlamaq alınmadı."') && atBase("components/admin-store-epoint-id.tsx").includes('"Yadda saxlamaq alınmadı."'));
 });

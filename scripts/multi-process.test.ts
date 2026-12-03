@@ -64,6 +64,10 @@ const APPROVED: Record<string, string> = {
   "lib/csrf.ts#LOCAL_HOSTNAMES": "constant",
   // PUSH-1: the allow-listed push-service hosts (never written).
   "lib/seller-push.ts#PUSH_HOSTS": "constant",
+  // PRODUCT-ENTRY-P1: word / field lists of the import cell checks (never written).
+  "lib/catalog-import-values.ts#CURRENCY_WORDS": "constant",
+  "lib/import-cell-marks.ts#DATE_FIELDS": "constant",
+  "lib/import-cell-marks.ts#NUMBER_FIELDS": "constant",
   "lib/csrf.ts#SAFE_METHODS": "constant",
   "lib/edge-cache.ts#EXACT_PATHS": "constant",
   "lib/email-outbox-core.ts#AMBIGUOUS_CONN_CODES": "constant",

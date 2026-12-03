@@ -7,7 +7,7 @@
  *    the list separator, so the columns split on opening there (a comma file opened as ONE column). The importer
  *    accepts comma, semicolon and tab files alike.
  */
-import { buildXlsxWorkbook, buildXlsxWorkbookSheets, type XlsxCell, type XlsxColumn } from "@/lib/xlsx-lite";
+import { buildXlsxWorkbookSheets, type XlsxCell, type XlsxColumn } from "@/lib/xlsx-lite";
 
 export const CATALOG_TEMPLATE_HEADERS = [
   "Məhsulun adı",
@@ -22,8 +22,13 @@ export const CATALOG_TEMPLATE_HEADERS = [
   "Şəkil ünvanları",
 ] as const;
 
-/** Sample row (same values as the earlier CSV template). Numbers are numeric cells in the .xlsx file. */
-export const CATALOG_TEMPLATE_SAMPLE: readonly XlsxCell[] = ["Nümunə məhsul", null, "Məhsul haqqında qısa məlumat", 10, null, null, null, 0, 5, null];
+/** The sample row's product name; a row still holding it is refused on import (PRODUCT-ENTRY-P1 E8). */
+export const CATALOG_TEMPLATE_SAMPLE_NAME = "Nümunə məhsul";
+/**
+ * Sample row (same values as the earlier CSV template). PRODUCT-ENTRY-P1: in the .xlsx file the numbers are written as
+ * text, because their columns are Text columns (see buildCatalogTemplateXlsx).
+ */
+export const CATALOG_TEMPLATE_SAMPLE: readonly XlsxCell[] = [CATALOG_TEMPLATE_SAMPLE_NAME, null, "Məhsul haqqında qısa məlumat", 10, null, null, null, 0, 5, null];
 
 export const CATALOG_TEMPLATE_SHEET_NAME = "Məhsullar";
 export const CATALOG_TEMPLATE_XLSX_FILENAME = "bagati-product-import-template.xlsx";
@@ -63,19 +68,42 @@ export function importCategoryPaths(categories: ReadonlyArray<{ id: string; name
 }
 
 /**
- * The .xlsx template; the product code column is text-formatted so codes like 00123 keep their zeros.
+ * PRODUCT-ENTRY-P1: the Text-formatted columns of the template. Code (keeps 00123) and, proven with real Excel on an
+ * Azerbaijani Windows, price, discount, stock and low stock: in a Text column "12.5" stays "12.5" instead of becoming
+ * the date 12 May (a Number format does NOT prevent that).
+ */
+export const CATALOG_TEMPLATE_TEXT_COLUMNS = ["Məhsul kodu (istəyə bağlı)", "Qiymət (AZN)", "Endirimli qiymət (AZN)", "Anbar qalığı", "Az stok xəbərdarlığı"] as const;
+/** PRODUCT-ENTRY-P1 E11: Excel's input message on the price and discount cells. */
+export const CATALOG_TEMPLATE_PRICE_HINT = "Məsələn: 12,50";
+/** PRODUCT-ENTRY-P1 E10: the instructions sheet (last tab) and its six lines. */
+export const CATALOG_TEMPLATE_HELP_SHEET = "Necə doldurmalı";
+export const CATALOG_TEMPLATE_HELP_LINES = [
+  "Hər sətir bir məhsuldur. Birinci sətirdəki sütun adlarını dəyişməyin.",
+  "Qiyməti belə yazın: 12,50 və ya 1250.",
+  "Qiymət və stok sütunları mətn formatındadır ki, Excel rəqəmi tarixə çevirməsin. Formatı dəyişməyin.",
+  "Kateqoriyanı “Kateqoriyalar” vərəqindən kopyalayın, məsələn “Qadın > Ayaqqabı”.",
+  "Məhsul kodunu boş saxlasanız, sistem özü yaradacaq.",
+  "Şəkilləri ZIP arxivi ilə yükləyin: fayl adı məhsul kodu olsun, məsələn K-1.jpg, K-1__2.jpg.",
+] as const;
+
+/**
+ * The .xlsx template. Text columns: CATALOG_TEMPLATE_TEXT_COLUMNS; E11 on price and discount.
  * SELLER-UPLOAD-CHECK-1 S3: with `categoryPaths`, a second sheet "Kateqoriyalar" lists them and the sample row uses the
- * first subcategory path (else the first path). The data sheet stays the FIRST tab, so the reader still reads it.
+ * first subcategory path (else the first path). PRODUCT-ENTRY-P1: the instructions sheet (E10) is the last tab. The data
+ * sheet stays the FIRST tab, so the reader still reads it.
  */
 export function buildCatalogTemplateXlsx(categoryPaths: readonly string[] = []): Uint8Array {
-  const columns: XlsxColumn[] = CATALOG_TEMPLATE_HEADERS.map((header, index) => ({ header, width: WIDTHS[index], text: index === 1 }));
+  const textColumns: readonly string[] = CATALOG_TEMPLATE_TEXT_COLUMNS;
+  const columns: XlsxColumn[] = CATALOG_TEMPLATE_HEADERS.map((header, index) => ({ header, width: WIDTHS[index], text: textColumns.includes(header) }));
   const sample = [...CATALOG_TEMPLATE_SAMPLE];
   const sampleCategory = categoryPaths.find((path) => path.includes(" > ")) ?? categoryPaths[0];
   if (sampleCategory) sample[CATALOG_TEMPLATE_HEADERS.indexOf("Kateqoriya")] = sampleCategory;
-  const data = { sheetName: CATALOG_TEMPLATE_SHEET_NAME, columns, rows: [sample] };
-  if (!categoryPaths.length) return buildXlsxWorkbook(data);
+  const priceColumns = [CATALOG_TEMPLATE_HEADERS.indexOf("Qiymət (AZN)"), CATALOG_TEMPLATE_HEADERS.indexOf("Endirimli qiymət (AZN)")];
+  const data = { sheetName: CATALOG_TEMPLATE_SHEET_NAME, columns, rows: [sample], prompts: [{ columns: priceColumns, text: CATALOG_TEMPLATE_PRICE_HINT }] };
+  const help = { sheetName: CATALOG_TEMPLATE_HELP_SHEET, columns: [{ header: CATALOG_TEMPLATE_HELP_SHEET, width: 110, text: true }], rows: CATALOG_TEMPLATE_HELP_LINES.map((line) => [line]) };
+  if (!categoryPaths.length) return buildXlsxWorkbookSheets([data, help]);
   const list = { sheetName: CATALOG_TEMPLATE_CATEGORY_SHEET, columns: [{ header: CATALOG_TEMPLATE_CATEGORY_HEADER, width: 48, text: true }], rows: categoryPaths.map((path) => [path]) };
-  return buildXlsxWorkbookSheets([data, list]);
+  return buildXlsxWorkbookSheets([data, list, help]);
 }
 
 /** A data: URL for a download link (the file is about 3 KB, plus the category list). */

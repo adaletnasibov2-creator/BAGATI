@@ -46,7 +46,8 @@ const gitShow = (path: string) => {
 
 /** The approved texts, exactly as in the report (section 6). {…} marks a value filled in at run time. */
 const APPROVED = {
-  N1: "Qiyməti rəqəmlə yazın, məsələn 1250 və ya 12,50. Min ayırıcısı (1,250) qoymayın.",
+  // PRODUCT-ENTRY-P1: N1 was replaced by the owner-approved E7 (same constant IMPORT_PRICE_FORMAT_ERROR).
+  N1: "Qiyməti rəqəmlə yazın, məsələn 12,50 və ya 1250.",
   N2: "Stoku tam ədədlə yazın, məsələn 1000.",
   N3: "Eyni sütun iki sahə üçün seçilib: {sütun}. Hər sahəyə ayrı sütun seçin.",
   N4: "Kateqoriyalar",
@@ -106,7 +107,8 @@ test("S1: price input table (accepted values)", () => {
 });
 
 test("S1: price input table (refused values)", () => {
-  const refused = ["1,250", "1.250", "1.250,50", "1,250.50", "12.", "12,", ",5", "12,505", "-5", "+5", "1 25", "12 50,5", "on", "10 manat", "₼10", "AZN 10", "1e3", "0x10", "12,5,0", "₼", "", "  ", "19.8999"];
+  // PRODUCT-ENTRY-P1 (owner-approved): "1.250,50", "₼10" and "AZN 10" are now accepted (scripts/product-entry-p1.test.ts).
+  const refused = ["1,250", "1.250", "1,250.50", "12.", "12,", ",5", "12,505", "-5", "+5", "1 25", "12 50,5", "on", "10 manat", "1e3", "0x10", "12,5,0", "₼", "", "  ", "19.8999"];
   for (const input of refused) assert.equal(parseImportPrice(input), null, JSON.stringify(input));
 });
 
@@ -119,7 +121,8 @@ test("S1: stock input table", () => {
 test("S1: the checker refuses a wrong price / discount format with N1 and a wrong stock format with N2", () => {
   const [thousands, discount, stock, fine, zero] = check([
     row({ Qiymət: "1,250" }),
-    row({ Qiymət: "20", Endirim: "1.250,00" }),
+    // PRODUCT-ENTRY-P1: "1.250,00" is now read as 1250; "1,250.00" is still refused.
+    row({ Qiymət: "20", Endirim: "1,250.00" }),
     row({ Stok: "1,000" }),
     row({ Qiymət: "1 250,50", Endirim: "1 000", Stok: "1 000" }),
     row({ Qiymət: "0" }),
@@ -203,9 +206,9 @@ test("S3: the template has the category sheet second; the reader still reads the
   const strings = readSharedStrings((await unzipEntry(buffer, "xl/sharedStrings.xml")) ?? "");
   const list = readSheetMatrix((await unzipEntry(buffer, "xl/worksheets/sheet2.xml")) ?? "", strings);
   assert.deepEqual(list, [[CATALOG_TEMPLATE_CATEGORY_HEADER], ...paths.map((path) => [path])]);
-  // The sample row imports cleanly with the matching categories.
+  // The sample row matches the categories; PRODUCT-ENTRY-P1: left in the file it is refused with E8 (its only error).
   const [sample] = checkImportRows({ rows: table.rows, mapping: guessImportMapping(table.headers), mode: "create", categories, brands: [], existing: [] });
-  assert.deepEqual(sample.errors, []);
+  assert.deepEqual(sample.errors, ["Bu nümunə sətirdir. Silin və ya öz məhsulunuzla əvəz edin."]);
   assert.equal(sample.product.categoryId, "tel");
   // Wizard reader (S6/S7 path) gives the same table.
   const wizard = await readCatalogImportFile({ name: "şablon.xlsx", text: async () => "", arrayBuffer: async () => buffer });
@@ -213,11 +216,13 @@ test("S3: the template has the category sheet second; the reader still reads the
   assert.deepEqual(wizard.rows, table.rows);
 });
 
-test("S3: without categories the template is unchanged (one sheet, byte-identical to the one-sheet writer)", () => {
+test("S3: without categories the template has no category sheet (PRODUCT-ENTRY-P1: data sheet + instructions sheet)", async () => {
   const bytes = buildCatalogTemplateXlsx();
   const again = buildCatalogTemplateXlsx([]);
   assert.deepEqual(bytes, again);
-  assert.equal(new TextDecoder("latin1").decode(bytes).includes("sheet2.xml"), false);
+  const workbook = await unzipEntry(bufferOf(bytes), "xl/workbook.xml");
+  assert.doesNotMatch(workbook ?? "", new RegExp(`name="${CATALOG_TEMPLATE_CATEGORY_SHEET}"`));
+  assert.equal(new TextDecoder("latin1").decode(bytes).includes("sheet3.xml"), false);
 });
 
 test("S3: suggestion by letter distance on normalised names (N6), else the earlier text", () => {
@@ -306,12 +311,15 @@ test("S7: an empty-header column without data is dropped; with data it is refuse
   await assert.rejects(readCatalogImportFile({ name: "a.xlsx", text: async () => "", arrayBuffer: async () => bufferOf(xlsx) }), { message: APPROVED.N8 });
 });
 
-test("S6/S7: a title row above the headers (one filled cell in row 1) gives N9, not N8 (CSV and XLSX)", async () => {
+test("S6/S7: a title row above the headers: PRODUCT-ENTRY-P1 finds the header row; N9 when no header row is found", async () => {
+  // PRODUCT-ENTRY-P1 (owner-approved): the header row is looked for in the first 10 rows, title rows are skipped.
   const titled = [["Mağazanın qiymət siyahısı 2026"], ["Məhsulun adı", "Qiymət (AZN)", "Kateqoriya"], ["Kitab", "10", "Kitablar"]];
-  assert.throws(() => catalogTableFromMatrix(titled, true), { message: APPROVED.N9 });
-  assert.throws(() => parseCatalogCsv("Qiymət siyahısı;;\nMəhsulun adı;Qiymət (AZN);Kateqoriya\nKitab;10;Kitablar\n"), { message: APPROVED.N9 });
+  assert.deepEqual(catalogTableFromMatrix(titled, true), { headers: ["Məhsulun adı", "Qiymət (AZN)", "Kateqoriya"], rows: [{ "Məhsulun adı": "Kitab", "Qiymət (AZN)": "10", Kateqoriya: "Kitablar" }] });
+  assert.deepEqual(parseCatalogCsv("Qiymət siyahısı;;\nMəhsulun adı;Qiymət (AZN);Kateqoriya\nKitab;10;Kitablar\n").rows, [{ "Məhsulun adı": "Kitab", "Qiymət (AZN)": "10", Kateqoriya: "Kitablar" }]);
   const xlsx = buildXlsxWorkbook({ sheetName: "A", columns: [{ header: "Yay kolleksiyası", width: 10 }, { header: "", width: 10 }], rows: [["Məhsulun adı", "Qiymət"], ["Kitab", 10]] });
-  await assert.rejects(readCatalogImportFile({ name: "a.xlsx", text: async () => "", arrayBuffer: async () => bufferOf(xlsx) }), { message: APPROVED.N9 });
+  assert.deepEqual((await readCatalogImportFile({ name: "a.xlsx", text: async () => "", arrayBuffer: async () => bufferOf(xlsx) })).rows, [{ "Məhsulun adı": "Kitab", Qiymət: "10" }]);
+  // A title row with no recognisable header row below it: N9 as before.
+  assert.throws(() => catalogTableFromMatrix([["Qiymət siyahısı"], ["Kitab", "10"]], true), { message: APPROVED.N9 });
   // One filled cell is N9 even when it is a column name: the other columns still need names in row 1.
   assert.throws(() => catalogTableFromMatrix([["Ad"], ["Kitab", "10"]], true), { message: APPROVED.N9 });
   // Two or more filled header cells: N8 as before.
@@ -497,7 +505,17 @@ const placeholders = (text: string) => text.replace(/\{[^}]*\}/g, "{}");
 
 test("no other new visible text: every new literal is an approved text (N1-N14) or already existed in the repo", () => {
   // Texts approved in later tasks for the same files (pinned in their own tests): IMPORT-STEP2-SIMPLE-1 T1-T3.
-  const LATER = ["Sütunlar avtomatik seçildi. Davam etmək üçün “Yoxla və önbaxış” düyməsini basın.", "Sütunları dəyiş", "Sütunları gizlət"];
+  const LATER = ["Sütunlar avtomatik seçildi. Davam etmək üçün “Yoxla və önbaxış” düyməsini basın.", "Sütunları dəyiş", "Sütunları gizlət",
+    // PRODUCT-ENTRY-P1 E1, E3, E4, E5, E8, E10 (sheet name + 6 lines), E11, E13, E14 (pinned in scripts/product-entry-p1.test.ts);
+    // E7 is N1 above. Plus the existing text "Faylda məhsul kodu təkrarlanır: {}" moved into a shared function.
+    "Excel bu rəqəmi tarixə çevirib ({}). Rəqəmi vergüllə yazın, məsələn 12,50, və ya yeni şablonu yükləyin.", "{} xanası, “{}”:",
+    "Qiymət çox yüksəkdir: {}. Düzdürsə, belə saxlayın.", "{} yuvarlaqlaşdırıldı: {}.", "Bu nümunə sətirdir. Silin və ya öz məhsulunuzla əvəz edin.",
+    "Necə doldurmalı", "Hər sətir bir məhsuldur. Birinci sətirdəki sütun adlarını dəyişməyin.", "Qiyməti belə yazın: 12,50 və ya 1250.",
+    "Qiymət və stok sütunları mətn formatındadır ki, Excel rəqəmi tarixə çevirməsin. Formatı dəyişməyin.",
+    "Kateqoriyanı “Kateqoriyalar” vərəqindən kopyalayın, məsələn “Qadın > Ayaqqabı”.", "Məhsul kodunu boş saxlasanız, sistem özü yaradacaq.",
+    "Şəkilləri ZIP arxivi ilə yükləyin: fayl adı məhsul kodu olsun, məsələn K-1.jpg, K-1__2.jpg.", "Məsələn: 12,50",
+    "Məhsullar faylın birinci vərəqində olmalıdır.", "Bu xana birləşdirilib və boşdur. Birləşdirməni ləğv edin və hər sətirdə dəyəri yazın.",
+    "Faylda məhsul kodu təkrarlanır: {}"];
   const approved = [...Object.values(APPROVED), ...LATER].map(placeholders);
   const unexpected: string[] = [];
   const seenNew = new Set<string>();

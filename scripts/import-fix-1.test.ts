@@ -78,11 +78,12 @@ test("4: result lines say how many products were added as drafts, and how to pub
     "1 sətir keçildi.",
     "4 sətir xətalıdır və əlavə olunmayıb.",
   ]);
-  assert.match(IMPORT_PUBLISH_HINT, /“Məhsullarım”.*“Redaktə”.*“Aktiv”/);
+  // PRODUCT-ENTRY-P1 E12: the list's status filter "Qaralama" and the bulk "Aktiv et" (PRODUCT-LIFECYCLE-1).
+  assert.match(IMPORT_PUBLISH_HINT, /“Məhsullarım”.*“Qaralama”.*“Aktiv et”/);
   // The labels used in the hint are the real ones.
-  assert.match(read("components/vendor-product-editor.tsx"), /<option value="ACTIVE">Aktiv<\/option>/);
+  assert.match(read("components/vendor-section.tsx"), /productStatusLabels:Record<string,string>=\{DRAFT:"Qaralama"/);
+  assert.match(read("lib/product-lifecycle-text.ts"), /activate: "Aktiv et",/);
   assert.match(read("app/vendor/[storeId]/[section]/page.tsx"), /products:"Məhsullarım"/);
-  assert.match(read("components/vendor-section.tsx"), /Redaktə<\/Link>/);
 });
 
 test("4: the result step shows the summary, the hint and a link to the products list; the jargon sentence is gone", () => {

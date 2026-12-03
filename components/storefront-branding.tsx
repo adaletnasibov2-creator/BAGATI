@@ -43,8 +43,9 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
   const messageButtonClass = `inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 whitespace-nowrap text-sm font-semibold sm:flex-none ${store.whatsappUrl ? "border bg-white" : "text-white shadow-sm"} ${focusRing}`;
   const messageButtonStyle = store.whatsappUrl ? { color: colors.accent, borderColor: colors.accent } : { backgroundColor: colors.accent };
   return <header id="top" className="overflow-hidden rounded-feature border border-line bg-white shadow-card">
-    {/* Fixed aspect ratio: the cover never pushes or hides the content below it. */}
-    <div className="relative isolate aspect-[16/7] w-full overflow-hidden sm:aspect-[4/1] lg:aspect-auto lg:h-72" style={{ backgroundColor: colors.accentSoft }}>
+    {/* Fixed aspect ratio: the cover never pushes or hides the content below it. STORE-BANNER-FIT-1: 4:1 from 640 px up
+        (exactly the 2000 x 500 banner the crop tool makes) and 3:1 on phones (the middle 75 % of it). */}
+    <div className="relative isolate aspect-[3/1] w-full overflow-hidden sm:aspect-[4/1]" style={{ backgroundColor: colors.accentSoft }}>
       {store.bannerUrl
         ? <StorefrontImage src={store.bannerUrl} alt={`${store.name} mağazasının örtük şəkli`} className="absolute inset-0 h-full w-full object-cover" fill sizes="(max-width: 1280px) 100vw, 1280px" priority fallback={<CoverFallback accent={colors.accent} highlight={colors.highlight}/>}/>
         : <CoverFallback accent={colors.accent} highlight={colors.highlight}/>}

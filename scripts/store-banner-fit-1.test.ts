@@ -150,6 +150,11 @@ test("(b) crop tool: touch + mouse drag (pointer capture, touch-none), keyboard 
   assert.match(dialog, /event\.currentTarget\.setPointerCapture\(event\.pointerId\);/);
   assert.match(dialog, /onPointerDown=\{onPointerDown\}\n\s+onPointerMove=\{onPointerMove\}\n\s+onPointerUp=\{endDrag\}\n\s+onPointerCancel=\{endDrag\}\n\s+onKeyDown=\{onFrameKey\}/);
   assert.match(dialog, /className=\{`relative mt-4 aspect-\[4\/1\] w-full touch-none select-none overflow-hidden/);
+  // aspect-ratio sizes the border box: a layout border would make the inner frame 4.03:1 and stretch the preview;
+  // the outline is an outer ring (box-shadow), so the inner frame is exactly 4:1 (browser check 1b).
+  const frameClass = /className=\{`relative mt-4 aspect-\[4\/1\]([^`]*)`\}/.exec(dialog)?.[1] ?? "";
+  assert.match(frameClass, / ring-1 ring-line /);
+  assert.doesNotMatch(frameClass, /(^|\s)border(\s|-)/);
   assert.match(dialog, /tabIndex=\{0\}\n\s+role="group"\n\s+aria-label=\{TEXT\.frameLabel\}/);
   assert.match(dialog, /if \(!size \|\| letterbox\) return;\n\s+event\.currentTarget\.setPointerCapture/);
   assert.match(dialog, /const next = keyCrop\(size, crop, event\.key\);/);

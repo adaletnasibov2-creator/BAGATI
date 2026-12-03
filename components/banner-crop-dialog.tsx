@@ -130,7 +130,7 @@ export default function BannerCropDialog({ file, onCancel, onApply, onError }: P
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onKeyDown={onFrameKey}
-        className={`relative mt-4 aspect-[4/1] w-full touch-none select-none overflow-hidden rounded-control border border-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${letterbox ? "" : "cursor-grab active:cursor-grabbing"}`}
+        className={`relative mt-4 aspect-[4/1] w-full touch-none select-none overflow-hidden rounded-control ring-1 ring-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${letterbox ? "" : "cursor-grab active:cursor-grabbing"}`}
         style={{ backgroundColor: BANNER_BACKGROUND }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- a local blob: preview of the chosen file, never a remote image */}

@@ -369,6 +369,13 @@ test("(7) the new code STORE_ORDER_REQUIRED shows the existing \"Ödəniş başl
 // ------------------------------------------------------------------------------------------------ (8) checkout texts
 
 const fakeRouter = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
+/** SIZE-1 S1 (a later task) added the chosen variant line to the checkout review: undone here before comparing. */
+export function withoutSize1S1(source: string): string {
+  return source
+    .replace("import { orderLineVariantText } from \"@/lib/order-line-variant\";\n", "")
+    .replace("variantName?:string|null;variantOptions?:unknown;", "")
+    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", "");
+}
 function renderCheckout(epointEnabled: boolean) {
   const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled };
   return renderToStaticMarkup(h(AppRouterContext.Provider, { value: fakeRouter as never }, h(CheckoutForm, props)));
@@ -393,7 +400,7 @@ test("(8) checkout: with Epoint ON exactly the three approved texts; with Epoint
   assert.ok(!off.includes(CHECKOUT_EPOINT_TEXT.step4));
   // ON and OFF differ only where intended: replacing the step-4 sentence and the header line gives the same markup.
   // Byte-identical OFF: main's component with only the three expressions and the import swapped back IS this file.
-  const now = read("components/checkout-form.tsx"), before = old("components/checkout-form.tsx");
+  const now = withoutSize1S1(read("components/checkout-form.tsx")), before = old("components/checkout-form.tsx");
   if (before) {
     const restored = now
       .replace("import { CHECKOUT_EPOINT_TEXT, startStoreOrderPayment, STORE_ORDER_PAY_TEXT } from \"@/lib/payments/store-order-pay\";", "import { startStoreOrderPayment, STORE_ORDER_PAY_TEXT } from \"@/lib/payments/store-order-pay\";")

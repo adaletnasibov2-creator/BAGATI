@@ -6,6 +6,7 @@
 import { buildAdminReportCsv, type AdminReportCsvRow } from "@/lib/admin-report-csv";
 import { normalizePublicSearchTerm } from "@/lib/search-term";
 import { escapeLikePattern } from "@/lib/admin-audit-log";
+import { ADMIN_TODAY_1_TEXT, DRAFT_PRODUCTS_HREF, STORES_WITHOUT_EPOINT_ID_HREF } from "@/lib/admin-today-queue";
 
 /** Approved texts. Reused wording is marked; the rest is new (owner approval 2026-11-25). */
 export const ADMIN_POWER_1_TEXT = {
@@ -141,6 +142,9 @@ export type AttentionCounts = {
   failedEmails: number;
   lowStockProducts: number;
   sellersWithoutStore: number;
+  // ADMIN-TODAY-1 (lib/admin-today-queue.ts): left out = 0 (no row).
+  draftProducts?: number;
+  storesWithoutEpointId?: number;
 };
 /** ADMIN-3-TEXTS-1: the existing role labels ("Müştəri", "Satıcı") instead of the raw CUSTOMER / VENDOR code; other roles unchanged. */
 export function adminRoleLabel(role: string): string {
@@ -163,6 +167,7 @@ export function attentionItems(counts: AttentionCounts, pendingOrdersHref: strin
   const items: AttentionItem[] = [
     { key: "pendingApplications", label: "Satıcı müraciətləri", count: counts.pendingApplications, href: "/admin/seller-applications" },
     { key: "storesInReview", label: "Yoxlama gözləyir", count: counts.storesInReview, href: "/admin/stores?status=PENDING_REVIEW" },
+    { key: "storesWithoutEpointId", label: ADMIN_TODAY_1_TEXT.storesWithoutEpointId, count: counts.storesWithoutEpointId ?? 0, href: STORES_WITHOUT_EPOINT_ID_HREF },
     { key: "pendingOrders", label: "Gözləyən sifarişlər", count: counts.pendingOrders, href: pendingOrdersHref },
     { key: "ordersToday", label: ADMIN_TODAY_TEXT.ordersToday, count: counts.ordersToday, href: "/admin/orders" },
     { key: "returnsWaiting", label: ADMIN_TODAY_TEXT.returnsWaiting, count: counts.returnsWaiting, href: "/admin/returns" },
@@ -172,6 +177,7 @@ export function attentionItems(counts: AttentionCounts, pendingOrdersHref: strin
     { key: "unverifiedAccounts", label: "E-poçt təsdiqi gözləyənlər", count: counts.unverifiedAccounts, href: "/admin/verification" },
     { key: "failedEmails", label: ADMIN_TODAY_TEXT.failedEmails, count: counts.failedEmails, href: "/admin/email" },
     { key: "lowStockProducts", label: ADMIN_TODAY_TEXT.lowStockProducts, count: counts.lowStockProducts, href: "/admin/products" },
+    { key: "draftProducts", label: ADMIN_TODAY_1_TEXT.draftProducts, count: counts.draftProducts ?? 0, href: DRAFT_PRODUCTS_HREF },
     { key: "sellersWithoutStore", label: ADMIN_TODAY_TEXT.sellersWithoutStore, count: counts.sellersWithoutStore, href: "/admin/vendors" },
   ];
   return items.filter((item) => item.count > 0);

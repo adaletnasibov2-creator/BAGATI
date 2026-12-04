@@ -17,8 +17,11 @@ export default function AdminStoreReviewActions(props: Props) {
   const [message, setMessage] = useState("");
   const [productResult, setProductResult] = useState<ProductPublicationResult | null>(null);
   const [busy, setBusy] = useState(false);
-  // "Ödənişsiz satış (admin icazəsi)" — OFF by default; only sent with "approve".
-  const [freeSale, setFreeSale] = useState(false);
+  // "Ödənişsiz satış (admin icazəsi)" — only sent with "approve". ADMIN-TODAY-1 (C, owner answer Q3): ON by default
+  // only for a store waiting for its first approval that has no grant yet (a store with a grant would get 409
+  // "already granted"); OFF on the legal re-review of an approved store. After a decision the store's status changes,
+  // so the reset to OFF below matches that default.
+  const [freeSale, setFreeSale] = useState(props.status === "PENDING_REVIEW" && !props.hasActiveGrant);
   const [freeTier, setFreeTier] = useState<"BASIC" | "PRO">("BASIC");
   const [freeEndsAt, setFreeEndsAt] = useState("");
   const [freeReason, setFreeReason] = useState("");

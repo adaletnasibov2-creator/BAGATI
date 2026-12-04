@@ -2,6 +2,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
+import { answerReasons } from "@/lib/admin-mutation-reasons";
 
 export type AdminField={name:string;label:string;type?:"text"|"email"|"password"|"url"|"number"|"date"|"textarea"|"select"|"checkbox"|"hidden";required?:boolean;value?:string|number|boolean|null;placeholder?:string;options?:{value:string;label:string}[];min?:string;max?:string;step?:string};
 
@@ -14,13 +15,15 @@ export default function AdminMutationForm({resource,method="POST",fields,button=
   const router=useRouter();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  // ADMIN-TODAY-1 (B): the refusal reasons an error answer carries (shown under the error line; texts from the server).
+  const [reasons,setReasons]=useState<string[]>([]);
   const [success,setSuccess]=useState("");
   const {confirm,dialog}=useConfirmDialog();
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const formElement=event.currentTarget;
     if(confirmMessage&&!(await confirm({message:confirmMessage,danger:method==="DELETE"})))return;
-    setBusy(true);setError("");setSuccess("");
+    setBusy(true);setError("");setSuccess("");setReasons([]);
     const form=new FormData(formElement);
     const payload:Record<string,unknown>=Object.fromEntries(form.entries());
     for(const field of fields){
@@ -33,10 +36,10 @@ export default function AdminMutationForm({resource,method="POST",fields,button=
     try{
       const response=await fetch(`/api/admin/${resource}`,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const result=await response.json();
-      if(!response.ok)throw new Error(result.error||"Əməliyyat tamamlanmadı");
+      if(!response.ok){setReasons(answerReasons(result));throw new Error(result.error||"Əməliyyat tamamlanmadı");}
       setSuccess(result.message||"Dəyişiklik yadda saxlanıldı.");onSuccess?.();router.refresh();
     }catch(reason){setError(reason instanceof Error?reason.message:"Əməliyyat tamamlanmadı")}
     finally{setBusy(false)}
   }
   const input="mt-1 w-full min-h-11 rounded-control border border-line-strong bg-white px-3 py-2.5 text-sm text-fg transition-colors hover:border-primary focus:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus motion-reduce:transition-none";
-  return <form onSubmit={submit} className={`grid gap-3 ${className}`}>{fields.map(field=>field.type==="hidden"?<input key={field.name} type="hidden" name={field.name} value={String(field.value??"")}/>:<label key={field.name} className={`grid gap-1 text-sm font-medium text-fg-body ${field.type==="checkbox"?"flex items-center gap-2":""}`}>{field.type==="checkbox"?<><input type="checkbox" name={field.name} defaultChecked={Boolean(field.value)} className="h-4 w-4 accent-primary"/>{field.label}</>:<>{field.label}{field.type==="textarea"?<textarea name={field.name} required={field.required} defaultValue={field.value==null?"":String(field.value)} placeholder={field.placeholder} className={input}/>:field.type==="select"?<select name={field.name} required={field.required} defaultValue={field.value==null?"":String(field.value)} className={input}><option value="">Seçin</option>{field.options?.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select>:<input name={field.name} type={field.type||"text"} required={field.required} min={field.min} max={field.max} step={field.step} defaultValue={field.value==null?"":String(field.value)} placeholder={field.placeholder} className={input}/>}</>}</label>)}{error&&<p role="alert" className="rounded-control bg-red-50 p-3 text-sm text-red-700">{error}</p>}{success&&<p role="status" className="rounded-control bg-emerald-50 p-3 text-sm text-emerald-800">{success}</p>}<button disabled={busy} className="inline-flex min-h-10 w-fit items-center rounded-control bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-subtle transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50 motion-reduce:transition-none">{busy?"Gözləyin…":button}</button>{dialog}</form>}
+  return <form onSubmit={submit} className={`grid gap-3 ${className}`}>{fields.map(field=>field.type==="hidden"?<input key={field.name} type="hidden" name={field.name} value={String(field.value??"")}/>:<label key={field.name} className={`grid gap-1 text-sm font-medium text-fg-body ${field.type==="checkbox"?"flex items-center gap-2":""}`}>{field.type==="checkbox"?<><input type="checkbox" name={field.name} defaultChecked={Boolean(field.value)} className="h-4 w-4 accent-primary"/>{field.label}</>:<>{field.label}{field.type==="textarea"?<textarea name={field.name} required={field.required} defaultValue={field.value==null?"":String(field.value)} placeholder={field.placeholder} className={input}/>:field.type==="select"?<select name={field.name} required={field.required} defaultValue={field.value==null?"":String(field.value)} className={input}><option value="">Seçin</option>{field.options?.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select>:<input name={field.name} type={field.type||"text"} required={field.required} min={field.min} max={field.max} step={field.step} defaultValue={field.value==null?"":String(field.value)} placeholder={field.placeholder} className={input}/>}</>}</label>)}{error&&<p role="alert" className="rounded-control bg-red-50 p-3 text-sm text-red-700">{error}</p>}{error&&reasons.length>0&&<ul data-error-reasons="" className="list-disc rounded-control bg-red-50 py-2 pl-8 pr-3 text-sm text-red-700">{reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}{success&&<p role="status" className="rounded-control bg-emerald-50 p-3 text-sm text-emerald-800">{success}</p>}<button disabled={busy} className="inline-flex min-h-10 w-fit items-center rounded-control bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-subtle transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50 motion-reduce:transition-none">{busy?"Gözləyin…":button}</button>{dialog}</form>}

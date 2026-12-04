@@ -13,6 +13,7 @@ import { buttonClass } from "@/components/ui/button";
 import { vendorInput } from "@/components/vendor-form";
 import { buildOrderTabs, formatOrderDateTime, needsAttention, orderNumber, storeOrderTotal, type OrderStatusCounts } from "@/lib/vendor-order-view";
 import { PILOT_READY_TEXT } from "@/lib/pilot-ready-text";
+import { orderLineVariantText } from "@/lib/order-line-variant";
 
 type VendorOrder = {
   id: string;
@@ -22,7 +23,8 @@ type VendorOrder = {
   createdAt: string;
   order: { id: string; createdAt: string };
   payment?: { status: string | null; label: string };
-  items: { id: string; productName: string; quantity: number; variant?: { name: string } | null; image?: string | null }[];
+  /** SIZE-1 S1: variantName / variantOptions = the order's own snapshot (shown first; the live variant only for old lines). */
+  items: { id: string; productName: string; quantity: number; variantName?: string | null; variantOptions?: unknown; variant?: { name: string } | null; image?: string | null }[];
 };
 
 type OrderPage = { items: VendorOrder[]; page: number; pageSize: number; total: number; totalPages: number; counts?: OrderStatusCounts };
@@ -97,7 +99,7 @@ export default function VendorOrders({ storeId }: { storeId: string }) {
   const tabs = buildOrderTabs(result.counts ?? { total: 0, byStatus: {} }, status);
   const href = (order: VendorOrder) => `/vendor/${storeId}/orders/${order.id}`;
   const total = (order: VendorOrder) => `${storeOrderTotal(order).toFixed(2)} ₼`;
-  const firstItem = (order: VendorOrder) => order.items[0] ? `${order.items[0].productName}${order.items[0].variant ? ` · ${order.items[0].variant.name}` : ""} × ${order.items[0].quantity}` : "";
+  const firstItem = (order: VendorOrder) => order.items[0] ? `${order.items[0].productName}${orderLineVariantText(order.items[0]) ? ` · ${orderLineVariantText(order.items[0])}` : ""} × ${order.items[0].quantity}` : "";
   const moreItems = (order: VendorOrder) => order.items.length > 1 ? `və daha ${order.items.length - 1} məhsul` : "";
   const statusChange = (order: VendorOrder, compact = false) => {
     const transitions = allowedVendorOrderTransitions(order.status);

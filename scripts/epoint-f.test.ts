@@ -499,7 +499,11 @@ test("(10) checkout: ON shows \"Ödəniş\" and \"Ödəniş seçilib\"; OFF is b
   assert.ok(off.includes("Onlayn ödəniş bağlıdır") && off.includes("Ödəniş provayderi qoşulmayıb"), "OFF: today's texts");
   assert.ok(!off.includes("Ödəniş seçilib"));
   // Byte-identical OFF: main's component with only F's two ON expressions swapped back IS this file.
-  const now = read("components/checkout-form.tsx"), before = old("components/checkout-form.tsx");
+  // SIZE-1 S1 (a later task) added the chosen variant line to the checkout review: undone before comparing.
+  const now = read("components/checkout-form.tsx")
+    .replace("import { orderLineVariantText } from \"@/lib/order-line-variant\";\n", "")
+    .replace("variantName?:string|null;variantOptions?:unknown;", "")
+    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", ""), before = old("components/checkout-form.tsx");
   if (before) {
     const restored = now
       .replace("useState(epointEnabled?CHECKOUT_EPOINT_TEXT.selected:", "useState(epointEnabled?\"Epoint seçilib\":")

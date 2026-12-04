@@ -114,7 +114,8 @@ test("detail page: one scoped query loads the images; another store's order is 4
 
 test("list: images in the same query, only the first URL is sent, 40 px thumbnail with placeholder", () => {
   const route = read(ROUTE);
-  assert.match(route, /const rows=await db\.storeOrder\.findMany\(\{where,include:\{items:\{select:\{id:true,productName:true,quantity:true,variant:\{select:\{name:true,options:true\}\},product:\{select:\{images:true\}\}\}\}/);
+  // SIZE-1 S1 added the order line's own snapshot (variantName, variantOptions) to the same select.
+  assert.match(route, /const rows=await db\.storeOrder\.findMany\(\{where,include:\{items:\{select:\{id:true,productName:true,quantity:true,variantName:true,variantOptions:true,variant:\{select:\{name:true,options:true\}\},product:\{select:\{images:true\}\}\}\}/);
   assert.match(route, /items:row\.items\.map\(\(\{product,\.\.\.item\}:\{product:\{images:string\[\]\}\|null;\[key:string\]:unknown\}\)=>\(\{\.\.\.item,image:itemThumbnail\(\{product\}\)\}\)\)/, "full image list never leaves the server");
   assert.match(route, /const where=vendorOrderWhere\(storeId,/, "store scope unchanged");
   const list = read(LIST);

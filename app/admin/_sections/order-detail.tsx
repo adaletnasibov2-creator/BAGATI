@@ -13,6 +13,8 @@ import { AdminShipmentStatusControl } from "@/components/admin-shipment-status-c
 import { AdminCoordinatesReveal } from "@/components/admin-coordinates-reveal";
 import { deliveryAddressText, maskCoordinates, readAddressSnapshot } from "@/lib/delivery-location";
 import { CANCELLATION_TEXT, refundNeeded } from "@/lib/order-cancellation";
+// SIZE-1 S1: the ordered variant (size, colour) from the line's own snapshot, not the live variant.
+import { orderLineVariantText } from "@/lib/order-line-variant";
 import { storeNameOfPayment } from "@/lib/payments/store-order-paid";
 
 export async function renderOrderDetail({ parts, shell }: SectionContext) {
@@ -74,7 +76,7 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
      <AdminShipmentStatusControl storeOrderId={group.id} shipmentStatus={group.shipmentStatus} orderStatus={group.status} />
      <div className="mt-3 divide-y">
       {group.items.map((item: any) => <div key={item.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm">
-       <span>{item.productName}{item.variant ? ` · ${item.variant.name}` : ""} × {item.quantity} {item.sku ? `· SKU ${item.sku}` : ""}</span>
+       <span>{item.productName}{orderLineVariantText(item) ? ` · ${orderLineVariantText(item)}` : ""} × {item.quantity} {item.sku ? `· SKU ${item.sku}` : ""}</span>
        <span>{formatPrice(item.unitPrice)} × {item.quantity} = {formatPrice(item.lineTotal)}</span>
       </div>)}
      </div>

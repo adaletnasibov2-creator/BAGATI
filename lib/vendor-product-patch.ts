@@ -219,6 +219,8 @@ export async function updateVendorProduct(
         discountPrice: values.discountPrice,
         categoryId: values.categoryId,
         category,
+        // PRODUCT-ENTRY-P2 H4: the photos this save keeps (publishing needs at least one).
+        images: values.images,
         inventory: candidateInventory,
         variants: candidateVariants,
       },

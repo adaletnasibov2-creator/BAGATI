@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { assertUniqueVariantCombinations } from "@/lib/product-variants";
 import { missingSellerLegalFields, sellerRequirementLabels } from "@/lib/seller-legal-policy";
 import { packageTierLabel } from "@/lib/subscription-plans";
+import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import {
   planEntitlements,
   resolveStoreEntitlements,
@@ -28,6 +29,8 @@ export type DraftProductCandidate = {
   discountPrice: number | string | { toString(): string } | null;
   categoryId: string | null;
   category: { isActive: boolean } | null;
+  /** PRODUCT-ENTRY-P2 H4: the product's own photos (the card and the list show the first one). */
+  images: readonly string[];
   inventory: StockRow[];
   variants: ProductVariant[];
 };
@@ -100,10 +103,18 @@ export function getStorePublicationBlockers(store: StorePublicationState, now = 
   return [...new Set(blockers)];
 }
 
-export function getProductPublicationBlockers(product: DraftProductCandidate): string[] {
+/**
+ * Why a product cannot be published ([] = it can). PRODUCT-ENTRY-P2 H4 (owner Q3): publishing needs at least one
+ * product photo (G4a), for every publish path: seller activate (one or many), seller create as active, admin status,
+ * admin publish-drafts button, store activation and store approval. `requirePhoto: false` only for the check
+ * after an admin EDIT of a product that is already active (that edit publishes nothing; an old active product without
+ * a photo must stay editable).
+ */
+export function getProductPublicationBlockers(product: DraftProductCandidate, options: { requirePhoto?: boolean } = {}): string[] {
   const blockers: string[] = [];
   const name = product.name.trim();
   if (name.length < 2 || name.length > 160) blockers.push("Məhsul adı 2–160 simvol aralığında olmalıdır.");
+  if (options.requirePhoto !== false && !product.images.some((url) => url.trim())) blockers.push(PRODUCT_ENTRY_P2_TEXT.photoRequired);
   if (product.description && product.description.length > 5000) blockers.push("Məhsul təsviri 5 000 simvoldan uzun ola bilməz.");
 
   const price = validPrice(product.price);

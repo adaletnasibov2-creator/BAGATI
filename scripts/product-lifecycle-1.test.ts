@@ -117,6 +117,8 @@ function world(opts: { stores: WorldStore[]; products: Row[]; variants?: Row[]; 
 const SELLER: ProductActor = { kind: "SELLER", userId: "seller-1" };
 const ADMIN: ProductActor = { kind: "ADMIN", userId: "admin-1" };
 const IMG = (n: number, store = "store1") => `/uploads/vendors/${store}/123e4567-e89b-12d3-a456-42661417400${n}.webp`;
+/** PRODUCT-ENTRY-P2 H4: products that are activated in these tests need a photo (publishing needs one). */
+const PHOTO = IMG(9);
 
 // ------------------------------------------------------------------------------------------------ (a) the lib
 test("PRODUCT-LIFECYCLE-1: delete of a never-ordered product (draft too) removes it, its cart lines, variants and stock", async () => {
@@ -163,7 +165,7 @@ test("PRODUCT-LIFECYCLE-1: a product with ANY order line (also cancelled / expir
 test("PRODUCT-LIFECYCLE-1: admin delete / archive-instead / archive / activate write the admin audit codes", async () => {
   const w = world({
     stores: [{ id: "s1", plan: "basic" }, { id: "s2", plan: "basic" }],
-    products: [{ id: "a", storeId: "s1" }, { id: "b", storeId: "s2", status: "ACTIVE" }, { id: "c", storeId: "s2", status: "ACTIVE" }, { id: "d", storeId: "s1", status: "ARCHIVED" }],
+    products: [{ id: "a", storeId: "s1" }, { id: "b", storeId: "s2", status: "ACTIVE" }, { id: "c", storeId: "s2", status: "ACTIVE" }, { id: "d", storeId: "s1", status: "ARCHIVED", images: [PHOTO] }],
     orderItems: [{ productId: "b" }],
   });
   const del = await w.transaction((tx) => runProductActionInTransaction(tx, { actor: ADMIN, action: "delete", ids: ["a", "b"] }));
@@ -188,7 +190,7 @@ test("PRODUCT-LIFECYCLE-1: a seller never touches another store's product (NOT_F
 });
 
 test("PRODUCT-LIFECYCLE-1: archive is reversible; archiving twice writes nothing; seller audit rows", async () => {
-  const w = world({ stores: [{ id: "store1", plan: "basic" }], products: [{ id: "p1", storeId: "store1", status: "ACTIVE" }] });
+  const w = world({ stores: [{ id: "store1", plan: "basic" }], products: [{ id: "p1", storeId: "store1", status: "ACTIVE", images: [PHOTO] }] });
   const first = await w.transaction((tx) => runProductActionInTransaction(tx, { actor: SELLER, action: "archive", ids: ["p1"], storeId: "store1" }));
   const again = await w.transaction((tx) => runProductActionInTransaction(tx, { actor: SELLER, action: "archive", ids: ["p1"], storeId: "store1" }));
   const back = await w.transaction((tx) => runProductActionInTransaction(tx, { actor: SELLER, action: "activate", ids: ["p1"], storeId: "store1" }));
@@ -201,11 +203,11 @@ test("PRODUCT-LIFECYCLE-1: activation keeps today's rules (seller terms, readine
   const noTerms = world({ sellerTerms: false, stores: [{ id: "s", plan: "basic" }], products: [{ id: "p", storeId: "s" }] });
   assert.deepEqual((await noTerms.transaction((tx) => runProductActionInTransaction(tx, { actor: SELLER, action: "activate", ids: ["p"], storeId: "s" }))).rows,
     [{ id: "p", result: "REFUSED", reasons: [LEGAL_GATE_MESSAGES.sellerTermsRequired] }]);
-  const notReady = world({ stores: [{ id: "s", plan: "basic" }], products: [{ id: "p", storeId: "s", categoryId: null }] });
+  const notReady = world({ stores: [{ id: "s", plan: "basic" }], products: [{ id: "p", storeId: "s", categoryId: null, images: [PHOTO] }] });
   const refused = (await notReady.transaction((tx) => runProductActionInTransaction(tx, { actor: SELLER, action: "activate", ids: ["p"], storeId: "s" }))).rows[0];
   assert.equal(refused.result, "REFUSED");
   assert.deepEqual(refused.reasons, ["Məhsul üçün kateqoriya seçilməyib."]);
-  const full = world({ stores: [{ id: "s", plan: "basic", extraActiveProducts: 1_000 }], products: [{ id: "p", storeId: "s" }] });
+  const full = world({ stores: [{ id: "s", plan: "basic", extraActiveProducts: 1_000 }], products: [{ id: "p", storeId: "s", images: [PHOTO] }] });
   assert.match((await full.transaction((tx) => runProductActionInTransaction(tx, { actor: SELLER, action: "activate", ids: ["p"], storeId: "s" }))).rows[0].reasons![0], /BASIC paketində maksimum 1 000 aktiv məhsul/);
   const noPlan = world({ stores: [{ id: "s", plan: null }], products: [{ id: "p", storeId: "s" }] });
   const adminNoPlan = (await noPlan.transaction((tx) => runProductActionInTransaction(tx, { actor: ADMIN, action: "activate", ids: ["p"] }))).rows[0];
@@ -217,7 +219,7 @@ test("PRODUCT-LIFECYCLE-1: activation keeps today's rules (seller terms, readine
 test("PRODUCT-LIFECYCLE-1 (G3): leaving the archive must fit the plan's variant limit; archived variants do not count", async () => {
   const make = (extra: number) => world({
     stores: [{ id: "s", plan: "basic", extraActiveVariants: extra }],
-    products: [{ id: "p", storeId: "s", status: "ARCHIVED" }],
+    products: [{ id: "p", storeId: "s", status: "ARCHIVED", images: [PHOTO] }],
     variants: [{ id: "v1", productId: "p" }, { id: "v2", productId: "p", options: { Rəng: "Mavi", Ölçü: "M" }, name: "Mavi / M" }],
   });
   const tight = make(2_999);

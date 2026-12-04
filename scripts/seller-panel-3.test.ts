@@ -73,7 +73,7 @@ test("the limit sentence is shared with the server's 403 (wording unchanged)", a
   assert.equal(productLimitReachedMessage("BASIC"), "BASIC paketində maksimum 1 000 aktiv məhsul yerləşdirə bilərsiniz. Daha çox məhsul üçün PRO paketinə keçin.");
 });
 
-const ready: ProductFormState = { name: "Keramika fincan", description: "", price: "42.90", discountPrice: "", categoryId: "c1", categoryActive: true, quantity: "5", reserved: 0, variantsEnabled: false, variants: [] };
+const ready: ProductFormState = { name: "Keramika fincan", description: "", price: "42.90", discountPrice: "", categoryId: "c1", categoryActive: true, quantity: "5", reserved: 0, images: ["/uploads/vendors/s1/photo.jpg"], variantsEnabled: false, variants: [] };
 
 test("publish checklist = the server's getProductPublicationBlockers (its own messages)", () => {
   assert.deepEqual(publishChecklist(ready), []);
@@ -86,12 +86,12 @@ test("publish checklist = the server's getProductPublicationBlockers (its own me
   const variants = publishChecklist({ ...ready, variantsEnabled: true, variants: [{ name: "M", options: { Ölçü: "M" }, isActive: true, price: null, discountPrice: null, quantity: 3 }, { name: "M", options: { Ölçü: "M" }, isActive: true, price: null, discountPrice: null, quantity: 1 }] });
   assert.ok(variants.includes("Aktiv variant kombinasiyaları təkrarlanır və ya düzgün formatda deyil."));
   // Same answer as the server function for the same candidate (no copied rules).
-  const candidate = { id: "x", name: "A", description: null, price: Number.NaN, discountPrice: null, categoryId: null, category: null, inventory: [{ variantId: null, quantity: 1, reserved: 0 }], variants: [] };
+  const candidate = { id: "x", name: "A", description: null, price: Number.NaN, discountPrice: null, categoryId: null, category: null, images: ready.images, inventory: [{ variantId: null, quantity: 1, reserved: 0 }], variants: [] };
   assert.deepEqual(publishChecklist({ ...ready, name: "A", price: "", categoryId: "", quantity: "1" }), getProductPublicationBlockers(candidate));
 });
 
 test("readProductForm reads the form fields and the variant JSON the editor writes", () => {
-  const values = new Map<string, string>([["name", "Vaza"], ["price", "18.5"], ["discountPrice", ""], ["categoryId", "c2"], ["quantity", "3"], ["variantsEnabled", "true"], ["variants", JSON.stringify([{ name: "Qırmızı", options: { Rəng: "Qırmızı" }, isActive: true, price: null, discountPrice: null, quantity: 2 }])]]);
+  const values = new Map<string, string>([["name", "Vaza"], ["price", "18.5"], ["discountPrice", ""], ["categoryId", "c2"], ["quantity", "3"], ["images", "/uploads/vendors/s1/photo.jpg"], ["variantsEnabled", "true"], ["variants", JSON.stringify([{ name: "Qırmızı", options: { Rəng: "Qırmızı" }, isActive: true, price: null, discountPrice: null, quantity: 2 }])]]);
   const state = readProductForm({ get: (key) => values.get(key) ?? null }, { categoryActive: (id) => id === "c2", reserved: 1 });
   assert.equal(state.name, "Vaza"); assert.equal(state.categoryActive, true); assert.equal(state.reserved, 1);
   assert.equal(state.variantsEnabled, true); assert.equal(state.variants.length, 1);

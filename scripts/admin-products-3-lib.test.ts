@@ -34,25 +34,25 @@ test("seller DRAFT: created with a generated code, stock row and stock history b
 
 test("seller ACTIVE: needs the current seller terms (409 SELLER_TERMS_REQUIRED), then eligibility and the product limit", async () => {
   const noTerms = fakeWorld({ stores: [{ id: "store-1", plan: "basic" }], sellerAccepted: false });
-  const gated = await run(noTerms, productBody({ status: "ACTIVE" }));
+  const gated = await run(noTerms, productBody({ status: "ACTIVE", images: [ownImage("store-1")] }));
   assert.equal(gated.status, 409);
   assert.equal(gated.json.code, "SELLER_TERMS_REQUIRED");
   assert.equal(noTerms.state.products.length, 0);
 
   const ok = fakeWorld({ stores: [{ id: "store-1", plan: "basic" }], sellerAccepted: true });
-  const published = await run(ok, productBody({ status: "ACTIVE" }));
+  const published = await run(ok, productBody({ status: "ACTIVE", images: [ownImage("store-1")] }));
   assert.equal(published.status, 201);
   assert.equal(published.json.product.status, "ACTIVE");
 
   const full = fakeWorld({ stores: [{ id: "store-1", plan: "basic", activeProducts: 1000 }], sellerAccepted: true });
-  const limited = await run(full, productBody({ status: "ACTIVE" }));
+  const limited = await run(full, productBody({ status: "ACTIVE", images: [ownImage("store-1")] }));
   assert.equal(limited.status, 403);
   assert.equal(limited.json.code, "PRODUCT_LIMIT_REACHED");
   assert.equal(limited.json.error, "BASIC paketində maksimum 1 000 aktiv məhsul yerləşdirə bilərsiniz. Daha çox məhsul üçün PRO paketinə keçin.");
   assert.equal(full.state.products.length, 0, "rolled back");
 
   const ineligible = fakeWorld({ stores: [{ id: "store-1", plan: null }], sellerAccepted: true });
-  const refused = await run(ineligible, productBody({ status: "ACTIVE" }));
+  const refused = await run(ineligible, productBody({ status: "ACTIVE", images: [ownImage("store-1")] }));
   assert.equal(refused.status, 409);
   assert.equal(refused.json.error, "Məhsul yalnız aktiv mağaza, satıcı hesabı və abunəlik olduqda yayımlana bilər");
 });

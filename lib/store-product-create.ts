@@ -21,6 +21,7 @@ import { generateProductCode } from "@/lib/product-code";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { sellerTermsGate } from "@/lib/legal-gates";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
+import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 
 export const ADMIN_PRODUCT_CREATE_ACTION = "ADMIN_PRODUCT_CREATE";
 
@@ -54,6 +55,8 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
   if (value.brandId && !await db.brand.findUnique({ where: { id: value.brandId }, select: { id: true } })) return NextResponse.json({ error: "Brend tapılmadı" }, { status: 422 });
   if (value.status === "ACTIVE") {
     if (!value.categoryId) return NextResponse.json({ error: "Məhsulu yayımlamaq üçün kateqoriya seçin" }, { status: 422 });
+    // PRODUCT-ENTRY-P2 H4 (G4a): a product is never created as active without a photo; saving it as a draft still works.
+    if (!value.images.some((url) => url.trim())) return NextResponse.json({ error: PRODUCT_ENTRY_P2_TEXT.photoRequired }, { status: 422 });
     // Publishing needs the CURRENT seller terms; saving a draft does not.
     const terms = await sellerTermsGate(db, actor.userId);
     if (!terms.ok) return NextResponse.json({ error: terms.error, code: terms.code }, { status: terms.status });

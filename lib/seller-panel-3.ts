@@ -59,6 +59,8 @@ export type ProductFormState = {
   categoryActive: boolean;
   quantity: string;
   reserved: number;
+  /** PRODUCT-ENTRY-P2 H4: the product photos in the uploader (publishing needs at least one). */
+  images: string[];
   variantsEnabled: boolean;
   variants: { name?: string; options?: unknown; isActive?: boolean; price?: number | null; discountPrice?: number | null; quantity?: number | null; reserved?: number }[];
 };
@@ -91,6 +93,7 @@ export function publishChecklist(state: ProductFormState): string[] {
     discountPrice: amount(state.discountPrice),
     categoryId: state.categoryId || null,
     category: state.categoryId ? { isActive: state.categoryActive } : null,
+    images: state.images,
     inventory: state.variantsEnabled ? [] : [{ variantId: null, quantity: wholeOrNaN(state.quantity), reserved: state.reserved }],
     variants,
   });
@@ -106,6 +109,8 @@ export function readProductForm(form: { get(name: string): FormDataEntryValue | 
     name: text("name"), description: text("description"), price: text("price"), discountPrice: text("discountPrice"),
     categoryId, categoryActive: categoryId ? extra.categoryActive(categoryId) : false,
     quantity: text("quantity"), reserved: extra.reserved ?? 0,
+    // The uploader's hidden "images" field, split as both forms do when they save.
+    images: text("images").split(/\n|,/).map((value) => value.trim()).filter(Boolean),
     variantsEnabled: text("variantsEnabled") === "true", variants: Array.isArray(variants) ? variants : [],
   };
 }

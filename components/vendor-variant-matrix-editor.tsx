@@ -8,7 +8,9 @@
 import { useState, type ReactNode } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import VendorVariantEditor from "@/components/vendor-variant-editor";
-import { VendorFormSection, vendorCheckbox, vendorHint, vendorInput, vendorLabel, vendorNotice } from "@/components/vendor-form";
+import { VendorFormSection, vendorCheckbox, vendorHint, vendorInput, vendorLabel, vendorNotice, vendorOptional } from "@/components/vendor-form";
+// PRODUCT-ENTRY-P3: G2 labels; prices are text inputs read with the form price rules (lib/product-entry-p3.ts).
+import { PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
 import { buttonClass } from "@/components/ui/button";
 import { suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
 import { normalizeVariantText, type ExistingVariant } from "@/lib/variant-matrix";
@@ -130,9 +132,9 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
                 <button type="button" aria-expanded={more} onClick={() => setOpen((current) => ({ ...current, [key]: !more }))} className={smallButton}>{more ? "Daha az" : "Daha çox"}</button>
               </div>
               {more && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label className={vendorLabel}>Qiymət<input className={vendorInput} type="number" min="0.01" step="0.01" inputMode="decimal" value={text.price ?? (row.price == null ? "" : String(row.price))} onChange={(event) => setText(key, { price: event.target.value })}/></label>
-                <label className={vendorLabel}>Endirimli qiymət<input className={vendorInput} type="number" min="0.01" step="0.01" inputMode="decimal" value={text.discountPrice ?? (row.discountPrice == null ? "" : String(row.discountPrice))} onChange={(event) => setText(key, { discountPrice: event.target.value })}/></label>
-                <label className={vendorLabel}>Məhsul kodu (istəyə bağlı)<input className={vendorInput} value={text.sku ?? (row.sku ?? "")} onChange={(event) => setText(key, { sku: event.target.value })}/></label>
+                <label className={vendorLabel}>{P3.price}<input className={vendorInput} type="text" inputMode="decimal" autoComplete="off" value={text.price ?? (row.price == null ? "" : String(row.price))} onChange={(event) => setText(key, { price: event.target.value })}/></label>
+                <label className={vendorLabel}>{P3.discountPrice}<input className={vendorInput} type="text" inputMode="decimal" autoComplete="off" value={text.discountPrice ?? (row.discountPrice == null ? "" : String(row.discountPrice))} onChange={(event) => setText(key, { discountPrice: event.target.value })}/></label>
+                <label className={vendorLabel}><span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span><input className={vendorInput} value={text.sku ?? (row.sku ?? "")} onChange={(event) => setText(key, { sku: event.target.value })}/></label>
                 <label className={vendorLabel}>Az stok həddi<input className={vendorInput} type="number" min="0" step="1" inputMode="numeric" value={text.threshold ?? String(row.lowStockThreshold)} onChange={(event) => setText(key, { threshold: event.target.value })}/></label>
               </div>}
             </div>;

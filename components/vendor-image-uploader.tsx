@@ -4,12 +4,15 @@ import { ChangeEvent, useEffect, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SELLER_PANEL_3_TEXT } from "@/lib/seller-panel-3";
+import { PRODUCT_ENTRY_P3_TEXT, uploadFailureMessage } from "@/lib/product-entry-p3";
 
 // SELLER-PANEL-3: coverAction (product forms only) adds a one-tap "Əsas şəkil et" and 44 px tile buttons.
 // ADMIN-PRODUCTS-2: endpointUrl (admin: /api/admin/stores/<id>/assets); without it the seller URL is used exactly as before.
-type Props = { storeId: string; initialUrls?: string[]; name?: string | null; label?: string; onChange?: (urls: string[]) => void; coverAction?: boolean; endpointUrl?: string };
+// PRODUCT-ENTRY-P3: productPhotos (the product's own gallery in the four product forms) uses G4b for the 12 limit; the
+// colour photos of a variant keep the variant sentence. A failed file no longer stops the batch (G4c).
+type Props = { storeId: string; initialUrls?: string[]; name?: string | null; label?: string; onChange?: (urls: string[]) => void; coverAction?: boolean; endpointUrl?: string; productPhotos?: boolean };
 
-export default function VendorImageUploader({ storeId, initialUrls = [], name = "images", label = "Məhsul şəkilləri", onChange, coverAction = false, endpointUrl }: Props) {
+export default function VendorImageUploader({ storeId, initialUrls = [], name = "images", label = "Məhsul şəkilləri", onChange, coverAction = false, endpointUrl, productPhotos = false }: Props) {
   const [urls, setUrls] = useState(initialUrls);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -20,21 +23,24 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (!files.length) return;
-    if (urls.length + files.length > 12) { setMessage("Bir variant üçün ən çox 12 şəkil əlavə etmək olar."); return; }
+    if (urls.length + files.length > 12) { setMessage(productPhotos ? PRODUCT_ENTRY_P3_TEXT.photoLimit : "Bir variant üçün ən çox 12 şəkil əlavə etmək olar."); return; }
     setBusy(true); setMessage("");
     const added: string[] = [];
+    const failures: { file: string; reason: string }[] = [];
     try {
       for (const file of files) {
-        const form = new FormData(); form.set("file", file);
-        const response = await fetch(endpointUrl ?? `/api/vendor/${storeId}/assets`, { method: "POST", body: form });
-        const result = await response.json();
-        if (!response.ok) throw new Error(`${file.name}: ${result.error || "Yükləmə uğursuz oldu"}`);
-        added.push(result.asset.url as string);
+        try {
+          const form = new FormData(); form.set("file", file);
+          const response = await fetch(endpointUrl ?? `/api/vendor/${storeId}/assets`, { method: "POST", body: form });
+          const result = await response.json();
+          if (!response.ok || typeof result?.asset?.url !== "string") { failures.push({ file: file.name, reason: result?.error || "Yükləmə uğursuz oldu" }); continue; }
+          added.push(result.asset.url as string);
+        } catch {
+          failures.push({ file: file.name, reason: "Yükləmə uğursuz oldu" });
+        }
       }
-      update([...urls, ...added]); setMessage(`${added.length} şəkil yadda saxlanıldı.`);
-    } catch (error) {
       if (added.length) update([...urls, ...added]);
-      setMessage(error instanceof Error ? error.message : "Şəkil yüklənmədi.");
+      setMessage(uploadFailureMessage(failures, added.length) ?? `${added.length} şəkil yadda saxlanıldı.`);
     } finally { setBusy(false); }
   }
 

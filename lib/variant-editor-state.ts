@@ -4,6 +4,7 @@
  * current editor (components/vendor-variant-editor.tsx) sends and the create / edit routes accept.
  */
 import { presentStockQuantity } from "@/lib/stock-quantity";
+import { variantPriceValue } from "@/lib/product-entry-p3";
 import {
   buildVariants, combinationKey, normalizeVariantText, parseVariants, toPayloadRow, MAX_VARIANTS_PER_PRODUCT,
   type BuildError, type ExistingVariant, type FlaggedPhoto, type VariantPayloadRow,
@@ -117,10 +118,14 @@ export function savedActiveRowsWith(state: SimpleState, axis: "colour" | "size",
   return state.rows.filter((row) => row.id && row.isActive && row.options[key] === value).length;
 }
 
-const textNumber = (value: string | undefined, fallback: number | null) => (value === undefined ? fallback : value.trim() ? Number(value) : null);
+/**
+ * PRODUCT-ENTRY-P3: typed prices are read with the form price rules ("12,50" and "12.50"; "1,250" refused). A text that
+ * is not a price stays text in the JSON, so the form refuses it with E7 (before, "12,50" became NaN and then null).
+ */
+const textNumber = (value: string | undefined, fallback: number | null) => (value === undefined ? fallback : variantPriceValue(value));
 
 /** Rows -> the hidden `variants` JSON, converted exactly like the old editor (stock via presentStockQuantity, empty price = null). */
-export function payloadRows(state: Pick<SimpleState, "rows" | "text">): Array<Omit<VariantPayloadRow, "quantity" | "lowStockThreshold"> & { quantity: number | null; lowStockThreshold: number | null }> {
+export function payloadRows(state: Pick<SimpleState, "rows" | "text">): Array<Omit<VariantPayloadRow, "quantity" | "lowStockThreshold" | "price" | "discountPrice"> & { quantity: number | null; lowStockThreshold: number | null; price: number | null | string; discountPrice: number | null | string }> {
   return state.rows.map((row) => {
     const text = state.text[rowKey(row)] ?? {};
     return {

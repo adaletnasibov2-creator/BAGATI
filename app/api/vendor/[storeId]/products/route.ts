@@ -9,6 +9,7 @@ import { matchesProductStockFilter } from "@/lib/vendor-inventory";
 import { collectStockFilteredPage, type StockPageCursor } from "@/lib/vendor-product-stock-page";
 import { createStoreProduct } from "@/lib/store-product-create";
 import { productSearchWhere } from "@/lib/product-search-where";
+import { liveProductMissingSize, sizeCategorySelect } from "@/lib/size-requirement";
 
 const db: any = prisma;
 type ProductStockLevel = { quantity: number; reserved: number; lowStockThreshold: number; variantId?: string | null };
@@ -105,7 +106,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       ? await db.product.findMany({
         where: { ...where, id: { in: stockPage.items.map((product) => product.id) } },
         include: {
-          category: { select: { id: true, name: true } },
+          // SIZE-1 S5: the size tick of the category and its parent (badge Z6 on live products without a size).
+          category: { select: { id: true, name: true, ...sizeCategorySelect } },
           inventory: true,
           variants: { select: { id: true, name: true, sku: true, options: true, isActive: true, inventory: true } },
           // PRODUCT-LIFECYCLE-1: the delete dialog picks T11 / T12 from this count (any order line, any status).
@@ -121,7 +123,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     items = await db.product.findMany({
       where,
       include: {
-        category: { select: { id: true, name: true } },
+        category: { select: { id: true, name: true, ...sizeCategorySelect } },
         inventory: true,
         variants: { select: { id: true, name: true, sku: true, options: true, isActive: true, inventory: true } },
           // PRODUCT-LIFECYCLE-1: the delete dialog picks T11 / T12 from this count (any order line, any status).
@@ -133,7 +135,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     });
   }
   const eligibleStoreIds = await resolvePublicStoreEligibility([access.storeId], db);
-  const withStock = items.map((product: any) => { const rows = product.variants.length ? product.variants.filter((variant: any) => variant.isActive).flatMap((variant: any) => variant.inventory) : product.inventory.filter((inventory: any) => inventory.variantId === null); const stockQuantity = rows.reduce((sum: number, row: any) => sum + row.quantity, 0), stockReserved = rows.reduce((sum: number, row: any) => sum + row.reserved, 0); return { ...product, stockQuantity, stockReserved, availableStock: Math.max(0, stockQuantity - stockReserved), lowStockThreshold: Math.max(0, ...rows.map((row: any) => row.lowStockThreshold)), activeVariantCount: product.variants.filter((variant: any) => variant.isActive).length }; });
+  const withStock = items.map((product: any) => { const rows = product.variants.length ? product.variants.filter((variant: any) => variant.isActive).flatMap((variant: any) => variant.inventory) : product.inventory.filter((inventory: any) => inventory.variantId === null); const stockQuantity = rows.reduce((sum: number, row: any) => sum + row.quantity, 0), stockReserved = rows.reduce((sum: number, row: any) => sum + row.reserved, 0); return { ...product, stockQuantity, stockReserved, availableStock: Math.max(0, stockQuantity - stockReserved), lowStockThreshold: Math.max(0, ...rows.map((row: any) => row.lowStockThreshold)), activeVariantCount: product.variants.filter((variant: any) => variant.isActive).length, sizeMissing: liveProductMissingSize(product) }; });
   return NextResponse.json({ items: withStock, total, page, pages: Math.max(1, Math.ceil(total / take)), categories: flattenCategoryTree(categories.map((category: Omit<CategoryRow, "isActive">) => ({ ...category, isActive: true }))), brands, canSell: eligibleStoreIds.has(access.storeId) });
 }
 

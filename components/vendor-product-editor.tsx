@@ -21,7 +21,7 @@ import { fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_
 import { ProductRowActions } from "@/components/product-actions";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
-import { categoryIdRequiresSize } from "@/lib/size-requirement";
+import { categoryIdRequiresSize, liveProductMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 
 const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
 const box = "rounded-card border border-line bg-white p-5 text-sm text-fg-secondary";
@@ -123,10 +123,13 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   if (!data) return <div className={box}>Məhsul məlumatları yüklənir…</div>;
   const product=data.product;
   const inlineError = (field: ErrorFieldKey) => error && errorField === field ? <p role="alert" className={vendorFieldError}>{error}</p> : null;
+  // SIZE-1 S5: a LIVE product in a size category without a size (saved state: the saved category, saved variants).
+  // Badge only; nothing is hidden or blocked. The admin page shows it in its own header.
+  const sizeMissing = !admin && liveProductMissingSize({ status: product.status, category: { requiresSize: categoryIdRequiresSize(data.categories, product.category?.id ?? null) }, variants: product.variants || [] });
   const duplicateHref = admin?.duplicateHref ?? `/vendor/${storeId}/products/new?copy=${encodeURIComponent(product.id)}`;
   return <div>{admin
     ? <div className="flex justify-end"><ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></div>
-    : <VendorPageHeader back={<Link href={`/vendor/${storeId}/products`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:text-primary-hover">← Məhsullara qayıt</Link>} eyebrow="MƏHSUL İDARƏETMƏSİ" title="Məhsulu redaktə et" description={<>Məhsul kodu: {product.sku||"Sistem özü yaradacaq"}</>} action={<><Badge tone={productStatusTone(product.status)} size="md">Status: {productStatusLabels[product.status] ?? product.status}</Badge><ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></>}/>}
+    : <VendorPageHeader back={<Link href={`/vendor/${storeId}/products`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:text-primary-hover">← Məhsullara qayıt</Link>} eyebrow="MƏHSUL İDARƏETMƏSİ" title="Məhsulu redaktə et" description={<>Məhsul kodu: {product.sku||"Sistem özü yaradacaq"}</>} action={<><Badge tone={productStatusTone(product.status)} size="md">Status: {productStatusLabels[product.status] ?? product.status}</Badge>{sizeMissing&&<Badge tone="gold" size="md" data-size-missing="">{SIZE_1_TEXT.badge}</Badge>}<ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></>}/>}
     <form ref={formRef} key={String(product.updatedAt ?? product.id)} onSubmit={save} onInput={onEdit} onChange={onEdit} onClick={recompute} className={admin ? "mt-4 grid gap-5" : "mt-6 grid gap-5"}>
       {!admin && <VendorPlanMeter storeId={storeId}/>}
       <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl}/></VendorFormSection>

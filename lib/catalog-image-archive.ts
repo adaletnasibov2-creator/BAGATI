@@ -5,6 +5,28 @@ const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 const MAX_ARCHIVE_IMAGES = 200;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/**
+ * PRODUCT-ENTRY-P2: all ZIP entries (photos, folders, system files). Mac ZIPs hold one "__MACOSX/._x" entry per photo,
+ * so the 200-photo limit counts photos only; this cap only bounds the directory walk.
+ */
+const MAX_ARCHIVE_ENTRIES = 1000;
+/** PRODUCT-ENTRY-P2: files the operating system adds by itself (Windows thumbnails, Mac folder data). Ignored. */
+const SYSTEM_FILE = /^(?:thumbs\.db|desktop\.ini|\.ds_store)$/i;
+const PHOTO_EXTENSION = /^(?:jpe?g|png|webp)$/i;
+
+/**
+ * PRODUCT-ENTRY-P2: a refusal with the photo it is about (`filename`: the name inside the ZIP, without the folder), so
+ * the wizard can name the file (texts F5c-F5f). `message` stays the code (IMAGE_ARCHIVE_...), as before.
+ */
+export class CatalogImageArchiveError extends Error {
+  // A plain field (no constructor parameter property): scripts/*.test.mjs load this file with Node's type stripping.
+  readonly filename: string | null;
+  constructor(code: string, filename: string | null = null) {
+    super(code);
+    this.name = "CatalogImageArchiveError";
+    this.filename = filename;
+  }
+}
 
 export function normalizeCatalogImageSku(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
@@ -67,15 +89,18 @@ export async function parseCatalogImageArchive(file: File): Promise<CatalogArchi
   const centralSize = view.getUint32(end + 12, true);
   let cursor = view.getUint32(end + 16, true);
   const commentLength = view.getUint16(end + 20, true);
-  if (disk || centralDisk || diskCount !== count || count > MAX_ARCHIVE_IMAGES || end + 22 + commentLength !== bytes.length || cursor + centralSize > end) {
+  if (disk || centralDisk || diskCount !== count || end + 22 + commentLength !== bytes.length || cursor + centralSize > end) {
     throw new Error("IMAGE_ARCHIVE_STRUCTURE_UNSUPPORTED");
   }
+  // PRODUCT-ENTRY-P2 F5b: too many entries is the photo limit (before, 201 photos gave the "format" text).
+  if (count > MAX_ARCHIVE_ENTRIES) throw new CatalogImageArchiveError("IMAGE_ARCHIVE_TOO_MANY_IMAGES");
 
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const names = new Set<string>();
   const imageKeys = new Set<string>();
   const entries: CatalogArchiveImage[] = [];
   let expandedTotal = 0;
+  let topFolder: string | null = null;
   for (let index = 0; index < count; index++) {
     if (cursor + 46 > end || view.getUint32(cursor, true) !== 0x02014b50) throw new Error("IMAGE_ARCHIVE_DIRECTORY_INVALID");
     const flags = view.getUint16(cursor + 8, true);
@@ -97,21 +122,49 @@ export async function parseCatalogImageArchive(file: File): Promise<CatalogArchi
     catch { throw new Error("IMAGE_ARCHIVE_FILENAME_ENCODING_INVALID"); }
     cursor = next;
     if (flags & 1) throw new Error("IMAGE_ARCHIVE_ENCRYPTED_UNSUPPORTED");
-    if (filename.endsWith("/")) continue;
-    if (filename.includes("/") || filename.includes("\\") || filename === "." || filename === ".." || filename.includes("..")) throw new Error("IMAGE_ARCHIVE_PATH_UNSAFE");
-    const lowerName = filename.toLocaleLowerCase("en-US");
+    if (filename.includes("\\") || filename.startsWith("/") || filename.includes("..")) throw new Error("IMAGE_ARCHIVE_PATH_UNSAFE");
+    const segments = filename.split("/");
+    if (segments.some((segment, index) => segment === "." || (segment === "" && index < segments.length - 1))) throw new Error("IMAGE_ARCHIVE_PATH_UNSAFE");
+    // PRODUCT-ENTRY-P2: data a Mac adds to every ZIP ("__MACOSX/..."): ignored, never read.
+    if (segments[0] === "__MACOSX") continue;
+    if (filename.endsWith("/")) {
+      // A folder entry. One folder level is allowed (Windows "Send to > Compressed folder" on a folder).
+      if (segments.length > 2) throw new Error("IMAGE_ARCHIVE_PATH_UNSAFE");
+      continue;
+    }
+    // PRODUCT-ENTRY-P2: photos inside ONE top folder are read as if they were at the root; deeper folders or two
+    // different folders keep the earlier refusal (the reason is the folder).
+    if (segments.length > 2) throw new Error("IMAGE_ARCHIVE_PATH_UNSAFE");
+    if (segments.length === 2) {
+      if (topFolder !== null && topFolder !== segments[0]) throw new Error("IMAGE_ARCHIVE_PATH_UNSAFE");
+      topFolder = segments[0];
+    }
+    const baseName = segments[segments.length - 1];
+    // PRODUCT-ENTRY-P2: Thumbs.db, desktop.ini, .DS_Store and Mac "._" files are ignored (before: refused with the
+    // file-name text, without saying which file).
+    if (SYSTEM_FILE.test(baseName) || baseName.startsWith("._")) continue;
+    const lowerName = baseName.toLocaleLowerCase("en-US");
     if (names.has(lowerName)) throw new Error("IMAGE_ARCHIVE_DUPLICATE_FILENAME");
     names.add(lowerName);
     if (madeBy === 3 && ((externalAttributes >>> 16) & 0xf000) === 0xa000) throw new Error("IMAGE_ARCHIVE_LINK_UNSUPPORTED");
-    const match = /^(.+?)(?:__(\d{1,3}))?\.(jpe?g|png|webp)$/i.exec(filename);
-    if (!match) throw new Error("IMAGE_ARCHIVE_FILENAME_INVALID");
+    // PRODUCT-ENTRY-P2 F5b: the 200 limit counts photos only.
+    if (names.size > MAX_ARCHIVE_IMAGES) throw new CatalogImageArchiveError("IMAGE_ARCHIVE_TOO_MANY_IMAGES");
+    // PRODUCT-ENTRY-P2 F5c: another picture format (HEIC, GIF, ...); F5d: no usable code in the name.
+    const extension = /\.([^.]+)$/.exec(baseName)?.[1]?.toLowerCase();
+    if (extension && !PHOTO_EXTENSION.test(extension)) throw new CatalogImageArchiveError("IMAGE_ARCHIVE_FORMAT_UNSUPPORTED", baseName);
+    const match = /^(.+?)(?:__(\d{1,3}))?\.(jpe?g|png|webp)$/i.exec(baseName);
+    if (!match) throw new CatalogImageArchiveError("IMAGE_ARCHIVE_FILENAME_INVALID", baseName);
     const sku = normalizeCatalogImageSku(match[1]);
     const order = match[2] ? Number(match[2]) : 1;
-    if (!sku || order < 1 || order > 12) throw new Error("IMAGE_ARCHIVE_FILENAME_INVALID");
+    if (!sku || order < 1) throw new CatalogImageArchiveError("IMAGE_ARCHIVE_FILENAME_INVALID", baseName);
+    // PRODUCT-ENTRY-P2 F5e: the 13th photo of one product (before: the file-name text).
+    if (order > 12) throw new CatalogImageArchiveError("IMAGE_ARCHIVE_TOO_MANY_PRODUCT_IMAGES", baseName);
     const imageKey = `${sku}\u0000${order}`;
     if (imageKeys.has(imageKey)) throw new Error("IMAGE_ARCHIVE_DUPLICATE_SKU_IMAGE_ORDER");
     imageKeys.add(imageKey);
-    if (!uncompressedSize || uncompressedSize > MAX_IMAGE_BYTES || compressedSize > MAX_ARCHIVE_BYTES || (method !== 0 && method !== 8)) throw new Error("IMAGE_ARCHIVE_ENTRY_SIZE_OR_METHOD_INVALID");
+    // PRODUCT-ENTRY-P2 F5f: a photo over 5 MB, by name.
+    if (uncompressedSize > MAX_IMAGE_BYTES) throw new CatalogImageArchiveError("IMAGE_ARCHIVE_IMAGE_TOO_LARGE", baseName);
+    if (!uncompressedSize || compressedSize > MAX_ARCHIVE_BYTES || (method !== 0 && method !== 8)) throw new Error("IMAGE_ARCHIVE_ENTRY_SIZE_OR_METHOD_INVALID");
     expandedTotal += uncompressedSize;
     if (expandedTotal > MAX_UNCOMPRESSED_BYTES) throw new Error("IMAGE_ARCHIVE_TOTAL_UNPACKED_SIZE_EXCEEDED");
     if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) throw new Error("IMAGE_ARCHIVE_LOCAL_HEADER_INVALID");
@@ -124,11 +177,17 @@ export async function parseCatalogImageArchive(file: File): Promise<CatalogArchi
     const localName = decoder.decode(bytes.slice(localOffset + 30, localOffset + 30 + localNameLength));
     if (localName !== filename) throw new Error("IMAGE_ARCHIVE_LOCAL_FILENAME_MISMATCH");
     const compressed = bytes.slice(dataOffset, dataOffset + compressedSize);
-    const imageBytes = method === 0 ? compressed : await inflateRaw(compressed);
+    let imageBytes: Uint8Array;
+    try { imageBytes = method === 0 ? compressed : await inflateRaw(compressed); }
+    catch (error) {
+      if (error instanceof Error && error.message === "IMAGE_ARCHIVE_ENTRY_TOO_LARGE") throw new CatalogImageArchiveError("IMAGE_ARCHIVE_IMAGE_TOO_LARGE", baseName);
+      throw error;
+    }
     if (imageBytes.byteLength !== uncompressedSize || crc32(imageBytes) !== expectedCrc) throw new Error("IMAGE_ARCHIVE_ENTRY_CORRUPT");
     const contentType = match[3].toLowerCase() === "png" ? "image/png" : match[3].toLowerCase() === "webp" ? "image/webp" : "image/jpeg";
     const fileBytes = new Uint8Array(imageBytes);
-    entries.push({ filename, sku, order, file: new File([fileBytes.buffer as ArrayBuffer], filename, { type: contentType }) });
+    // PRODUCT-ENTRY-P2: the name without the top folder (shown in the wizard, used as the uploaded file's name).
+    entries.push({ filename: baseName, sku, order, file: new File([fileBytes.buffer as ArrayBuffer], baseName, { type: contentType }) });
   }
   if (cursor !== view.getUint32(end + 16, true) + centralSize || !entries.length) throw new Error("IMAGE_ARCHIVE_EMPTY_OR_INVALID");
   entries.sort((left, right) => left.sku.localeCompare(right.sku) || left.order - right.order);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createImportJobPostHandler } from "@/lib/catalog-import-job-route";
+import { countUndoableImportDrafts } from "@/lib/catalog-import-undo";
 import {
   assertFeature,
   getStoreEntitlements,
@@ -41,7 +42,9 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ st
     orderBy: { createdAt: "desc" },
     take: 20,
   });
-  return NextResponse.json({ items: jobs });
+  // PRODUCT-ENTRY-P2: how many drafts "Bu idxalın qaralamalarını sil" would delete per job (the button shows only above 0).
+  const undoable = await countUndoableImportDrafts(db, access.storeId, jobs.map((job) => job.id));
+  return NextResponse.json({ items: jobs.map((job) => ({ ...job, undoableDrafts: undoable.get(job.id) ?? 0 })) });
 }
 
 export const POST = createImportJobPostHandler({

@@ -178,7 +178,8 @@ test("editor admin mode: admin routes, never the status, only the fields the str
   assert.match(editor, /const loadUrl = admin\?\.loadUrl \?\? url;/);
   assert.match(editor, /fetch\(admin\?\.saveUrl \?\? url, \{ method: "PATCH"/);
   assert.match(editor, /endpointUrl=\{admin\?\.assetsUrl\}/);
-  assert.match(editor, /assetsUrl=\{admin\?\.assetsUrl\}\/>/);
+  // SIZE-1 S4 adds requiresSize after assetsUrl on the variant editor.
+  assert.match(editor, /assetsUrl=\{admin\?\.assetsUrl\}( requiresSize=\{[^}]+\})?\/>/);
   // Hidden in admin mode (the admin page has its own): status select, archive, lifecycle buttons, plan meter, terms card.
   for (const pin of ['{!admin && <label className={vendorLabel}>Status<select name="status"', "{!admin && <VendorPlanMeter storeId={storeId}/>}", "{!admin&&product.status!==\"ARCHIVED\"&&<button", "{!admin&&<ProductRowActions actionsUrl={`/api/vendor/${storeId}/products/actions`}", "{termsRequired&&!admin&&<SellerTermsCard"]) assert.ok(editor.includes(pin), pin);
   // The admin payload: these keys only, and they pass the strict admin schema (no status).

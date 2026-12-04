@@ -11,6 +11,8 @@ import { EDGE_CACHE_HEADER, EDGE_CACHE_VALUE, shouldAddEdgeCacheHeader } from "@
 import { isPersonalApiPath, PERSONAL_API_CACHE_CONTROL } from "@/lib/personal-api-cache";
 import { isPrivateNoindexPath, PRIVATE_X_ROBOTS_TAG } from "@/lib/private-noindex";
 import { isPaymentReturnPath, PAYMENT_RETURN_CACHE_CONTROL, paymentReturnPostRedirect } from "@/lib/payment-return-pages";
+import { deviceCookie, needsDeviceCookie, newDeviceTokenWeb } from "@/lib/device-cookie-edge";
+import { cookieSecureFor } from "@/lib/cookie-security";
 
 export async function middleware(request: NextRequest) {
   const canonical = canonicalHostRedirectUrl(request.url, request.headers.get("host"));
@@ -66,6 +68,12 @@ export async function middleware(request: NextRequest) {
   if (isPaymentReturnPath(pathname)) response.headers.set("Cache-Control", PAYMENT_RETURN_CACHE_CONTROL);
   // SECURITY-AUDIT-1: personal JSON (cart, orders, account, seller panel APIs) is never stored by a shared cache.
   if (isPersonalApiPath(pathname)) response.headers.set("Cache-Control", PERSONAL_API_CACHE_CONTROL);
+  // DEVICES-1: a signed-in browser without a device cookie (a login from before DEVICES-1) gets one here; its session is
+  // linked to it on the next request (lib/auth.ts currentUser). Only page requests carrying the session cookie: those
+  // are personal (no-store above) and never get the guest edge-cache header below, so no cached response carries it.
+  if (needsDeviceCookie(pathname, request.cookies)) {
+    response.cookies.set(deviceCookie(newDeviceTokenWeb(), cookieSecureFor({ production: process.env.NODE_ENV === "production", origin: request.headers.get("origin"), referer: request.headers.get("referer") })));
+  }
   // PERF-1: guest-only Cloudflare edge cache (60 s + 60 s stale) for allow-listed public pages; the browser's
   // Cache-Control is unchanged. Never reached by the maintenance 503 (returned above). A non-200 response loses the
   // header when its status is written (lib/edge-cache-status-guard.ts). Off: PUBLIC_EDGE_CACHE=off.

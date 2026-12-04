@@ -22,6 +22,8 @@ export type VerifyEmailDeps = {
   readContext: () => Promise<{ userId: string; role: Role } | null>;
   clearContext: (response: NextResponse) => Promise<void>;
   createSession: (userId: string) => Promise<SessionCookie>;
+  /** DEVICES-1: sends the device cookie that belongs to the session (lib/auth.ts attachDeviceCookie). */
+  attachDeviceCookie?: (response: NextResponse, session: SessionCookie) => void;
   enqueueEmail: (tx: Prisma.TransactionClient, input: OutboxInput) => Promise<void>;
 };
 
@@ -125,7 +127,7 @@ export async function handleVerifyEmail(request: Request, deps: VerifyEmailDeps)
     { verified: true, message: "Email ünvanı təsdiqləndi. İndi hesabınıza daxil ola bilərsiniz.", ...(sessionCookie && signIn.signIn ? { signedIn: true, redirectTo: signIn.redirectTo } : {}) },
     { headers: { "Cache-Control": "no-store" } },
   );
-  if (sessionCookie) response.cookies.set(sessionCookie);
+  if (sessionCookie) { response.cookies.set(sessionCookie); deps.attachDeviceCookie?.(response, sessionCookie); }
   await deps.clearContext(response);
   return response;
 }

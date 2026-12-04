@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { logAuthFailure } from "@/lib/auth-logging";
 import { LOGIN_RATE_LIMIT, authRateLimitKey, consumeAuthRateLimit } from "@/lib/auth-rate-limit";
 import {
@@ -99,6 +99,7 @@ export async function POST(request: NextRequest) {
       { headers: { "Cache-Control": "no-store" } },
     );
     response.cookies.set(session);
+    attachDeviceCookie(response, session); // DEVICES-1
     clearLinkCookies(response);
     return response;
   } catch (error) {

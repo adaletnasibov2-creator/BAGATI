@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { GoogleOAuthIntent, GoogleOAuthMode } from "@/lib/google-oauth";
 import { loginPortalPath, publicLoginPortalLink } from "@/lib/login-portal";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 
 export function googleOAuthMessage(code?: string, _intent: GoogleOAuthIntent = "customer", portal?: string | null) {
   const portalPath = loginPortalPath(portal);
@@ -29,6 +30,7 @@ export function googleOAuthMessage(code?: string, _intent: GoogleOAuthIntent = "
     case "not-registered": return "Bu Google e-poçtu ilə BAGATI hesabı tapılmadı. Qeydiyyat səhifəsindən hesab yaradın.";
     case "seller-not-found": return "Bu Google e-poçtu ilə satıcı hesabı tapılmadı. Satıcı olmaq üçün əvvəlcə müştəri kimi qeydiyyatdan keçin, sonra satıcı müraciəti göndərin və admin təsdiqini gözləyin.";
     case "account-inactive": return "Bu e-poçta aid BAGATI hesabı deaktiv edilib. Ətraflı məlumat üçün dəstək xidməti ilə əlaqə saxlayın.";
+    case "device-blocked": return DEVICES_1_TEXT.loginBlocked; // DEVICES-1 (D25)
     case "email-unverified": return "Google hesabınızın e-poçtu Google tərəfindən təsdiqlənməyib. E-poçtu Google-da təsdiqləyin və ya BAGATI-da e-poçt və şifrə ilə qeydiyyatdan keçin.";
     case "wrong-role": return "Bu Google hesabı başqa BAGATI roluna bağlıdır. Uyğun hesab bölməsindən daxil olun.";
     case "cancelled": return "Google girişi ləğv edildi.";

@@ -168,6 +168,9 @@ const PROCESS_LIMITER_CALLS: Record<string, number> = {
   "app/api/store-notification-email/verify/route.ts": 2,
   "app/api/stores/[storeId]/inquiries/route.ts": 1,
   "lib/seller-application-http.ts": 1,
+  // DEVICES-1: the seller closes own devices (20 per minute per account; N processes = N x, harmless: closing is
+  // idempotent and audited).
+  "app/api/vendor/devices/route.ts": 1,
 };
 
 /** Callers of the two in-process wrappers (public search 120/min per IP; admin search / export). */
@@ -192,6 +195,8 @@ const WRAPPER_CALLS: Record<string, number> = {
   "app/api/admin/stores/[storeId]/assets/route.ts": 1,
   // ADMIN-ACTIONS-FIX-1 (F9): homepage / logo / category image upload (60 per minute per admin and IP; admin-only, audited).
   "app/api/admin/homepage/assets/route.ts": 1,
+  // DEVICES-1: admin closes / blocks / unblocks an account's devices (30 per minute per admin and IP; audited).
+  "app/api/admin/users/[userId]/devices/route.ts": 1,
   // ADMIN-PRODUCTS-3: admin adds one product to a store (30 per minute per admin and IP).
   "app/api/admin/stores/[storeId]/products/route.ts": 1,
   // ADMIN-STORE-BRANDING-1: saving a store's logo / cover image (30 per minute per admin and IP; admin-only, audited).

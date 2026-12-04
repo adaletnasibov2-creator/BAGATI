@@ -23,6 +23,8 @@ export type CompleteGoogleRegisterDeps = {
   /** The shared creation function (lib/google-customer-account.ts). */
   createAccount: (identity: GoogleIdentity) => Promise<{ id: string }>;
   createSession: (userId: string) => Promise<SessionCookie>;
+  /** DEVICES-1: sends the device cookie that belongs to the session (lib/auth.ts attachDeviceCookie). */
+  attachDeviceCookie?: (response: NextResponse, session: SessionCookie) => void;
   consumeOnce?: (id: string, expiresAt: number) => boolean;
   log: (stage: string, error: unknown) => void;
 };
@@ -97,5 +99,6 @@ export async function handleCompleteGoogleRegister(request: Request, deps: Compl
   }
   const response = reply({ redirectTo: pending.next }, 200, true);
   response.cookies.set(session);
+  deps.attachDeviceCookie?.(response, session);
   return response;
 }

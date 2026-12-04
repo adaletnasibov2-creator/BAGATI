@@ -3,7 +3,7 @@ import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/js
 import { csrfRejection } from "@/lib/csrf";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { createSession, currentUser } from "@/lib/auth";
+import { attachDeviceCookie, createSession, currentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { consumeAuthRateLimit, PASSWORD_CHECK_RATE_LIMIT, passwordCheckRateLimitKey } from "@/lib/auth-rate-limit";
@@ -37,6 +37,8 @@ export async function PATCH(request: NextRequest) {
     await enqueueEmail(transaction, { eventKey: `account-security:${updated.id}:${updated.updatedAt.toISOString()}`, recipient: updated.email, template: "ACCOUNT_SECURITY", payload: {} });
   });
   const response = NextResponse.json({ ok: true, message: "Şifrə yeniləndi və digər aktiv sessiyalar bağlandı." });
-  response.cookies.set(await createSession(user.id));
+  const session = await createSession(user.id);
+  response.cookies.set(session);
+  attachDeviceCookie(response, session); // DEVICES-1
   return response;
 }

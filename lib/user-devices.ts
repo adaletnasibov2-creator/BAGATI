@@ -1,0 +1,175 @@
+/**
+ * DEVICES-1: the devices of one account (sessions grouped by the browser's device-cookie hash) and the actions on them.
+ *  - A device = all sessions with the same deviceHash. A session from before DEVICES-1 (deviceHash null) is its own
+ *    device, shown as "Naməlum cihaz": it can be closed, never blocked.
+ *  - States: "blocked" (an active DeviceBlock row; wins), "active" (an open, unexpired session), else "closed".
+ *  - The list: open sessions + sessions created in the last 90 days (max 200 rows) + active blocks.
+ *  - Actions run in ONE transaction with their audit row (entity User = the account; metadata: an 8-character session
+ *    prefix and counts, never the device hash or the IP). The device is named by one of its session ids (UUID); the
+ *    hash never leaves the server.
+ * The caller checks who may act (admin: security.respond + CUSTOMER / VENDOR accounts only; seller: own account).
+ */
+export const DEVICE_LIST_DAYS = 90;
+export const DEVICE_LIST_MAX_SESSIONS = 200;
+
+export const DEVICE_AUDIT_ACTIONS = {
+  adminClosed: "USER_DEVICE_CLOSED",
+  adminClosedAll: "USER_DEVICES_CLOSED",
+  blocked: "USER_DEVICE_BLOCKED",
+  unblocked: "USER_DEVICE_UNBLOCKED",
+  sellerClosed: "SELLER_DEVICE_CLOSED",
+} as const;
+
+export type DeviceState = "active" | "closed" | "blocked";
+export type SessionRow = { id: string; createdAt: Date; lastSeenAt: Date | null; expiresAt: Date; revokedAt: Date | null; ipMasked: string | null; userAgent: string | null; deviceHash: string | null };
+export type BlockRow = { id: string; deviceHash: string; label: string | null; blockedAt: Date };
+export type DeviceView = {
+  /** Stable React key; never the hash. */
+  key: string;
+  /** The newest session of the device: names the device in close / block requests. Null for a block-only row. */
+  sessionId: string | null;
+  /** Set when the device is blocked: names it in an unblock request. */
+  blockId: string | null;
+  label: string | null;
+  ipMasked: string | null;
+  firstLogin: Date;
+  lastActive: Date;
+  state: DeviceState;
+  current: boolean;
+  /** False for a session from before DEVICES-1 (no device cookie): close only. */
+  blockable: boolean;
+};
+
+const sessionRef = (id: string) => id.slice(0, 8);
+
+/** Pure: sessions + active blocks -> device rows, the most recently active first. */
+export function groupDevices(sessions: readonly SessionRow[], blocks: readonly BlockRow[], now: Date, currentSessionId: string | null): DeviceView[] {
+  const groups = new Map<string, SessionRow[]>();
+  for (const row of sessions) {
+    const key = row.deviceHash ? `d:${row.deviceHash}` : `s:${row.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const blockByHash = new Map(blocks.map((block) => [block.deviceHash, block]));
+  const devices: DeviceView[] = [];
+  for (const rows of groups.values()) {
+    const newest = [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    const hash = newest[0].deviceHash;
+    const block = hash ? blockByHash.get(hash) : undefined;
+    if (hash) blockByHash.delete(hash);
+    const open = rows.some((row) => !row.revokedAt && row.expiresAt > now);
+    devices.push({
+      key: newest[0].id,
+      sessionId: newest[0].id,
+      blockId: block?.id ?? null,
+      label: newest.find((row) => row.userAgent)?.userAgent ?? block?.label ?? null,
+      ipMasked: newest.find((row) => row.ipMasked)?.ipMasked ?? null,
+      firstLogin: new Date(Math.min(...rows.map((row) => row.createdAt.getTime()))),
+      lastActive: new Date(Math.max(...rows.map((row) => (row.lastSeenAt ?? row.createdAt).getTime()))),
+      state: block ? "blocked" : open ? "active" : "closed",
+      current: Boolean(currentSessionId && rows.some((row) => row.id === currentSessionId)),
+      blockable: Boolean(hash),
+    });
+  }
+  // A blocked device whose sessions are older than the list window still shows (so it can be unblocked).
+  for (const block of blockByHash.values()) {
+    devices.push({ key: `block:${block.id}`, sessionId: null, blockId: block.id, label: block.label, ipMasked: null, firstLogin: block.blockedAt, lastActive: block.blockedAt, state: "blocked", current: false, blockable: true });
+  }
+  return devices.sort((a, b) => b.lastActive.getTime() - a.lastActive.getTime());
+}
+
+type Where = Record<string, unknown>;
+export type DevicesTx = {
+  authSession: {
+    findMany(args: { where: Where; orderBy: Where; take: number; select: Where }): Promise<SessionRow[]>;
+    findFirst(args: { where: Where; select: Where }): Promise<{ id: string; deviceHash: string | null; userAgent: string | null } | null>;
+    updateMany(args: { where: Where; data: { revokedAt: Date } }): Promise<{ count: number }>;
+  };
+  deviceBlock: {
+    findMany(args: { where: Where; select: Where }): Promise<BlockRow[]>;
+    upsert(args: { where: Where; create: Where; update: Where }): Promise<{ id: string }>;
+    updateMany(args: { where: Where; data: Where }): Promise<{ count: number }>;
+  };
+  auditLog: { create(args: { data: Where }): Promise<unknown> };
+};
+export type DevicesDb = DevicesTx & { $transaction<T>(work: (tx: DevicesTx) => Promise<T>): Promise<T> };
+
+const SESSION_SELECT = { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, revokedAt: true, ipMasked: true, userAgent: true, deviceHash: true } as const;
+
+export async function loadDevices(db: Pick<DevicesTx, "authSession" | "deviceBlock">, userId: string, now: Date, currentSessionId: string | null): Promise<DeviceView[]> {
+  const since = new Date(now.getTime() - DEVICE_LIST_DAYS * 24 * 60 * 60 * 1000);
+  const [sessions, blocks] = await Promise.all([
+    db.authSession.findMany({
+      where: { userId, OR: [{ revokedAt: null, expiresAt: { gt: now } }, { createdAt: { gte: since } }] },
+      orderBy: { createdAt: "desc" }, take: DEVICE_LIST_MAX_SESSIONS, select: SESSION_SELECT,
+    }),
+    db.deviceBlock.findMany({ where: { userId, unblockedAt: null }, select: { id: true, deviceHash: true, label: true, blockedAt: true } }),
+  ]);
+  return groupDevices(sessions, blocks, now, currentSessionId);
+}
+
+async function findDevice(tx: DevicesTx, userId: string, sessionId: string) {
+  return tx.authSession.findFirst({ where: { id: sessionId, userId }, select: { id: true, deviceHash: true, userAgent: true } });
+}
+/** The open sessions of one device: every session with its hash, or just this one for an old session. */
+const deviceSessions = (userId: string, device: { id: string; deviceHash: string | null }) =>
+  (device.deviceHash ? { userId, deviceHash: device.deviceHash, revokedAt: null } : { id: device.id, userId, revokedAt: null });
+
+export type DeviceActionResult =
+  | { ok: true; count: number }
+  | { ok: false; reason: "not-found" | "current" | "not-blockable" };
+
+/**
+ * Close one device: its open sessions are revoked (it can log in again). `keepSessionId` (seller): the device that
+ * holds this session is refused ("current"; to leave, log out).
+ */
+export async function closeDevice(db: DevicesDb, input: { actorId: string; userId: string; sessionId: string; by: "admin" | "seller"; keepSessionId?: string | null; now?: Date }): Promise<DeviceActionResult> {
+  return db.$transaction(async (tx) => {
+    const device = await findDevice(tx, input.userId, input.sessionId);
+    if (!device) return { ok: false, reason: "not-found" } as const;
+    if (input.keepSessionId) {
+      const current = await findDevice(tx, input.userId, input.keepSessionId);
+      if (current && (current.id === device.id || (current.deviceHash && current.deviceHash === device.deviceHash))) return { ok: false, reason: "current" } as const;
+    }
+    const { count } = await tx.authSession.updateMany({ where: deviceSessions(input.userId, device), data: { revokedAt: input.now ?? new Date() } });
+    await tx.auditLog.create({ data: { actorId: input.actorId, action: input.by === "admin" ? DEVICE_AUDIT_ACTIONS.adminClosed : DEVICE_AUDIT_ACTIONS.sellerClosed, entityType: "User", entityId: input.userId, metadata: { scope: "single", session: sessionRef(device.id), count } } });
+    return { ok: true, count } as const;
+  });
+}
+
+/** Close every device (admin) or every device except the one holding `keepSessionId` (seller "others"). */
+export async function closeAllDevices(db: DevicesDb, input: { actorId: string; userId: string; by: "admin" | "seller"; keepSessionId?: string | null; now?: Date }): Promise<DeviceActionResult> {
+  return db.$transaction(async (tx) => {
+    const keep = input.keepSessionId ? { id: { not: input.keepSessionId } } : {};
+    const { count } = await tx.authSession.updateMany({ where: { userId: input.userId, revokedAt: null, ...keep }, data: { revokedAt: input.now ?? new Date() } });
+    await tx.auditLog.create({ data: { actorId: input.actorId, action: input.by === "admin" ? DEVICE_AUDIT_ACTIONS.adminClosedAll : DEVICE_AUDIT_ACTIONS.sellerClosed, entityType: "User", entityId: input.userId, metadata: { scope: input.keepSessionId ? "others" : "all", count } } });
+    return { ok: true, count } as const;
+  });
+}
+
+/** Block a device (admin): one DeviceBlock row per (account, device) + its open sessions revoked. Old sessions: refused. */
+export async function blockDevice(db: DevicesDb, input: { adminId: string; userId: string; sessionId: string; now?: Date }): Promise<DeviceActionResult> {
+  const now = input.now ?? new Date();
+  return db.$transaction(async (tx) => {
+    const device = await findDevice(tx, input.userId, input.sessionId);
+    if (!device) return { ok: false, reason: "not-found" } as const;
+    if (!device.deviceHash) return { ok: false, reason: "not-blockable" } as const;
+    await tx.deviceBlock.upsert({
+      where: { userId_deviceHash: { userId: input.userId, deviceHash: device.deviceHash } },
+      create: { userId: input.userId, deviceHash: device.deviceHash, label: device.userAgent, blockedAt: now, blockedById: input.adminId },
+      update: { label: device.userAgent, blockedAt: now, blockedById: input.adminId, unblockedAt: null, unblockedById: null },
+    });
+    const { count } = await tx.authSession.updateMany({ where: deviceSessions(input.userId, device), data: { revokedAt: now } });
+    await tx.auditLog.create({ data: { actorId: input.adminId, action: DEVICE_AUDIT_ACTIONS.blocked, entityType: "User", entityId: input.userId, metadata: { session: sessionRef(device.id), count } } });
+    return { ok: true, count } as const;
+  });
+}
+
+/** Unblock (admin): the device may log in again; its sessions stay closed. */
+export async function unblockDevice(db: DevicesDb, input: { adminId: string; userId: string; blockId: string; now?: Date }): Promise<DeviceActionResult> {
+  return db.$transaction(async (tx) => {
+    const { count } = await tx.deviceBlock.updateMany({ where: { id: input.blockId, userId: input.userId, unblockedAt: null }, data: { unblockedAt: input.now ?? new Date(), unblockedById: input.adminId } });
+    if (!count) return { ok: false, reason: "not-found" } as const;
+    await tx.auditLog.create({ data: { actorId: input.adminId, action: DEVICE_AUDIT_ACTIONS.unblocked, entityType: "User", entityId: input.userId, metadata: { block: input.blockId.slice(0, 8) } } });
+    return { ok: true, count } as const;
+  });
+}

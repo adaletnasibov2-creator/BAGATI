@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { findUserByLoginEmail } from "@/lib/login-user-lookup";
-import { createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { logAuthFailure, logAuthRejection } from "@/lib/auth-logging";
 import { wrongPortalBody } from "@/lib/login-portal";
 import { clearAuthRateLimit, consumeAuthRateLimit, LOGIN_RATE_LIMIT, loginRateLimitKey } from "@/lib/auth-rate-limit";
@@ -105,6 +105,7 @@ async function handlePOST(request: NextRequest) {
     const session = await createSession(user.id);
     const response = NextResponse.json({ user: { id: user.id, email: user.email, role: user.role } }, { headers: { "Cache-Control": "no-store" } });
     response.cookies.set(session);
+    attachDeviceCookie(response, session); // DEVICES-1
     auditAdminLogin(request, user.id, session.value, "password"); // SECURITY-PAGE-1: background, never blocks the login
     await clearEmailVerificationContext(response);
     return response;

@@ -21,6 +21,7 @@ import { fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_
 import { ProductRowActions } from "@/components/product-actions";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
+import { categoryIdRequiresSize, liveProductMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 
 const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
 const box = "rounded-card border border-line bg-white p-5 text-sm text-fg-secondary";
@@ -67,7 +68,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   const recompute = useCallback(() => {
     window.setTimeout(() => {
       if (!formRef.current || !data) return;
-      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => data.categories.find((category: any) => category.id === id)?.isActive !== false, reserved })));
+      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => data.categories.find((category: any) => category.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(data.categories, id), reserved })));
     }, 0);
   }, [data, reserved]);
   useEffect(() => { recompute(); }, [recompute]);
@@ -122,10 +123,13 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   if (!data) return <div className={box}>Məhsul məlumatları yüklənir…</div>;
   const product=data.product;
   const inlineError = (field: ErrorFieldKey) => error && errorField === field ? <p role="alert" className={vendorFieldError}>{error}</p> : null;
+  // SIZE-1 S5: a LIVE product in a size category without a size (saved state: the saved category, saved variants).
+  // Badge only; nothing is hidden or blocked. The admin page shows it in its own header.
+  const sizeMissing = !admin && liveProductMissingSize({ status: product.status, category: { requiresSize: categoryIdRequiresSize(data.categories, product.category?.id ?? null) }, variants: product.variants || [] });
   const duplicateHref = admin?.duplicateHref ?? `/vendor/${storeId}/products/new?copy=${encodeURIComponent(product.id)}`;
   return <div>{admin
     ? <div className="flex justify-end"><ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></div>
-    : <VendorPageHeader back={<Link href={`/vendor/${storeId}/products`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:text-primary-hover">← Məhsullara qayıt</Link>} eyebrow="MƏHSUL İDARƏETMƏSİ" title="Məhsulu redaktə et" description={<>Məhsul kodu: {product.sku||"Sistem özü yaradacaq"}</>} action={<><Badge tone={productStatusTone(product.status)} size="md">Status: {productStatusLabels[product.status] ?? product.status}</Badge><ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></>}/>}
+    : <VendorPageHeader back={<Link href={`/vendor/${storeId}/products`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:text-primary-hover">← Məhsullara qayıt</Link>} eyebrow="MƏHSUL İDARƏETMƏSİ" title="Məhsulu redaktə et" description={<>Məhsul kodu: {product.sku||"Sistem özü yaradacaq"}</>} action={<><Badge tone={productStatusTone(product.status)} size="md">Status: {productStatusLabels[product.status] ?? product.status}</Badge>{sizeMissing&&<Badge tone="gold" size="md" data-size-missing="">{SIZE_1_TEXT.badge}</Badge>}<ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></>}/>}
     <form ref={formRef} key={String(product.updatedAt ?? product.id)} onSubmit={save} onInput={onEdit} onChange={onEdit} onClick={recompute} className={admin ? "mt-4 grid gap-5" : "mt-6 grid gap-5"}>
       {!admin && <VendorPlanMeter storeId={storeId}/>}
       <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl}/></VendorFormSection>
@@ -148,10 +152,10 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
         <p className={`${vendorHint} sm:col-span-2`}>Bu stok yalnız variantlar söndürüldükdə istifadə olunur.</p>
         {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}
       </VendorFormSection>
-      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl}/>
+      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)}/>
       {termsRequired&&!admin&&<SellerTermsCard compact onAccepted={()=>{setTermsRequired(false);setError("")}}/>}
       <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
-      <VendorStickyActions status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty&&!error&&!message&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
+      <VendorStickyActions admin={Boolean(admin)} status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty&&!error&&!message&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
         {!admin&&product.status!=="ARCHIVED"&&<button type="button" disabled={busy} onClick={()=>void archive()} className={`${buttonClass({ variant: "ghost", size: "sm" })} text-danger hover:bg-danger-subtle`}>Məhsulu arxivlə</button>}
         {!admin&&<ProductRowActions actionsUrl={`/api/vendor/${storeId}/products/actions`} product={{ id: product.id, status: product.status, orderCount }} deletedHref={`/vendor/${storeId}/products`} labels={{ activate: PRODUCT_LIFECYCLE_TEXT.reactivate, remove: PRODUCT_LIFECYCLE_TEXT.removeProduct }} hideArchive showActivate={product.status === "ARCHIVED"} onOutcome={(outcome) => { setErrorField(null); if (outcome.ok) { setError(""); setMessage(outcome.text); } else { setMessage(""); setError([outcome.text, ...(outcome.reasons ?? [])].filter(Boolean).join(" ")); } }} onDone={() => { setDirty(false); setReloadKey((key) => key + 1); }}/>}
         <button disabled={busy} className={buttonClass({ size: "sm" })}>{busy?"Yadda saxlanılır…":"Dəyişiklikləri yadda saxla"}</button>

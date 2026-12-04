@@ -313,7 +313,8 @@ test("H4: every publish path loads the photos; the seller create-as-active refus
   assert.match(read("lib/store-product-create.ts"), /if \(!value\.images\.some\(\(url\) => url\.trim\(\)\)\) return NextResponse\.json\(\{ error: PRODUCT_ENTRY_P2_TEXT\.photoRequired \}, \{ status: 422 \}\);/);
   assert.match(read("lib/vendor-product-patch.ts"), /images: values\.images,\n\s+inventory: candidateInventory,/);
   assert.match(read("lib/admin-product-safety.ts"), /categoryId: true, status: true, images: true,/);
-  assert.match(read("lib/admin-product-safety.ts"), /return getProductPublicationBlockers\(product, \{ requirePhoto: false \}\);/);
+  // SIZE-1 S3 adds requireSize: false to the same call (same reason: an old active product stays editable).
+  assert.match(read("lib/admin-product-safety.ts"), /return getProductPublicationBlockers\(product, \{ requirePhoto: false(, requireSize: false)? \}\);/);
   // The other paths read the whole product row (Prisma include = every scalar field, images too).
   assert.match(read("lib/admin-store-product-publishing.ts"), /const drafts = await tx\.product\.findMany\(\{\n\s+where: \{ storeId: input\.storeId, status: "DRAFT" \},\n\s+include: \{/);
   assert.match(read("lib/product-removal.ts"), /tx\.product\.findMany\(\{ where: \{ id: \{ in: foundIds \}, \.\.\.\(input\.storeId \? \{ storeId: input\.storeId \} : \{\}\) \}, include: productDetailInclude \}\)/);

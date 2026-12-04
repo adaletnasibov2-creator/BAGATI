@@ -672,6 +672,9 @@ model Category {
   iconKey   String?
   /// Admin-uploaded photo (same storage and URL rules as homepage images).
   imageUrl  String?
+  /// SIZE-1 S2: ticked by the admin; products in this category (or in a subcategory of it) publish only when every
+  /// active variant has a size (lib/size-requirement.ts). Default "no": nothing changes until a category is ticked.
+  requiresSize Boolean @default(false)
   parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
   children  Category[] @relation("CategoryTree")
   products  Product[]

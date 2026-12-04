@@ -25,6 +25,7 @@ import { CATALOG_TEMPLATE_SAMPLE_NAME } from "@/lib/catalog-import-template";
 import { decodeRowCells, readCellMark, ROW_CELLS_KEY, type CellMark } from "@/lib/import-cell-marks";
 import { formatPrice } from "@/lib/price";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
+import { categoryIdRequiresSize, importRowMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 
 const THRESHOLD_ERROR = "Az stok həddi mənfi olmayan tam ədəd olmalıdır";
 
@@ -74,7 +75,7 @@ export type ImportRowCheck = {
 };
 
 /** parentId: null/undefined = top-level. Pass parentId so "Üst > Alt" paths and the subcategory warning work. */
-export type ImportCategory = { id: string; name: string; slug: string; parentId?: string | null };
+export type ImportCategory = { id: string; name: string; slug: string; parentId?: string | null; /** SIZE-1 S6 (Z7 warning). */ requiresSize?: boolean };
 
 export type ImportCategoryResolution =
   | { category: ImportCategory; warning: string | null }
@@ -490,6 +491,9 @@ export function checkImportRows(input: {
       // browser, where the whole file is known).
       if (mode !== "update" && name && existingNames.has(importNameKey(name))) warnings.push(IMPORT_DUPLICATE_NAME_WARNING);
     }
+    // SIZE-1 S6 (Z7): a new product in a category that needs a size (it or its parent ticked) whose variants carry no
+    // size. A warning only: the row is still imported, as a draft (publishing it needs the sizes, S3).
+    if (category && importRowMissingSize({ action, requiresSize: categoryIdRequiresSize(categories, category.id), variants })) warnings.push(SIZE_1_TEXT.importWarning);
 
     const product: ImportProduct = {
       name,

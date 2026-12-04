@@ -10,6 +10,7 @@ import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass, cardClass, inputClass } from "@/components/admin-ui/styles";
 import { categorySlug } from "@/lib/category-tree";
+import { categoryRequiresSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 
 export type AdminCategoryRow = {
   id: string;
@@ -20,6 +21,8 @@ export type AdminCategoryRow = {
   sortOrder: number;
   iconKey: string | null;
   imageUrl: string | null;
+  /** SIZE-1 S2: the category's own tick (a subcategory also needs a size when its parent is ticked). */
+  requiresSize: boolean;
   /** Products directly in this category (all statuses). */
   productCount: number;
   /** Products in this category's scope (a top-level includes its subcategories), all statuses. */
@@ -187,6 +190,7 @@ const { busy, reorder, edit, addChild, toggleActive, remove, switching, activeOf
             <span className="min-w-0 truncate">{category.name}</span>
             {!active && <span className="rounded-full bg-line px-2 py-0.5 text-xs font-medium text-fg-body">Deaktiv</span>}
             {active && parentInactive && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">Üst kateqoriya deaktivdir</span>}
+            {categoryRequiresSize({ requiresSize: category.requiresSize, parent }) && <span data-category-requires-size="" className="rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary-hover">{SIZE_1_TEXT.categoryRequiresSize}</span>}
           </p>
           <p className="truncate text-xs text-fg-secondary">/{category.slug} · {category.totalCount} məhsul · mağazada {category.visibleCount}</p>
           {directOnTopWithChildren > 0 && (
@@ -243,11 +247,14 @@ function CategoryEditor({
   const [iconKey, setIconKey] = useState<string | null>(current?.iconKey ?? null);
   const [imageUrl, setImageUrl] = useState(current?.imageUrl ?? "");
   const [isActive, setIsActive] = useState(current?.isActive ?? true);
+  const [requiresSize, setRequiresSize] = useState(current?.requiresSize ?? false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const effectiveSlug = slugTouched ? slug : categorySlug(name);
   const parent = tops.find((top) => top.id === parentId) ?? null;
   const cannotMove = Boolean(current && current.parentId === null && current.childCount > 0);
+  // SIZE-1 S2: under a ticked parent the box shows ticked and locked (inherited); the category's own value is kept.
+  const inherited = Boolean(parent?.requiresSize);
   const title = current ? `Redaktə: ${current.name}` : parentId ? `Yeni alt kateqoriya: ${parent?.name ?? ""}` : "Yeni üst kateqoriya";
 
   async function upload(file: File | undefined) {
@@ -265,7 +272,7 @@ function CategoryEditor({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const body = { name: name.trim(), slug: effectiveSlug, parentId, iconKey, imageUrl: imageUrl.trim() || null, isActive };
+    const body = { name: name.trim(), slug: effectiveSlug, parentId, iconKey, imageUrl: imageUrl.trim() || null, isActive, requiresSize };
     if (current) {
       const changes: Record<string, unknown> = {};
       if (body.name !== current.name) changes.name = body.name;
@@ -274,6 +281,7 @@ function CategoryEditor({
       if (body.iconKey !== current.iconKey) changes.iconKey = body.iconKey;
       if (body.imageUrl !== current.imageUrl) changes.imageUrl = body.imageUrl;
       if (body.isActive !== current.isActive) changes.isActive = body.isActive;
+      if (body.requiresSize !== current.requiresSize) changes.requiresSize = body.requiresSize;
       await onSubmit(`${API}/${current.id}`, "PATCH", changes, changes.parentId !== undefined ? "Kateqoriya köçürüldü." : "Kateqoriya yeniləndi.");
     } else {
       await onSubmit(API, "POST", body, "Kateqoriya əlavə edildi.");
@@ -298,6 +306,10 @@ function CategoryEditor({
           {cannotMove && <span className="text-xs text-fg-secondary">Alt kateqoriyaları olan kateqoriya başqasının altına köçürülə bilməz (yalnız iki səviyyə).</span>}
         </label>
         <label className="flex min-h-11 items-center gap-2 self-end text-sm"><input type="checkbox" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} className="h-4 w-4" />Aktiv (mağazada görünə bilər)</label>
+        <div className="grid gap-1 text-sm md:col-span-2">
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="requiresSize" checked={inherited || requiresSize} disabled={inherited} onChange={(event) => setRequiresSize(event.target.checked)} className="h-4 w-4" />{SIZE_1_TEXT.categoryRequiresSize}</label>
+          <span className="text-xs text-fg-secondary">{SIZE_1_TEXT.categoryRequiresSizeHint}</span>
+        </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
         <AdminCategoryIconPicker value={iconKey} onChange={setIconKey} />

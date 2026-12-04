@@ -150,6 +150,38 @@ export function applyStockToAll(state: SimpleState, value: string): SimpleState 
   return { ...state, text };
 }
 
+const sameValue = (left: string, right: string) => normalizeVariantText(left) === normalizeVariantText(right);
+
+/** SIZE-1 S4 "Hamısını seç": the list plus every value of one preset group it does not have yet (order kept). */
+export function withAllValues(list: readonly string[], group: readonly string[]): string[] {
+  const out = [...list];
+  for (const value of group) if (!out.some((item) => sameValue(item, value))) out.push(value);
+  return out;
+}
+
+/** The values of `list` that belong to one preset group (as stored in the list). */
+export function selectedInGroup(list: readonly string[], group: readonly string[]): string[] {
+  return list.filter((item) => group.some((value) => sameValue(item, value)));
+}
+
+/**
+ * SIZE-1 S4 "Seçilənləri sil": the list without the group's selected values, except those `keep` returns true for
+ * (a saved, switched-on value whose removal the seller did not confirm). Values outside the group always stay.
+ */
+export function withoutGroupValues(list: readonly string[], group: readonly string[], keep: (value: string) => boolean = () => false): string[] {
+  return list.filter((item) => !group.some((value) => sameValue(item, value)) || keep(item));
+}
+
+/**
+ * SIZE-1 S4: the hidden `variantsEnabled` value. In a size category the block opens by itself; if the seller then
+ * chose nothing, the form sends exactly what it sent before (false: no variants), so saving an old product never
+ * starts failing. A block the seller opened by hand sends `enabled` as before.
+ */
+export function submittedVariantsEnabled(input: { enabled: boolean; autoOpened: boolean; payloadRows: number }): boolean {
+  if (!input.enabled) return false;
+  return !(input.autoOpened && input.payloadRows === 0);
+}
+
 /** Simple -> advanced: today's editor starts from these rows (its `initial` shape), nothing lost. */
 export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text">): ExistingVariant[] {
   // The old editor reads stock from inventory[0] (an empty typed field becomes 0 / 5 there, as its own defaults).

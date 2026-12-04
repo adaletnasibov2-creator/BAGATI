@@ -22,6 +22,7 @@ import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { sellerTermsGate } from "@/lib/legal-gates";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
+import { categoryIdRequiresSize, sizePublicationBlockers } from "@/lib/size-requirement";
 
 export const ADMIN_PRODUCT_CREATE_ACTION = "ADMIN_PRODUCT_CREATE";
 
@@ -57,6 +58,11 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
     if (!value.categoryId) return NextResponse.json({ error: "Məhsulu yayımlamaq üçün kateqoriya seçin" }, { status: 422 });
     // PRODUCT-ENTRY-P2 H4 (G4a): a product is never created as active without a photo; saving it as a draft still works.
     if (!value.images.some((url) => url.trim())) return NextResponse.json({ error: PRODUCT_ENTRY_P2_TEXT.photoRequired }, { status: 422 });
+    // SIZE-1 S3: in a category that needs a size (it or its parent ticked) every active variant needs a size (Z3 / Z4);
+    // saving it as a draft still works. The rows: the category and its parent.
+    const sizeRows = await db.category.findMany({ where: { OR: [{ id: value.categoryId }, { children: { some: { id: value.categoryId } } }] }, select: { id: true, parentId: true, requiresSize: true } });
+    const sizeBlockers = sizePublicationBlockers({ requiresSize: categoryIdRequiresSize(sizeRows, value.categoryId), variants: value.variantsEnabled === false ? [] : value.variants });
+    if (sizeBlockers.length) return NextResponse.json({ error: sizeBlockers[0], blockers: sizeBlockers }, { status: 422 });
     // Publishing needs the CURRENT seller terms; saving a draft does not.
     const terms = await sellerTermsGate(db, actor.userId);
     if (!terms.ok) return NextResponse.json({ error: terms.error, code: terms.code }, { status: terms.status });

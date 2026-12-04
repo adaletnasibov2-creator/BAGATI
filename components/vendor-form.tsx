@@ -67,10 +67,14 @@ export function VendorFormSection({ title, eyebrow, description, aside, bodyClas
  * the form's last child (in normal flow), so at the end of the page it sits below the last field and never covers
  * it. Status and error messages go in `status`, next to the buttons.
  */
-export function VendorStickyActions({ children, status, className }: { children: ReactNode; status?: ReactNode; className?: string }) {
+/**
+ * `admin`: inside the admin layout, whose <main> padding stops at lg:p-9 (the seller layout goes on to xl:px-10), so
+ * the bar does not pull 4 px past the page at xl widths (SIZE-1 S4: sideways scroll of the admin product page).
+ */
+export function VendorStickyActions({ children, status, className, admin = false }: { children: ReactNode; status?: ReactNode; className?: string; admin?: boolean }) {
   return <div data-vendor-sticky-actions="" className={cx(
     "sticky bottom-0 z-10 -mx-4 border-t border-line bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(23,58,58,0.08)] backdrop-blur",
-    "sm:-mx-7 sm:px-7 lg:-mx-9 lg:px-9 xl:-mx-10 xl:px-10",
+    admin ? "sm:-mx-7 sm:px-7 lg:-mx-9 lg:px-9" : "sm:-mx-7 sm:px-7 lg:-mx-9 lg:px-9 xl:-mx-10 xl:px-10",
     className,
   )}>
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

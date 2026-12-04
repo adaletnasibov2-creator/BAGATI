@@ -15,6 +15,7 @@ import { VendorPlanMeter } from "@/components/vendor-plan-meter";
 import { useUnsavedGuard } from "@/components/use-unsaved-guard";
 import { duplicatePrefill, fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_TEXT, type DuplicateDraft, type ErrorFieldKey } from "@/lib/seller-panel-3";
 import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
+import { categoryIdRequiresSize } from "@/lib/size-requirement";
 
 type Option = { id: string; name: string };
 /**
@@ -73,7 +74,7 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
   const recompute = useCallback(() => {
     window.setTimeout(() => {
       if (!formRef.current) return;
-      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => categories.find((item) => item.id === id)?.isActive !== false })));
+      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => categories.find((item) => item.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(categories, id) })));
     }, 0);
   }, [categories]);
   useEffect(() => { recompute(); }, [recompute, categoryId]);
@@ -153,11 +154,11 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
       <p className={`${vendorHint} sm:col-span-2`}>Variant əlavə ediləndə stok hər variant üzrə ayrıca idarə olunur.</p>
       {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}
     </VendorFormSection>
-    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl}/>
+    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)}/>
     {!canSell && !admin && <p className={vendorNotice}>Mağaza, satıcı hesabı və abunəlik aktiv olana qədər məhsul qaralama kimi saxlanıla bilər, lakin yayımlana bilməz.</p>}
     {termsRequired && !admin && <SellerTermsCard compact onAccepted={() => { setTermsRequired(false); setError(""); }}/>}
     <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
-    <VendorStickyActions status={<>{error && !errorField && <p role="alert" className={vendorFieldError}>{error}</p>}{error && errorField && <p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message && <p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty && !error && !message && <p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
+    <VendorStickyActions admin={Boolean(admin)} status={<>{error && !errorField && <p role="alert" className={vendorFieldError}>{error}</p>}{error && errorField && <p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message && <p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty && !error && !message && <p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
       <button type="submit" name="intent" value="draft" disabled={busy} onClick={() => setPublish(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>{busy && !publish ? "Saxlanılır…" : "Qaralama saxla"}</button>
       {/* PRODUCT-ENTRY-P3 G5 (seller and admin): saves a draft, then a fresh empty form on this page. */}
       <button type="submit" name="intent" value="draft-new" disabled={busy} onClick={() => setPublish(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>{P3.saveAndNew}</button>

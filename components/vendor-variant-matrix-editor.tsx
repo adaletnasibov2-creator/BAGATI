@@ -15,9 +15,10 @@ import { buttonClass } from "@/components/ui/button";
 import { suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
 import { normalizeVariantText, type ExistingVariant } from "@/lib/variant-matrix";
 import {
-  applyStockToAll, gridSize, payloadRows, rebuild, rowKey, savedActiveRowsWith, startEditor, toAdvancedInitial,
-  type RowText, type SimpleState,
+  applyStockToAll, gridSize, payloadRows, rebuild, rowKey, savedActiveRowsWith, selectedInGroup, startEditor, submittedVariantsEnabled,
+  toAdvancedInitial, withAllValues, withoutGroupValues, type RowText, type SimpleState,
 } from "@/lib/variant-editor-state";
+import { SIZE_1_TEXT } from "@/lib/size-requirement";
 
 const SHOE_SIZES = Array.from({ length: 12 }, (_, index) => String(35 + index)); // 35-46
 const ONE_SIZE = "Tək ölçü";
@@ -25,7 +26,13 @@ const chip = (selected: boolean) => `min-h-11 rounded-full border px-4 py-2 text
 const smallButton = "inline-flex min-h-11 items-center justify-center rounded-full border border-line-strong bg-white px-4 text-sm font-medium text-fg transition-colors hover:border-primary hover:text-primary";
 const EMPTY: SimpleState = { colourKey: "Rəng", sizeKey: "Ölçü", colours: [], sizes: [], colourPhotos: {}, rows: [], text: {}, autoOff: [], flaggedPhotos: [] };
 
-export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl }: { initial: ExistingVariant[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string }) {
+/**
+ * SIZE-1 S4: `requiresSize` (the chosen category or its parent needs a size): the block opens by itself with hint Z5
+ * and the sizes first. Opened by itself with nothing chosen, the form still sends "no variants" (submittedVariantsEnabled).
+ * Every preset group has "Hamısını seç" / "Seçilənləri sil"; both go through rebuild (buildVariants), so the rows,
+ * saved rows, the 100-variant limit and its message and the confirm for saved variants are the same as single clicks.
+ */
+export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, requiresSize = false }: { initial: ExistingVariant[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; requiresSize?: boolean }) {
   // Parsed once: the create form passes a new array on every render.
   const [start] = useState(() => startEditor(initial ?? []));
   const [mode, setMode] = useState<"simple" | "advanced">(start.mode);
@@ -37,9 +44,19 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const [customSize, setCustomSize] = useState("");
   const [sameStock, setSameStock] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  // SIZE-1 S4: opened by itself for a size category (only a product without saved variants; closed again when the
+  // category changes to one without the rule and nothing was chosen). Adjusted during render (derived state).
+  const [autoOpened, setAutoOpened] = useState(false);
+  const [seenRequiresSize, setSeenRequiresSize] = useState(false);
+  if (requiresSize !== seenRequiresSize) {
+    setSeenRequiresSize(requiresSize);
+    if (requiresSize && !enabled && !(initial?.length)) { setEnabled(true); setAutoOpened(true); }
+    else if (!requiresSize && autoOpened && !state.rows.length) { setEnabled(false); setAutoOpened(false); }
+  }
 
   if (mode === "advanced") return <>
     {start.mode === "advanced" && <p className={vendorNotice}>Bu məhsulun seçimləri köhnə qaydada saxlanıb. Onları aşağıda əvvəlki kimi dəyişə bilərsiniz.</p>}
+    {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
     <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl}/>
   </>;
 
@@ -66,6 +83,28 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     const existing = state.colours.find((item) => normalizeVariantText(item) === normalizeVariantText(value));
     if (existing) removeColour(existing); else addColour(value);
   }
+  // "Hamısını seç": one rebuild with every value of the group (TOO_MANY_VARIANTS shows the existing message, nothing
+  // changes). "Seçilənləri sil": the group's selected values go, except a saved switched-on one the seller keeps.
+  function selectAll(axis: "colour" | "size", group: readonly string[]) {
+    if (axis === "colour") apply({ colours: withAllValues(state.colours, group) });
+    else apply({ sizes: withAllValues(state.sizes, group) });
+  }
+  function clearSelected(axis: "colour" | "size", group: readonly string[]) {
+    const list = axis === "colour" ? state.colours : state.sizes;
+    const keep = new Set(selectedInGroup(list, group).filter((value) => !confirmRemove(axis, value)));
+    const next = withoutGroupValues(list, group, (value) => keep.has(value));
+    if (axis === "size") { apply({ sizes: next }); return; }
+    const photos = Object.fromEntries(Object.entries(state.colourPhotos).filter(([colour]) => next.includes(colour)));
+    apply({ colours: next, colourPhotos: photos });
+  }
+  const groupButtons = (axis: "colour" | "size", label: string, group: readonly string[]) => {
+    const list = axis === "colour" ? state.colours : state.sizes;
+    const chosen = selectedInGroup(list, group).length;
+    return <span className="flex flex-wrap gap-2">
+      <button type="button" disabled={chosen === group.length} aria-label={`${label}: ${SIZE_1_TEXT.selectAll}`} onClick={() => selectAll(axis, group)} className={`${smallButton} disabled:opacity-50`}>{SIZE_1_TEXT.selectAll}</button>
+      <button type="button" disabled={chosen === 0} aria-label={`${label}: ${SIZE_1_TEXT.clearSelected}`} onClick={() => clearSelected(axis, group)} className={`${smallButton} disabled:opacity-50`}>{SIZE_1_TEXT.clearSelected}</button>
+    </span>;
+  };
   function addSize(raw: string) {
     const value = raw.trim(); if (!value) return;
     if (has(state.sizes, value)) { setMessage("Bu ölçü artıq əlavə olunub."); return; }
@@ -88,15 +127,26 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const groups = state.colours.length ? state.colours.map((colour) => ({ colour, rows: gridRows.map((row, index) => ({ row, index })).filter(({ row }) => row.options[state.colourKey] === colour) })) : [{ colour: "", rows: gridRows.map((row, index) => ({ row, index })) }];
   const anyOff = gridRows.some((row) => !row.isActive) || state.rows.length > inGrid;
   const sizePresets: Array<[string, string[]]> = [["Geyim ölçüləri", suggestedVariantValues("Ölçü")], ["Ayaqqabı ölçüləri", SHOE_SIZES], ["Tək ölçü", [ONE_SIZE]]];
+  const colourPresets = suggestedVariantValues("Rəng");
+
+  const sizesSection = <section className="grid gap-3" aria-labelledby="variant-sizes-title">
+    <div><h3 id="variant-sizes-title" className="text-sm font-semibold text-fg">Ölçülər</h3><p className={vendorHint}>Satdığınız ölçüləri seçin.</p></div>
+    {sizePresets.map(([label, values]) => <div key={label} className="grid gap-2"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-medium text-fg-secondary">{label}</p>{values.length > 1 && groupButtons("size", label, values)}</div><div className="flex flex-wrap gap-2">{values.map((value) => <button key={value} type="button" aria-pressed={has(state.sizes, value)} onClick={() => toggleSize(value)} className={chip(has(state.sizes, value))}>{value}</button>)}</div></div>)}
+    <div className="grid gap-2 sm:grid-cols-[1fr_auto]"><input className={vendorInput} value={customSize} placeholder="Başqa ölçü yazın" aria-label="Başqa ölçü yazın" onChange={(event) => setCustomSize(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addSize(customSize); } }}/><button type="button" onClick={() => addSize(customSize)} className={smallButton}>+ Ölçü əlavə et</button></div>
+    {state.sizes.length ? <div className="flex flex-wrap gap-2">{state.sizes.map((size) => <span key={normalizeVariantText(size)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-brand-200 bg-primary-tint pl-4 pr-1 text-sm font-medium text-primary">{size}<button type="button" aria-label={`${size} ölçüsünü sil`} onClick={() => removeSize(size)} className="inline-flex h-11 min-w-11 items-center justify-center rounded-full font-semibold hover:bg-white">×</button></span>)}</div> : <p className="text-sm text-fg-muted">Hələ ölçü əlavə edilməyib.</p>}
+  </section>;
 
   return <VendorFormSection title="Məhsul seçimləri" bodyClassName="gap-5">
     <input type="hidden" name={name} value={JSON.stringify(payload)}/>
-    <input type="hidden" name={`${name}Enabled`} value={String(enabled)}/>
-    <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-sm font-medium text-fg transition-colors ${enabled ? "border-primary bg-primary-subtle" : "border-line-strong bg-white hover:border-primary"}`}><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className={vendorCheckbox}/> Bu məhsulun fərqli rəngləri və ya ölçüləri var</label>
+    <input type="hidden" name={`${name}Enabled`} value={String(submittedVariantsEnabled({ enabled, autoOpened, payloadRows: payload.length }))}/>
+    <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-sm font-medium text-fg transition-colors ${enabled ? "border-primary bg-primary-subtle" : "border-line-strong bg-white hover:border-primary"}`}><input type="checkbox" checked={enabled} onChange={(event) => { setEnabled(event.target.checked); setAutoOpened(false); }} className={vendorCheckbox}/> Bu məhsulun fərqli rəngləri və ya ölçüləri var</label>
+    {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
     {enabled ? <>
+      {requiresSize && sizesSection}
       <section className="grid gap-3" aria-labelledby="variant-colours-title">
         <div><h3 id="variant-colours-title" className="text-sm font-semibold text-fg">Rənglər</h3><p className={vendorHint}>Satdığınız rəngləri seçin. Hər rəngin öz şəkillərini yükləyin.</p></div>
-        <div className="flex flex-wrap gap-2">{suggestedVariantValues("Rəng").map((value) => <button key={value} type="button" aria-pressed={has(state.colours, value)} onClick={() => toggleColour(value)} className={chip(has(state.colours, value))}>{value}</button>)}</div>
+        {groupButtons("colour", "Rənglər", colourPresets)}
+        <div className="flex flex-wrap gap-2">{colourPresets.map((value) => <button key={value} type="button" aria-pressed={has(state.colours, value)} onClick={() => toggleColour(value)} className={chip(has(state.colours, value))}>{value}</button>)}</div>
         <div className="grid gap-2 sm:grid-cols-[1fr_auto]"><input className={vendorInput} value={customColour} placeholder="Başqa rəng yazın" aria-label="Başqa rəng yazın" onChange={(event) => setCustomColour(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addColour(customColour); } }}/><button type="button" onClick={() => addColour(customColour)} className={smallButton}>+ Rəng əlavə et</button></div>
         {!state.colours.length && <p className="text-sm text-fg-muted">Hələ rəng əlavə edilməyib.</p>}
         <div className="grid gap-3 lg:grid-cols-2">{state.colours.map((colour) => <article key={normalizeVariantText(colour)} className="grid min-w-0 gap-3 rounded-control border border-line bg-surface-page p-4">
@@ -106,12 +156,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
         {state.flaggedPhotos.length > 0 && <p role="status" className={vendorNotice}>Bu şəkil başqa saytdandır və yeni ölçüyə köçürülə bilməz. Şəkli yenidən yükləyin.</p>}
       </section>
 
-      <section className="grid gap-3" aria-labelledby="variant-sizes-title">
-        <div><h3 id="variant-sizes-title" className="text-sm font-semibold text-fg">Ölçülər</h3><p className={vendorHint}>Satdığınız ölçüləri seçin.</p></div>
-        {sizePresets.map(([label, values]) => <div key={label} className="grid gap-2"><p className="text-xs font-medium text-fg-secondary">{label}</p><div className="flex flex-wrap gap-2">{values.map((value) => <button key={value} type="button" aria-pressed={has(state.sizes, value)} onClick={() => toggleSize(value)} className={chip(has(state.sizes, value))}>{value}</button>)}</div></div>)}
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto]"><input className={vendorInput} value={customSize} placeholder="Başqa ölçü yazın" aria-label="Başqa ölçü yazın" onChange={(event) => setCustomSize(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addSize(customSize); } }}/><button type="button" onClick={() => addSize(customSize)} className={smallButton}>+ Ölçü əlavə et</button></div>
-        {state.sizes.length ? <div className="flex flex-wrap gap-2">{state.sizes.map((size) => <span key={normalizeVariantText(size)} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-brand-200 bg-primary-tint pl-4 pr-1 text-sm font-medium text-primary">{size}<button type="button" aria-label={`${size} ölçüsünü sil`} onClick={() => removeSize(size)} className="inline-flex h-11 min-w-11 items-center justify-center rounded-full font-semibold hover:bg-white">×</button></span>)}</div> : <p className="text-sm text-fg-muted">Hələ ölçü əlavə edilməyib.</p>}
-      </section>
+      {!requiresSize && sizesSection}
 
       {message && <p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm text-primary">{message}</p>}
 

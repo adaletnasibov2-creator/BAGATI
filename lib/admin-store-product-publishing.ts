@@ -3,6 +3,7 @@ import { assertUniqueVariantCombinations } from "@/lib/product-variants";
 import { missingSellerLegalFields, sellerRequirementLabels } from "@/lib/seller-legal-policy";
 import { packageTierLabel } from "@/lib/subscription-plans";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
+import { categoryRequiresSize, sizeCategorySelect, sizePublicationBlockers } from "@/lib/size-requirement";
 import {
   planEntitlements,
   resolveStoreEntitlements,
@@ -28,7 +29,11 @@ export type DraftProductCandidate = {
   price: number | string | { toString(): string };
   discountPrice: number | string | { toString(): string } | null;
   categoryId: string | null;
-  category: { isActive: boolean } | null;
+  /**
+   * SIZE-1 S3: requiresSize + parent.requiresSize (lib/size-requirement.ts sizeCategorySelect) switch the size rule on.
+   * Left out (old callers, tests) = false = the rule is off, exactly as before.
+   */
+  category: { isActive: boolean; requiresSize?: boolean; parent?: { requiresSize: boolean } | null } | null;
   /** PRODUCT-ENTRY-P2 H4: the product's own photos (the card and the list show the first one). */
   images: readonly string[];
   inventory: StockRow[];
@@ -109,8 +114,11 @@ export function getStorePublicationBlockers(store: StorePublicationState, now = 
  * admin publish-drafts button, store activation and store approval. `requirePhoto: false` only for the check
  * after an admin EDIT of a product that is already active (that edit publishes nothing; an old active product without
  * a photo must stay editable).
+ * SIZE-1 S3: in a category that needs a size (it or its parent ticked) every active variant needs a size, and a product
+ * without active variants is refused (Z3 / Z4), on the same paths. `requireSize: false` only for that same admin edit
+ * check of an already active product (old live products stay live and editable; they get a badge instead, S5).
  */
-export function getProductPublicationBlockers(product: DraftProductCandidate, options: { requirePhoto?: boolean } = {}): string[] {
+export function getProductPublicationBlockers(product: DraftProductCandidate, options: { requirePhoto?: boolean; requireSize?: boolean } = {}): string[] {
   const blockers: string[] = [];
   const name = product.name.trim();
   if (name.length < 2 || name.length > 160) blockers.push("Məhsul adı 2–160 simvol aralığında olmalıdır.");
@@ -162,6 +170,10 @@ export function getProductPublicationBlockers(product: DraftProductCandidate, op
       blockers.push("Aktiv variant kombinasiyaları təkrarlanır və ya düzgün formatda deyil.");
     }
   }
+  if (options.requireSize !== false && product.category) {
+    const requiresSize = categoryRequiresSize({ requiresSize: product.category.requiresSize === true, parent: product.category.parent ?? null });
+    blockers.push(...sizePublicationBlockers({ requiresSize, variants: product.variants }));
+  }
 
   const stockRows = activeVariants.length
     ? activeVariants.flatMap((variant) => variant.inventory.filter((row) => row.variantId === variant.id))
@@ -200,7 +212,7 @@ export async function publishEligibleDraftProducts(
   const drafts = await tx.product.findMany({
     where: { storeId: input.storeId, status: "DRAFT" },
     include: {
-      category: { select: { isActive: true } },
+      category: { select: { isActive: true, ...sizeCategorySelect } },
       inventory: { select: { variantId: true, quantity: true, reserved: true } },
       variants: {
         select: {

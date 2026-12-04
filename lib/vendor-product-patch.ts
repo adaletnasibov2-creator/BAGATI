@@ -9,6 +9,8 @@ import {
   getStoreEntitlements,
 } from "@/lib/subscription-entitlements";
 import { checkVendorProductActivation, isVendorProductActivation } from "@/lib/vendor-product-publication";
+// SIZE-1 S3: the publish check reads the category's size tick and its parent's.
+import { sizeCategorySelect } from "@/lib/size-requirement";
 import { optionalStockQuantitySchema, requiredStockQuantitySchema } from "@/lib/stock-quantity";
 import { findExistingProductSkuMatches, findExistingVariantSkuKeys } from "@/lib/catalog-import-persistence";
 import { productCodeFor } from "@/lib/product-code";
@@ -113,7 +115,7 @@ export async function updateVendorProduct(
   const product = await tx.product.findFirst({
     where: { id: productId, storeId },
     include: {
-      category: { select: { isActive: true } },
+      category: { select: { isActive: true, ...sizeCategorySelect } },
       variants: { include: { inventory: true } },
       inventory: true,
     },
@@ -204,7 +206,7 @@ export async function updateVendorProduct(
     const category = values.categoryId === product.categoryId
       ? product.category
       : values.categoryId
-        ? await tx.category.findFirst({ where: { id: values.categoryId, isActive: true }, select: { isActive: true } })
+        ? await tx.category.findFirst({ where: { id: values.categoryId, isActive: true }, select: { isActive: true, ...sizeCategorySelect } })
         : null;
     const store = await loadVendorActivationStoreState(tx, storeId);
     if (!store) throw new VendorProductPatchError("STORE_NOT_ELIGIBLE", ["Mağaza tapılmadı."]);

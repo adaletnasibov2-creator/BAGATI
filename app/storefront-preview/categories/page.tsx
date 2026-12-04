@@ -50,8 +50,8 @@ export default async function CategoryPreviewPage({ searchParams }: { searchPara
   }
   if (view === "admin" || view === "move") {
     const tree: AdminCategoryNode[] = previewCategoryTree.map((top, index) => ({
-      ...top, isActive: top.slug !== "hediyye-ve-bayram", sortOrder: (index + 1) * 10, productCount: index % 3 === 0 ? 4 : 0, totalCount: top.count, visibleCount: top.count - 1, childCount: top.children.length,
-      children: top.children.map((child, childIndex) => ({ ...child, isActive: true, sortOrder: (childIndex + 1) * 10, productCount: child.count, totalCount: child.count, visibleCount: child.count, childCount: 0 })),
+      ...top, isActive: top.slug !== "hediyye-ve-bayram", sortOrder: (index + 1) * 10, productCount: index % 3 === 0 ? 4 : 0, totalCount: top.count, visibleCount: top.count - 1, childCount: top.children.length, requiresSize: false,
+      children: top.children.map((child, childIndex) => ({ ...child, isActive: true, sortOrder: (childIndex + 1) * 10, productCount: child.count, totalCount: child.count, visibleCount: child.count, childCount: 0, requiresSize: false })),
     }));
     return <main className="min-h-screen bg-[#f6f4ef] p-4 sm:p-8">
       <div className="mx-auto max-w-5xl">

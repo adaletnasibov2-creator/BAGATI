@@ -58,6 +58,8 @@ export type ProductFormState = {
   discountPrice: string;
   categoryId: string;
   categoryActive: boolean;
+  /** SIZE-1 S3: the chosen category (or its parent) needs a size; left out = no size rule, as before. */
+  categoryRequiresSize?: boolean;
   quantity: string;
   reserved: number;
   /** PRODUCT-ENTRY-P2 H4: the product photos in the uploader (publishing needs at least one). */
@@ -95,7 +97,7 @@ export function publishChecklist(state: ProductFormState): string[] {
     price: price === null ? Number.NaN : price,
     discountPrice: amount(state.discountPrice),
     categoryId: state.categoryId || null,
-    category: state.categoryId ? { isActive: state.categoryActive } : null,
+    category: state.categoryId ? { isActive: state.categoryActive, ...(state.categoryRequiresSize ? { requiresSize: true } : {}) } : null,
     images: state.images,
     inventory: state.variantsEnabled ? [] : [{ variantId: null, quantity: wholeOrNaN(state.quantity), reserved: state.reserved }],
     variants,
@@ -103,7 +105,7 @@ export function publishChecklist(state: ProductFormState): string[] {
 }
 
 /** Reads the product form (create or edit) into ProductFormState. */
-export function readProductForm(form: { get(name: string): FormDataEntryValue | null }, extra: { categoryActive: (id: string) => boolean; reserved?: number }): ProductFormState {
+export function readProductForm(form: { get(name: string): FormDataEntryValue | null }, extra: { categoryActive: (id: string) => boolean; categoryRequiresSize?: (id: string) => boolean; reserved?: number }): ProductFormState {
   const text = (name: string) => String(form.get(name) ?? "");
   let variants: ProductFormState["variants"] = [];
   try { variants = JSON.parse(text("variants") || "[]"); } catch { variants = [{ name: "", options: null }]; }
@@ -111,6 +113,7 @@ export function readProductForm(form: { get(name: string): FormDataEntryValue | 
   return {
     name: text("name"), description: text("description"), price: text("price"), discountPrice: text("discountPrice"),
     categoryId, categoryActive: categoryId ? extra.categoryActive(categoryId) : false,
+    ...(categoryId && extra.categoryRequiresSize?.(categoryId) ? { categoryRequiresSize: true } : {}),
     quantity: text("quantity"), reserved: extra.reserved ?? 0,
     // The uploader's hidden "images" field, split as both forms do when they save.
     images: text("images").split(/\n|,/).map((value) => value.trim()).filter(Boolean),

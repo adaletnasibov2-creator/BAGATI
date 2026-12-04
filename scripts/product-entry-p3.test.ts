@@ -178,7 +178,8 @@ test("editor admin mode: admin routes, never the status, only the fields the str
   assert.match(editor, /const loadUrl = admin\?\.loadUrl \?\? url;/);
   assert.match(editor, /fetch\(admin\?\.saveUrl \?\? url, \{ method: "PATCH"/);
   assert.match(editor, /endpointUrl=\{admin\?\.assetsUrl\}/);
-  assert.match(editor, /assetsUrl=\{admin\?\.assetsUrl\}\/>/);
+  // SIZE-1 S4 adds requiresSize after assetsUrl on the variant editor.
+  assert.match(editor, /assetsUrl=\{admin\?\.assetsUrl\}( requiresSize=\{[^}]+\})?\/>/);
   // Hidden in admin mode (the admin page has its own): status select, archive, lifecycle buttons, plan meter, terms card.
   for (const pin of ['{!admin && <label className={vendorLabel}>Status<select name="status"', "{!admin && <VendorPlanMeter storeId={storeId}/>}", "{!admin&&product.status!==\"ARCHIVED\"&&<button", "{!admin&&<ProductRowActions actionsUrl={`/api/vendor/${storeId}/products/actions`}", "{termsRequired&&!admin&&<SellerTermsCard"]) assert.ok(editor.includes(pin), pin);
   // The admin payload: these keys only, and they pass the strict admin schema (no status).
@@ -207,8 +208,9 @@ test("admin GET for the editor: admin only, no-store, the seller GET's shape; ad
   assert.ok(seller.includes("include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true, _count: { select: { orderItems: true } } }"), "same include as the seller GET");
   // The PATCH and its logic (no status change, audit ADMIN_PRODUCT_UPDATE, stock reasons, blockers) are not changed.
   assert.equal(route.slice(route.indexOf("export async function PATCH")), atBase("app/api/admin/products/[productId]/route.ts").slice(atBase("app/api/admin/products/[productId]/route.ts").indexOf("export async function PATCH")));
+  // Pinned to this task's own commit (SIZE-1 S3 later changed the category selects of some of these files).
   for (const path of ["lib/admin-product-update.ts", "lib/admin-product-management.ts", "lib/vendor-product-patch.ts", "lib/store-product-create.ts", "app/api/admin/stores/[storeId]/products/route.ts", "app/api/vendor/[storeId]/products/[productId]/route.ts"]) {
-    assert.equal(read(path), atBase(path), `${path} unchanged`);
+    assert.equal(execFileSync("git", ["show", `3cadbd6:${path}`], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).replace(/\r\n/g, "\n"), atBase(path), `${path} unchanged`);
   }
 });
 

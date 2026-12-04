@@ -21,7 +21,7 @@ export async function renderStoreProductNew({ parts, sp, shell }: SectionContext
   if (!STORE_ID_PATTERN.test(storeId)) notFound();
   const [store, categories, brands] = await Promise.all([
     prisma.store.findUnique({ where: { id: storeId }, select: { id: true, name: true } }),
-    prisma.category.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    prisma.category.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true, requiresSize: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.brand.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   if (!store) notFound();

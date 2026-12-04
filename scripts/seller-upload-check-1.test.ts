@@ -418,7 +418,8 @@ test("S16: in-file repeats: later no-code rows with an earlier name (case/space-
   const wizard = read("components/vendor-import.tsx");
   assert.match(wizard, /const repeated = repeatedNameRows\(rows, mapping\.name, mapping\.sku\);/);
   // The store's names are loaded only where all of the store's products are loaded.
-  assert.ok(read("app/api/vendor/[storeId]/[section]/route.ts").includes("findMany({where:{storeId},select:{id:true,sku:true,name:true,inventory:"), "seller validate loads names");
+  // PRODUCT-ENTRY-P2 H3 added discountPrice to the same select (a kept discount is checked against the new price).
+  assert.ok(read("app/api/vendor/[storeId]/[section]/route.ts").includes("findMany({where:{storeId},select:{id:true,sku:true,name:true,discountPrice:true,inventory:"), "seller validate loads names");
   assert.match(read("app/api/admin/stores/[storeId]/imports/route.ts"), /select: \{ id: true, sku: true, name: true/);
 });
 

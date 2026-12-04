@@ -21,6 +21,9 @@ after(() => {
   else process.env.BAGATI_SELLER_LEGAL_POLICY = priorLegalPolicy;
 });
 
+/** PRODUCT-ENTRY-P2 H4: publishing needs a photo; the product already has this one, so the patch keeps it. */
+const EXISTING_PHOTO = "/uploads/vendors/store-a/123e4567-e89b-12d3-a456-426614174000.webp";
+
 const store = (overrides: Record<string, unknown> = {}) => ({
   id: "store-a",
   status: "ACTIVE",
@@ -56,7 +59,7 @@ const product = (id = "product-a", storeId = "store-a", status = "DRAFT", overri
   categoryId: "category-a",
   category: { isActive: true },
   brandId: null,
-  images: [],
+  images: [EXISTING_PHOTO],
   variants: [],
   inventory: [{ id: `inventory-${id}`, productId: id, variantId: null, quantity: 5, reserved: 0, lowStockThreshold: 5 }],
   ...overrides,
@@ -70,7 +73,7 @@ const patchValues = (overrides: Record<string, unknown> = {}) => vendorProductPa
   discountPrice: null,
   categoryId: "category-a",
   brandId: null,
-  images: [],
+  images: [EXISTING_PHOTO],
   status: "ACTIVE",
   ...overrides,
 });

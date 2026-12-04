@@ -79,7 +79,7 @@ test("(b5) publishing: the limit reason shows Basic/Pro; plan, audit rows and li
   const pad = (n: number) => String(n).padStart(4, "0");
   const draft = (n: number): DraftProductCandidate => ({
     id: `p-${pad(n)}`, name: `Məhsul ${n}`, description: null, price: "10.00", discountPrice: null,
-    categoryId: "category-1", category: { isActive: true }, inventory: [{ variantId: null, quantity: 1, reserved: 0 }], variants: [],
+    categoryId: "category-1", category: { isActive: true }, images: ["/uploads/vendors/store-1/photo.jpg"], inventory: [{ variantId: null, quantity: 1, reserved: 0 }], variants: [],
   });
   for (const [plan, limit, shown] of [["BASIC", 1000, "Basic"], ["PRO", 3000, "Pro"]] as const) {
     const audits: Array<{ data: { metadata: Record<string, unknown>; action: string } }> = [];

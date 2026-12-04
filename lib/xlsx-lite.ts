@@ -329,8 +329,9 @@ export const sheetCellKey = (row: number, column: number) => `${row}:${column}`;
  *   so the seller sees the date, not 46154);
  * - `numeric`: cells stored as numbers (their text is Excel's own "12.5": dot decimal, no thousands);
  * - `merged`: cells covered by a merged range other than its top-left cell (Excel keeps their value only there).
+ * - `hiddenRows` (PRODUCT-ENTRY-P2): Excel row numbers of rows hidden in Excel (hidden by hand or by a filter).
  */
-export type SheetCells = { matrix: string[][]; rowNumbers: number[]; dates: Map<string, string>; numeric: Set<string>; merged: Set<string> };
+export type SheetCells = { matrix: string[][]; rowNumbers: number[]; dates: Map<string, string>; numeric: Set<string>; merged: Set<string>; hiddenRows: Set<number> };
 
 const MAX_MERGED_CELLS = 200_000;
 
@@ -340,6 +341,7 @@ export function readSheetCells(xml: string, strings: readonly string[], dateStyl
   const dates = new Map<string, string>();
   const numeric = new Set<string>();
   const merged = new Set<string>();
+  const hiddenRows = new Set<number>();
   let inSheetData = false, row: string[] | null = null, nextColumn = 1, rowNumber = 0;
   let cell: { index: number; type: string | null; style: number } | null = null;
   let valueText = "", inlineText = "", inValue = 0, inInline = 0, inPhonetic = 0, inInlineText = 0;
@@ -363,6 +365,7 @@ export function readSheetCells(xml: string, strings: readonly string[], dateStyl
       if (name === "row") {
         const declared = Number(attribute(token.attrs, "r"));
         rowNumber = Number.isInteger(declared) && declared > rowNumber ? declared : rowNumber + 1;
+        if (["1", "true"].includes((attribute(token.attrs, "hidden") ?? "").toLowerCase())) hiddenRows.add(rowNumber);
         if (token.kind === "self") { matrix.push([]); rowNumbers.push(rowNumber); continue; }
         row = []; nextColumn = 1;
       } else if (name === "c" && row) {
@@ -406,7 +409,7 @@ export function readSheetCells(xml: string, strings: readonly string[], dateStyl
       else if (inInline && inInlineText && !inPhonetic) inlineText += token.text;
     }
   }
-  return { matrix, rowNumbers, dates, numeric, merged };
+  return { matrix, rowNumbers, dates, numeric, merged, hiddenRows };
 }
 
 /** Cell matrix of a worksheet (sheetData rows; cells placed by their r="A1" column). Styles are not applied. */

@@ -24,6 +24,7 @@ import {
 import { CATALOG_TEMPLATE_SAMPLE_NAME } from "@/lib/catalog-import-template";
 import { decodeRowCells, readCellMark, ROW_CELLS_KEY, type CellMark } from "@/lib/import-cell-marks";
 import { formatPrice } from "@/lib/price";
+import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 
 const THRESHOLD_ERROR = "Az stok həddi mənfi olmayan tam ədəd olmalıdır";
 
@@ -49,8 +50,13 @@ export type ImportProduct = {
   discountPrice: number | null;
   categoryId: string | null;
   brandId: string | null;
+  /** Update rows: null = the stock cell is empty or not chosen -> the current stock is kept. */
   quantity: number | null;
-  lowStockThreshold: number;
+  /**
+   * New rows: the cell or 5. Update rows (PRODUCT-ENTRY-P2 H3): null = the cell is empty or not chosen -> the current
+   * level is kept (before, an empty cell reset it to 5).
+   */
+  lowStockThreshold: number | null;
   variants: ImportVariant[];
   images: string[];
 };
@@ -76,29 +82,43 @@ export type ImportCategoryResolution =
 
 /**
  * Maps the CSV category cell to a category (active categories only are passed in):
- * - "Üst > Alt" path (names or slugs on either side), or a single slug or name (slug first; slugs are unique).
+ * - "Üst > Alt" path: the exact names first (PRODUCT-ENTRY-P2 H1), then names or slugs; the subcategory is always
+ *   looked for among the children of the parent that was written, so a path never lands under another parent.
+ * - A single value: the exact name first. A slug alone is accepted only for a TOP-level category (PRODUCT-ENTRY-P2 H1:
+ *   the Latin-i spelling Ayaqqabi was the slug of the women shoes subcategory and silently picked it). A single value
+ *   that is only the slug of a subcategory is refused: the existing ambiguous-name error when the name of that
+ *   subcategory (dotless and dotted i, letter case ignored) is used by 2+ categories, else the existing suggestion
+ *   error (N6) with its full path.
  * - A name used by two categories is ambiguous and must be written as a path.
  * - A top-level that has subcategories is accepted with a warning (owner decision 2026-11-15).
- * - Unknown stays an error, as before.
+ * - Unknown stays an error, as before; the N6 suggestion respects a written parent (PRODUCT-ENTRY-P2 H2).
  */
 export function resolveImportCategory(categories: readonly ImportCategory[], value: string): ImportCategoryResolution {
   const raw = value.trim();
   const parts = parseCategoryPath(raw);
   if (!parts) return { category: null, error: `Kateqoriya yolu yanlışdır: ${raw} ("Üst > Alt" yazın)` };
-  const matches = (item: ImportCategory, key: string) => AZ_LOWER(item.slug) === AZ_LOWER(key) || AZ_LOWER(item.name) === AZ_LOWER(key);
+  const byName = (item: ImportCategory, key: string) => AZ_LOWER(item.name) === AZ_LOWER(key);
+  const bySlug = (item: ImportCategory, key: string) => AZ_LOWER(item.slug) === AZ_LOWER(key);
+  const ambiguous = { category: null, error: `Kateqoriya adı birmənalı deyil: ${raw} ("Üst > Alt" yazın)` } as const;
   const tops = categories.filter((item) => !item.parentId);
   let category: ImportCategory | null = null;
   if (parts.length === 2) {
-    const parent = tops.find((item) => AZ_LOWER(item.slug) === AZ_LOWER(parts[0])) ?? tops.find((item) => matches(item, parts[0]));
+    const parent = tops.find((item) => byName(item, parts[0])) ?? tops.find((item) => bySlug(item, parts[0]));
     const children = parent ? categories.filter((item) => item.parentId === parent.id) : [];
-    category = children.find((item) => AZ_LOWER(item.slug) === AZ_LOWER(parts[1])) ?? children.find((item) => matches(item, parts[1])) ?? null;
+    category = children.find((item) => byName(item, parts[1])) ?? children.find((item) => bySlug(item, parts[1])) ?? null;
   } else {
-    const bySlug = categories.find((item) => AZ_LOWER(item.slug) === AZ_LOWER(parts[0]));
-    if (bySlug) category = bySlug;
-    else {
-      const byName = categories.filter((item) => AZ_LOWER(item.name) === AZ_LOWER(parts[0]));
-      if (byName.length > 1) return { category: null, error: `Kateqoriya adı birmənalı deyil: ${raw} ("Üst > Alt" yazın)` };
-      category = byName[0] ?? null;
+    const named = categories.filter((item) => byName(item, parts[0]));
+    if (named.length > 1) return ambiguous;
+    category = named[0] ?? null;
+    if (!category) {
+      const slugMatch = categories.find((item) => bySlug(item, parts[0]));
+      if (slugMatch && !slugMatch.parentId) category = slugMatch;
+      else if (slugMatch) {
+        const sameName = categories.filter((item) => FOLDED(item.name) === FOLDED(slugMatch.name));
+        if (sameName.length > 1) return ambiguous;
+        const parent = categories.find((item) => item.id === slugMatch.parentId);
+        return { category: null, error: importCategorySuggestion(raw, parent ? `${parent.name} > ${slugMatch.name}` : slugMatch.name) };
+      }
     }
   }
   if (!category) {
@@ -112,9 +132,33 @@ export function resolveImportCategory(categories: readonly ImportCategory[], val
     warning: hasChildren ? `Alt kateqoriya seçilməyib: ${category.name}. Məhsul üst kateqoriyada qalacaq; "${category.name} > Alt" yazmaq tövsiyə olunur.` : null,
   };
 }
+/**
+ * PRODUCT-ENTRY-P2 H3: the product fields an UPDATE row writes (Prisma `data` of the two one-request imports: seller
+ * legacy route and admin route; the seller job writes the same rule in SQL with COALESCE). Name and price are always
+ * filled (required by the row check); every other field is written only when its cell was filled. Amounts are decimal
+ * strings (exactly what `new Prisma.Decimal(number)` stored before).
+ */
+export function importUpdateData(product: ImportProduct): {
+  name: string; price: string; description?: string; discountPrice?: string; categoryId?: string; brandId?: string; images?: string[];
+} {
+  return {
+    name: product.name,
+    price: String(product.price),
+    ...(product.description !== null ? { description: product.description } : {}),
+    ...(product.discountPrice !== null ? { discountPrice: String(product.discountPrice) } : {}),
+    ...(product.categoryId !== null ? { categoryId: product.categoryId } : {}),
+    ...(product.brandId !== null ? { brandId: product.brandId } : {}),
+    ...(product.images.length ? { images: product.images } : {}),
+  };
+}
+
 export type ImportBrand = { id: string; name: string };
-/** `name` (SELLER-UPLOAD-CHECK-1 S16) is passed where all of the store's products are loaded; otherwise omitted. */
-export type ImportExistingProduct = { id: string; sku: string | null; name?: string | null; inventory?: { quantity: number; reserved: number } | null };
+/**
+ * `name` (SELLER-UPLOAD-CHECK-1 S16) is passed where all of the store's products are loaded; otherwise omitted.
+ * `discountPrice` (PRODUCT-ENTRY-P2 H3): the current discount, kept when the discount cell is empty; a kept discount
+ * that is not below the file's new price refuses the row (existing text) instead of saving a broken price.
+ */
+export type ImportExistingProduct = { id: string; sku: string | null; name?: string | null; discountPrice?: number | string | { toString(): string } | null; inventory?: { quantity: number; reserved: number } | null };
 
 export class ImportInventoryReservationError extends Error {
   constructor() {
@@ -124,6 +168,8 @@ export class ImportInventoryReservationError extends Error {
 }
 
 const AZ_LOWER = (value: string) => value.trim().normalize("NFKC").toLocaleLowerCase("az-AZ");
+/** PRODUCT-ENTRY-P2 H1: names compared with the dotless i (U+0131) and i as the same letter. */
+const FOLDED = (value: string) => AZ_LOWER(value).replace(/ı/g, "i");
 const MAX_IMPORT_PRICE = 9_999_999_999;
 
 export function isSafeImportImageUrl(value: string): boolean {
@@ -204,6 +250,10 @@ export function parseImportVariants(raw: string): { variants: ImportVariant[]; e
  * - mode "update": a SKU is required and must already exist to update.
  * - mode "mixed": existing SKU updates, new SKU creates (no SKU creates).
  * - Products never auto-publish: created rows are DRAFT; updated rows keep their status.
+ * - Update rows (PRODUCT-ENTRY-P2 H3): an empty or unchosen cell KEEPS the current value (description, discount,
+ *   brand, stock, low-stock level, photos): `null` / `[]` in the planned product means "keep", and every writer
+ *   (seller job SQL, seller one-request import, admin import) leaves those fields alone. Only a filled cell changes a
+ *   value. Name, price and category stay required (an empty one refuses the row, so nothing is written).
  */
 export function checkImportRows(input: {
   rows: Record<string, unknown>[];
@@ -289,6 +339,8 @@ export function checkImportRows(input: {
       return parsed === null ? bad(formatError) : { present: true, value: parsed, reported: false };
     };
 
+    // PRODUCT-ENTRY-P2 (owner-approved "H1" text): a row hidden in Excel is refused, never imported unseen.
+    if (rowCells?.hidden) fail("name", PRODUCT_ENTRY_P2_TEXT.hiddenRow);
     const name = get("name");
     // SELLER-UPLOAD-CHECK-1 S1: strict formats (lib/catalog-import-values.ts); "1,250" is no longer read as 1.25.
     const priceCell = readAmount("price");
@@ -422,6 +474,11 @@ export function checkImportRows(input: {
       if (action === "update" && variants.length) {
         errors.push("Mövcud məhsul variantları idxalla yenilənmir; məhsulun redaktə səhifəsindən istifadə edin");
       }
+      // PRODUCT-ENTRY-P2 H3: an empty discount cell keeps the current discount; it must still be below the new price.
+      const kept = action === "update" && discountPrice === null && !discountCell.reported && !priceCell.reported ? match?.discountPrice : null;
+      if (kept !== null && kept !== undefined && Number.isFinite(price) && price > 0 && Number(String(kept)) >= price) {
+        fail("discountPrice", "Endirimli qiymət əsas qiymətdən aşağı olmalıdır");
+      }
     } else {
       if (mode === "update") {
         if (!skuCell.mark) fail("sku", "Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
@@ -443,7 +500,8 @@ export function checkImportRows(input: {
       categoryId: category?.id ?? null,
       brandId: brand?.id ?? null,
       quantity: action === "update" ? parsedQuantity : (parsedQuantity ?? 0),
-      lowStockThreshold,
+      // PRODUCT-ENTRY-P2 H3: an update row without a level keeps the current one (null).
+      lowStockThreshold: action === "update" && !thresholdCell.present ? null : lowStockThreshold,
       variants,
       images,
     };

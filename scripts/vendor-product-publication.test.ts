@@ -30,6 +30,7 @@ const readyProduct: DraftProductCandidate = {
   discountPrice: null,
   categoryId: "synthetic-category",
   category: { isActive: true },
+  images: ["/uploads/vendors/synthetic-store/photo.jpg"],
   inventory: [{ variantId: null, quantity: 5, reserved: 0 }],
   variants: [],
 };

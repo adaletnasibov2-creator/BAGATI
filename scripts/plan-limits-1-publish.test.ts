@@ -38,7 +38,7 @@ function draft(n: number, ready = true): DraftProductCandidate {
   return {
     id: `p-${pad(n)}`, name: `Məhsul ${n}`, description: null,
     price: ready ? "10.00" : "0", discountPrice: null,
-    categoryId: "category-1", category: { isActive: true },
+    categoryId: "category-1", category: { isActive: true }, images: ["/uploads/vendors/store-1/photo.jpg"],
     inventory: [{ variantId: null, quantity: 1, reserved: 0 }], variants: [],
   };
 }

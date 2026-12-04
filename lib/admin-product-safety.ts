@@ -44,7 +44,7 @@ export class AdminActiveProductBlockedError extends Error {
 
 /** Same shape the admin status route loads for its publication check (app/api/admin/[...resource]/route.ts). */
 export const productPublicationSelect = {
-  id: true, name: true, description: true, price: true, discountPrice: true, categoryId: true, status: true,
+  id: true, name: true, description: true, price: true, discountPrice: true, categoryId: true, status: true, images: true,
   category: { select: { isActive: true } },
   inventory: { select: { variantId: true, quantity: true, reserved: true } },
   variants: {
@@ -66,5 +66,7 @@ export async function activeProductBlockersAfterEdit(
 ): Promise<string[]> {
   const product = await tx.product.findUnique({ where: { id: productId }, select: productPublicationSelect });
   if (!product || product.status !== "ACTIVE") return [];
-  return getProductPublicationBlockers(product);
+  // PRODUCT-ENTRY-P2 H4: this edit publishes nothing, so the photo rule is not applied here (an active product that
+  // has no photo from before must stay editable by the admin).
+  return getProductPublicationBlockers(product, { requirePhoto: false });
 }

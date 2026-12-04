@@ -2,17 +2,46 @@
  * Small, pure pieces of the seller bulk-import wizard (IMPORT-FIX-1), kept here so they can be unit-tested in Node:
  * why the import button is disabled, the result summary, and the Azerbaijani .xlsx error report.
  */
+import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { buildXlsxWorkbook, type XlsxColumn } from "@/lib/xlsx-lite";
 
+/**
+ * The existing "N photos do not match" sentence and, when the names are known, PRODUCT-ENTRY-P2 F5a with the names
+ * ("Uyğun gəlməyən şəkillər: K-9.jpg, K-1 (2).jpg").
+ */
+export function unmatchedPhotosText(count: number, names: readonly string[] = []): string {
+  const sentence = `${count} ZIP şəkli cədvəldəki məhsul kodu və ya adı ilə uyğunlaşmır.`;
+  return names.length ? `${sentence} ${PRODUCT_ENTRY_P2_TEXT.unmatchedPhotos(names.join(", "))}` : sentence;
+}
+
 /** Reasons reuse the texts the wizard already shows when the import is started anyway (components/vendor-import.tsx). */
-export function importBlockReason(input: { validCount: number; archiveCount: number; unmatched: number; duplicates: number; skuOrNameMapped: boolean }): string | null {
+export function importBlockReason(input: { validCount: number; archiveCount: number; unmatched: number; duplicates: number; skuOrNameMapped: boolean; unmatchedNames?: readonly string[] }): string | null {
   if (input.validCount === 0) return "İdxal üçün uyğun sətir yoxdur.";
   if (input.archiveCount > 0) {
     if (input.duplicates > 0) return "Təkrar məhsul kodu və ya adı var; şəkil uyğunluğu qeyri-müəyyəndir.";
-    if (input.unmatched > 0) return `${input.unmatched} ZIP şəkli cədvəldəki məhsul kodu və ya adı ilə uyğunlaşmır.`;
+    if (input.unmatched > 0) return unmatchedPhotosText(input.unmatched, input.unmatchedNames);
     if (!input.skuOrNameMapped) return "ZIP şəkillərini uyğunlaşdırmaq üçün məhsul kodu və ya məhsul adı sütununu seçin.";
   }
   return null;
+}
+
+/**
+ * PRODUCT-ENTRY-P2: the photo-ZIP refusals that now name their real reason (F5b-F5f), or null for the other codes (the
+ * wizard keeps its earlier texts for them). `filename` = the photo's name inside the ZIP.
+ */
+export function archiveFileErrorText(code: string, filename: string | null | undefined): string | null {
+  if (code === "IMAGE_ARCHIVE_TOO_MANY_IMAGES") return PRODUCT_ENTRY_P2_TEXT.tooManyPhotos;
+  if (!filename) return null;
+  if (code === "IMAGE_ARCHIVE_FORMAT_UNSUPPORTED") return PRODUCT_ENTRY_P2_TEXT.photoFormat(filename);
+  if (code === "IMAGE_ARCHIVE_FILENAME_INVALID") return PRODUCT_ENTRY_P2_TEXT.photoName(filename);
+  if (code === "IMAGE_ARCHIVE_TOO_MANY_PRODUCT_IMAGES") return PRODUCT_ENTRY_P2_TEXT.photoOrder(filename);
+  if (code === "IMAGE_ARCHIVE_IMAGE_TOO_LARGE") return PRODUCT_ENTRY_P2_TEXT.photoSize(filename);
+  return null;
+}
+
+/** PRODUCT-ENTRY-P2: the admin import result link (F7) opens the store's drafts in the admin product list. */
+export function adminStoreDraftsHref(storeId: string): string {
+  return `/admin/products?storeId=${encodeURIComponent(storeId)}&status=DRAFT`;
 }
 
 export type ImportResultCounts = { created: number; updated: number; skipped: number; failed: number };

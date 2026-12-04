@@ -56,7 +56,7 @@ function fakeWorld() {
     vendor: { ...legalComplete, user: { id: "user-pilot", email: "pilot@example.invalid", isActive: true } },
   };
   const products = [
-    { id: "p-ready", storeId: store.id, name: "Hazır məhsul", description: null, price: "12.50", discountPrice: null, status: "DRAFT", categoryId: "cat-1", category: { isActive: true }, inventory: [{ variantId: null, quantity: 5, reserved: 0 }], variants: [] as unknown[] },
+    { id: "p-ready", storeId: store.id, name: "Hazır məhsul", description: null, price: "12.50", discountPrice: null, status: "DRAFT", categoryId: "cat-1", category: { isActive: true }, images: ["/uploads/vendors/store-1/photo.jpg"], inventory: [{ variantId: null, quantity: 5, reserved: 0 }], variants: [] as unknown[] },
   ];
   const grants: Grant[] = [];
   const audits: Array<{ action: string }> = [];

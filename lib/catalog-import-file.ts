@@ -31,6 +31,7 @@ export const DATA_NOT_ON_FIRST_SHEET_MESSAGE = "Məhsullar faylın birinci vər�
  * - `dates[i]`: headers whose cell is a NUMBER shown as a date (xlsx only) -> the date text ("12.05.2026");
  * - `numeric[i]`: headers whose cell is stored as a number (xlsx only; text "12.5" is Excel's own: dot, no thousands);
  * - `merged[i]`: headers whose cell is empty because it is covered by a merged range (xlsx only).
+ * - `hidden[i]` (PRODUCT-ENTRY-P2): rows[i] is hidden in Excel (xlsx only; present only when a data row is hidden).
  */
 export type ImportTableCells = {
   rowNumbers: number[];
@@ -38,8 +39,9 @@ export type ImportTableCells = {
   dates: Record<string, string>[];
   numeric: string[][];
   merged: string[][];
+  hidden?: boolean[];
 };
-type MatrixInfo = { rowNumbers?: readonly number[]; dates?: ReadonlyMap<string, string>; numeric?: ReadonlySet<string>; merged?: ReadonlySet<string> };
+type MatrixInfo = { rowNumbers?: readonly number[]; dates?: ReadonlyMap<string, string>; numeric?: ReadonlySet<string>; merged?: ReadonlySet<string>; hiddenRows?: ReadonlySet<number> };
 
 /** PRODUCT-ENTRY-P1: the header row is looked for in the first 10 rows (title rows above it are skipped). */
 export const HEADER_SEARCH_ROWS = 10;
@@ -91,7 +93,8 @@ export function catalogTableWithCells(matrix: readonly string[][], trim: boolean
   })));
   const numeric = data.map((_, i) => kept.filter((column) => info.numeric?.has(sheetCellKey(rowNumbers[i], column + 1))).map((column) => headerRow[column]));
   const merged = data.map(({ values }, i) => kept.filter((column) => !(values[column] || "").trim() && info.merged?.has(sheetCellKey(rowNumbers[i], column + 1))).map((column) => headerRow[column]));
-  return { table: { headers, rows }, cells: { rowNumbers, letters, dates, numeric, merged } };
+  const hidden = rowNumbers.map((rowNumber) => Boolean(info.hiddenRows?.has(rowNumber)));
+  return { table: { headers, rows }, cells: { rowNumbers, letters, dates, numeric, merged, ...(hidden.some(Boolean) ? { hidden } : {}) } };
 }
 
 /** The table only (same shape as before PRODUCT-ENTRY-P1). */

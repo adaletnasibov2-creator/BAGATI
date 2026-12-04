@@ -121,14 +121,20 @@ const normalised = (value: string) => value.trim().normalize("NFKC").toLocaleLow
  * The closest active category for an unknown value, written as the import expects it ("Üst > Alt" for a
  * subcategory, the name for a top level), or null when nothing is close (at most 2 letters different, 3 for names of
  * 8+ letters). For a path, its last part is compared.
+ * PRODUCT-ENTRY-P2 H2: when the path's parent is a known top-level category (its name or slug), only that parent's
+ * subcategories are suggested ("Kişi > Ayaqqabi" -> "Kişi > Ayaqqabı", never "Qadın > Ayaqqabı").
  */
-export function suggestImportCategory(categories: ReadonlyArray<{ id: string; name: string; parentId?: string | null }>, value: string): string | null {
+export function suggestImportCategory(categories: ReadonlyArray<{ id: string; name: string; slug?: string; parentId?: string | null }>, value: string): string | null {
   const parts = value.split(">").map((part) => part.trim()).filter(Boolean);
   const wanted = normalised(parts.at(-1) ?? "");
   if (!wanted) return null;
   const byId = new Map(categories.map((category) => [category.id, category]));
+  const parentKey = parts.length === 2 ? normalised(parts[0]) : "";
+  const tops = categories.filter((category) => !category.parentId);
+  const parent = parentKey ? tops.find((category) => normalised(category.name) === parentKey) ?? tops.find((category) => category.slug !== undefined && normalised(category.slug) === parentKey) : undefined;
+  const candidates = parent ? categories.filter((category) => category.parentId === parent.id) : categories;
   let best: { label: string; distance: number } | null = null;
-  for (const category of categories) {
+  for (const category of candidates) {
     const distance = letterDistance(wanted, normalised(category.name));
     const limit = [...wanted].length >= 8 ? 3 : 2;
     if (distance === 0 || distance > limit || (best && distance >= best.distance)) continue;

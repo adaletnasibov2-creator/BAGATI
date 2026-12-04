@@ -55,15 +55,18 @@ test("3: importBlockReason explains a disabled import button with the wizard's e
   assert.equal(importBlockReason({ ...base, archiveCount: 3, unmatched: 2 }), "2 ZIP şəkli cədvəldəki məhsul kodu və ya adı ilə uyğunlaşmır.");
   assert.equal(importBlockReason({ ...base, archiveCount: 3, skuOrNameMapped: false }), "ZIP şəkillərini uyğunlaşdırmaq üçün məhsul kodu və ya məhsul adı sütununu seçin.");
   assert.equal(importBlockReason({ ...base, unmatched: 4 }), null, "no archive: nothing to match");
-  // Every reason already exists as a message in the wizard or the import route.
-  const startJob = wizard();
+  // PRODUCT-ENTRY-P2 F5a: with the names known, the approved list follows the same sentence.
+  assert.equal(importBlockReason({ ...base, archiveCount: 3, unmatched: 2, unmatchedNames: ["K-9.jpg", "K-1 (2).jpg"] }), "2 ZIP şəkli cədvəldəki məhsul kodu və ya adı ilə uyğunlaşmır. Uyğun gəlməyən şəkillər: K-9.jpg, K-1 (2).jpg");
+  // Every reason already exists as a message in the wizard or the import route (PRODUCT-ENTRY-P2: the "N photos do
+  // not match" sentence moved to lib/catalog-import-wizard.ts unmatchedPhotosText, which the wizard calls).
+  const startJob = wizard() + read("lib/catalog-import-wizard.ts");
   for (const text of ["Təkrar məhsul kodu və ya adı var; şəkil uyğunluğu qeyri-müəyyəndir.", "ZIP şəkli cədvəldəki məhsul kodu və ya adı ilə uyğunlaşmır.", "ZIP şəkillərini uyğunlaşdırmaq üçün məhsul kodu və ya məhsul adı sütununu seçin."]) assert.ok(startJob.includes(text), text);
   assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /İdxal üçün uyğun sətir yoxdur/);
 });
 
 test("3: the import button is disabled by the same reason that is shown next to it", () => {
   const source = wizard();
-  assert.match(source, /const blockReason = importBlockReason\(\{ validCount, archiveCount: imageArchive\.length, unmatched: imageMatches\.unmatched\.length, duplicates: imageMatches\.duplicates\.length, skuOrNameMapped: Boolean\(mapping\.sku \|\| mapping\.name\) \}\);/);
+  assert.match(source, /const blockReason = importBlockReason\(\{ validCount, archiveCount: imageArchive\.length, unmatched: imageMatches\.unmatched\.length, duplicates: imageMatches\.duplicates\.length, skuOrNameMapped: Boolean\(mapping\.sku \|\| mapping\.name\), unmatchedNames: imageMatches\.unmatched \}\);/);
   assert.match(source, /disabled=\{busy \|\| Boolean\(blockReason\)\} aria-describedby=\{blockReason \? "import-block-reason" : undefined\}/);
   assert.match(source, /\{blockReason && <p id="import-block-reason" role="status" className="basis-full text-sm text-amber-800">\{blockReason\}<\/p>\}/);
 });

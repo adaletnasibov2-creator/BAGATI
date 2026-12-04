@@ -41,7 +41,7 @@ test("B1: a campaign is computed from the variant's own base price and replaces 
 });
 
 const draft = (variant: { price: number | null; discountPrice: number | null }) => ({
-  id: "p", name: "Köynək", description: null, price: 30, discountPrice: 25, categoryId: "c", category: { isActive: true }, inventory: [],
+  id: "p", name: "Köynək", description: null, price: 30, discountPrice: 25, categoryId: "c", category: { isActive: true }, images: ["/uploads/vendors/s1/photo.jpg"], inventory: [],
   variants: [{ id: "v1", name: "XL", options: { "Ölçü": "XL" }, isActive: true, ...variant, inventory: [{ variantId: "v1", quantity: 5, reserved: 0 }] }],
 });
 

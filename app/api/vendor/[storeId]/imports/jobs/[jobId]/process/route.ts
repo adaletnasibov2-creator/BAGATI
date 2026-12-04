@@ -127,6 +127,8 @@ export async function POST(
             select: {
               id: true,
               sku: true,
+              // PRODUCT-ENTRY-P2 H3: a kept discount (empty cell) is checked against the new price.
+              discountPrice: true,
               inventory: { where: { variantId: null }, select: { quantity: true, reserved: true }, take: 1 },
             },
           })

@@ -31,7 +31,7 @@ function world(opts: { plan: "basic" | null; activeInStore1: number; drafts: Row
   const audits: Array<{ action: string; entityId: string; metadata: Record<string, unknown> }> = [];
   const candidate = (row: Row) => ({
     id: row.id, name: `Məhsul ${row.id}`, description: null, price: row.ready ? "10.00" : "0", discountPrice: null,
-    categoryId: "c-1", category: { isActive: true }, inventory: [{ variantId: null, quantity: 1, reserved: 0 }], variants: [],
+    categoryId: "c-1", category: { isActive: true }, images: ["/uploads/vendors/store-1/photo.jpg"], inventory: [{ variantId: null, quantity: 1, reserved: 0 }], variants: [],
   });
   const tx = {
     $queryRaw: async () => [],

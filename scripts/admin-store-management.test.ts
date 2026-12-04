@@ -229,6 +229,7 @@ test("draft publication validates product fields and stock without rejecting leg
     discountPrice: null,
     categoryId: "category-1",
     category: { isActive: true },
+    images: ["/uploads/vendors/store-1/photo.jpg"],
     inventory: [{ variantId: null, quantity: 0, reserved: 0 }],
     variants: [],
   };
@@ -251,6 +252,7 @@ test("eligible draft publication is conditional, audited once, and reports block
     discountPrice: null,
     categoryId: "category-1",
     category: { isActive: true },
+    images: ["/uploads/vendors/store-1/photo.jpg"],
     inventory: [{ variantId: null, quantity: 1, reserved: 0 }],
     variants: [],
   };

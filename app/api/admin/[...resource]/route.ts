@@ -13,6 +13,7 @@ import { assertProductLimit, assertVariantLimit, EntitlementError, entitlementEr
 import { commissionRateInput, hasCommissionRuleConflict } from "@/lib/commission-rules";
 import { logSecurityOperationFailure } from "@/lib/security-logging";
 import { getProductPublicationBlockers } from "@/lib/admin-store-product-publishing";
+import { sizeCategorySelect } from "@/lib/size-requirement";
 import { supportedSubscriptionPlanSlugs } from "@/lib/subscription-plans";
 import { saveManualSubscription } from "@/lib/admin-manual-subscription";
 import { renameBrandAudited, setTicketStatusAudited, setUserActiveAudited, updateCityAudited } from "@/lib/admin-audited-writes";
@@ -193,7 +194,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         const current = await tx.product.findUnique({
           where: { id },
           include: {
-            category: { select: { isActive: true } },
+            category: { select: { isActive: true, ...sizeCategorySelect } },
             inventory: { select: { variantId: true, quantity: true, reserved: true } },
             variants: {
               select: {

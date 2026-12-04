@@ -25,6 +25,7 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getProductPublicationBlockers } from "@/lib/admin-store-product-publishing";
+import { sizeCategorySelect } from "@/lib/size-requirement";
 import { hasAcceptedCurrent } from "@/lib/legal-acceptance";
 import { LEGAL_GATE_MESSAGES } from "@/lib/legal-gates";
 import { PRODUCT_ACTION_MAX, PRODUCT_LIFECYCLE_AUDIT, type ProductActionName, type ProductActionSummary } from "@/lib/product-lifecycle-text";
@@ -68,7 +69,8 @@ const ADMIN_STORE_INELIGIBLE = "Məhsul yalnız təsdiqlənmiş, aktiv və satı
 type Tx = any;
 
 const productDetailInclude = {
-  category: { select: { isActive: true } },
+  // SIZE-1 S3: the size rule reads the category's tick and its parent's.
+  category: { select: { isActive: true, ...sizeCategorySelect } },
   inventory: { select: { variantId: true, quantity: true, reserved: true } },
   variants: {
     select: {

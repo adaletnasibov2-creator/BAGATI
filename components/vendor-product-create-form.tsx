@@ -15,6 +15,7 @@ import { VendorPlanMeter } from "@/components/vendor-plan-meter";
 import { useUnsavedGuard } from "@/components/use-unsaved-guard";
 import { duplicatePrefill, fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_TEXT, type DuplicateDraft, type ErrorFieldKey } from "@/lib/seller-panel-3";
 import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
+import { categoryIdRequiresSize } from "@/lib/size-requirement";
 
 type Option = { id: string; name: string };
 /**
@@ -73,7 +74,7 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
   const recompute = useCallback(() => {
     window.setTimeout(() => {
       if (!formRef.current) return;
-      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => categories.find((item) => item.id === id)?.isActive !== false })));
+      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => categories.find((item) => item.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(categories, id) })));
     }, 0);
   }, [categories]);
   useEffect(() => { recompute(); }, [recompute, categoryId]);

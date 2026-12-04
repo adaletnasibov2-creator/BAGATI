@@ -5,6 +5,7 @@
  */
 import { getProductPublicationBlockers, type DraftProductCandidate } from "@/lib/admin-store-product-publishing";
 import { assertVariantLimit, EntitlementError, lockStoreEntitlement } from "@/lib/subscription-entitlements";
+import { sizeCategorySelect } from "@/lib/size-requirement";
 
 /**
  * Admin product edit: when more variants are active than before, the store's variant limit applies, exactly like the
@@ -45,7 +46,7 @@ export class AdminActiveProductBlockedError extends Error {
 /** Same shape the admin status route loads for its publication check (app/api/admin/[...resource]/route.ts). */
 export const productPublicationSelect = {
   id: true, name: true, description: true, price: true, discountPrice: true, categoryId: true, status: true, images: true,
-  category: { select: { isActive: true } },
+  category: { select: { isActive: true, ...sizeCategorySelect } },
   inventory: { select: { variantId: true, quantity: true, reserved: true } },
   variants: {
     select: {
@@ -67,6 +68,7 @@ export async function activeProductBlockersAfterEdit(
   const product = await tx.product.findUnique({ where: { id: productId }, select: productPublicationSelect });
   if (!product || product.status !== "ACTIVE") return [];
   // PRODUCT-ENTRY-P2 H4: this edit publishes nothing, so the photo rule is not applied here (an active product that
-  // has no photo from before must stay editable by the admin).
-  return getProductPublicationBlockers(product, { requirePhoto: false });
+  // has no photo from before must stay editable by the admin). SIZE-1 S3: the size rule likewise (owner Q5: old live
+  // products only get a badge, never blocked from editing).
+  return getProductPublicationBlockers(product, { requirePhoto: false, requireSize: false });
 }

@@ -58,7 +58,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   };
   const [categories, brands] = await Promise.all([
     // Pickers show every active category (also empty ones), with parentId and icon for the two-step picker.
-    db.category.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    // SIZE-1: requiresSize drives the form's size block and the live checklist (Z3 / Z4).
+    db.category.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true, requiresSize: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.brand.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   let total = 0;

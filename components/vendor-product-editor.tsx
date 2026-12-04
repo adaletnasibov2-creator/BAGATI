@@ -21,6 +21,7 @@ import { fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_
 import { ProductRowActions } from "@/components/product-actions";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
+import { categoryIdRequiresSize } from "@/lib/size-requirement";
 
 const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
 const box = "rounded-card border border-line bg-white p-5 text-sm text-fg-secondary";
@@ -67,7 +68,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   const recompute = useCallback(() => {
     window.setTimeout(() => {
       if (!formRef.current || !data) return;
-      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => data.categories.find((category: any) => category.id === id)?.isActive !== false, reserved })));
+      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => data.categories.find((category: any) => category.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(data.categories, id), reserved })));
     }, 0);
   }, [data, reserved]);
   useEffect(() => { recompute(); }, [recompute]);

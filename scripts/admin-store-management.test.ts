@@ -404,7 +404,8 @@ test("admin order UI and API use only supported fulfillment transitions", () => 
 });
 
 test("admin product publishing preserves public store eligibility and subscription limits", () => {
-  assert.match(adminRoute, /category: \{ select: \{ isActive: true \} \}/);
+  // SIZE-1 S3: the select also reads the category's size tick and its parent's (sizeCategorySelect).
+  assert.match(adminRoute, /category: \{ select: \{ isActive: true(, \.\.\.sizeCategorySelect)? \} \}/);
   // PUBLISH-REHEARSAL-1: since the first snapshot the route uses the full eligibility rule (incl. complimentary grants).
   assert.match(adminRoute, /const eligibleStoreIds = await resolvePublicStoreEligibility\(\[current\.storeId\], tx\);\s*if \(!eligibleStoreIds\.has\(current\.storeId\)\) return \{ kind: "STORE_INELIGIBLE" as const \};/);
   assert.match(adminRoute, /lockStoreEntitlement\(tx, productStore\.storeId\)/);

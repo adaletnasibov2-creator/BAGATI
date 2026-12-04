@@ -24,7 +24,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (!product) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404, headers: NO_STORE });
   const [categories, brands] = await Promise.all([
     // Active categories, plus the product's own (even if inactive now) so the picker can show it (as the seller GET).
-    prisma.category.findMany({ where: { OR: [{ isActive: true }, ...(product.categoryId ? [{ id: product.categoryId }, { children: { some: { id: product.categoryId } } }] : [])] }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true, isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    prisma.category.findMany({ where: { OR: [{ isActive: true }, ...(product.categoryId ? [{ id: product.categoryId }, { children: { some: { id: product.categoryId } } }] : [])] }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true, isActive: true, requiresSize: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.brand.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   return NextResponse.json({ product, categories: categoriesWithOtherLast(categories), brands }, { headers: NO_STORE });

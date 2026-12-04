@@ -207,8 +207,9 @@ test("admin GET for the editor: admin only, no-store, the seller GET's shape; ad
   assert.ok(seller.includes("include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true, _count: { select: { orderItems: true } } }"), "same include as the seller GET");
   // The PATCH and its logic (no status change, audit ADMIN_PRODUCT_UPDATE, stock reasons, blockers) are not changed.
   assert.equal(route.slice(route.indexOf("export async function PATCH")), atBase("app/api/admin/products/[productId]/route.ts").slice(atBase("app/api/admin/products/[productId]/route.ts").indexOf("export async function PATCH")));
+  // Pinned to this task's own commit (SIZE-1 S3 later changed the category selects of some of these files).
   for (const path of ["lib/admin-product-update.ts", "lib/admin-product-management.ts", "lib/vendor-product-patch.ts", "lib/store-product-create.ts", "app/api/admin/stores/[storeId]/products/route.ts", "app/api/vendor/[storeId]/products/[productId]/route.ts"]) {
-    assert.equal(read(path), atBase(path), `${path} unchanged`);
+    assert.equal(execFileSync("git", ["show", `3cadbd6:${path}`], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).replace(/\r\n/g, "\n"), atBase(path), `${path} unchanged`);
   }
 });
 

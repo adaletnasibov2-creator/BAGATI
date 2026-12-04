@@ -8,6 +8,7 @@ import { AdminActivityChart } from "@/components/admin-activity-chart";
 import { AdminAttentionQueue } from "@/components/admin-attention-queue";
 import { loadDashboardActivity } from "@/lib/admin-dashboard-activity";
 import { attentionItems } from "@/lib/admin-power-1";
+import { ADMIN_TODAY_1_TEXT, countDraftProducts, countStoresWithoutEpointId } from "@/lib/admin-today-queue";
 import { AdminStatusBadge } from "@/components/admin-ui/admin-status-badge";
 import { EmptyState } from "@/components/admin-ui/empty-state";
 import { PageHeader } from "@/components/admin-ui/page-header";
@@ -52,7 +53,7 @@ export default async function AdminDashboard() {
   const messagingPromise = adminMessagingNavEnabled();
   const activityPromise = messagingPromise.then((messaging) => loadDashboardActivity(prisma, new Date(), messaging));
   const unverifiedPromise = loadUnverifiedCounts();
-  const [customers, vendors, stores, activeStores, pendingStores, products, activeProducts, orders, pendingOrders, completedOrders, cancelledOrders, subscriptions, recentOrders, recentStores, maintenanceOn] = await Promise.all([
+  const [customers, vendors, stores, activeStores, pendingStores, products, activeProducts, orders, pendingOrders, completedOrders, cancelledOrders, subscriptions, recentOrders, recentStores, maintenanceOn, draftProducts, storesWithoutEpointId] = await Promise.all([
     prisma.user.count({ where: { role: "CUSTOMER" } }),
     prisma.user.count({ where: { role: "VENDOR" } }),
     prisma.store.count(),
@@ -71,6 +72,9 @@ export default async function AdminDashboard() {
     prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" }, select: { id: true, status: true, total: true, createdAt: true, user: { select: { email: true } }, payments: { select: { status: true, storeOrderId: true }, orderBy: { createdAt: "desc" } }, storeOrders: { select: { id: true, status: true } } } }),
     prisma.store.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, name: true, status: true, city: { select: { name: true } } } }),
     getSetting<boolean>(SETTING_KEYS.maintenanceEnabled),
+    // ADMIN-TODAY-1: two queue rows (counts only, lib/admin-today-queue.ts).
+    countDraftProducts(prisma),
+    countStoresWithoutEpointId(prisma),
   ]);
   const stats = [
     ["Müştərilər", customers, "/admin/customers"],
@@ -90,7 +94,7 @@ export default async function AdminDashboard() {
   const statIcon = (href: string) => { const Icon = STAT_ICONS[href]; return Icon ? <Icon size={16} /> : undefined; };
   const seeAll = (href: string, label: string) => <Link href={href} className={`rounded text-sm font-semibold text-primary hover:underline ${focusRing}`}>{label} →</Link>;
   const [messagingEnabled, activity, unverified] = await Promise.all([messagingPromise, activityPromise, unverifiedPromise]);
-  const queue = attentionItems({ pendingApplications: activity.pendingApplications, storesInReview: pendingStores, pendingOrders, openSupport: activity.openSupport, openReports: activity.openReports, unverifiedAccounts: unverified.customers + unverified.vendors, ordersToday: activity.ordersToday, returnsWaiting: activity.returnsWaiting, supportInProgress: activity.supportInProgress, failedEmails: activity.failedEmails, lowStockProducts: activity.lowStockProducts, sellersWithoutStore: activity.sellersWithoutStore }, ADMIN_PENDING_ORDERS_HREF);
+  const queue = attentionItems({ pendingApplications: activity.pendingApplications, storesInReview: pendingStores, pendingOrders, openSupport: activity.openSupport, openReports: activity.openReports, unverifiedAccounts: unverified.customers + unverified.vendors, ordersToday: activity.ordersToday, returnsWaiting: activity.returnsWaiting, supportInProgress: activity.supportInProgress, failedEmails: activity.failedEmails, lowStockProducts: activity.lowStockProducts, sellersWithoutStore: activity.sellersWithoutStore, draftProducts, storesWithoutEpointId }, ADMIN_PENDING_ORDERS_HREF);
   return <AdminShell email={admin.email} messagingEnabled={messagingEnabled}>
     {maintenanceOn === true && <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-red-900">
       <p><b>Texniki iş rejimi açıqdır.</b> Müştəri və satıcı səhifələri və API-ləri 503 qaytarır; alış-veriş dayanıb. Admin paneli və ödəniş bildirişləri işləyir.</p>
@@ -105,9 +109,10 @@ export default async function AdminDashboard() {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {stats.map(([label, value, href]) => <StatCard key={label} label={label} value={value} href={href} icon={statIcon(href)} attention={ATTENTION_HREFS.has(href) && value > 0} />)}
     </div>
-    <div className={`mt-5 grid gap-5 ${queue.length ? "xl:grid-cols-3" : ""}`}>
-      <div className={queue.length ? "min-w-0 xl:col-span-2" : "min-w-0"}><AdminActivityChart days={activity.days} /></div>
-      {queue.length > 0 && <AdminAttentionQueue items={queue} />}
+    {/* ADMIN-TODAY-1: the queue card always shows; with nothing waiting it says T3 (before: hidden). */}
+    <div className="mt-5 grid gap-5 xl:grid-cols-3">
+      <div className="min-w-0 xl:col-span-2"><AdminActivityChart days={activity.days} /></div>
+      <AdminAttentionQueue items={queue} emptyText={ADMIN_TODAY_1_TEXT.queueEmpty} />
     </div>
     <AdminVerificationSummary counts={unverified} />
     <div className="mt-7 grid gap-5 xl:grid-cols-2">

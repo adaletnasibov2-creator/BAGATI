@@ -279,10 +279,27 @@ export async function validateAndNormalizeStoreImage(bytes: Uint8Array, declared
   return normalizeDetectedImage(bytes, detected, maxBytes);
 }
 
+/** The pixel limit of every store image (sharp `limitInputPixels` below). */
+export const STORE_IMAGE_MAX_PIXELS = 40_000_000;
+
+/**
+ * PRODUCT-ENTRY-P3 (G4d): after validateAndNormalizeStoreImage refused a file, tells whether the reason is the picture
+ * size (more than 40 megapixels, e.g. a 48 MP phone photo) so the route can say so. Reads the header only (no decode).
+ */
+export async function exceedsStoreImagePixelLimit(bytes: Uint8Array): Promise<boolean> {
+  try {
+    const sharp = (await import("sharp")).default;
+    const metadata = await sharp(bytes, { limitInputPixels: false }).metadata();
+    return Boolean(metadata.width && metadata.height && metadata.width * metadata.height > STORE_IMAGE_MAX_PIXELS);
+  } catch {
+    return false;
+  }
+}
+
 async function normalizeDetectedImage(bytes: Uint8Array, detected: StoreImageType, maxBytes: number): Promise<{ bytes: Uint8Array; contentType: StoreImageType } | null> {
   try {
     const sharp = (await import("sharp")).default;
-    const image = sharp(bytes, { failOn: "error", limitInputPixels: 40_000_000, animated: false });
+    const image = sharp(bytes, { failOn: "error", limitInputPixels: STORE_IMAGE_MAX_PIXELS, animated: false });
     const metadata = await image.metadata();
     if (metadata.format !== detected.split("/")[1].replace("jpeg", "jpeg") || !metadata.width || !metadata.height || metadata.pages && metadata.pages > 1) return null;
     let pipeline = image.rotate();

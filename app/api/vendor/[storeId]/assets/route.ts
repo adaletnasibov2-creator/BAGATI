@@ -3,7 +3,8 @@ import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/js
 import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readBoundedRequestBytes } from "@/lib/request-body";
-import { activeStoreAssetDriver, getOwnedStoreAssetKey, getStoreAssetDriverForUrl, getStoreAssetStorage, validateAndNormalizeStoreImage, withStorageSlot } from "@/lib/storage/store-assets";
+import { activeStoreAssetDriver, exceedsStoreImagePixelLimit, getOwnedStoreAssetKey, getStoreAssetDriverForUrl, getStoreAssetStorage, validateAndNormalizeStoreImage, withStorageSlot } from "@/lib/storage/store-assets";
+import { PRODUCT_ENTRY_P3_TEXT } from "@/lib/product-entry-p3";
 import { isStorefrontAssetReferenced } from "@/lib/storefront-branding-compat";
 
 export const runtime = "nodejs";
@@ -35,13 +36,15 @@ async function storeVendorAsset(request: NextRequest, storeId: string) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return NextResponse.json({ error: "Yalnız JPEG, PNG və WebP şəkilləri qəbul edilir" }, { status: 415 });
   const bytes = new Uint8Array(await file.arrayBuffer());
   const validated = await validateAndNormalizeStoreImage(bytes, file.type, MAX_IMAGE_BYTES);
-  if (!validated) return NextResponse.json({ error: "Fayl etibarlı JPEG, PNG və ya WebP şəkli deyil" }, { status: 415 });
+  // PRODUCT-ENTRY-P3 G4d: a picture over 40 megapixels gets its real reason (before: "not a valid image").
+  if (!validated) return NextResponse.json({ error: await exceedsStoreImagePixelLimit(bytes) ? PRODUCT_ENTRY_P3_TEXT.photoTooBig : "Fayl etibarlı JPEG, PNG və ya WebP şəkli deyil" }, { status: 415 });
   try {
     const asset = await getStoreAssetStorage().save(storeId, validated.bytes, validated.contentType);
     return NextResponse.json({ asset }, { status: 201 });
   } catch (error) {
+    // PRODUCT-ENTRY-P3 G4e replaces the technical S3 sentence sellers used to see.
     const message = error instanceof Error && (error.message.includes("STORAGE") || error.message.includes("PRODUCTION_STORAGE"))
-      ? "Şəkil yaddaşı sazlanmayıb. Davamlı S3 yaddaşı və server tərəfində etimadnamələr konfiqurasiya edilməlidir."
+      ? PRODUCT_ENTRY_P3_TEXT.storageFailed
       : "Şəkil yadda saxlanıla bilmədi";
     return NextResponse.json({ error: message }, { status: 503 });
   }

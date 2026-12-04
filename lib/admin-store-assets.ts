@@ -9,11 +9,13 @@ import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/js
 import { readBoundedRequestBytes } from "@/lib/request-body";
 import { rateLimitedResponse } from "@/lib/rate-limit-response";
 import {
+  exceedsStoreImagePixelLimit,
   getOwnedStoreAssetKey,
   getStoreAssetDriverForUrl,
   validateAndNormalizeStoreImage,
   type StoreAssetStorage,
 } from "@/lib/storage/store-assets";
+import { PRODUCT_ENTRY_P3_TEXT } from "@/lib/product-entry-p3";
 
 export const ADMIN_STORE_ASSET_UPLOAD_ACTION = "ADMIN_STORE_ASSET_UPLOAD";
 export const ADMIN_STORE_ASSET_DELETE_ACTION = "ADMIN_STORE_ASSET_DELETE";
@@ -88,14 +90,17 @@ async function storeAdminAsset(request: Request, storeId: string, adminId: strin
   if (!(file instanceof File)) return NextResponse.json({ error: "Yükləmək üçün şəkil seçin" }, { status: 400 });
   if (file.size < 1 || file.size > MAX_IMAGE_BYTES) return NextResponse.json({ error: "Şəkil 5 MB-dan böyük ola bilməz" }, { status: 413 });
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return NextResponse.json({ error: "Yalnız JPEG, PNG və WebP şəkilləri qəbul edilir" }, { status: 415 });
-  const validated = await validateAndNormalizeStoreImage(new Uint8Array(await file.arrayBuffer()), file.type, MAX_IMAGE_BYTES);
-  if (!validated) return NextResponse.json({ error: "Fayl etibarlı JPEG, PNG və ya WebP şəkli deyil" }, { status: 415 });
+  const fileBytes = new Uint8Array(await file.arrayBuffer());
+  const validated = await validateAndNormalizeStoreImage(fileBytes, file.type, MAX_IMAGE_BYTES);
+  // PRODUCT-ENTRY-P3 G4d: a picture over 40 megapixels gets its real reason (before: "not a valid image").
+  if (!validated) return NextResponse.json({ error: await exceedsStoreImagePixelLimit(fileBytes) ? PRODUCT_ENTRY_P3_TEXT.photoTooBig : "Fayl etibarlı JPEG, PNG və ya WebP şəkli deyil" }, { status: 415 });
   let asset: { key: string; url: string };
   try {
     asset = await deps.storage().save(storeId, validated.bytes, validated.contentType);
   } catch (error) {
+    // PRODUCT-ENTRY-P3 G4e replaces the storage-configuration sentence.
     const message = error instanceof Error && (error.message.includes("STORAGE") || error.message.includes("PRODUCTION_STORAGE"))
-      ? "Davamlı şəkil yaddaşı sazlanmayıb."
+      ? PRODUCT_ENTRY_P3_TEXT.storageFailed
       : "Şəkil yadda saxlanıla bilmədi.";
     return NextResponse.json({ error: message }, { status: 503 });
   }

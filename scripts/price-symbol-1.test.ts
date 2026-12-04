@@ -123,7 +123,9 @@ test("cart, checkout, card and order pages use the helper; PULSUZ rules unchange
 });
 
 test("seller input labels: (AZN) -> (₼) only where the product forms already say 'Qiymət (₼)'", () => {
-  assert.match(read("components/vendor-product-editor.tsx"), /Qiymət \(₼\)<input/, "existing label kind");
+  // PRODUCT-ENTRY-P3 G2: the label comes from lib/product-entry-p3.ts (the same "Qiymət (₼)").
+  assert.match(read("components/vendor-product-editor.tsx"), /\{P3\.price\}<input/, "existing label kind");
+  assert.match(read("lib/product-entry-p3.ts"), /price: "Qiymət \(₼\)",/);
   assert.match(read("components/vendor-campaign-manager.tsx"), /<option value="FIXED">Sabit məbləğ \(₼\)<\/option>/);
   assert.match(read("components/vendor-campaign-manager.tsx"), /"Endirim məbləği \(₼\)"/);
   assert.match(read("components/vendor-store-profile-editor.tsx"), /Pulsuz çatdırılma həddi \(₼\)<input[\s\S]*Həddən aşağı çatdırılma haqqı \(₼\)<input/);

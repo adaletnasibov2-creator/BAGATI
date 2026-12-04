@@ -138,7 +138,8 @@ test("(d) upload: no audit row possible -> the stored file is removed again; sto
   const broken = harness({ storage: () => ({ save: async () => { throw new Error("STORE_ASSET_STORAGE_NOT_CONFIGURED"); }, delete: async () => undefined }) });
   try {
     const response = await handleAdminStoreAssetUpload(await pngRequest(), "store-1", broken.deps);
-    assert.equal((await response.json() as { error: string }).error, "Davamlı şəkil yaddaşı sazlanmayıb.");
+    // PRODUCT-ENTRY-P3 G4e (owner-approved) replaced the storage-configuration sentence.
+    assert.equal((await response.json() as { error: string }).error, "Şəkil yadda saxlanmadı. Bir az sonra yenidən cəhd edin.");
     assert.equal(broken.audits.length, 0);
   } finally { broken.done(); }
 });

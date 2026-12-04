@@ -8,6 +8,7 @@
  */
 import { getProductPublicationBlockers } from "@/lib/admin-store-product-publishing";
 import { productLimitReachedMessage } from "@/lib/subscription-entitlements";
+import { parsePriceInput } from "@/lib/product-entry-p3";
 
 export const SELLER_PANEL_3_TEXT = {
   missingHeading: "Yayımlamaq üçün çatışmayanlar",
@@ -62,10 +63,12 @@ export type ProductFormState = {
   /** PRODUCT-ENTRY-P2 H4: the product photos in the uploader (publishing needs at least one). */
   images: string[];
   variantsEnabled: boolean;
-  variants: { name?: string; options?: unknown; isActive?: boolean; price?: number | null; discountPrice?: number | null; quantity?: number | null; reserved?: number }[];
+  /** price / discountPrice: a text when the typed price is not readable (PRODUCT-ENTRY-P3, refused with E7 on save). */
+  variants: { name?: string; options?: unknown; isActive?: boolean; price?: number | string | null; discountPrice?: number | string | null; quantity?: number | null; reserved?: number }[];
 };
 
-const amount = (value: string) => (value.trim() === "" ? null : Number(value));
+// PRODUCT-ENTRY-P3: the form price rules ("12,50" = 12.5; an unreadable text = NaN, so the price item stays listed).
+const amount = (value: string) => parsePriceInput(value);
 const wholeOrNaN = (value: unknown) => (value === null || value === undefined || value === "" ? Number.NaN : Number(value));
 
 /** The server's own blockers for this form state ([] = ready to publish as far as the product itself goes). */

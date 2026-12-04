@@ -14,7 +14,9 @@ import { type SectionContext } from "./shared";
 
 const STORE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-export async function renderStoreProductNew({ parts, shell }: SectionContext) {
+export async function renderStoreProductNew({ parts, sp, shell }: SectionContext) {
+  // PRODUCT-ENTRY-P3: "Surətini yarat" on the admin product page opens this page with ?copy=<product id>.
+  const copyFrom = typeof sp.copy === "string" && STORE_ID_PATTERN.test(sp.copy) ? sp.copy : null;
   const storeId = parts[1];
   if (!STORE_ID_PATTERN.test(storeId)) notFound();
   const [store, categories, brands] = await Promise.all([
@@ -31,7 +33,8 @@ export async function renderStoreProductNew({ parts, shell }: SectionContext) {
       categories={flattenCategoryTree(categories.map((category: Omit<CategoryRow, "isActive">) => ({ ...category, isActive: true })))}
       brands={brands}
       canSell={false}
-      admin={{ submitUrl: `/api/admin/stores/${id}/products`, assetsUrl: `/api/admin/stores/${id}/assets`, savedUrlPrefix: "/admin/products/" }}
+      copyFrom={copyFrom}
+      admin={{ submitUrl: `/api/admin/stores/${id}/products`, assetsUrl: `/api/admin/stores/${id}/assets`, savedUrlPrefix: "/admin/products/", copyUrlPrefix: "/api/admin/products/" }}
     />
   </>);
 }

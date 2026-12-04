@@ -60,8 +60,10 @@ test("VendorStickyActions: sticks to the bottom in normal flow, full main width,
 
 test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and Yayımla (same submit intents)", () => {
   const form = read("components/vendor-product-create-form.tsx");
-  // SELLER-PANEL-3: photos come first (mobile-first order); the same four sections.
-  assert.deepEqual(sectionTitles(form), ["Şəkillər", "Ümumi məlumat", "Qiymətləndirmə", "Anbar"]);
+  // SELLER-PANEL-3: photos come first (mobile-first order); the same four sections. PRODUCT-ENTRY-P3 G1: the price
+  // section title is the approved "Qiymət" (lib/product-entry-p3.ts), between the same neighbours.
+  assert.deepEqual(sectionTitles(form), ["Şəkillər", "Ümumi məlumat", "Anbar"]);
+  assert.ok(form.indexOf('title="Ümumi məlumat"') < form.indexOf("title={P3.priceSection}") && form.indexOf("title={P3.priceSection}") < form.indexOf('title="Anbar"'));
   assert.match(read("components/vendor-variant-editor.tsx"), /<VendorFormSection title="Məhsul seçimləri"/);
   const bar = form.slice(form.indexOf("<VendorStickyActions"), form.indexOf("</VendorStickyActions>"));
   assert.match(bar, /<button type="submit" name="intent" value="draft" disabled=\{busy\} onClick=\{\(\) => setPublish\(false\)\}[^>]*>\{busy && !publish \? "Saxlanılır…" : "Qaralama saxla"\}<\/button>/);
@@ -77,12 +79,14 @@ test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and
 
 test("Məhsulu redaktə et: the same sections; sticky bar keeps its own save and archive buttons", () => {
   const editor = read("components/vendor-product-editor.tsx");
-  // SELLER-PANEL-3: photos come first (mobile-first order); the same four sections.
-  assert.deepEqual(sectionTitles(editor), ["Şəkillər", "Ümumi məlumat", "Qiymətləndirmə", "Anbar"]);
+  // SELLER-PANEL-3: photos come first (mobile-first order); the same four sections (PRODUCT-ENTRY-P3 G1: "Qiymət").
+  assert.deepEqual(sectionTitles(editor), ["Şəkillər", "Ümumi məlumat", "Anbar"]);
+  assert.ok(editor.indexOf('title="Ümumi məlumat"') < editor.indexOf("title={P3.priceSection}") && editor.indexOf("title={P3.priceSection}") < editor.indexOf('title="Anbar"'));
   const bar = editor.slice(editor.indexOf("<VendorStickyActions"), editor.indexOf("</VendorStickyActions>"));
   assert.match(bar, /\{busy\?"Yadda saxlanılır…":"Dəyişiklikləri yadda saxla"\}/);
   assert.match(bar, /onClick=\{\(\)=>void archive\(\)\}[^>]*>Məhsulu arxivlə<\/button>/);
-  assert.match(editor, /fetch\(url, \{ method: "PATCH"/);
+  // PRODUCT-ENTRY-P3: sellers keep their URL; only admin mode saves to the admin route.
+  assert.match(editor, /fetch\(admin\?\.saveUrl \?\? url, \{ method: "PATCH"/);
   assert.match(editor, /<select name="status" defaultValue=\{product\.status\}/, "draft/publish stays the status select");
   assert.match(editor, /appearance="vendor"/);
 });
@@ -108,7 +112,8 @@ test("image uploader: a dropzone box (same input, limits and messages) and the �
   const uploader = read("components/vendor-image-uploader.tsx");
   assert.match(uploader, /<label data-vendor-dropzone="" className=\{`relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border-2 border-dashed/);
   assert.match(uploader, /<input type="file" accept="image\/jpeg,image\/png,image\/webp" multiple disabled=\{busy\} onChange=\{upload\} className="absolute inset-0 h-full w-full cursor-pointer opacity-0/);
-  assert.match(uploader, /if \(urls\.length \+ files\.length > 12\) \{ setMessage\("Bir variant üçün ən çox 12 şəkil əlavə etmək olar\."\); return; \}/);
+  // PRODUCT-ENTRY-P3 G4b: the product gallery says "Bir məhsula…"; a variant's colour photos keep the variant sentence.
+  assert.match(uploader, /if \(urls\.length \+ files\.length > 12\) \{ setMessage\(productPhotos \? PRODUCT_ENTRY_P3_TEXT\.photoLimit : "Bir variant üçün ən çox 12 şəkil əlavə etmək olar\."\); return; \}/);
   assert.match(uploader, /JPEG, PNG və ya WebP · hər fayl maksimum 5 MB · ən çox 12 şəkil/);
   assert.match(uploader, /\{index === 0 && <span className="absolute left-1\.5 top-1\.5"><Badge tone="primary" className="shadow-subtle">Əsas şəkil<\/Badge><\/span>\}/);
   for (const label of ["Şəkli sola çək", "Şəkli sağa çək", "Şəkli sil"]) assert.ok(uploader.includes(`aria-label="${label}"`), label);
@@ -140,7 +145,9 @@ test("CategoryPicker: admin and preview keep the exact old look; only appearance
   assert.doesNotMatch(legacy, /rounded-control|text-fg|bg-primary-subtle/);
   const vendor = renderToStaticMarkup(h(CategoryPicker, { categories, name: true, appearance: "vendor" }));
   assert.match(vendor, /rounded-control border px-3 py-2/);
-  for (const path of ["components/admin-product-edit-form.tsx", "app/storefront-preview/categories/page.tsx"]) assert.doesNotMatch(read(path), /appearance=/, path);
+  // PRODUCT-ENTRY-P3: the older admin edit form was removed; the admin product page now uses the seller editor (vendor
+  // look, like the admin create form since ADMIN-PRODUCTS-3). The storefront preview keeps the old look.
+  for (const path of ["app/storefront-preview/categories/page.tsx"]) assert.doesNotMatch(read(path), /appearance=/, path);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -127,15 +127,18 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
     assert.match(source, /<VendorPublishChecklist blockers=\{blockers\} serverBlockers=\{serverBlockers\}\/>/);
     assert.match(source, /<VendorPlanMeter storeId=\{storeId\}\/>/);
     assert.match(source, /useUnsavedGuard\(dirty\);/);
-    assert.match(source, /coverAction onChange=/);
+    // PRODUCT-ENTRY-P3: productPhotos = the G4b 12-photo text for the product gallery.
+    assert.match(source, /coverAction productPhotos onChange=/);
     for (const field of ["name", "sku", "brand", "category", "price", "stock"]) assert.match(source, new RegExp(`inlineError\\("${field}"\\)`), `${path}: ${field}`);
   }
   const create = read("components/vendor-product-create-form.tsx");
   // ADMIN-PRODUCTS-3: sellers keep this URL; only the admin form (prop `admin`) posts elsewhere.
   assert.match(create, /fetch\(admin\?\.submitUrl \?\? `\/api\/vendor\/\$\{storeId\}\/products`, \{ method: "POST"/);
-  assert.match(create, /fetch\(`\/api\/vendor\/\$\{encodeURIComponent\(storeId\)\}\/products\/\$\{encodeURIComponent\(copyFrom\)\}`\)/, "duplicate reads the seller's own product API");
+  // PRODUCT-ENTRY-P3: sellers keep their own product API; only admin mode (copyUrlPrefix) reads the admin one.
+  assert.match(create, /fetch\(copyUrlPrefix \? `\$\{copyUrlPrefix\}\$\{encodeURIComponent\(copyFrom\)\}` : `\/api\/vendor\/\$\{encodeURIComponent\(storeId\)\}\/products\/\$\{encodeURIComponent\(copyFrom\)\}`\)/, "duplicate reads the seller's own product API");
   const editor = read("components/vendor-product-editor.tsx");
-  assert.match(editor, /href=\{`\/vendor\/\$\{storeId\}\/products\/new\?copy=\$\{encodeURIComponent\(product\.id\)\}`\}/);
+  assert.match(editor, /const duplicateHref = admin\?\.duplicateHref \?\? `\/vendor\/\$\{storeId\}\/products\/new\?copy=\$\{encodeURIComponent\(product\.id\)\}`;/);
+  assert.match(editor, /<ButtonLink href=\{duplicateHref\} variant="secondary" size="sm">\{SELLER_PANEL_3_TEXT\.duplicate\}<\/ButtonLink>/);
   assert.match(read("app/vendor/[storeId]/products/new/page.tsx"), /const copyFrom=typeof copy==="string"&&\/\^\[A-Za-z0-9_-\]\{1,64\}\$\/\.test\(copy\)\?copy:null;/);
   // "Əsas şəkil et" only in the product forms; the store-profile uploader is unchanged.
   assert.doesNotMatch(read("components/vendor-store-profile-editor.tsx"), /coverAction/);

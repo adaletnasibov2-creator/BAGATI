@@ -37,7 +37,8 @@ export function readCellMark(value: unknown): CellMark | null {
 
 /** The reserved row key with the cell positions (like the wizard's "__bagati_import_image_urls" column). */
 export const ROW_CELLS_KEY = "__bagati_cells";
-export type RowCells = { row: number; columns: Record<string, string> };
+/** `hidden` (PRODUCT-ENTRY-P2): the row is hidden in Excel -> refused with the approved hidden-row text. */
+export type RowCells = { row: number; columns: Record<string, string>; hidden?: true };
 
 const FIELD_KEYS = ["name", "sku", "description", "price", "discountPrice", "category", "brand", "quantity", "lowStockThreshold", "images"];
 
@@ -51,13 +52,13 @@ export function decodeRowCells(value: unknown): RowCells | null {
   let data: unknown;
   try { data = JSON.parse(value); } catch { return null; }
   if (!data || typeof data !== "object") return null;
-  const { row, columns } = data as { row?: unknown; columns?: unknown };
+  const { row, columns, hidden } = data as { row?: unknown; columns?: unknown; hidden?: unknown };
   if (!Number.isInteger(row) || (row as number) < 1 || (row as number) > 1_048_576 || !columns || typeof columns !== "object" || Array.isArray(columns)) return null;
   const clean: Record<string, string> = {};
   for (const [field, letter] of Object.entries(columns as Record<string, unknown>)) {
     if (FIELD_KEYS.includes(field) && typeof letter === "string" && /^[A-Z]{1,3}$/.test(letter)) clean[field] = letter;
   }
-  return { row: row as number, columns: clean };
+  return { row: row as number, columns: clean, ...(hidden === true ? { hidden: true as const } : {}) };
 }
 
 const DATE_FIELDS = new Set(["price", "discountPrice", "quantity", "lowStockThreshold", "sku"]);
@@ -83,7 +84,7 @@ export function prepareImportRows(rows: readonly Record<string, string>[], cells
       if (NUMBER_FIELDS.has(field) && value.trim() && cells.numeric[index]?.includes(header)) copy[header] = markNumber(value.trim());
     }
     const rowNumber = cells.rowNumbers[index];
-    if (Number.isInteger(rowNumber)) copy[ROW_CELLS_KEY] = encodeRowCells({ row: rowNumber, columns });
+    if (Number.isInteger(rowNumber)) copy[ROW_CELLS_KEY] = encodeRowCells({ row: rowNumber, columns, ...(cells.hidden?.[index] ? { hidden: true as const } : {}) });
     return copy;
   });
 }

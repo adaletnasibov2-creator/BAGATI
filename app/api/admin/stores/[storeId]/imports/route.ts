@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { categoriesWithOtherLast } from "@/lib/category-order";
-import { checkImportRows } from "@/lib/product-import";
+import { checkImportRows, importUpdateData } from "@/lib/product-import";
 import { ADMIN_IMPORT_IMAGE_ERROR, isAdminImportImageUrl } from "@/lib/catalog-import-values";
 import { prisma } from "@/lib/prisma";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const [categoryRows, brands, existing] = await Promise.all([
     prisma.category.findMany({ where: { isActive: true, OR: [{ parentId: null }, { parent: { is: { isActive: true } } }] }, select: { id: true, name: true, slug: true, parentId: true } }),
     prisma.brand.findMany({ select: { id: true, name: true } }),
-    prisma.product.findMany({ where: { storeId }, select: { id: true, sku: true, name: true } }),
+    prisma.product.findMany({ where: { storeId }, select: { id: true, sku: true, name: true, discountPrice: true } }),
   ]);
   const categories = categoriesWithOtherLast(categoryRows);
   const importCheckInput = {
@@ -120,24 +120,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       for (const row of validRows) {
         const value = row.product;
         if (row.action === "update" && row.existingId) {
+          // PRODUCT-ENTRY-P2 H3: only filled cells change a value (importUpdateData); empty cells keep it.
           const changed = await tx.product.updateMany({
             where: { id: row.existingId, storeId },
-            data: {
-              name: value.name,
-              description: value.description,
-              price: new Prisma.Decimal(value.price),
-              discountPrice: value.discountPrice === null ? null : new Prisma.Decimal(value.discountPrice),
-              categoryId: value.categoryId,
-              brandId: value.brandId,
-              ...(value.images.length ? { images: value.images } : {}),
-            },
+            data: importUpdateData(value),
           });
           if (changed.count !== 1) throw new Error("PRODUCT_SCOPE_CHANGED");
           const inventory = await tx.inventory.findFirst({ where: { productId: row.existingId, variantId: null } });
+          if (typeof value.quantity !== "number" && value.lowStockThreshold !== null && inventory && inventory.lowStockThreshold !== value.lowStockThreshold) {
+            // H3: only the low-stock level was filled.
+            await tx.inventory.update({ where: { id: inventory.id }, data: { lowStockThreshold: value.lowStockThreshold } });
+          }
           if (typeof value.quantity === "number" && inventory) {
             const changedInventory = await tx.inventory.updateMany({
               where: { id: inventory.id, quantity: inventory.quantity, reserved: { lte: value.quantity } },
-              data: { quantity: value.quantity, lowStockThreshold: value.lowStockThreshold },
+              data: { quantity: value.quantity, lowStockThreshold: value.lowStockThreshold ?? inventory.lowStockThreshold },
             });
             if (changedInventory.count !== 1) throw new Error("STOCK_RESERVED_OR_CHANGED");
             if (inventory.quantity !== value.quantity) {
@@ -153,7 +150,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
               });
             }
           } else if (typeof value.quantity === "number") {
-            const createdInventory = await tx.inventory.create({ data: { productId: row.existingId, quantity: value.quantity, lowStockThreshold: value.lowStockThreshold } });
+            const createdInventory = await tx.inventory.create({ data: { productId: row.existingId, quantity: value.quantity, lowStockThreshold: value.lowStockThreshold ?? 5 } });
             if (value.quantity > 0) {
               await tx.inventoryAdjustment.create({
                 data: { inventoryId: createdInventory.id, actorUserId: admin.id, delta: value.quantity, previousQuantity: 0, newQuantity: value.quantity, reason: "Admin idxalı ilə ilkin stok" },
@@ -192,7 +189,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           data: {
             productId: product.id,
             quantity: value.variants.length ? 0 : (value.quantity ?? 0),
-            lowStockThreshold: value.lowStockThreshold,
+            lowStockThreshold: value.lowStockThreshold ?? 5,
           },
         });
         const createdQuantity = value.quantity ?? 0;

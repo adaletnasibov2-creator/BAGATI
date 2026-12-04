@@ -163,7 +163,7 @@ export async function persistCatalogImportChunk(input: {
       productId,
       variantId: null,
       quantity,
-      lowStockThreshold: row.product.lowStockThreshold,
+      lowStockThreshold: row.product.lowStockThreshold ?? 5,
     });
     if (quantity > 0) adjustmentRows.push({
       id: crypto.randomUUID(),
@@ -228,14 +228,16 @@ export async function persistCatalogImportChunk(input: {
         ${product.images.length > 0}::boolean
       )`;
     });
+    // PRODUCT-ENTRY-P2 H3: NULL from the file = an empty cell = keep the current value (COALESCE); only a filled cell
+    // changes description, discount, brand or category. Name and price are required by the row check.
     const updated = await input.tx.$executeRaw(Prisma.sql`
       UPDATE "Product" AS product
       SET "name" = incoming.name,
-          "description" = incoming.description,
+          "description" = COALESCE(incoming.description, product."description"),
           "price" = incoming.price,
-          "discountPrice" = incoming."discountPrice",
-          "categoryId" = incoming."categoryId",
-          "brandId" = incoming."brandId",
+          "discountPrice" = COALESCE(incoming."discountPrice", product."discountPrice"),
+          "categoryId" = COALESCE(incoming."categoryId", product."categoryId"),
+          "brandId" = COALESCE(incoming."brandId", product."brandId"),
           "images" = CASE WHEN incoming."replaceImages" THEN incoming.images ELSE product."images" END,
           "updatedAt" = CURRENT_TIMESTAMP
       FROM (VALUES ${Prisma.join(updateValues)}) AS incoming(
@@ -253,19 +255,21 @@ export async function persistCatalogImportChunk(input: {
     })
     : [];
   const inventoryByProduct = new Map(existingInventory.map((inventory) => [inventory.productId, inventory]));
+  // PRODUCT-ENTRY-P2 H3: an empty stock or low-stock cell (null) keeps the current value; either one alone can change.
   const quantityUpdates = updateRows.flatMap((row) => {
     const inventory = inventoryByProduct.get(row.existingId!);
-    const quantity = row.product.quantity;
-    if (!inventory || quantity === null) return [];
+    if (!inventory || (row.product.quantity === null && row.product.lowStockThreshold === null)) return [];
+    const quantity = row.product.quantity ?? inventory.quantity;
+    const lowStockThreshold = row.product.lowStockThreshold ?? inventory.lowStockThreshold;
     if (quantity < inventory.reserved) throw new Error("IMPORT_STOCK_BELOW_RESERVED");
-    if (quantity === inventory.quantity && row.product.lowStockThreshold === inventory.lowStockThreshold) return [];
-    return [{ row, inventory, quantity, delta: quantity - inventory.quantity }];
+    if (quantity === inventory.quantity && lowStockThreshold === inventory.lowStockThreshold) return [];
+    return [{ inventory, quantity, lowStockThreshold, delta: quantity - inventory.quantity }];
   });
   if (quantityUpdates.length) {
-    const updateValues = quantityUpdates.map(({ inventory, quantity, row }) => Prisma.sql`(
+    const updateValues = quantityUpdates.map(({ inventory, quantity, lowStockThreshold }) => Prisma.sql`(
       ${inventory.id}::text,
       ${quantity}::integer,
-      ${row.product.lowStockThreshold}::integer
+      ${lowStockThreshold}::integer
     )`);
     const updated = await input.tx.$executeRaw(Prisma.sql`
       UPDATE "Inventory" AS inventory

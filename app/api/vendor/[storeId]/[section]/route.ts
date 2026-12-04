@@ -17,7 +17,7 @@ import { allowedShipmentTransitions, shipmentChangeAllowedForOrder, shipmentTime
 import { countProductsWithLowStock } from "@/lib/vendor-inventory";
 import { activeVariantLimitWhere, assertFeature, EntitlementError, entitlementErrorResponse, getStoreEntitlements } from "@/lib/subscription-entitlements";
 import { enqueueEmail } from "@/lib/email-outbox";
-import { checkImportRows, ImportInventoryReservationError, isSafeImportImageUrl, parseImportVariants } from "@/lib/product-import";
+import { checkImportRows, ImportInventoryReservationError, importUpdateData, isSafeImportImageUrl, parseImportVariants } from "@/lib/product-import";
 import { SELLER_IMPORT_IMAGE_ERROR } from "@/lib/catalog-import-values";
 import { CatalogSkuConflictError, findExistingProductSkuMatches, findExistingVariantSkuKeys, isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
@@ -201,7 +201,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
    const {action,mode,sourceName,mapping,rows}=parsed.data;
    const effectiveRows:Record<string,unknown>[]=rows;const effectiveMapping=mapping;
    if(!effectiveMapping.name||!effectiveMapping.price||!effectiveMapping.category)return NextResponse.json({error:"Məhsul adı, qiymət və kateqoriya sütunlarını uyğunlaşdırın"},{status:422});
-    const [categoryRows,brands,existing]=await Promise.all([db.category.findMany({where:{isActive:true,OR:[{parentId:null},{parent:{is:{isActive:true}}}]},select:{id:true,name:true,slug:true,parentId:true}}),db.brand.findMany({select:{id:true,name:true}}),db.product.findMany({where:{storeId},select:{id:true,sku:true,name:true,inventory:{where:{variantId:null},select:{quantity:true,reserved:true},take:1}}})]);
+    const [categoryRows,brands,existing]=await Promise.all([db.category.findMany({where:{isActive:true,OR:[{parentId:null},{parent:{is:{isActive:true}}}]},select:{id:true,name:true,slug:true,parentId:true}}),db.brand.findMany({select:{id:true,name:true}}),db.product.findMany({where:{storeId},select:{id:true,sku:true,name:true,discountPrice:true,inventory:{where:{variantId:null},select:{quantity:true,reserved:true},take:1}}})]);
    const categories=categoriesWithOtherLast(categoryRows as {id:string;name:string;slug:string}[]);
     const variantSkuValues=effectiveMapping.variants?effectiveRows.flatMap((row)=>parseImportVariants(String(row[effectiveMapping.variants]??"")).variants.flatMap((variant)=>variant.sku?[variant.sku]:[])):[];
     const existingVariantSkuKeys=await findExistingVariantSkuKeys(db,variantSkuValues);
@@ -228,9 +228,11 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
       for(const row of validRows){if(row.action==="update"&&row.existingId){const inv=inventoryByProduct.get(row.existingId);if(inv&&typeof row.product.quantity==="number"&&row.product.quantity<inv.reserved)throw new ImportInventoryReservationError();}}
      for(const row of validRows){const value=row.product;
       if(row.action==="update"&&row.existingId){
-       await tx.product.updateMany({where:{id:row.existingId,storeId},data:{name:value.name,description:value.description,price:new Prisma.Decimal(value.price),discountPrice:value.discountPrice===null?null:new Prisma.Decimal(value.discountPrice),categoryId:value.categoryId,brandId:value.brandId,...(value.images.length?{images:value.images}:{})}});
+       // PRODUCT-ENTRY-P2 H3: only filled cells change a value; empty cells keep it.
+       await tx.product.updateMany({where:{id:row.existingId,storeId},data:importUpdateData(value)});
         const inv=inventoryByProduct.get(row.existingId);
-       if(inv&&typeof value.quantity==="number"){const delta=value.quantity-inv.quantity;if(delta!==0){await tx.inventory.update({where:{id:inv.id},data:{quantity:value.quantity,lowStockThreshold:value.lowStockThreshold}});await tx.inventoryAdjustment.create({data:{inventoryId:inv.id,actorUserId:access.user.id,delta,previousQuantity:inv.quantity,newQuantity:value.quantity,reason:"Toplu idxalla stok yeniləndi"}});}}
+       if(inv&&value.lowStockThreshold!==null&&value.lowStockThreshold!==inv.lowStockThreshold&&(typeof value.quantity!=="number"||value.quantity===inv.quantity))await tx.inventory.update({where:{id:inv.id},data:{lowStockThreshold:value.lowStockThreshold}});
+       if(inv&&typeof value.quantity==="number"){const delta=value.quantity-inv.quantity;if(delta!==0){await tx.inventory.update({where:{id:inv.id},data:{quantity:value.quantity,lowStockThreshold:value.lowStockThreshold??inv.lowStockThreshold}});await tx.inventoryAdjustment.create({data:{inventoryId:inv.id,actorUserId:access.user.id,delta,previousQuantity:inv.quantity,newQuantity:value.quantity,reason:"Toplu idxalla stok yeniləndi"}});}}
        updated++;
       } else {
        if(value.sku&&(await findExistingProductSkuMatches(tx,storeId,[value.sku])).length)throw new CatalogSkuConflictError("PRODUCT");
@@ -239,7 +241,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
        const productId=crypto.randomUUID();
        const product=await tx.product.create({data:{id:productId,storeId,name:value.name,slug:`${slugify(value.name)}-${productId.slice(0,8)}`,description:value.description,price:new Prisma.Decimal(value.price),discountPrice:value.discountPrice===null?null:new Prisma.Decimal(value.discountPrice),sku:value.sku||generateProductCode(productId),categoryId:value.categoryId,brandId:value.brandId,images:value.images,status:"DRAFT"}});
        const createdQuantity=value.quantity??0;
-       const inv=await tx.inventory.create({data:{productId:product.id,quantity:createdQuantity,lowStockThreshold:value.lowStockThreshold}});
+       const inv=await tx.inventory.create({data:{productId:product.id,quantity:createdQuantity,lowStockThreshold:value.lowStockThreshold??5}});
        if(createdQuantity>0)await tx.inventoryAdjustment.create({data:{inventoryId:inv.id,actorUserId:access.user.id,delta:createdQuantity,previousQuantity:0,newQuantity:createdQuantity,reason:"Toplu idxalla ilkin stok yaradıldı"}});
        if(value.variants.length)for(const variant of value.variants){const v=await tx.productVariant.create({data:{productId:product.id,name:variant.name,options:variant.options as Prisma.InputJsonValue,sku:variant.sku||null,price:variant.price==null?null:new Prisma.Decimal(variant.price),discountPrice:variant.discountPrice==null?null:new Prisma.Decimal(variant.discountPrice),images:variant.images??[]}});await tx.inventory.create({data:{productId:product.id,variantId:v.id,quantity:variant.quantity??0,lowStockThreshold:variant.lowStockThreshold??5}});}
        created++;

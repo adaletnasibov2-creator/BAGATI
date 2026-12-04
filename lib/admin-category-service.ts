@@ -39,6 +39,8 @@ export const createCategorySchema = z.object({
   iconKey: optionalText,
   imageUrl: optionalText,
   isActive: z.boolean().optional(),
+  /** SIZE-1 S2: "Ölçü tələb olunur" (Z1); a subcategory also needs a size when its parent is ticked. */
+  requiresSize: z.boolean().optional(),
 }).strict();
 
 export const updateCategorySchema = z.object({
@@ -48,6 +50,7 @@ export const updateCategorySchema = z.object({
   iconKey: optionalText,
   imageUrl: optionalText,
   isActive: z.boolean().optional(),
+  requiresSize: z.boolean().optional(),
 }).strict();
 
 export const moveProductsSchema = z.object({
@@ -122,9 +125,10 @@ export async function createCategory(db: Db, actorId: string, raw: unknown) {
       }
       const siblings = await siblingRows(tx, parentId);
       const created = await tx.category.create({
-        data: { name: input.name, slug, parentId, iconKey, imageUrl, isActive: input.isActive ?? true, sortOrder: nextSortOrder(siblings) },
+        data: { name: input.name, slug, parentId, iconKey, imageUrl, isActive: input.isActive ?? true, sortOrder: nextSortOrder(siblings), ...(input.requiresSize ? { requiresSize: true } : {}) },
       });
-      await audit(tx, actorId, "CATEGORY_CREATE", created.id, { name: created.name, slug: created.slug, parentId, iconKey, imageUrl, sortOrder: created.sortOrder });
+      // SIZE-1 S2: the tick is recorded only when set, so the audit row of an ordinary create is unchanged.
+      await audit(tx, actorId, "CATEGORY_CREATE", created.id, { name: created.name, slug: created.slug, parentId, iconKey, imageUrl, sortOrder: created.sortOrder, ...(created.requiresSize ? { requiresSize: true } : {}) });
       return created;
     });
   } catch (error) {
@@ -152,6 +156,8 @@ export async function updateCategory(db: Db, actorId: string, id: string, raw: u
       if (iconKey !== undefined && iconKey !== current.iconKey) data.iconKey = iconKey;
       if (imageUrl !== undefined && imageUrl !== current.imageUrl) data.imageUrl = imageUrl;
       if (input.isActive !== undefined && input.isActive !== current.isActive) data.isActive = input.isActive;
+      // SIZE-1 S2: audited as CATEGORY_UPDATE with before/after, like every other field of this edit.
+      if (input.requiresSize !== undefined && input.requiresSize !== current.requiresSize) data.requiresSize = input.requiresSize;
       if (input.parentId !== undefined && input.parentId !== current.parentId) {
         const parentId = input.parentId;
         if (parentId) await tx.$queryRaw`SELECT "id" FROM "Category" WHERE "id" = ${parentId} FOR SHARE`;

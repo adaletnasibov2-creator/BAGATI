@@ -14,7 +14,7 @@ import type { SectionContext } from "./shared";
 export async function renderCategories({ q, shell }: SectionContext) {
   const [rows, visible, showEmptySetting] = await Promise.all([
     prisma.category.findMany({
-      select: { id: true, name: true, slug: true, parentId: true, isActive: true, sortOrder: true, iconKey: true, imageUrl: true, _count: { select: { products: true, children: true } } },
+      select: { id: true, name: true, slug: true, parentId: true, isActive: true, sortOrder: true, iconKey: true, imageUrl: true, requiresSize: true, _count: { select: { products: true, children: true } } },
     }),
     countVisibleProductsByCategory(prisma),
     getSetting<boolean>(SETTING_KEYS.catalogShowEmptyCategories),

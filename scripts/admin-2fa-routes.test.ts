@@ -145,7 +145,8 @@ test("admin sessions last 12 hours with a 2-hour idle timeout; other roles keep 
   assert.equal(shouldWriteLastSeen(new Date(now.getTime() - 5 * 60_000), now), true);
   const auth = read("lib/auth.ts");
   assert.match(auth, /const ttlSeconds = sessionTtlSeconds\(role\);/);
-  assert.match(auth, /return sessionCookie\(token, ttlSeconds, await requestCookieSecure\(\)\);/);
+  // DEVICES-1: the same cookie, kept in a variable so its device cookie can be paired with it.
+  assert.match(auth, /const secure = await requestCookieSecure\(\);\r?\n\s+const session = sessionCookie\(token, ttlSeconds, secure\);/);
   assert.match(auth, /isSessionIdleExpired\(/);
   assert.match(auth, /adminMayUseSession\(\{ required: isAdmin2faRequired\(\), enrolled: Boolean\(user\.adminTwoFactor\?\.enrolledAt\) \}\)/);
 });

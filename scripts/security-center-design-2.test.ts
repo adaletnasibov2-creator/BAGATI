@@ -40,6 +40,7 @@ const PAGES = {
   logins: "app/admin/security-center/logins/page.tsx",
   events: "app/admin/security-center/events/page.tsx",
   audit: "app/admin/security-center/audit/page.tsx",
+  devices: "app/admin/security-center/devices/page.tsx",
 } as const;
 
 // ================================================================= verdict reasons
@@ -203,6 +204,8 @@ test("tabs: five sections with existing titles where they exist, each page admin
     ["logins", "/admin/security-center/logins", "Girişlər"],
     ["events", "/admin/security-center/events", "Hadisələr"],
     ["audit", "/admin/security-center/audit", "Audit"],
+    // DEVICES-1 (owner-approved D1).
+    ["devices", "/admin/security-center/devices", "Cihazlar"],
   ]);
   const ui = read("components/security-center-ui.tsx");
   assert.match(ui, /aria-current=\{active === tab\.id \? "page" : undefined\}/);

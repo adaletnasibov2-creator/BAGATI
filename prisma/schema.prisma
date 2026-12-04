@@ -174,6 +174,7 @@ model User {
   updatedAt                     DateTime                        @updatedAt
   emailVerification             EmailVerification?
   authSessions                  AuthSession[]
+  deviceBlocks                  DeviceBlock[]
   googleAccount                 GoogleAccount?
   googleLinkTransactions        GoogleLinkTransaction[]
   passwordResetTokens           PasswordResetToken[]
@@ -253,16 +254,38 @@ model AuthSession {
   expiresAt  DateTime
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
-  /// Admin sessions only: last request (written at most every 5 minutes), used for the idle timeout and the session list.
+  /// Last request (written at most every 5 minutes): admin idle timeout and the session / device lists. Every role
+  /// since DEVICES-1 (before: admin only).
   lastSeenAt DateTime?
-  /// Admin sessions only: masked client IP (e.g. 203.0.*.*), never the full address. Null when no trusted IP is available.
+  /// Masked client IP (e.g. 203.0.*.*), never the full address. Null when no trusted IP is available. Every role since DEVICES-1.
   ipMasked   String?   @db.VarChar(64)
-  /// Admin sessions only: short browser summary (e.g. "Chrome 140 · Windows"), never the full User-Agent header.
+  /// Short browser summary (e.g. "Chrome 140 · Windows"), never the full User-Agent header. Every role since DEVICES-1.
   userAgent  String?   @db.VarChar(120)
+  /// DEVICES-1: SHA-256 (hex) of the browser's random `bagati_device` cookie; never the cookie itself. Null for sessions
+  /// created before DEVICES-1 (shown as "Naməlum cihaz": they can be closed, not blocked).
+  deviceHash String?   @db.VarChar(64)
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
   @@index([expiresAt])
+  @@index([userId, deviceHash])
+}
+
+/// DEVICES-1: a browser (device cookie hash) that may not log in to this account. One row per (account, device): block
+/// and unblock update it; the audit log keeps the history. Only seller / customer accounts are blocked.
+model DeviceBlock {
+  id            String    @id @default(cuid())
+  userId        String
+  deviceHash    String    @db.VarChar(64)
+  /// Browser · system at block time (lib/session-policy.ts summarizeUserAgent), for the device list.
+  label         String?   @db.VarChar(120)
+  blockedAt     DateTime  @default(now())
+  blockedById   String?
+  unblockedAt   DateTime?
+  unblockedById String?
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceHash])
 }
 
 model PasswordResetToken {

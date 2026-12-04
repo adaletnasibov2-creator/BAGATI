@@ -5,7 +5,11 @@ import { GoogleOAuthButton } from "@/components/google-oauth-button";
 import { GoogleUnlinkButton } from "@/components/google-unlink-button";
 import { PasswordChangeForm } from "@/components/password-change-form";
 import VendorLogoutButton from "@/components/vendor-logout-button";
-import { currentUser } from "@/lib/auth";
+import { currentSessionId, currentUser } from "@/lib/auth";
+import { SellerDevices, type SellerDeviceRow } from "@/components/seller-devices";
+import { loadDevices } from "@/lib/user-devices";
+import { formatBakuDateTime } from "@/lib/admin-audit-log";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { vendorAreaRedirectPath } from "@/lib/vendor-area";
 import { prisma } from "@/lib/prisma";
 import { VendorTheme } from "@/components/vendor-theme";
@@ -21,6 +25,12 @@ export default async function VendorSecurityPage({ searchParams }: { searchParam
     prisma.googleAccount.findUnique({ where: { userId: user.id }, select: { id: true } }),
     prisma.user.findUnique({ where: { id: user.id }, select: { passwordAuthEnabled: true } }),
   ]);
+  // DEVICES-1: own devices; dates as Baku-time labels, masked IP only, never the device hash.
+  const devices = await loadDevices(prisma as never, user.id, new Date(), await currentSessionId());
+  const deviceRows: SellerDeviceRow[] = devices.map((device) => ({
+    key: device.key, sessionId: device.sessionId, label: device.label, ipMasked: device.ipMasked,
+    firstLogin: formatBakuDateTime(device.firstLogin), lastActive: formatBakuDateTime(device.lastActive), state: device.state, current: device.current,
+  }));
   return (
     <VendorTheme><main className="min-h-screen bg-surface-page text-fg-body">
       <header className="border-b border-line bg-white">
@@ -48,6 +58,11 @@ export default async function VendorSecurityPage({ searchParams }: { searchParam
           <p className="mt-6 border-t border-line pt-5 text-sm text-fg-secondary">
             Google hesabını bağlamaq üçün daxil olduğunuz BAGATI hesabı ilə eyni, Google tərəfindən təsdiqlənmiş e-poçt istifadə olunur.
           </p>
+        </div>
+        {/* DEVICES-1: the seller's own devices (close others only). */}
+        <div className="mt-6 rounded-card border border-line bg-white p-6">
+          <h2 className="font-semibold">{DEVICES_1_TEXT.sellerTitle}</h2>
+          <div className="mt-3"><SellerDevices devices={deviceRows} /></div>
         </div>
       </section>
     </main></VendorTheme>

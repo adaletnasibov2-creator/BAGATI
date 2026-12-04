@@ -3,6 +3,7 @@
  * Unknown codes are shown as they are (never hidden). Pure; unit-tested.
  */
 import { adminStatusLabel, type AdminStatusKind } from "@/lib/admin-labels";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // Admin sign-in and account security
@@ -17,6 +18,12 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ADMIN_SESSIONS_REVOKED: "Digər sessiyalar bağlandı",
   PASSWORD_CHANGE: "Şifrə dəyişdirildi",
   PASSWORD_RESET: "Şifrə bərpa edildi",
+  // DEVICES-1 (owner-approved D20-D24, lib/devices-text.ts)
+  USER_DEVICE_CLOSED: DEVICES_1_TEXT.auditAdminClosed,
+  USER_DEVICES_CLOSED: DEVICES_1_TEXT.auditAdminClosedAll,
+  USER_DEVICE_BLOCKED: DEVICES_1_TEXT.auditBlocked,
+  USER_DEVICE_UNBLOCKED: DEVICES_1_TEXT.auditUnblocked,
+  SELLER_DEVICE_CLOSED: DEVICES_1_TEXT.auditSellerClosed,
   // Security center
   SECURITY_FULL_IP_VIEW: "Tam IP ünvanlarına baxıldı",
   SECURITY_INCIDENT_ASSIGN: "İnsident təyin edildi",
@@ -147,4 +154,6 @@ export const SECURITY_AUDIT_ACTIONS = [
   "AUDIT_EXPORT", "ADMIN_VENDOR_CREATE",
   // ADMIN-3-EXPORTS-1: admin CSV exports (lists, products, sales report) in the security summary (label exists).
   "ADMIN_LIST_EXPORT",
+  // DEVICES-1: admin device actions on seller / customer accounts.
+  "USER_DEVICE_CLOSED", "USER_DEVICES_CLOSED", "USER_DEVICE_BLOCKED", "USER_DEVICE_UNBLOCKED",
 ] as const;

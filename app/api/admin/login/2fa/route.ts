@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { csrfRejection } from "@/lib/csrf";
-import { createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { readJsonBodyLimited } from "@/lib/request-json";
 import { expiredChallengeCookie, readChallenge, verifySecondFactor } from "@/lib/admin-2fa";
 import { withSecurityTelemetry } from "@/lib/security-monitoring/runtime";
@@ -46,6 +46,7 @@ async function handlePOST(request: NextRequest) {
   const response = NextResponse.json({ ok: true, method: result.method, ...(result.method === "recovery" ? { remainingRecoveryCodes: result.remainingRecoveryCodes } : {}) }, { headers });
   const session = await createSession(admin.id);
   response.cookies.set(session);
+  attachDeviceCookie(response, session); // DEVICES-1
   response.cookies.set(await expiredChallengeCookie());
   auditAdminLogin(request, admin.id, session.value, "2fa"); // SECURITY-PAGE-1: background, never blocks the login
   return response;

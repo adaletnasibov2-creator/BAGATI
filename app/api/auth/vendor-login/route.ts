@@ -3,7 +3,8 @@ import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/js
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { findUserByLoginEmail } from "@/lib/login-user-lookup";
-import { createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession, DeviceBlockedError } from "@/lib/auth";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { logAuthFailure, logAuthRejection } from "@/lib/auth-logging";
 import { vendorLoginCustomerBody, wrongPortalBody } from "@/lib/login-portal";
 import { clearAuthRateLimit, consumeAuthRateLimit, LOGIN_RATE_LIMIT, loginRateLimitKey } from "@/lib/auth-rate-limit";
@@ -112,10 +113,13 @@ async function handlePOST(request: NextRequest) {
     const session = await createSession(user.id);
     const response = NextResponse.json({ user: { id: user.id, email: user.email, role: user.role }, ...(googleLink ? { googleLink } : {}) }, { headers: { "Cache-Control": "no-store" } });
     response.cookies.set(session);
+    attachDeviceCookie(response, session); // DEVICES-1
     if (clearGoogleLink) response.cookies.set(expiredGoogleLinkCookie());
     await clearEmailVerificationContext(response);
     return response;
   } catch (error) {
+    // DEVICES-1: this browser is blocked for this account (D25); nothing was created.
+    if (error instanceof DeviceBlockedError) return NextResponse.json({ error: DEVICES_1_TEXT.loginBlocked }, { status: 403, headers: { "Cache-Control": "no-store" } });
     logAuthFailure("vendor_login_session_create", error);
     return NextResponse.json({ error: "Giriş tamamlana bilmədi. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }

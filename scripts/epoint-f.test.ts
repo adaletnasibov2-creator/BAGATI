@@ -186,7 +186,8 @@ test("(2) mark: capped body (413), only an object or nothing (400); the routes p
   }
   assert.match(mark, /readBody: \(\) => readJsonCapped\(request, JSON_BODY_LIMITS\.small\)/);
   assert.match(mark, /transaction: \(fn\) => prisma\.\$transaction\(\(tx\) => fn\(tx\)\)/);
-  assert.match(read("lib/admin-request-limit.ts"), /\| "admin-payment-check" \| "admin-payment-refunded", adminId/);
+  // Later scopes (DEVICES-1 "admin-user-devices") may follow the two payment scopes.
+  assert.match(read("lib/admin-request-limit.ts"), /\| "admin-payment-check" \| "admin-payment-refunded"( \| "[a-z-]+")*, adminId/);
 });
 
 // ------------------------------------------------------------------------------------------------ (3) the mark

@@ -7,8 +7,26 @@ import { requestCookieSecure } from "@/lib/cookie-security";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 import { maskIpAddress } from "@/lib/admin-system-status";
 import { adminMayUseSession, isAdmin2faRequired } from "@/lib/admin-2fa-policy";
-import { isSessionIdleExpired, sessionTtlSeconds, shouldWriteLastSeen, summarizeUserAgent, tracksSessionActivity } from "@/lib/session-policy";
+import { isSessionIdleExpired, sessionTtlSeconds, shouldWriteLastSeen, summarizeUserAgent } from "@/lib/session-policy";
+import { DEVICE_COOKIE, deviceCookie, deviceHashOf, newDeviceToken, readDeviceToken } from "@/lib/device-cookie";
 import type { Role } from "@prisma/client";
+
+/** DEVICES-1: thrown by createSession when this browser is blocked for this account (nothing is created). */
+export class DeviceBlockedError extends Error {
+  constructor() { super("DEVICE_BLOCKED"); this.name = "DeviceBlockedError"; }
+}
+
+/**
+ * DEVICES-1: the device cookie that belongs to a session cookie createSession returned. Kept beside the returned object
+ * (not written through cookies().set, see createSession), so the caller can send both on the same Response.
+ */
+const deviceCookieBySession = new WeakMap<object, ReturnType<typeof deviceCookie>>();
+
+/** DEVICES-1: sends the browser's device cookie with the session cookie (call after response.cookies.set(session)). */
+export function attachDeviceCookie(response: { cookies: { set(cookie: ReturnType<typeof deviceCookie>): unknown } }, session: object) {
+  const cookie = deviceCookieBySession.get(session);
+  if (cookie) response.cookies.set(cookie);
+}
 
 export const AUTH_SESSION_COOKIE = "bagati_session";
 /** Longest session lifetime (non-admin roles). Admin sessions use ADMIN_SESSION_TTL_SECONDS (12 hours). */
@@ -63,6 +81,7 @@ async function sessionClientMetadata() {
  * that store before response cookies and drops Max-Age=0 when it re-parses Set-Cookie.
  * Callers must set the returned cookie on the Response they actually send.
  * Lifetime depends on the role: 12 hours for ADMIN, 7 days otherwise.
+ * DEVICES-1: throws DeviceBlockedError (before creating anything) when this browser is blocked for this account.
  */
 export async function createSession(userId: string) {
   const cookieStore = await cookies();
@@ -79,19 +98,30 @@ export async function createSession(userId: string) {
     .setIssuedAt()
     .setExpirationTime(Math.floor(expiresAt.getTime() / 1000))
     .sign(secret());
-  const activity = tracksSessionActivity(role) ? { lastSeenAt: now, ...(await sessionClientMetadata()) } : {};
-  await prisma.authSession.create({ data: { id: sessionId, userId, expiresAt, ...activity } });
+  // DEVICES-1: this browser's device cookie (a new one when it has none). A blocked device of this account gets no session.
+  const existingDevice = readDeviceToken(cookieStore.get(DEVICE_COOKIE)?.value);
+  const deviceToken = existingDevice ?? newDeviceToken();
+  const deviceHash = deviceHashOf(deviceToken);
+  if (existingDevice && await prisma.deviceBlock.findFirst({ where: { userId, deviceHash, unblockedAt: null }, select: { id: true } })) throw new DeviceBlockedError();
+  // DEVICES-1: browser summary, masked IP and first activity for every role (before: admin only). The 2-hour idle
+  // timeout stays admin-only (isSessionIdleExpired).
+  const activity = { lastSeenAt: now, ...(await sessionClientMetadata()) };
+  await prisma.authSession.create({ data: { id: sessionId, userId, expiresAt, deviceHash, ...activity } });
   await revokeCookieSession(cookieStore.get(AUTH_SESSION_COOKIE)?.value);
-  return sessionCookie(token, ttlSeconds, await requestCookieSecure());
+  const secure = await requestCookieSecure();
+  const session = sessionCookie(token, ttlSeconds, secure);
+  deviceCookieBySession.set(session, deviceCookie(deviceToken, secure));
+  return session;
 }
 
 export async function currentUser() {
-  const token = (await cookies()).get(AUTH_SESSION_COOKIE)?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get(AUTH_SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
     const claims = await readSessionClaims(token);
     if (!claims) return null;
-    const session = await prisma.authSession.findUnique({ where: { id: claims.sessionId }, select: { userId: true, expiresAt: true, revokedAt: true, createdAt: true, lastSeenAt: true } });
+    const session = await prisma.authSession.findUnique({ where: { id: claims.sessionId }, select: { userId: true, expiresAt: true, revokedAt: true, createdAt: true, lastSeenAt: true, deviceHash: true } });
     const now = new Date();
     if (!session || session.userId !== claims.userId || session.revokedAt || session.expiresAt <= new Date()) return null;
     const user = await prisma.user.findUnique({
@@ -106,9 +136,24 @@ export async function currentUser() {
       }
       // With BAGATI_ADMIN_2FA_REQUIRED=true an admin without 2FA cannot use any admin page or API, even with an older session.
       if (!adminMayUseSession({ required: isAdmin2faRequired(), enrolled: Boolean(user.adminTwoFactor?.enrolledAt) })) return null;
-      if (shouldWriteLastSeen(session.lastSeenAt, now)) {
-        await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { lastSeenAt: now } });
+    }
+    // DEVICES-1: a session from before DEVICES-1 (no device hash) is linked once to the device cookie the middleware
+    // gave its browser; from then on it is a normal device (can be blocked). Should that device be blocked for this
+    // account, the session ends here.
+    if (!session.deviceHash) {
+      const deviceToken = readDeviceToken(cookieStore.get(DEVICE_COOKIE)?.value);
+      if (deviceToken) {
+        const deviceHash = deviceHashOf(deviceToken);
+        if (await prisma.deviceBlock.findFirst({ where: { userId: user.id, deviceHash, unblockedAt: null }, select: { id: true } })) {
+          await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { revokedAt: now } });
+          return null;
+        }
+        await prisma.authSession.updateMany({ where: { id: claims.sessionId, deviceHash: null }, data: { deviceHash } });
       }
+    }
+    // DEVICES-1: last activity for every role (before: admin only), written at most every 5 minutes per session.
+    if (shouldWriteLastSeen(session.lastSeenAt, now)) {
+      await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { lastSeenAt: now } });
     }
     const displayName = user.role === "VENDOR"
       ? user.vendorProfile?.displayName

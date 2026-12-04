@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { clearEmailVerificationContext, readEmailVerificationContext } from "@/lib/email-verification";
-import { createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { handleVerifyEmail } from "@/lib/email-verification-route";
 
 /**
@@ -15,6 +15,7 @@ export async function POST(request: NextRequest) {
     readContext: readEmailVerificationContext,
     clearContext: clearEmailVerificationContext,
     createSession,
+    attachDeviceCookie, // DEVICES-1
     enqueueEmail,
   });
 }

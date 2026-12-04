@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { csrfRejection } from "@/lib/csrf";
-import { createSession, currentSessionId } from "@/lib/auth";
+import { attachDeviceCookie, createSession, currentSessionId } from "@/lib/auth";
 import { readJsonBodyLimited } from "@/lib/request-json";
 import { Admin2faError, activateEnrollment, admin2faErrorMessage, assertEnrollmentPassword, expiredChallengeCookie, resolveEnrollmentActor } from "@/lib/admin-2fa";
 import { revokeOtherOwnSessions } from "@/lib/admin-sessions";
@@ -32,6 +32,7 @@ async function handlePOST(request: NextRequest) {
     const response = NextResponse.json({ recoveryCodes, signedIn: true }, { headers });
     const session = await createSession(actor.userId);
     response.cookies.set(session);
+    attachDeviceCookie(response, session); // DEVICES-1
     response.cookies.set(await expiredChallengeCookie());
     auditAdminLogin(request, actor.userId, session.value, "2fa-enroll"); // SECURITY-PAGE-1: forced enrollment signs in
     return response;

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
-import { createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { logAuthFailure } from "@/lib/auth-logging";
 import { authRateLimitKey, consumeAuthProcessRateLimit, consumeAuthRateLimit, OAUTH_IP_RATE_LIMIT } from "@/lib/auth-rate-limit";
 import { existingAccountIdentity } from "@/lib/existing-account";
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     },
     createAccount: identity => createGoogleCustomerAccount(prisma, identity),
     createSession: userId => createSession(userId),
+    attachDeviceCookie, // DEVICES-1
     log: logAuthFailure,
   });
 }

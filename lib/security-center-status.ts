@@ -6,6 +6,7 @@
 import { portalForPath } from "@/lib/security-center-view";
 import { getAlertRule } from "@/lib/security-monitoring/rules";
 import { ADMIN_IDLE_TIMEOUT_MS } from "@/lib/session-policy";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 
 export type StatusLevel = "ok" | "attention" | "problem";
 
@@ -97,6 +98,8 @@ export const SECURITY_TABS = [
   { id: "logins", href: "/admin/security-center/logins", label: "Girişlər" },
   { id: "events", href: "/admin/security-center/events", label: "Hadisələr" },
   { id: "audit", href: "/admin/security-center/audit", label: "Audit" },
+  // DEVICES-1 (D1): one account's devices (close / close all / block / unblock).
+  { id: "devices", href: "/admin/security-center/devices", label: DEVICES_1_TEXT.tab },
 ] as const;
 export type SecurityTab = (typeof SECURITY_TABS)[number]["id"];
 

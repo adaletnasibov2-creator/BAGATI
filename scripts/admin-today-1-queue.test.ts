@@ -23,7 +23,9 @@ import { AdminAttentionQueue } from "../components/admin-attention-queue";
 const root = resolve(__dirname, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 const BASE = "87cadc6";
-const changedSinceBase = (...paths: string[]) => execFileSync("git", ["diff", "--name-only", BASE, "--", ...paths], { cwd: root, encoding: "utf8" }).trim();
+// Pinned to this task's own commit (57bf367), so later tasks that change these paths do not break the pin.
+const TASK = "57bf367";
+const changedSinceBase = (...paths: string[]) => execFileSync("git", ["diff", "--name-only", BASE, TASK, "--", ...paths], { cwd: root, encoding: "utf8" }).trim();
 
 const ZERO: AttentionCounts = {
   pendingApplications: 0, storesInReview: 0, pendingOrders: 0, openSupport: 0, openReports: 0, unverifiedAccounts: 0,

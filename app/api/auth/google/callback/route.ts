@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession, DeviceBlockedError } from "@/lib/auth";
 import { currentUser } from "@/lib/auth";
 import { logAuthFailure } from "@/lib/auth-logging";
 import { GOOGLE_OAUTH_COOKIE, GoogleEmailUnverifiedError, type GoogleIdentity, exchangeGoogleCode, googleOAuthConfig, googleOAuthCookieOptions, safeEqual, safeOAuthNextPath, verifyGoogleOAuthState, type GoogleOAuthIntent, type GoogleOAuthMode } from "@/lib/google-oauth";
@@ -209,8 +209,11 @@ export async function GET(request: NextRequest) {
     const destination = safeOAuthNextPath(state.next, state.intent);
     const response = NextResponse.redirect(new URL(destination, origin));
     response.cookies.set(session);
+    attachDeviceCookie(response, session); // DEVICES-1
     return finish(response);
   } catch (error) {
+    // DEVICES-1: this browser is blocked for this account; the login page shows D25 for "device-blocked".
+    if (error instanceof DeviceBlockedError) return finish(NextResponse.redirect(resultUrl(origin, state, "device-blocked")));
     if (error instanceof GoogleEmailUnverifiedError) return finish(NextResponse.redirect(resultUrl(origin, state, "email-unverified")));
     logAuthFailure("google_oauth_callback", error);
     return finish(NextResponse.redirect(resultUrl(origin, state, "failed")));

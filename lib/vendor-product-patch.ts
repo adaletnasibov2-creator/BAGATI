@@ -52,6 +52,18 @@ export const vendorProductPatchSchema = z.object({
 });
 
 export type VendorProductPatchValues = z.infer<typeof vendorProductPatchSchema>;
+
+/**
+ * VARIANTS-FIX-1 F3: the box state and the variant list must agree. Moved unchanged out of the seller PATCH route so the
+ * admin edit (lib/admin-product-update.ts) refuses the same bodies with the same texts: "no variants" with a list (the
+ * product would keep its own stock AND switched-on variants), "no variants" without a list, "variants" with none.
+ */
+export function variantsEnabledError(values: { variantsEnabled?: boolean; variants?: readonly unknown[] }): string | null {
+  if (values.variantsEnabled === false && values.variants === undefined) return "Məhsul seçimlərini əlavə edin";
+  if (values.variantsEnabled === false && (values.variants?.length ?? 0) > 0) return "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz";
+  if (values.variantsEnabled && !values.variants?.length) return "Məhsul seçimlərinin xüsusiyyətlərini və variantlarını daxil edin";
+  return null;
+}
 export type VendorProductPatchDatabase = Pick<PrismaClient, "$transaction">;
 
 export type VendorProductStoreAccess = {

@@ -12,6 +12,9 @@ import {
 import { assertUniqueVariantCombinations } from "../lib/product-variants";
 import type { ExistingVariant } from "../lib/variant-matrix";
 import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "../lib/variants-fix-text";
+import { variantsEnabledError } from "../lib/vendor-product-patch";
+import { handleAdminProductUpdate } from "../lib/admin-product-update";
+import { adminBody, patchWorld } from "./product-patch-fake";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 const STORE = "store_1";
@@ -155,4 +158,77 @@ test("F2 T1 is asked only when the product has saved SWITCHED-ON variants and th
   assert.match(editor, /if \(needsUntickConfirm\(data\?\.product\?\.variants \?\? \[\], variantsEnabled\) && !window\.confirm\(VARIANTS_FIX_1_TEXT\.untickConfirm\)\) \{ setBusy\(false\); return; \}/);
   // Asked after the form checks of the variant block and before the request (cancel = nothing is sent).
   assert.ok(editor.indexOf("needsUntickConfirm(data") < editor.indexOf('fetch(admin?.saveUrl ?? url, { method: "PATCH"'));
+});
+
+// ------------------------------------------------------------------- F3: same box / list checks for admin and seller
+const ownImage = (storeId: string, url: string) => url.startsWith(`/uploads/vendors/${storeId}/`);
+function shopWorld() {
+  return patchWorld({
+    stores: [{ id: "store-1", plan: "basic" }],
+    products: [{ id: "p1", storeId: "store-1", status: "DRAFT" }],
+    variants: [
+      { id: "q-s", productId: "p1", colour: "Qara", size: "S", sku: "kod-qs", quantity: 4 }, { id: "q-m", productId: "p1", colour: "Qara", size: "M", sku: "kod-qm", quantity: 5 },
+      { id: "a-s", productId: "p1", colour: "Ağ", size: "S", sku: "kod-as", quantity: 6 }, { id: "a-m", productId: "p1", colour: "Ağ", size: "M", sku: "kod-am", quantity: 7 },
+    ],
+  });
+}
+async function adminSave(w: ReturnType<typeof patchWorld>, body: unknown) {
+  const response = await handleAdminProductUpdate("p1", { requireAdmin: async () => ({ id: "admin-1" }), csrf: () => null, readBody: async () => ({ body }), db: w.db, isOwnedImage: ownImage, onSaved: () => undefined });
+  return { status: response.status, json: await response.json().catch(() => ({})) as Record<string, unknown> };
+}
+
+test("F3 the shared check: the three inconsistent bodies, the same texts as before", () => {
+  assert.equal(variantsEnabledError({ variantsEnabled: false }), "Məhsul seçimlərini əlavə edin");
+  assert.equal(variantsEnabledError({ variantsEnabled: false, variants: [{}] }), "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz");
+  assert.equal(variantsEnabledError({ variantsEnabled: true, variants: [] }), "Məhsul seçimlərinin xüsusiyyətlərini və variantlarını daxil edin");
+  assert.equal(variantsEnabledError({ variantsEnabled: false, variants: [] }), null);
+  assert.equal(variantsEnabledError({ variantsEnabled: true, variants: [{}] }), null);
+  assert.equal(variantsEnabledError({}), null, "a body without the box (older callers) is unchanged");
+  const route = read("app/api/vendor/[storeId]/products/[productId]/route.ts");
+  assert.match(route, /const variantsError = variantsEnabledError\(values\);\r?\n\s+if \(variantsError\) return NextResponse\.json\(\{ error: variantsError \}, \{ status: 422 \}\);/);
+  assert.match(read("lib/admin-product-update.ts"), /const variantsError = variantsEnabledError\(values\);\r?\n\s+if \(variantsError\) return NextResponse\.json\(\{ error: variantsError \}, \{ status: 422 \}\);/);
+});
+
+test("F3 admin: the inconsistent bodies are refused with 422 and nothing is written", async () => {
+  for (const [extra, text] of [
+    [{ variantsEnabled: false }, "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz"],
+    [{ variantsEnabled: true, variants: [] }, "Məhsul seçimlərinin xüsusiyyətlərini və variantlarını daxil edin"],
+  ] as const) {
+    const w = shopWorld();
+    const before = JSON.stringify(w.state);
+    const { status, json } = await adminSave(w, adminBody(w, "p1", (rows) => rows, { quantity: 3, lowStockThreshold: 5, ...extra }));
+    assert.equal(status, 422, JSON.stringify(json));
+    assert.equal(json.error, text);
+    assert.equal(JSON.stringify(w.state), before);
+    assert.equal(w.calls.isolation.length, 0, "no transaction");
+  }
+  const w = shopWorld();
+  const { variants: _omit, ...withoutList } = adminBody(w, "p1", (rows) => rows, { variantsEnabled: false, quantity: 3, lowStockThreshold: 5 });
+  void _omit;
+  const noList = await adminSave(w, withoutList);
+  assert.equal(noList.status, 422);
+  assert.equal(noList.json.error, "Məhsul seçimlərini əlavə edin");
+});
+
+test("untick + save (admin = the seller's update): variants switched off, none deleted, own stock written; re-tick reuses the rows", async () => {
+  const w = shopWorld();
+  const off = await adminSave(w, adminBody(w, "p1", () => [], { variantsEnabled: false, quantity: 12, lowStockThreshold: 4 }));
+  assert.equal(off.status, 200, JSON.stringify(off.json));
+  assert.deepEqual(w.state.variants.map((v) => [v.id, v.isActive]), [["q-s", false], ["q-m", false], ["a-s", false], ["a-m", false]], "never deleted");
+  const own = w.state.inventory.find((row) => row.productId === "p1" && row.variantId === null)!;
+  assert.deepEqual([own.quantity, own.lowStockThreshold], [12, 4]);
+  assert.deepEqual(w.state.inventory.filter((row) => row.variantId).map((row) => row.quantity), [4, 5, 6, 7], "the variants' stock rows are kept as history");
+  // The editor after the reload: all switched off = unticked, empty block.
+  const saved: ExistingVariant[] = w.state.variants.map((v) => ({ id: v.id as string, name: v.name as string, sku: v.sku as string, options: v.options, isActive: v.isActive as boolean, images: [], inventory: w.state.inventory.filter((row) => row.variantId === v.id).map((row) => ({ quantity: row.quantity as number, lowStockThreshold: row.lowStockThreshold as number })) }));
+  assert.equal(hasActiveVariants(saved), false);
+  const start = startEditor(saved);
+  if (start.mode !== "simple") return assert.fail("simple expected");
+  assert.deepEqual([start.state.colours, start.state.sizes], [[], []]);
+  // Re-tick: Qara / S again. The old row comes back (same id and code); no new variant, no code clash.
+  const picked = rebuild(start.state, { colours: ["Qara"], sizes: ["S"] }, "store-1");
+  if (!picked.ok) return assert.fail("rebuild failed");
+  const on = await adminSave(w, adminBody(w, "p1", () => payloadRows(picked.state), { variantsEnabled: true }));
+  assert.equal(on.status, 200, JSON.stringify(on.json));
+  assert.deepEqual(w.state.variants.map((v) => [v.id, v.sku, v.isActive]), [["q-s", "kod-qs", true], ["q-m", "kod-qm", false], ["a-s", "kod-as", false], ["a-m", "kod-am", false]]);
+  assert.equal(w.state.inventory.find((row) => row.variantId === "q-s")!.quantity, 4, "its stock history continues");
 });

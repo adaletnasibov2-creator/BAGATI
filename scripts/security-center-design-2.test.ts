@@ -311,7 +311,8 @@ test("masking: every IP shown is masked unless the audited reveal ran; no IP in 
   assert.doesNotMatch(read(PAGES.audit), /Ip|ip=full|recordFullIpView/);
   // The reveal stays the audited GET form; each page records its own view before any IP output.
   const ui = read("components/security-center-ui.tsx");
-  assert.match(ui, /<form method="get" action=\{action\}><input type="hidden" name="ip" value="full" \/><button[^>]*>Tam IP-ləri göstər<\/button><\/form>/);
+  // Moved by DEVICES-2: after the button the form may carry the page's other query values (`keep`, hidden inputs).
+  assert.match(ui, /<form method="get" action=\{action\}><input type="hidden" name="ip" value="full" \/><button[^>]*>Tam IP-ləri göstər<\/button>\{kept\.map\(\(\[name, value\]\) => <input key=\{name\} type="hidden" name=\{name\} value=\{value\} \/>\)\}<\/form>/);
   for (const [path, page, action] of [[PAGES.overview, "summary", "/admin/security-center"], [PAGES.logins, "logins", "/admin/security-center/logins"]] as const) {
     const source = read(path);
     assert.match(source, new RegExp(`const full = wantsFull \\? await recordFullIpView\\(admin\\.id, "${page}"\\) : false;`));

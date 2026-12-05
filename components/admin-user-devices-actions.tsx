@@ -33,7 +33,7 @@ function useDeviceAction(userId: string) {
 }
 
 /** Buttons of one device row. Old sessions (no device cookie) can be closed, never blocked. */
-export function AdminDeviceRowActions({ userId, device }: { userId: string; device: { sessionId: string | null; blockId: string | null; state: "active" | "closed" | "blocked"; blockable: boolean } }) {
+export function AdminDeviceRowActions({ userId, device }: { userId: string; device: { sessionId: string | null; blockId: string | null; state: "active" | "closed" | "expired" | "blocked"; blockable: boolean } }) {
   const { run, busy, dialog, message } = useDeviceAction(userId);
   return <div className="grid gap-1">
     <div className="flex flex-wrap gap-2">

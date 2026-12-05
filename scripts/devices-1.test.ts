@@ -130,11 +130,13 @@ test("DEVICES-1 linking: the middleware gives a device cookie only to signed-in 
 test("DEVICES-1 linking: currentUser writes the hash onto an old session once; a blocked device ends it instead", () => {
   const auth = read("lib/auth.ts");
   const current = auth.slice(auth.indexOf("export async function currentUser"), auth.indexOf("export async function requireRole"));
-  assert.match(current, /select: \{ userId: true, expiresAt: true, revokedAt: true, createdAt: true, lastSeenAt: true, deviceHash: true \}/);
+  // Moved by DEVICES-2: the session read also carries the client data, and the link now rides on the single
+  // last-activity write (still only while the hash is empty). scripts/devices-2.test.ts pins the new write.
+  assert.match(current, /select: \{ userId: true, expiresAt: true, revokedAt: true, createdAt: true, lastSeenAt: true, deviceHash: true, userAgent: true, ipMasked: true/);
   assert.match(current, /if \(!session\.deviceHash\) \{/);
-  assert.match(current, /prisma\.authSession\.updateMany\(\{ where: \{ id: claims\.sessionId, deviceHash: null \}, data: \{ deviceHash \} \}\)/, "only if still empty");
+  assert.match(current, /where: \{ id: claims\.sessionId, revokedAt: null, \.\.\.\(linkHash \? \{ deviceHash: null \} : \{\}\) \}/, "only if still empty");
   const link = current.slice(current.indexOf("if (!session.deviceHash)"));
-  assert.ok(link.indexOf("prisma.deviceBlock.findFirst") < link.indexOf("data: { deviceHash }"), "block check before linking");
+  assert.ok(link.indexOf("prisma.deviceBlock.findFirst") < link.indexOf("linkHash = deviceHash"), "block check before linking");
   assert.ok(current.indexOf("if (!session.deviceHash)") > current.indexOf("if (!user || emailVerificationRequired"), "only for a valid, active user");
 });
 
@@ -154,7 +156,8 @@ test("DEVICES-1: sessions group by device hash; old sessions (no hash) are separ
   const legacyOpen = devices.find((device) => device.sessionId === uuid(3))!;
   assert.deepEqual({ state: legacyOpen.state, blockable: legacyOpen.blockable, label: legacyOpen.label }, { state: "active", blockable: false, label: null });
   assert.equal(devices.find((device) => device.sessionId === uuid(4))!.state, "closed");
-  assert.equal(devices.find((device) => device.sessionId === uuid(5))!.state, "closed", "expired = closed");
+  // Moved by DEVICES-2 (N15): a session that ran out without being closed is "expired" ("Müddəti bitib").
+  assert.equal(devices.find((device) => device.sessionId === uuid(5))!.state, "expired", "expired, not closed");
   assert.equal(devices[0].sessionId, uuid(2), "most recently active first");
   assert.ok(!JSON.stringify(devices).includes(HASH_A), "the hash never leaves the server");
 });

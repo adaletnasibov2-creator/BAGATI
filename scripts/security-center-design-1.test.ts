@@ -177,7 +177,8 @@ test("page: admin + security.view first, full IP only after the audit row, every
   // The reveal stays the audited GET form (now the shared FullIpToggle). DESIGN-2 changes the refresh: the page itself
   // stays a server page without timers; "Yenilə" and the optional auto-refresh are the client component
   // components/security-refresh.tsx (pinned in security-center-design-2.test.ts). "Səhifə avtomatik yenilənmir." is gone.
-  assert.match(read("components/security-center-ui.tsx"), /<form method="get" action=\{action\}><input type="hidden" name="ip" value="full" \/><button[^>]*>Tam IP-ləri göstər<\/button><\/form>/);
+  // Moved by DEVICES-2: the page's other query values (`keep`) may follow the button as hidden inputs.
+  assert.match(read("components/security-center-ui.tsx"), /<form method="get" action=\{action\}><input type="hidden" name="ip" value="full" \/><button[^>]*>Tam IP-ləri göstər<\/button>\{kept\.map\([^\n]*\)\}<\/form>/);
   assert.match(page, /<FullIpToggle action="\/admin\/security-center" full=\{full\}\/>/);
   assert.doesNotMatch(page, /setInterval|"use client"/);
 });

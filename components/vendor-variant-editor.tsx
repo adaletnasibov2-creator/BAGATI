@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import { presentStockQuantity } from "@/lib/stock-quantity";
+import { hasActiveVariants } from "@/lib/variant-editor-state";
 // PRODUCT-ENTRY-P3: price text read with the form price rules ("12,50"; ambiguous "1,250" stays text -> E7 in the form).
 import { variantPriceValue } from "@/lib/product-entry-p3";
 import { suggestedVariantAttributes, suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
@@ -36,7 +37,10 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     if (!values.size && initialRows.length) values.set("Seçim", new Set(initialRows.map(row => row.name)));
     return [...values].map(([axis, options]) => ({ id: crypto.randomUUID(), name: axis, values: [...options], customValue: "" }));
   });
-  const [enabled, setEnabled] = useState(initialRows.length > 0);
+  // VARIANTS-FIX-1 F1: ticked only when a saved variant is switched on. When every saved variant is off (the box was
+  // unticked and saved), a combination generated again reuses its old row (same id) and switches it on.
+  const [enabled, setEnabled] = useState(() => hasActiveVariants(initialRows));
+  const [dormantIds] = useState(() => new Set(hasActiveVariants(initialRows) ? [] : initialRows.flatMap(row => row.id ? [row.id] : [])));
   const [message, setMessage] = useState("");
   const suggestedAttributeNames = suggestedVariantAttributes(categoryName);
   const payload = enabled ? rows.map(row => ({ ...(row.id ? { id: row.id } : {}), name: row.name.trim(), sku: row.sku.trim() || null, options: row.options, isActive: row.isActive, price: variantPriceValue(row.price), discountPrice: variantPriceValue(row.discountPrice), images: row.images, quantity: presentStockQuantity(row.quantity), lowStockThreshold: presentStockQuantity(row.threshold) })) : [];
@@ -85,7 +89,7 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     const next = matrix.map(options => {
       const old = existing.get(combination(options));
       if (old) existing.delete(combination(options));
-      return old ? { ...old, options, name: old.name || Object.values(options).join(" / ") } : blankRow(options);
+      return old ? { ...old, options, name: old.name || Object.values(options).join(" / "), ...(old.id && dormantIds.has(old.id) ? { isActive: true } : {}) } : blankRow(options);
     });
     // Keep older saved combinations in the payload. Vendors can explicitly deactivate them below.
     next.push(...[...existing.values()].filter(row => Boolean(row.id)));

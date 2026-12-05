@@ -77,7 +77,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
-    let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.length){setError("Ən azı bir rəng və ya ölçü seçin.");setErrorField("variants");setBusy(false);return}
+    let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.some((variant)=>variant?.isActive!==false)){setError("Ən azı bir rəng və ya ölçü seçin.");setErrorField("variants");setBusy(false);return}
     // PRODUCT-ENTRY-P3: prices are text ("12,50" or "12.50"); an unreadable or ambiguous one ("1,250") gets E7.
     const price = parsePriceInput(form.price);
     const discountPrice = parsePriceInput(form.discountPrice);
@@ -152,7 +152,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
         <p className={`${vendorHint} sm:col-span-2`}>Bu stok yalnız variantlar söndürüldükdə istifadə olunur.</p>
         {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}
       </VendorFormSection>
-      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)}/>
+      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} autoOpenAtStart={false}/>
       {termsRequired&&!admin&&<SellerTermsCard compact onAccepted={()=>{setTermsRequired(false);setError("")}}/>}
       <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
       <VendorStickyActions admin={Boolean(admin)} status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty&&!error&&!message&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>

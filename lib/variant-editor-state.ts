@@ -54,6 +54,16 @@ export function isOwnedStoreImage(storeId: string, url: string): boolean {
  * those leftovers are all off and use just the colour/size keys; anything else opens the advanced editor as before.
  */
 export function startEditor(initial: ExistingVariant[]): EditorStart {
+  // VARIANTS-FIX-1 F1: every saved variant is switched off (the box was unticked and saved). The product has no options
+  // any more, so the block starts empty: no chips, nothing in the grid. The switched-off rows are kept aside (all of
+  // them in autoOff) so choosing the same colour / size again reuses the saved row (same id, code, photos and stock)
+  // instead of creating a second one. Rows the simple editor cannot read stay in the advanced editor, as before.
+  if (initial.length && !hasActiveVariants(initial)) {
+    const dormant = parseVariants(initial);
+    if (dormant.mode !== "simple") return { mode: "advanced", initial };
+    const rows = dormant.rows.map((row) => ({ ...row, isActive: false }));
+    return { mode: "simple", state: { colourKey: dormant.colourKey, sizeKey: dormant.sizeKey, colours: [], sizes: [], colourPhotos: dormant.colourPhotos, rows, text: {}, autoOff: rows.flatMap((row) => (row.id ? [row.id] : [])), flaggedPhotos: [] } };
+  }
   const parsed = parseVariants(initial);
   if (parsed.mode === "simple") return { mode: "simple", state: simpleState(parsed, [], []) };
   const active = initial.filter((variant) => variant.isActive !== false);
@@ -176,6 +186,32 @@ export function withoutGroupValues(list: readonly string[], group: readonly stri
  * SIZE-1 S4: the hidden `variantsEnabled` value. In a size category the block opens by itself; if the seller then
  * chose nothing, the form sends exactly what it sent before (false: no variants), so saving an old product never
  * starts failing. A block the seller opened by hand sends `enabled` as before.
+ */
+/**
+ * VARIANTS-FIX-1 F1: does the product sell in options? Only switched-on variants count: a product whose variants were
+ * all switched off (box unticked and saved) has no options, so the box opens unticked. Used by both editors.
+ */
+export function hasActiveVariants(variants: ReadonlyArray<{ isActive?: boolean | null }>): boolean {
+  return variants.some((variant) => variant.isActive !== false);
+}
+
+/**
+ * SIZE-1 S4 + VARIANTS-FIX-1: what the block does when "needs a size" changes (the category changed, or the create form
+ * starts in a size category). "open" only when the seller has not touched the box in this form, it is closed and the
+ * product has no switched-on saved variant; "close" only for a block that opened by itself and has no switched-on row.
+ * Once the seller ticks or unticks the box by hand it is never changed for them again (owner, 2026-12-05: an unticked
+ * box must STAY unticked). The edit form does not run this at start (the box follows the saved variants there).
+ */
+export function sizeAutoOpenChange(input: { requiresSize: boolean; enabled: boolean; autoOpened: boolean; hadActive: boolean; userChose: boolean; anyActiveRow: boolean }): "open" | "close" | null {
+  if (input.userChose) return null;
+  if (input.requiresSize && !input.enabled && !input.hadActive) return "open";
+  if (!input.requiresSize && input.autoOpened && !input.anyActiveRow) return "close";
+  return null;
+}
+
+/**
+ * SIZE-1 S4 + VARIANTS-FIX-1: `payloadRows` is the number of SWITCHED-ON rows (a block opened by itself in a size
+ * category with nothing chosen, or with only the old switched-off rows, still sends "no variants").
  */
 export function submittedVariantsEnabled(input: { enabled: boolean; autoOpened: boolean; payloadRows: number }): boolean {
   if (!input.enabled) return false;

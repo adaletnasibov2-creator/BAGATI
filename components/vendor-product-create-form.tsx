@@ -90,7 +90,8 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
     try { variants = JSON.parse(String(form.get("variants") || "[]")); }
     catch { setError("Variant məlumatlarının formatı yanlışdır."); setErrorField("variants"); setBusy(false); return; }
     const variantsEnabled = form.get("variantsEnabled") === "true";
-    if (variantsEnabled && !variants.length) { setError("Ən azı bir rəng və ya ölçü seçin."); setErrorField("variants"); setBusy(false); return; }
+    // VARIANTS-FIX-1: the box ticked with no switched-on option is the same as nothing chosen.
+    if (variantsEnabled && !variants.some((variant) => (variant as { isActive?: unknown })?.isActive !== false)) { setError("Ən azı bir rəng və ya ölçü seçin."); setErrorField("variants"); setBusy(false); return; }
     // PRODUCT-ENTRY-P3: prices are text ("12,50" or "12.50"); an unreadable or ambiguous one ("1,250") gets E7.
     const price = parsePriceInput(form.get("price"));
     const discountPrice = parsePriceInput(form.get("discountPrice"));

@@ -167,6 +167,39 @@ export async function clearOldSessionIps(db: Db, now = new Date()): Promise<numb
     )`;
 }
 
+/**
+ * CLEANUP-1B (3): the full IP in the ADMIN_LOGIN / ADMIN_LOGIN_FAILED audit rows (lib/admin-login-audit.ts, the only
+ * audit rows with an IP) is kept 30 days like every other raw IP ("Tam IP 30 gün saxlanılır, sonra yalnız maskalı
+ * forma qalır"). After that the `ip` key is replaced by `ipMasked` (maskIpAddress); every other key stays. A row
+ * whose IP was null only loses the key.
+ *
+ * Batched and idempotent: only rows that still have the `ip` key are written. ORDER BY "action", "createdAt" is
+ * what makes PostgreSQL read through the ("action", "createdAt") index: without it the planner chose a sequential
+ * scan of the whole AuditLog (5433 proof with 1,000,000 rows: 230 ms per run; with it, an index scan of the old
+ * admin sign-in rows only: 15 ms). Cleared rows stay in that index range, but there are only a few admin sign-ins a
+ * day. The readers (security pages) look at the last 7 days only.
+ */
+export const ADMIN_LOGIN_IP_BATCH = 500;
+export async function maskOldAdminLoginIps(db: Db, now = new Date()): Promise<number> {
+  const rows = await db.$queryRaw<{ id: string; ip: string | null }[]>`
+    SELECT "id", "metadata"->>'ip' AS "ip"
+    FROM "AuditLog"
+    WHERE "action" IN ('ADMIN_LOGIN', 'ADMIN_LOGIN_FAILED')
+      AND "createdAt" < ${utcTimestamp(retentionCutoffs(now).rawIpBefore)}
+      AND ("metadata" -> 'ip') IS NOT NULL
+    ORDER BY "action", "createdAt"
+    LIMIT ${ADMIN_LOGIN_IP_BATCH}`;
+  if (!rows.length) return 0;
+  const ids = rows.map((row) => row.id);
+  // "" = no IP was recorded (JSON null): only the key is removed.
+  const masks = rows.map((row) => (row.ip ? maskIpAddress(row.ip) : ""));
+  return db.$executeRaw`
+    UPDATE "AuditLog" AS a
+    SET "metadata" = CASE WHEN v.masked = '' THEN a."metadata" - 'ip' ELSE (a."metadata" - 'ip') || jsonb_build_object('ipMasked', v.masked) END
+    FROM unnest(${ids}::text[], ${masks}::text[]) AS v(id, masked)
+    WHERE a."id" = v.id AND (a."metadata" -> 'ip') IS NOT NULL`;
+}
+
 /** Maintenance (roll-up + retention) by one process at a time: a transaction-scoped try-lock. */
 export async function runMaintenance(db: PrismaClient, now = new Date()): Promise<boolean> {
   return db.$transaction(async (tx) => {
@@ -175,6 +208,7 @@ export async function runMaintenance(db: PrismaClient, now = new Date()): Promis
     await rollupHours(tx, now);
     await applyRetention(tx, now);
     await clearOldSessionIps(tx, now);
+    await maskOldAdminLoginIps(tx, now);
     return true;
   }, { timeout: 30_000 });
 }

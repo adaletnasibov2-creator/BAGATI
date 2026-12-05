@@ -9,10 +9,14 @@ export type ComplimentaryGrantView = {
   id: string;
   tier: "BASIC" | "PRO";
   endsAt: string | null;
+  /** Baku day "DD.MM.YYYY", formatted on the server (never in the browser: React #418). */
+  endsAtText: string | null;
+  /** Decided on the server, so server and browser render the same badge. */
+  ended: boolean;
   grantReason: string;
-  grantedAt: string;
+  grantedAtText: string;
   grantedBy: string | null;
-  revokedAt: string | null;
+  revokedAtText: string | null;
   revokeReason: string | null;
   revokedBy: string | null;
 };
@@ -22,13 +26,12 @@ function day(value: string | null) {
   const date = new Date(value);
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
-const shown = (value: string | null) => (value ? new Date(value).toLocaleDateString("az-AZ") : "—");
 
 /** Admin panel for a store's free selling grant ("Ödənişsiz satış (admin icazəsi)"). Every action needs a reason. */
 export default function AdminComplimentaryManager({ storeId, grants }: { storeId: string; grants: ComplimentaryGrantView[] }) {
   const router = useRouter();
-  const active = grants.find((grant) => !grant.revokedAt) ?? null;
-  const ended = Boolean(active?.endsAt && new Date(active.endsAt) <= new Date());
+  const active = grants.find((grant) => !grant.revokedAtText) ?? null;
+  const ended = Boolean(active?.ended);
   const [tier, setTier] = useState<"BASIC" | "PRO">(active?.tier ?? "BASIC");
   const { confirm, dialog } = useConfirmDialog();
   const [endsAt, setEndsAt] = useState(day(active?.endsAt ?? null));
@@ -64,7 +67,7 @@ export default function AdminComplimentaryManager({ storeId, grants }: { storeId
       </span>
     </div>
     {active && <p className="mt-2 text-sm text-fg-secondary">
-      Bitmə tarixi: {active.endsAt ? shown(active.endsAt) : "yoxdur"} · Verilib: {shown(active.grantedAt)}{active.grantedBy ? ` · ${active.grantedBy}` : ""}<br/>Səbəb: {active.grantReason}
+      Bitmə tarixi: {active.endsAtText ?? "yoxdur"} · Verilib: {active.grantedAtText}{active.grantedBy ? ` · ${active.grantedBy}` : ""}<br/>Səbəb: {active.grantReason}
     </p>}
     <p className="mt-2 text-xs leading-5 text-fg-secondary">Paket Basic (1 000 aktiv məhsul) və ya Pro (3 000) ola bilər. Bitmə tarixi boşdursa, icazə ləğv edilənə qədər qüvvədədir; tarix daxil edilərsə, həmin günün 00:00 (UTC) anından satış dayanır. Ödənişli abunəlik ACTIVE saxlanılarsa, bu icazə avtomatik ləğv olunur. Mağaza gizlidirsə, icazədən sonra aktivlik bölməsindən yayımlayın.</p>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -83,7 +86,7 @@ export default function AdminComplimentaryManager({ storeId, grants }: { storeId
       <summary className="cursor-pointer text-sm font-medium">Tarixçə ({grants.length})</summary>
       <ul className="mt-2 divide-y rounded-lg border px-3 text-xs">
         {grants.map((grant) => <li key={grant.id} className="py-2">
-          <b>{packageTierLabel(grant.tier)}</b> · {shown(grant.grantedAt)} – {grant.revokedAt ? `ləğv: ${shown(grant.revokedAt)}` : grant.endsAt ? `bitmə: ${shown(grant.endsAt)}` : "bitmə tarixi yoxdur"}{grant.grantedBy ? ` · ${grant.grantedBy}` : ""}
+          <b>{packageTierLabel(grant.tier)}</b> · {grant.grantedAtText} – {grant.revokedAtText ? `ləğv: ${grant.revokedAtText}` : grant.endsAtText ? `bitmə: ${grant.endsAtText}` : "bitmə tarixi yoxdur"}{grant.grantedBy ? ` · ${grant.grantedBy}` : ""}
           <p className="mt-1 text-fg-secondary">Səbəb: {grant.grantReason}{grant.revokeReason ? ` · Ləğv səbəbi: ${grant.revokeReason}${grant.revokedBy ? ` (${grant.revokedBy})` : ""}` : ""}</p>
         </li>)}
       </ul>

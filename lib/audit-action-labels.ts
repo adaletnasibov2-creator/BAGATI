@@ -86,6 +86,11 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   CATEGORY_CREATE: "Kateqoriya yaradıldı",
   CATEGORY_DELETE: "Kateqoriya silindi",
   CATEGORY_REORDER: "Kateqoriyaların sırası dəyişdi",
+  // CLEANUP-1B (owner's wording, 2026-12-05): the other codes written by lib/admin-category-service.ts
+  CATEGORY_UPDATE: "Kateqoriya dəyişdi",
+  CATEGORY_MOVE: "Kateqoriya köçürüldü",
+  CATEGORY_ACTIVATE: "Kateqoriya aktivləşdirildi",
+  CATEGORY_DEACTIVATE: "Kateqoriya deaktiv edildi",
   PRODUCTS_CATEGORY_MOVE: "Məhsullar başqa kateqoriyaya köçürüldü",
   CONTENT_PAGE_UPDATE: "Məlumat səhifəsi dəyişdi",
   CONTENT_PAGE_RESTORE: "Məlumat səhifəsinin əvvəlki versiyası bərpa edildi",

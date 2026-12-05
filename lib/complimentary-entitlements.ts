@@ -108,7 +108,23 @@ export const complimentaryHistorySelect = {
   select: { id: true, tier: true, endsAt: true, grantReason: true, grantedAt: true, revokedAt: true, revokeReason: true, grantedByAdmin: { select: { email: true } }, revokedByAdmin: { select: { email: true } } },
 } as const;
 
-/** Serializes a history row for the client panel (ISO strings only). */
+const bakuDayParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/**
+ * CLEANUP-1B (1): "DD.MM.YYYY" of the Baku calendar day, the same on every server whatever its own time zone or ICU
+ * data. The grant panel is a client component: formatting there (toLocaleDateString) ran once on the server and once
+ * in the browser with different zones, which broke hydration (React #418) on /admin/stores/<id>.
+ */
+export function bakuDateText(date: Date): string {
+  const parts = Object.fromEntries(bakuDayParts.formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.day}.${parts.month}.${parts.year}`;
+}
+
+/**
+ * Serializes a history row for the client panel. Dates are sent as ready texts (bakuDateText) and `ended` is decided
+ * here, on the server, so the browser renders exactly what the server rendered. `endsAt` stays an ISO string for the
+ * date input. Takes one argument only: it is used as `.map(complimentaryGrantView)`.
+ */
 export function complimentaryGrantView(row: {
   id: string; tier: string; endsAt: Date | null; grantReason: string; grantedAt: Date; revokedAt: Date | null; revokeReason: string | null;
   grantedByAdmin?: { email: string } | null; revokedByAdmin?: { email: string } | null;
@@ -117,10 +133,12 @@ export function complimentaryGrantView(row: {
     id: row.id,
     tier: row.tier === "PRO" ? "PRO" as const : "BASIC" as const,
     endsAt: row.endsAt?.toISOString() ?? null,
+    endsAtText: row.endsAt ? bakuDateText(row.endsAt) : null,
+    ended: Boolean(row.endsAt && row.endsAt.getTime() <= Date.now()),
     grantReason: row.grantReason,
-    grantedAt: row.grantedAt.toISOString(),
+    grantedAtText: bakuDateText(row.grantedAt),
     grantedBy: row.grantedByAdmin?.email ?? null,
-    revokedAt: row.revokedAt?.toISOString() ?? null,
+    revokedAtText: row.revokedAt ? bakuDateText(row.revokedAt) : null,
     revokeReason: row.revokeReason,
     revokedBy: row.revokedByAdmin?.email ?? null,
   };

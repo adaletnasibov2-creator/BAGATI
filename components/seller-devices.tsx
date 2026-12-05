@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { DEVICES_1_REUSED as R, DEVICES_1_TEXT as T } from "@/lib/devices-text";
+import { DEVICES_1_REUSED as R, DEVICES_1_TEXT as T, DEVICES_2_TEXT as T2 } from "@/lib/devices-text";
 
 export type SellerDeviceRow = {
   key: string;
@@ -18,11 +18,11 @@ export type SellerDeviceRow = {
   ipMasked: string | null;
   firstLogin: string;
   lastActive: string;
-  state: "active" | "closed" | "blocked";
+  state: "active" | "closed" | "expired" | "blocked";
   current: boolean;
 };
 
-const STATE = { active: { tone: "primary", label: R.active }, closed: { tone: "neutral", label: T.stateClosed }, blocked: { tone: "danger", label: T.stateBlocked } } as const;
+const STATE = { active: { tone: "primary", label: R.active }, closed: { tone: "neutral", label: T.stateClosed }, expired: { tone: "neutral", label: T2.stateExpired }, blocked: { tone: "danger", label: T.stateBlocked } } as const;
 
 export function SellerDevices({ devices }: { devices: SellerDeviceRow[] }) {
   const router = useRouter();

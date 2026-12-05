@@ -156,7 +156,8 @@ test("DEVICES-1: sessions group by device hash; old sessions (no hash) are separ
   const legacyOpen = devices.find((device) => device.sessionId === uuid(3))!;
   assert.deepEqual({ state: legacyOpen.state, blockable: legacyOpen.blockable, label: legacyOpen.label }, { state: "active", blockable: false, label: null });
   assert.equal(devices.find((device) => device.sessionId === uuid(4))!.state, "closed");
-  assert.equal(devices.find((device) => device.sessionId === uuid(5))!.state, "closed", "expired = closed");
+  // Moved by DEVICES-2 (N15): a session that ran out without being closed is "expired" ("Müddəti bitib").
+  assert.equal(devices.find((device) => device.sessionId === uuid(5))!.state, "expired", "expired, not closed");
   assert.equal(devices[0].sessionId, uuid(2), "most recently active first");
   assert.ok(!JSON.stringify(devices).includes(HASH_A), "the hash never leaves the server");
 });

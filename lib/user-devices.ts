@@ -2,7 +2,8 @@
  * DEVICES-1: the devices of one account (sessions grouped by the browser's device-cookie hash) and the actions on them.
  *  - A device = all sessions with the same deviceHash. A session from before DEVICES-1 (deviceHash null) is its own
  *    device, shown as "Naməlum cihaz": it can be closed, never blocked.
- *  - States: "blocked" (an active DeviceBlock row; wins), "active" (an open, unexpired session), else "closed".
+ *  - States: "blocked" (an active DeviceBlock row; wins), "active" (an open, unexpired session), else "closed" when
+ *    its newest session was closed (logout, close, block) or "expired" (DEVICES-2 N15) when it simply ran out.
  *  - The list: open sessions + sessions created in the last 90 days (max 200 rows) + active blocks.
  *  - Actions run in ONE transaction with their audit row (entity User = the account; metadata: an 8-character session
  *    prefix and counts, never the device hash or the IP). The device is named by one of its session ids (UUID); the
@@ -20,7 +21,7 @@ export const DEVICE_AUDIT_ACTIONS = {
   sellerClosed: "SELLER_DEVICE_CLOSED",
 } as const;
 
-export type DeviceState = "active" | "closed" | "blocked";
+export type DeviceState = "active" | "closed" | "expired" | "blocked";
 /** `ipFull` is selected only for the admin's audited full-IP view (loadDevices `fullIp`). */
 export type SessionRow = { id: string; createdAt: Date; lastSeenAt: Date | null; expiresAt: Date; revokedAt: Date | null; ipMasked: string | null; ipFull?: string | null; userAgent: string | null; deviceHash: string | null };
 export type BlockRow = { id: string; deviceHash: string; label: string | null; blockedAt: Date };
@@ -82,7 +83,7 @@ export function groupDevices(sessions: readonly SessionRow[], blocks: readonly B
       ipFull: ipRow?.ipFull ?? null,
       firstLogin: new Date(Math.min(...rows.map((row) => row.createdAt.getTime()))),
       lastActive,
-      state: block ? "blocked" : open ? "active" : "closed",
+      state: block ? "blocked" : open ? "active" : newest[0].revokedAt ? "closed" : "expired",
       current: Boolean(currentSessionId && rows.some((row) => row.id === currentSessionId)),
       blockable: Boolean(hash),
     } });

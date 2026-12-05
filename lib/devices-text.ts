@@ -53,6 +53,9 @@ export const DEVICES_2_TEXT = {
   backToList: "← Satıcı siyahısı", // N7
   unknownTime: "məlum deyil", // N8: no recorded activity (never the login time)
   moreStores: (count: number) => `+${count} mağaza`, // N11
+  activityNote: "Son fəaliyyət 5 dəqiqəyə qədər gec göstərilə bilər. Satıcı paneli açıq olanda özü yenilənir.", // N9 (owner wording)
+  unknownDeviceNote: "«Naməlum cihaz» cihaz qeydi başlamazdan əvvəlki girişdir. Növbəti istifadədə brauzer və IP yazılacaq.", // N10 (owner wording)
+  stateExpired: "Müddəti bitib", // N15: the session ran out, nobody closed it
 } as const;
 
 /** DEVICES-2: existing texts reused as they are (admin vendors list, audit tab pager, Girişlər tab). */

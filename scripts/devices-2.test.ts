@@ -55,7 +55,7 @@ test("DEVICES-2 R3: the newest recorded activity of all sessions of a device; cl
   const a = devices.find((device) => device.sessionId === uuid(2))!;
   assert.deepEqual({ state: a.state, last: a.lastActive }, { state: "closed", last: ago(300) }, "close time is not activity");
   const b = devices.find((device) => device.sessionId === uuid(3))!;
-  assert.deepEqual({ state: b.state, last: b.lastActive }, { state: "closed", last: ago(50) });
+  assert.deepEqual({ state: b.state, last: b.lastActive }, { state: "expired", last: ago(50) }, "N15 since commit 4/4");
 });
 
 test("DEVICES-2 R3: a block-only row (sessions outside the window) shows unknown login and activity, not the block time", () => {
@@ -246,4 +246,49 @@ test("DEVICES-2 R1: the tab lists sellers until one is picked; rows open ?u=<id>
   assert.match(page, /\{T2\.backToList\}/);
   assert.match(page, /\{q && page === 1 && sellers\.hasNext && <p className="text-xs text-fg-secondary">\{T2\.firstResults\}<\/p>\}/);
   assert.match(page, /key: row\.userId/, "row keys are ids, never IPs");
+});
+
+// ------------------------------------------------------------------------------------------------- texts
+test("DEVICES-2 texts: N1-N11 + N15 exactly as approved (N2, N9, N10 in the owner's wording)", () => {
+  assert.deepEqual({ ...DEVICES_2_TEXT, moreStores: DEVICES_2_TEXT.moreStores(4) }, {
+    searchLabel: "Satıcını axtarın: e-poçt, satıcı adı və ya mağaza adı",
+    searchHint: "Sözün istənilən hissəsini yazın. Müştəri hesabı üçün tam e-poçtu yazın.",
+    columnOpenDevices: "Açıq cihazlar",
+    noMatch: "Uyğun satıcı tapılmadı.",
+    noSellers: "Satıcı hesabı yoxdur.",
+    firstResults: "İlk 20 nəticə göstərilir. Daha dəqiq yazın.",
+    backToList: "← Satıcı siyahısı",
+    unknownTime: "məlum deyil",
+    moreStores: "+4 mağaza",
+    activityNote: "Son fəaliyyət 5 dəqiqəyə qədər gec göstərilə bilər. Satıcı paneli açıq olanda özü yenilənir.",
+    unknownDeviceNote: "«Naməlum cihaz» cihaz qeydi başlamazdan əvvəlki girişdir. Növbəti istifadədə brauzer və IP yazılacaq.",
+    stateExpired: "Müddəti bitib",
+  });
+  assert.equal(SELLER_PAGE_SIZE, 20, "N6 says 20");
+});
+
+test("DEVICES-2 texts: reused texts are the existing ones, unchanged", () => {
+  assert.deepEqual(DEVICES_2_REUSED, { sellers: "Satıcılar", seller: "Satıcı", email: "E-poçt", stores: "Mağazalar", previous: "Əvvəlki", next: "Növbəti", pages: "Səhifələr", ipFull: "IP" });
+  const vendors = read("app/admin/_sections/vendors.tsx");
+  for (const text of ['title="Satıcılar"', 'label:"Satıcı"', 'label:"E-poçt"', 'label:"Mağazalar"']) assert.ok(vendors.includes(text), text);
+  const audit = read("app/admin/security-center/audit/page.tsx");
+  for (const text of ['aria-label="Səhifələr"', ">Əvvəlki</Link>", ">Növbəti</Link>"]) assert.ok(audit.includes(text), text);
+  assert.match(read("app/admin/security-center/logins/page.tsx"), /"Cihaz", "IP", "Vəziyyət"/);
+});
+
+test("DEVICES-2 N9/N10/N15: notes on the admin tab (N10 only when an unnamed device is listed); expired state on both pages", () => {
+  const page = read("app/admin/security-center/devices/page.tsx");
+  assert.match(page, /\{devices\.some\(\(device\) => !device\.label\) && <p [^>]*>\{T2\.unknownDeviceNote\}<\/p>\}/);
+  assert.match(page, /<p className="text-xs leading-5 text-fg-secondary">\{T2\.activityNote\}<\/p>/);
+  assert.match(page, /expired: \{ tone: "neutral", label: T2\.stateExpired \}/);
+  assert.match(read("components/seller-devices.tsx"), /expired: \{ tone: "neutral", label: T2\.stateExpired \}/);
+  // The block button still shows for an expired device (blocking stops a later login from that browser).
+  assert.match(read("components/admin-user-devices-actions.tsx"), /\{device\.state !== "blocked" && device\.blockable && device\.sessionId && <button/);
+  const devices = groupDevices([
+    session(1, { deviceHash: HASH_A, expiresAt: ago(1) }),
+    session(2, { deviceHash: HASH_B, revokedAt: ago(2), expiresAt: later(1) }),
+    session(3, { deviceHash: "c".repeat(64), createdAt: ago(900), revokedAt: ago(800) }),
+    session(4, { deviceHash: "c".repeat(64), createdAt: ago(100), expiresAt: ago(1) }),
+  ], [], NOW, null);
+  assert.deepEqual(Object.fromEntries(devices.map((device) => [device.sessionId, device.state])), { [uuid(1)]: "expired", [uuid(2)]: "closed", [uuid(4)]: "expired" }, "the newest session decides");
 });

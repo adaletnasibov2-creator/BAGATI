@@ -20,6 +20,7 @@ export const dynamic = "force-dynamic";
 const STATE: Record<DeviceState, { tone: "good" | "neutral" | "bad"; label: string }> = {
   active: { tone: "good", label: R.active },
   closed: { tone: "neutral", label: T.stateClosed },
+  expired: { tone: "neutral", label: T2.stateExpired },
   blocked: { tone: "bad", label: T.stateBlocked },
 };
 
@@ -114,6 +115,8 @@ export default async function AdminSecurityDevicesPage({ searchParams }: { searc
             <span key="s" data-device-state={device.state}><Badge tone={STATE[device.state].tone}>{STATE[device.state].label}</Badge></span>,
             ...(canAct ? [<AdminDeviceRowActions key="a" userId={account.id} device={{ sessionId: device.sessionId, blockId: device.blockId, state: device.state, blockable: device.blockable }} />] : []),
           ] }))} />}
+        {devices.some((device) => !device.label) && <p className="text-xs leading-5 text-fg-secondary" data-unknown-device-note="">{T2.unknownDeviceNote}</p>}
+        <p className="text-xs leading-5 text-fg-secondary">{T2.activityNote}</p>
         <p className="text-xs leading-5 text-fg-secondary">{T.limitNote}</p>
         <p className="text-xs text-fg-secondary">{T.timesNote}</p>
       </div>}

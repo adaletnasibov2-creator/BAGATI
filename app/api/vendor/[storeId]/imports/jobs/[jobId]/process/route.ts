@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+// CLEANUP-1B (2): processedAt as UTC wall-clock time like every Prisma DateTime (`::timestamp` used the session zone).
+import { utcTimestamp } from "@/lib/sql-timestamp";
 import {
   applyImportOutcomes,
   duplicateImportRowNumbers,
@@ -207,7 +209,7 @@ export async function POST(
         ${JSON.stringify(errors)}::jsonb,
         ${JSON.stringify(row.warnings)}::jsonb,
         ${productId}::text,
-        ${processedAt}::timestamp
+        ${utcTimestamp(processedAt)}
       )`);
       await tx.$executeRaw(Prisma.sql`
         UPDATE "ImportJobRow" AS jobRow

@@ -55,3 +55,14 @@ test("(1) the grant panel never formats a date or reads the clock while renderin
   // The date input value keeps the UTC getters (the same on server and browser).
   assert.match(source, /getUTCFullYear\(\)/);
 });
+
+// (2) ImportJobRow.processedAt: UTC wall-clock time, like every Prisma DateTime.
+test("(2) the import job route writes processedAt with utcTimestamp, never ::timestamp", () => {
+  const route = read("app/api/vendor/[storeId]/imports/jobs/[jobId]/process/route.ts");
+  assert.match(route, /import \{ utcTimestamp \} from "@\/lib\/sql-timestamp";/);
+  assert.match(route, /\$\{utcTimestamp\(processedAt\)\}\r?\n\s*\)`\);/);
+  assert.doesNotMatch(route, /\}::timestamp\b/);
+  // No raw `${date}::timestamp` cast anywhere in the app code that would use the session time zone.
+  for (const path of ["lib/catalog-import-undo.ts", "lib/sql-timestamp.ts"]) assert.doesNotMatch(read(path), /\$\{[^}]*\}::timestamp\b(?!tz)/, path);
+  assert.doesNotMatch(read("lib/catalog-import-undo.ts").replace(/\s+/g, " "), /[<>=] jobRow\."processedAt"/);
+});

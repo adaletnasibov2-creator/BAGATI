@@ -27,9 +27,9 @@ type Db = any;
  *     import writes them in the SAME transaction as the product, and that transaction has Prisma's default 5 s limit
  *     (app/api/vendor/[storeId]/imports/jobs/[jobId]/process/route.ts), so anything later is a change made afterwards
  *     (for example the seller's stock form, which writes only the stock row and a stock-history row).
- * ImportJobRow.processedAt is NOT used: the job route writes it as `${new Date()}::timestamp` in raw SQL, which
- * PostgreSQL stores in the session time zone (Asia/Baku on the verify database, 4 hours ahead of UTC), and its own
- * millisecond can even come before the product's (PRODUCT-ENTRY-P2 browser check: 6 ms earlier).
+ * ImportJobRow.processedAt is NOT used: it is the application clock, not the database's, so its millisecond can even
+ * come before the product's (PRODUCT-ENTRY-P2 browser check: 6 ms earlier). Rows written before CLEANUP-1B may also
+ * be in the database session time zone (the route used `::timestamp`; it now writes utcTimestamp).
  * If Prisma ever stamped createdAt and updatedAt separately, untouched products would look edited: fewer deleted,
  * never more.
  */

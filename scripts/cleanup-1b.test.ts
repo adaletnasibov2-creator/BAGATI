@@ -8,6 +8,8 @@ import { resolve } from "node:path";
 import { Prisma } from "@prisma/client";
 import { bakuDateText, complimentaryGrantView } from "../lib/complimentary-entitlements";
 import { ADMIN_LOGIN_IP_BATCH, maskOldAdminLoginIps, RETENTION } from "../lib/security-monitoring/jobs";
+import { encryptEmailSecret } from "../lib/email-outbox";
+import { processEmailOutboxBatch, requeueRetrySafeOutbox } from "../lib/email-outbox-worker";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
@@ -110,4 +112,59 @@ test("(3) runs inside the locked maintenance transaction, after the session IP c
   // Still the only audit rows that carry an IP.
   assert.match(read("lib/admin-login-audit.ts"), /metadata: \{ ip, portal, reason \}/);
   assert.match(read("lib/admin-login-audit.ts"), /metadata: \{ ip, method, portal: "admin" \}/);
+});
+
+// (7a) E-mail: an exhausted, retry-safe failure can be requeued by the admin ("Təhlükəsiz təkrar").
+async function lastTry(error: object) {
+  const previousSecret = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = "test-only-session-secret-at-least-32-chars";
+  const availableAt = new Date(Date.now() - 1_000);
+  const writes: Record<string, unknown>[] = [];
+  const database = {
+    emailOutbox: {
+      updateMany: async ({ where }: { where: { status?: string } }) => ({ count: where.status === "PENDING" ? 1 : 0 }),
+      findMany: async () => [{ id: "last-try", template: "WELCOME_CUSTOMER", recipient: "customer@example.test", payload: { encrypted: encryptEmailSecret(JSON.stringify({ name: "Test" })) }, dedupeKey: "last-try-event", attempts: 4, availableAt, createdAt: new Date() }],
+      update: async ({ data }: { data: Record<string, unknown> }) => { writes.push(data); return {}; },
+    },
+    emailVerification: { findUnique: async () => null },
+    user: { findFirst: async () => null },
+  };
+  const previousError = console.error;
+  console.error = () => undefined;
+  try {
+    await processEmailOutboxBatch(1, { prisma: database as never, assertSmtpConfigured: () => undefined, sendTransactionalEmail: async () => { throw error; } });
+  } finally {
+    console.error = previousError;
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = previousSecret;
+  }
+  return { last: writes.at(-1)!, availableAt };
+}
+
+test("(7a) the 5th temporary failure is FAILED, not retried automatically, but marked safe for the admin retry", async () => {
+  const { last, availableAt } = await lastTry(Object.assign(new Error("busy"), { code: "ECONNECTION", command: "EHLO", responseCode: 421 }));
+  assert.equal(last.status, "FAILED");
+  assert.equal(last.retrySafe, true);
+  assert.equal(last.availableAt, availableAt, "no new automatic try is scheduled");
+});
+
+test("(7a) a 5th failure that is not safe to repeat stays retrySafe false (5xx, after-DATA unknown)", async () => {
+  for (const error of [
+    Object.assign(new Error("rejected"), { code: "EENVELOPE", command: "RCPT TO", responseCode: 550 }),
+    Object.assign(new Error("socket"), { code: "ESOCKET", command: "CONN" }),
+    Object.assign(new Error("auth"), { code: "EAUTH", command: "AUTH", responseCode: 535 }),
+  ]) {
+    const { last } = await lastTry(error);
+    assert.equal(last.status, "FAILED");
+    assert.equal(last.retrySafe, false, String((error as { code: string }).code));
+  }
+});
+
+test("(7a) the admin requeue matches exactly FAILED + retrySafe rows, and the button shows for them", async () => {
+  const calls: { where: unknown; data: Record<string, unknown> }[] = [];
+  await requeueRetrySafeOutbox({ emailOutbox: { updateMany: async (args: { where: unknown; data: Record<string, unknown> }) => { calls.push(args); return { count: 1 }; } } } as never, "row-1");
+  assert.deepEqual(calls[0].where, { id: "row-1", status: "FAILED", retrySafe: true });
+  assert.equal(calls[0].data.status, "PENDING");
+  assert.equal(calls[0].data.retrySafe, false);
+  assert.match(read("components/admin-email-operations.tsx"), /job\.status === "FAILED" && job\.retrySafe && <button/);
+  assert.match(read("lib/email-outbox-worker.ts"), /retrySafe: diagnosis\.retryable,/);
 });

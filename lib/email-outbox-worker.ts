@@ -230,7 +230,10 @@ export async function processEmailOutboxBatch(
         status: retrySafe ? "PENDING" : "FAILED",
         lockedAt: null,
         availableAt: retrySafe ? new Date(Date.now() + retryDelayMs) : candidate.availableAt,
-        retrySafe,
+        // CLEANUP-1B (7a): a failure that is safe to send again stays marked so even after the last automatic try
+        // (FAILED + retrySafe), so the admin "Təhlükəsiz təkrar" button can requeue it. Before, the 5th try wrote
+        // false and no row could ever reach FAILED + retrySafe. Non-retryable failures stay false.
+        retrySafe: diagnosis.retryable,
         lastErrorCode: diagnosis.diagnosticCode,
         ...failureDiagnostics(diagnosis, new Date()),
       });

@@ -1008,7 +1008,8 @@ test("the fifth temporary failure is terminal and stores only the sanitized cate
     });
     assert.equal(exhausted.failed, 1);
     assert.equal(writes.at(-1)?.status, "FAILED");
-    assert.equal(writes.at(-1)?.retrySafe, false);
+    // CLEANUP-1B (7a): no more automatic tries, but still safe to send again, so the admin retry button appears.
+    assert.equal(writes.at(-1)?.retrySafe, true);
     assert.equal(writes.at(-1)?.failureCategory, "SMTP_TEMPORARY");
     assert.equal(writes.at(-1)?.smtpCodeClass, "4xx");
     assert.ok(writes.at(-1)?.failedAt instanceof Date);

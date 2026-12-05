@@ -10,6 +10,11 @@ import { DEVICES_2_TEXT } from "../lib/devices-text";
 import { sessionClientFill } from "../lib/session-policy";
 import { groupDevices, loadDevices, type SessionRow } from "../lib/user-devices";
 import { RETENTION, sessionIpClearBefore } from "../lib/security-monitoring/jobs";
+import type { Prisma } from "@prisma/client";
+import {
+  loadSellerPage, looksLikeFullEmail, SELLER_PAGE_SIZE, sellerPageNumber, sellerPageQuery, sellerSearchText, sellerSessionStatsQuery,
+} from "../lib/admin-seller-picker";
+import { DEVICES_2_REUSED } from "../lib/devices-text";
 
 const root = resolve(__dirname, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
@@ -142,7 +147,8 @@ test("DEVICES-2 R4: devices tab reveals full IPs only after the audit row (with 
   assert.match(page, /<Ip key="ip" value=\{full && device\.ipFull \? device\.ipFull : device\.ipMasked\} \/>/);
   assert.match(page, /<SecurityCenterHeader active="devices" renderedAt=\{now\.toISOString\(\)\} fullIp=\{full\}/);
   assert.match(page, /<FullIpNotice wanted=\{wantsFull && Boolean\(account\)\} full=\{full\}\/>/);
-  assert.match(page, /full \? "IP" : T\.columnIp/);
+  assert.match(page, /full \? R2\.ipFull : T\.columnIp/);
+  assert.equal(DEVICES_2_REUSED.ipFull, "IP", "the Girişlər tab's column name");
   const data = read("lib/security-center-data.ts");
   assert.match(data, /page: "summary" \| "events" \| "logins" \| "devices", account\?: string/);
   assert.match(data, /metadata: account \? \{ page, account \} : \{ page \}/);
@@ -182,4 +188,62 @@ test("DEVICES-2 R2: currentUser fills inside the ONE write it makes anyway (no e
   const link = current.slice(current.indexOf("if (!session.deviceHash)"), current.indexOf("const writeSeen"));
   assert.match(link, /revokedAt: now/);
   assert.doesNotMatch(link, /data: \{ deviceHash/);
+});
+
+// ------------------------------------------------------------------------------------------------- R1 seller list
+test("DEVICES-2 R1: search text, page number and the full-e-mail shortcut", () => {
+  assert.equal(sellerSearchText("  moda  "), "moda");
+  assert.equal(sellerSearchText("x".repeat(300)).length, 100);
+  assert.equal(sellerSearchText(undefined), "");
+  assert.deepEqual(["2", "0", "-3", "abc", undefined, "2.7", "99999"].map(sellerPageNumber), [2, 1, 1, 1, 1, 2, 10_000]);
+  assert.ok(looksLikeFullEmail("seller@example.az"));
+  for (const partial of ["seller@", "@example.az", "seller", "seller@example", "a b@example.az"]) assert.ok(!looksLikeFullEmail(partial), partial);
+});
+
+test("DEVICES-2 R1: the page query starts from the seller rows, joins User by its key, escapes the pattern, no COUNT", () => {
+  const query = sellerPageQuery("50%_off", 3);
+  const sql = query.text.replace(/\s+/g, " ");
+  assert.match(sql, /FROM "VendorProfile" vp JOIN "User" u ON u\."id" = vp\."userId" WHERE u\."role" = 'VENDOR' AND \(vp\."displayName" ILIKE \$1 OR u\."email" ILIKE \$2 OR EXISTS \(SELECT 1 FROM "Store" s WHERE s\."vendorId" = vp\."id" AND s\."name" ILIKE \$3\)\) ORDER BY vp\."id" DESC LIMIT \$4 OFFSET \$5/);
+  const escaped = String.raw`%50\%\_off%`;
+  assert.deepEqual(query.values, [escaped, escaped, escaped, SELLER_PAGE_SIZE + 1, 40], "wildcards typed by the admin match literally");
+  assert.doesNotMatch(sql, /COUNT\(/i);
+  const list = sellerPageQuery("", 1).sql.replace(/\s+/g, " ");
+  assert.doesNotMatch(list, /ILIKE/, "no search: no filter");
+  const stats = sellerSessionStatsQuery(["u1"], NOW).text.replace(/\s+/g, " ");
+  assert.match(stats, /COUNT\(DISTINCT COALESCE\("deviceHash", "id"\)\) FILTER \(WHERE "revokedAt" IS NULL AND "expiresAt" > \(\$1::timestamptz AT TIME ZONE 'UTC'\)\)::int AS "openDevices", MAX\("lastSeenAt"\) AS "lastActive" FROM "AuthSession" WHERE "userId" = ANY\(\$2::text\[\]\) GROUP BY "userId"/);
+});
+
+test("DEVICES-2 R1: loadSellerPage = 3 queries for any page size (no N+1); stores, +n, open devices, honest activity", async () => {
+  const sellers = Array.from({ length: SELLER_PAGE_SIZE + 1 }, (_, i) => ({ vendorId: `v${i}`, userId: `u${i}`, displayName: `Satıcı ${i}`, email: `s${i}@example.az`, isActive: i !== 1 }));
+  const queries: string[] = [];
+  const db = {
+    $queryRaw: async (query: Prisma.Sql) => {
+      queries.push(query.sql);
+      if (query.sql.includes('FROM "VendorProfile"')) return sellers;
+      if (query.sql.includes('FROM "Store"')) return ["A", "B", "C", "D", "E"].map((name) => ({ vendorId: "v0", name })).concat([{ vendorId: "v2", name: "Tək" }]);
+      return [{ userId: "u0", openDevices: 2, lastActive: ago(3) }, { userId: "u2", openDevices: 0, lastActive: null }];
+    },
+  };
+  const page = await loadSellerPage(db as never, { q: "", page: 1, now: NOW });
+  assert.equal(queries.length, 3);
+  assert.equal(page.hasNext, true);
+  assert.equal(page.rows.length, SELLER_PAGE_SIZE, "the extra row only signals the next page");
+  assert.deepEqual(page.rows[0], { userId: "u0", displayName: "Satıcı 0", email: "s0@example.az", isActive: true, stores: ["A", "B", "C"], moreStores: 2, openDevices: 2, lastActive: ago(3) });
+  assert.deepEqual([page.rows[1].isActive, page.rows[1].stores, page.rows[1].openDevices, page.rows[1].lastActive], [false, [], 0, null]);
+  assert.deepEqual([page.rows[2].stores, page.rows[2].lastActive], [["Tək"], null], "no recorded activity stays null");
+  const empty = await loadSellerPage({ $queryRaw: async () => [] } as never, { q: "yox", page: 1, now: NOW });
+  assert.deepEqual(empty, { rows: [], page: 1, hasNext: false });
+});
+
+test("DEVICES-2 R1: the tab lists sellers until one is picked; rows open ?u=<id>; full e-mail and old ?email= still open any account", () => {
+  const page = read("app/admin/security-center/devices/page.tsx");
+  assert.match(page, /const sellers = account \|\| selectedId \|\| legacy \? null : await loadSellerPage\(prisma, \{ q, page, now \}\);/);
+  assert.match(page, /\? await prisma\.user\.findUnique\(\{ where: \{ id: selectedId \} \}\)\r?\n\s+: email \? await findUserByLoginEmail\(prisma, email\) : null;/);
+  assert.match(page, /const email = legacy \|\| \(looksLikeFullEmail\(q\) \? q\.toLowerCase\(\) : ""\);/);
+  assert.match(page, /href=\{hrefWith\(\{ u: row\.userId, \.\.\.listQuery \}\)\}/, "the row link carries the id, never the e-mail");
+  assert.doesNotMatch(page, /hrefWith\(\{[^}]*email/, "no e-mail in any built link");
+  assert.match(page, /keep=\{\{ u: account\.id, \.\.\.\(q \? \{ q \} : \{\}\) \}\}/, "the reveal keeps the selected account");
+  assert.match(page, /\{T2\.backToList\}/);
+  assert.match(page, /\{q && page === 1 && sellers\.hasNext && <p className="text-xs text-fg-secondary">\{T2\.firstResults\}<\/p>\}/);
+  assert.match(page, /key: row\.userId/, "row keys are ids, never IPs");
 });

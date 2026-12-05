@@ -44,7 +44,27 @@ export const DEVICES_1_TEXT = {
 
 /** DEVICES-2: owner-approved texts (release-output/devices-2-phase0.md section 6, approved 2026-12-05). */
 export const DEVICES_2_TEXT = {
+  searchLabel: "Satıcını axtarın: e-poçt, satıcı adı və ya mağaza adı", // N1 (replaces D4 on the admin tab)
+  searchHint: "Sözün istənilən hissəsini yazın. Müştəri hesabı üçün tam e-poçtu yazın.", // N2 (owner wording)
+  columnOpenDevices: "Açıq cihazlar", // N3
+  noMatch: "Uyğun satıcı tapılmadı.", // N4
+  noSellers: "Satıcı hesabı yoxdur.", // N5
+  firstResults: "İlk 20 nəticə göstərilir. Daha dəqiq yazın.", // N6
+  backToList: "← Satıcı siyahısı", // N7
   unknownTime: "məlum deyil", // N8: no recorded activity (never the login time)
+  moreStores: (count: number) => `+${count} mağaza`, // N11
+} as const;
+
+/** DEVICES-2: existing texts reused as they are (admin vendors list, audit tab pager, Girişlər tab). */
+export const DEVICES_2_REUSED = {
+  sellers: "Satıcılar",
+  seller: "Satıcı",
+  email: "E-poçt",
+  stores: "Mağazalar",
+  previous: "Əvvəlki",
+  next: "Növbəti",
+  pages: "Səhifələr",
+  ipFull: "IP",
 } as const;
 
 /** Existing texts reused as they are (components/admin-sessions-list.tsx and the admin kit). */

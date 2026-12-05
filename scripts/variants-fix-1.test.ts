@@ -15,6 +15,7 @@ import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "../lib/variants-fix-tex
 import { variantsEnabledError } from "../lib/vendor-product-patch";
 import { handleAdminProductUpdate } from "../lib/admin-product-update";
 import { adminBody, patchWorld } from "./product-patch-fake";
+import { restoreCancelledStoreOrderInventory } from "../lib/order-fulfillment";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 const STORE = "store_1";
@@ -231,4 +232,57 @@ test("untick + save (admin = the seller's update): variants switched off, none d
   assert.equal(on.status, 200, JSON.stringify(on.json));
   assert.deepEqual(w.state.variants.map((v) => [v.id, v.sku, v.isActive]), [["q-s", "kod-qs", true], ["q-m", "kod-qm", false], ["a-s", "kod-as", false], ["a-m", "kod-am", false]]);
   assert.equal(w.state.inventory.find((row) => row.variantId === "q-s")!.quantity, 4, "its stock history continues");
+});
+
+// ------------------------------------------------------------------------------------- F4: stock back on cancel
+function cancelWorld() {
+  // Product p1 had colours (Qara / S switched off) and now sells from its own stock row; p2 belongs to another store.
+  const inventory = [
+    { id: "inv-own", productId: "p1", variantId: null, quantity: 10, reserved: 0 },
+    { id: "inv-qs", productId: "p1", variantId: "q-s", quantity: 4, reserved: 0 },
+    { id: "inv-x", productId: "p2", variantId: null, quantity: 1, reserved: 0 },
+  ];
+  const items = [
+    { id: "line-own", productId: "p1", variantId: null, variantName: null, quantity: 2, product: { storeId: "store-1" } },
+    { id: "line-legacy", productId: "p1", variantId: null, variantName: "Qara / S", quantity: 3, product: { storeId: "store-1" } },
+    { id: "line-variant", productId: "p1", variantId: "q-s", variantName: "Qara / S", quantity: 1, product: { storeId: "store-1" } },
+    { id: "line-other-store", productId: "p2", variantId: null, variantName: null, quantity: 5, product: { storeId: "store-2" } },
+  ];
+  const adjustments: Record<string, unknown>[] = [];
+  const tx = {
+    orderItem: { findMany: async () => items },
+    inventory: {
+      findFirst: async ({ where }: { where: { productId: string; variantId: string | null } }) => inventory.find((row) => row.productId === where.productId && row.variantId === where.variantId) ?? null,
+      findUnique: async ({ where }: { where: { id: string } }) => ({ ...inventory.find((row) => row.id === where.id)! }),
+      update: async ({ where, data }: { where: { id: string }; data: { quantity: { increment: number } } }) => { const row = inventory.find((r) => r.id === where.id)!; row.quantity += data.quantity.increment; return { ...row }; },
+    },
+    inventoryAdjustment: { create: async ({ data }: { data: Record<string, unknown> }) => { adjustments.push(data); return data; } },
+    $queryRaw: async () => [],
+  };
+  return { tx, inventory, adjustments };
+}
+
+test("F4 cancel: a no-variant line returns its stock to the product's own row, even with switched-off variants", async () => {
+  const world = cancelWorld();
+  const skipped = await restoreCancelledStoreOrderInventory(world.tx, "so-1", "store-1", "seller-1");
+  assert.equal(world.inventory.find((row) => row.id === "inv-own")!.quantity, 12, "10 + 2");
+  assert.ok(world.adjustments.some((row) => row.inventoryId === "inv-own" && row.delta === 2 && row.previousQuantity === 10 && row.newQuantity === 12));
+  // A variant line still goes back to its own variant row (switched off or not).
+  assert.equal(world.inventory.find((row) => row.id === "inv-qs")!.quantity, 5, "4 + 1");
+  // Another store's line is never touched.
+  assert.equal(world.inventory.find((row) => row.id === "inv-x")!.quantity, 1);
+  assert.equal(skipped, 1, "only the legacy line");
+});
+
+test("F4 cancel: a legacy line with variantName but no variantId is still skipped (no guessing)", async () => {
+  const world = cancelWorld();
+  await restoreCancelledStoreOrderInventory(world.tx, "so-1", "store-1", "seller-1");
+  // Its 3 pieces went to no row: own row got only the no-variant line's 2, the variant row only its 1.
+  assert.equal(world.adjustments.length, 2);
+  assert.ok(!world.adjustments.some((row) => row.delta === 3));
+  const source = read("lib/order-fulfillment.ts");
+  assert.match(source, /if \(!item\.variantId && item\.variantName\) \{\r?\n\s+skippedLegacyVariantItems\+\+;/);
+  assert.doesNotMatch(source, /item\.product\.variants\.length/, "no longer decided by the product's variant rows");
+  // The returns route uses the same rule.
+  assert.match(read("app/api/vendor/[storeId]/returns/route.ts"), /if \(current\.orderItem\.variantName && !current\.orderItem\.variantId\)/);
 });

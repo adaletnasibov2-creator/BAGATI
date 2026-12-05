@@ -79,8 +79,6 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     event.preventDefault(); setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
     let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.some((variant)=>variant?.isActive!==false)){setError("Ən azı bir rəng və ya ölçü seçin.");setErrorField("variants");setBusy(false);return}
-    // VARIANTS-FIX-1 F2 (T1): unticking a product that sells in options switches them all off; asked before saving.
-    if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
     // PRODUCT-ENTRY-P3: prices are text ("12,50" or "12.50"); an unreadable or ambiguous one ("1,250") gets E7.
     const price = parsePriceInput(form.price);
     const discountPrice = parsePriceInput(form.discountPrice);
@@ -91,6 +89,9 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     if (!variantsEnabled && quantity === null) { setError("Stok miqdarı boş qala bilməz. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir."); setErrorField("stock"); setBusy(false); return; }
     if (!variantsEnabled && lowStockThreshold === null) { setError("Az stok həddi tam ədəd olmalıdır."); setErrorField("stock"); setBusy(false); return; }
     if (variants.some((variant) => presentStockQuantity(variant.quantity) === null || presentStockQuantity(variant.lowStockThreshold) === null)) { setError("Hər variantın stoku və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır."); setErrorField("variants"); setBusy(false); return; }
+    // VARIANTS-FIX-1 F2 (T1): unticking a product that sells in options switches them all off; asked once the form is
+    // otherwise valid (so the seller is not asked and then told to type the stock), right before the request.
+    if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
     const images = String(form.images || "").split(/\n|,/).map(value => value.trim()).filter(Boolean);
     const stock = { ...(quantity !== null ? { quantity } : {}), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) };
     // Admin: exactly the fields the admin PATCH accepts (strict; no status: the admin page changes the status).

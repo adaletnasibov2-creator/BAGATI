@@ -380,4 +380,9 @@ test("D2 the stock field is empty when the product has no own stock row, so unti
   assert.match(editor, /<input name="quantity" type="number"[^>]*defaultValue=\{product\.inventory\?\.find\(\(item:any\)=>item\.variantId===null\)\?\.quantity\?\?""\}/);
   // An empty field with the box unticked keeps today's message (no silent 0).
   assert.match(editor, /if \(!variantsEnabled && quantity === null\) \{ setError\("Stok miqdarı boş qala bilməz\. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir\."\);/);
+  // T1 is asked only once the form is otherwise valid: after the stock checks, before the request.
+  const confirmAt = editor.indexOf("needsUntickConfirm(data");
+  assert.ok(editor.indexOf("if (!variantsEnabled && quantity === null)") < confirmAt);
+  assert.ok(editor.indexOf("Hər variantın stoku və az stok həddi tam ədəd olmalıdır.") < confirmAt);
+  assert.ok(confirmAt < editor.indexOf('fetch(admin?.saveUrl ?? url, { method: "PATCH"'));
 });

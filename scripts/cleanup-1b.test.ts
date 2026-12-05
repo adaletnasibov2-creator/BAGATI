@@ -10,6 +10,7 @@ import { bakuDateText, complimentaryGrantView } from "../lib/complimentary-entit
 import { ADMIN_LOGIN_IP_BATCH, maskOldAdminLoginIps, RETENTION } from "../lib/security-monitoring/jobs";
 import { encryptEmailSecret } from "../lib/email-outbox";
 import { processEmailOutboxBatch, requeueRetrySafeOutbox } from "../lib/email-outbox-worker";
+import { orderLineVariantText } from "../lib/order-line-variant";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
@@ -167,4 +168,22 @@ test("(7a) the admin requeue matches exactly FAILED + retrySafe rows, and the bu
   assert.equal(calls[0].data.retrySafe, false);
   assert.match(read("components/admin-email-operations.tsx"), /job\.status === "FAILED" && job\.retrySafe && <button/);
   assert.match(read("lib/email-outbox-worker.ts"), /retrySafe: diagnosis\.retryable,/);
+});
+
+// (3 of the report) Buyer order page: one separator style through the shared variant text.
+test("(order page) the product line uses orderLineVariantText, no \" / \" join of options", () => {
+  const page = read("app/(customer)/orders/[orderId]/page.tsx");
+  assert.match(page, /import \{ orderLineVariantText \} from "@\/lib\/order-line-variant";/);
+  assert.match(page, /\{item\.productName\}\{orderLineVariantText\(item\)\?" · "\+orderLineVariantText\(item\):""\}/);
+  assert.doesNotMatch(page, /join\(" \/ "\)/);
+});
+
+test("(order page) the visible strings listed in the Phase 0 report", () => {
+  const line = (item: Parameters<typeof orderLineVariantText>[0]) => ["Köynək", orderLineVariantText(item)].filter(Boolean).join(" · ");
+  const live = { name: "Qara / M", options: { "Rəng": "Qara", "Ölçü": "M" } };
+  assert.equal(line({ variantName: "Qara / M", variantOptions: { "Rəng": "Qara", "Ölçü": "M" }, variant: live }), "Köynək · Qara / M · Rəng: Qara · Ölçü: M");
+  assert.equal(line({ variantName: "Qara / M", variantOptions: {}, variant: live }), "Köynək · Qara / M");
+  assert.equal(line({ variantName: null, variantOptions: null, variant: live }), "Köynək · Qara / M"); // old order: name only (owner OK)
+  assert.equal(line({ variantName: null, variantOptions: { "Rəng": "Qara", "Ölçü": "M" }, variant: live }), "Köynək · Rəng: Qara · Ölçü: M");
+  assert.equal(line({ variantName: null, variantOptions: null, variant: null }), "Köynək");
 });

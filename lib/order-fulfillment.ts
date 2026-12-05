@@ -30,7 +30,7 @@ export function validateOrderStatusTransition(
   return null;
 }
 
-async function restoreCancelledStoreOrderInventory(
+export async function restoreCancelledStoreOrderInventory(
   tx: Transaction,
   storeOrderId: string,
   storeId: string,
@@ -38,14 +38,19 @@ async function restoreCancelledStoreOrderInventory(
 ) {
   const items = await tx.orderItem.findMany({
     where: { storeOrderId },
-    include: { product: { select: { storeId: true, variants: { select: { id: true } } } } },
+    include: { product: { select: { storeId: true } } },
   });
   let skippedLegacyVariantItems = 0;
   const lines: { item: { quantity: number }; inventoryId: string }[] = [];
   for (const item of items) {
     if (item.product.storeId !== storeId) continue;
     // Legacy order lines may not identify a variant. Do not guess which stock row to restore.
-    if (!item.variantId && item.product.variants.length) {
+    // VARIANTS-FIX-1 F4: decided from the line itself (same rule as the returns route): a line that was bought as a
+    // variant keeps its snapshot name, so `variantName` without `variantId` (the variant row is gone) is skipped. A line
+    // without a variant goes back to the product's own stock row, also when the product still has (switched-off)
+    // variants: before, any variant row made every such line be skipped, so cancelling an order of a product whose
+    // box was unticked never returned its stock.
+    if (!item.variantId && item.variantName) {
       skippedLegacyVariantItems++;
       continue;
     }

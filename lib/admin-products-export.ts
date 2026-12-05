@@ -31,7 +31,7 @@ const exportSelect = {
   category: { select: { name: true } },
   store: { select: { name: true } },
   inventory: { select: { quantity: true } },
-  variants: { select: { name: true, sku: true, options: true, price: true, discountPrice: true, inventory: { select: { quantity: true } } } },
+  variants: { select: { name: true, sku: true, options: true, price: true, discountPrice: true, isActive: true, inventory: { select: { quantity: true } } } },
 } as const;
 type ExportProduct = Prisma.ProductGetPayload<{ select: typeof exportSelect }>;
 type Db = Pick<PrismaClient, "product">;
@@ -63,6 +63,8 @@ export function productExportLine(product: ExportProduct): string {
     price: variant.price?.toString() ?? null,
     discountPrice: variant.discountPrice?.toString() ?? null,
     stock: variant.inventory.reduce((sum, item) => sum + item.quantity, 0),
+    // VARIANTS-FIX-1 F8 (D4): switched on or off; last key, so the earlier keys keep their order. Header unchanged.
+    isActive: variant.isActive,
   }));
   return [
     product.id,

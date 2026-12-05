@@ -15,7 +15,7 @@ import { buttonClass } from "@/components/ui/button";
 import { suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
 import { normalizeVariantText, type ExistingVariant } from "@/lib/variant-matrix";
 import {
-  applyStockToAll, gridSize, payloadRows, rebuild, rowKey, savedActiveRowsWith, selectedInGroup, startEditor, submittedVariantsEnabled,
+  applyStockToAll, gridSize, hasActiveVariants, payloadRows, rebuild, rowKey, savedActiveRowsWith, selectedInGroup, sizeAutoOpenChange, startEditor, submittedVariantsEnabled,
   toAdvancedInitial, withAllValues, withoutGroupValues, type RowText, type SimpleState,
 } from "@/lib/variant-editor-state";
 import { SIZE_1_TEXT } from "@/lib/size-requirement";
@@ -32,13 +32,15 @@ const EMPTY: SimpleState = { colourKey: "Rəng", sizeKey: "Ölçü", colours: []
  * Every preset group has "Hamısını seç" / "Seçilənləri sil"; both go through rebuild (buildVariants), so the rows,
  * saved rows, the 100-variant limit and its message and the confirm for saved variants are the same as single clicks.
  */
-export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, requiresSize = false }: { initial: ExistingVariant[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; requiresSize?: boolean }) {
+export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, requiresSize = false, autoOpenAtStart = true }: { initial: ExistingVariant[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; requiresSize?: boolean; autoOpenAtStart?: boolean }) {
   // Parsed once: the create form passes a new array on every render.
   const [start] = useState(() => startEditor(initial ?? []));
   const [mode, setMode] = useState<"simple" | "advanced">(start.mode);
   const [advancedInitial, setAdvancedInitial] = useState<ExistingVariant[]>(start.mode === "advanced" ? start.initial : []);
   const [state, setState] = useState<SimpleState>(start.mode === "simple" ? start.state : EMPTY);
-  const [enabled, setEnabled] = useState((initial?.length ?? 0) > 0);
+  // VARIANTS-FIX-1 F1: ticked only when a saved variant is switched on (all switched off = the box was unticked).
+  const [hadActive] = useState(() => hasActiveVariants(initial ?? []));
+  const [enabled, setEnabled] = useState(hadActive);
   const [message, setMessage] = useState("");
   const [customColour, setCustomColour] = useState("");
   const [customSize, setCustomSize] = useState("");
@@ -46,12 +48,16 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const [open, setOpen] = useState<Record<string, boolean>>({});
   // SIZE-1 S4: opened by itself for a size category (only a product without saved variants; closed again when the
   // category changes to one without the rule and nothing was chosen). Adjusted during render (derived state).
+  // VARIANTS-FIX-1: the edit form passes autoOpenAtStart=false (the box follows the saved variants; before, it re-opened
+  // by itself after every save in a size category). A box the seller ticked or unticked is never changed for them.
   const [autoOpened, setAutoOpened] = useState(false);
-  const [seenRequiresSize, setSeenRequiresSize] = useState(false);
+  const [userChose, setUserChose] = useState(false);
+  const [seenRequiresSize, setSeenRequiresSize] = useState(autoOpenAtStart ? false : requiresSize);
   if (requiresSize !== seenRequiresSize) {
     setSeenRequiresSize(requiresSize);
-    if (requiresSize && !enabled && !(initial?.length)) { setEnabled(true); setAutoOpened(true); }
-    else if (!requiresSize && autoOpened && !state.rows.length) { setEnabled(false); setAutoOpened(false); }
+    const change = sizeAutoOpenChange({ requiresSize, enabled, autoOpened, hadActive, userChose, anyActiveRow: state.rows.some((row) => row.isActive) });
+    if (change === "open") { setEnabled(true); setAutoOpened(true); }
+    else if (change === "close") { setEnabled(false); setAutoOpened(false); }
   }
 
   if (mode === "advanced") return <>
@@ -123,7 +129,10 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
 
   const inGrid = gridSize(state.colours, state.sizes);
   const gridRows = state.rows.slice(0, inGrid);
-  const payload = enabled ? payloadRows(state) : [];
+  // VARIANTS-FIX-1 F1: "on" is decided from the switched-on rows; when it is off, no row is sent (the server refuses a
+  // list with variantsEnabled=false), so the old switched-off rows never travel alone.
+  const submitEnabled = submittedVariantsEnabled({ enabled, autoOpened, payloadRows: state.rows.filter((row) => row.isActive).length });
+  const payload = submitEnabled ? payloadRows(state) : [];
   const groups = state.colours.length ? state.colours.map((colour) => ({ colour, rows: gridRows.map((row, index) => ({ row, index })).filter(({ row }) => row.options[state.colourKey] === colour) })) : [{ colour: "", rows: gridRows.map((row, index) => ({ row, index })) }];
   const anyOff = gridRows.some((row) => !row.isActive) || state.rows.length > inGrid;
   const sizePresets: Array<[string, string[]]> = [["Geyim ölçüləri", suggestedVariantValues("Ölçü")], ["Ayaqqabı ölçüləri", SHOE_SIZES], ["Tək ölçü", [ONE_SIZE]]];
@@ -138,8 +147,8 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
 
   return <VendorFormSection title="Məhsul seçimləri" bodyClassName="gap-5">
     <input type="hidden" name={name} value={JSON.stringify(payload)}/>
-    <input type="hidden" name={`${name}Enabled`} value={String(submittedVariantsEnabled({ enabled, autoOpened, payloadRows: payload.length }))}/>
-    <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-sm font-medium text-fg transition-colors ${enabled ? "border-primary bg-primary-subtle" : "border-line-strong bg-white hover:border-primary"}`}><input type="checkbox" checked={enabled} onChange={(event) => { setEnabled(event.target.checked); setAutoOpened(false); }} className={vendorCheckbox}/> Bu məhsulun fərqli rəngləri və ya ölçüləri var</label>
+    <input type="hidden" name={`${name}Enabled`} value={String(submitEnabled)}/>
+    <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-sm font-medium text-fg transition-colors ${enabled ? "border-primary bg-primary-subtle" : "border-line-strong bg-white hover:border-primary"}`}><input type="checkbox" checked={enabled} onChange={(event) => { setEnabled(event.target.checked); setAutoOpened(false); setUserChose(true); }} className={vendorCheckbox}/> Bu məhsulun fərqli rəngləri və ya ölçüləri var</label>
     {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
     {enabled ? <>
       {requiresSize && sizesSection}

@@ -14,7 +14,7 @@ import { activeProductBlockersAfterEdit, AdminActiveProductBlockedError } from "
 import { productCategoryChoiceError, readCategoryParentId } from "@/lib/product-category-choice";
 import { hasDuplicateNormalizedSkus } from "@/lib/sku-normalization";
 import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
-import { updateVendorProduct, VendorProductPatchError, type StockReasons } from "@/lib/vendor-product-patch";
+import { updateVendorProduct, VendorProductPatchError, variantsEnabledError, type StockReasons } from "@/lib/vendor-product-patch";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 
 /** The admin's existing stock-history reasons (unchanged texts). */
@@ -107,6 +107,9 @@ export async function handleAdminProductUpdate(productId: string, deps: AdminPro
 
   const { categoryParentId: _categoryParentId, ...values } = parsed.data;
   void _categoryParentId;
+  // VARIANTS-FIX-1 F3: the same three box / list checks as the seller route (same texts).
+  const variantsError = variantsEnabledError(values);
+  if (variantsError) return NextResponse.json({ error: variantsError }, { status: 422 });
   // Same rule as the seller forms: unchanged category is kept; a changed one must be active (subcategory if any).
   const categoryError = await productCategoryChoiceError(deps.db, { categoryId: values.categoryId, previousCategoryId: product.categoryId, expectedParentId: readCategoryParentId(body) });
   if (categoryError) return NextResponse.json({ error: categoryError }, { status: 422 });

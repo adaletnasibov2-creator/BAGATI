@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
 import { categoriesWithOtherLast } from "@/lib/category-order";
-import { vendorProductPatchSchema, VendorProductPatchError, hasVendorProductStoreAccess, runVendorProductPatch } from "@/lib/vendor-product-patch";
+import { vendorProductPatchSchema, VendorProductPatchError, hasVendorProductStoreAccess, runVendorProductPatch, variantsEnabledError } from "@/lib/vendor-product-patch";
 import { isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { LEGAL_GATE_MESSAGES, SELLER_TERMS_REQUIRED } from "@/lib/legal-gates";
@@ -40,9 +40,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const parsed = vendorProductPatchSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Məhsul məlumatlarını yoxlayın", details: parsed.error.flatten() }, { status: 422 });
   const values = parsed.data;
-  if (values.variantsEnabled === false && values.variants === undefined) return NextResponse.json({ error: "Məhsul seçimlərini əlavə edin" }, { status: 422 });
-  if (values.variantsEnabled === false && (values.variants?.length ?? 0) > 0) return NextResponse.json({ error: "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz" }, { status: 422 });
-  if (values.variantsEnabled && !values.variants?.length) return NextResponse.json({ error: "Məhsul seçimlərinin xüsusiyyətlərini və variantlarını daxil edin" }, { status: 422 });
+  // VARIANTS-FIX-1 F3: the same three checks as the admin edit (one function).
+  const variantsError = variantsEnabledError(values);
+  if (variantsError) return NextResponse.json({ error: variantsError }, { status: 422 });
   if ((values.variants || []).some((variant) => variant.discountPrice != null && variant.discountPrice >= (variant.price ?? values.price))) {
     return NextResponse.json({ error: "Seçimin endirimli qiyməti onun əsas qiymətindən aşağı olmalıdır" }, { status: 422 });
   }

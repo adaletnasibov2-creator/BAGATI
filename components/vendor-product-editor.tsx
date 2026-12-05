@@ -22,6 +22,7 @@ import { ProductRowActions } from "@/components/product-actions";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
 import { categoryIdRequiresSize, liveProductMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
+import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 
 const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
 const box = "rounded-card border border-line bg-white p-5 text-sm text-fg-secondary";
@@ -77,7 +78,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
-    let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.length){setError("Ən azı bir rəng və ya ölçü seçin.");setErrorField("variants");setBusy(false);return}
+    let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.some((variant)=>variant?.isActive!==false)){setError("Ən azı bir rəng və ya ölçü seçin.");setErrorField("variants");setBusy(false);return}
     // PRODUCT-ENTRY-P3: prices are text ("12,50" or "12.50"); an unreadable or ambiguous one ("1,250") gets E7.
     const price = parsePriceInput(form.price);
     const discountPrice = parsePriceInput(form.discountPrice);
@@ -88,6 +89,9 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     if (!variantsEnabled && quantity === null) { setError("Stok miqdarı boş qala bilməz. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir."); setErrorField("stock"); setBusy(false); return; }
     if (!variantsEnabled && lowStockThreshold === null) { setError("Az stok həddi tam ədəd olmalıdır."); setErrorField("stock"); setBusy(false); return; }
     if (variants.some((variant) => presentStockQuantity(variant.quantity) === null || presentStockQuantity(variant.lowStockThreshold) === null)) { setError("Hər variantın stoku və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır."); setErrorField("variants"); setBusy(false); return; }
+    // VARIANTS-FIX-1 F2 (T1): unticking a product that sells in options switches them all off; asked once the form is
+    // otherwise valid (so the seller is not asked and then told to type the stock), right before the request.
+    if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
     const images = String(form.images || "").split(/\n|,/).map(value => value.trim()).filter(Boolean);
     const stock = { ...(quantity !== null ? { quantity } : {}), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) };
     // Admin: exactly the fields the admin PATCH accepts (strict; no status: the admin page changes the status).
@@ -147,12 +151,12 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
         {inlineError("price") && <div className="sm:col-span-2">{inlineError("price")}</div>}
       </VendorFormSection>
       <VendorFormSection title="Anbar" eyebrow="Standart məhsul stoku" bodyClassName="sm:grid-cols-2">
-        <label className={vendorLabel}>{P3.stock}<input name="quantity" type="number" min="0" inputMode="numeric" aria-invalid={errorField==="stock"||undefined} defaultValue={product.inventory?.find((item:any)=>item.variantId===null)?.quantity??0} className={vendorInput}/></label>
+        <label className={vendorLabel}>{P3.stock}<input name="quantity" type="number" min="0" inputMode="numeric" aria-invalid={errorField==="stock"||undefined} defaultValue={product.inventory?.find((item:any)=>item.variantId===null)?.quantity??""} className={vendorInput}/></label>
         <label className={vendorLabel}>{P3.lowStock}<input name="lowStockThreshold" type="number" min="0" inputMode="numeric" aria-invalid={errorField==="stock"||undefined} defaultValue={product.inventory?.find((item:any)=>item.variantId===null)?.lowStockThreshold??5} className={vendorInput}/></label>
         <p className={`${vendorHint} sm:col-span-2`}>Bu stok yalnız variantlar söndürüldükdə istifadə olunur.</p>
         {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}
       </VendorFormSection>
-      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)}/>
+      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} autoOpenAtStart={false}/>
       {termsRequired&&!admin&&<SellerTermsCard compact onAccepted={()=>{setTermsRequired(false);setError("")}}/>}
       <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
       <VendorStickyActions admin={Boolean(admin)} status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty&&!error&&!message&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>

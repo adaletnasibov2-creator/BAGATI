@@ -19,6 +19,7 @@ import { hasAcceptedCurrent } from "@/lib/legal-acceptance";
 import { SELLER_TERMS_REQUIRED } from "@/lib/legal-gates";
 import type { StorePublicationState } from "@/lib/admin-store-product-publishing";
 import { PRODUCT_LIFECYCLE_AUDIT } from "@/lib/product-lifecycle-text";
+import { SELLER_PRODUCT_VARIANTS_OFF } from "@/lib/variants-fix-text";
 
 const SELLER_PRODUCT_STATUS_AUDIT = PRODUCT_LIFECYCLE_AUDIT.sellerStatus;
 
@@ -52,6 +53,18 @@ export const vendorProductPatchSchema = z.object({
 });
 
 export type VendorProductPatchValues = z.infer<typeof vendorProductPatchSchema>;
+
+/**
+ * VARIANTS-FIX-1 F3: the box state and the variant list must agree. Moved unchanged out of the seller PATCH route so the
+ * admin edit (lib/admin-product-update.ts) refuses the same bodies with the same texts: "no variants" with a list (the
+ * product would keep its own stock AND switched-on variants), "no variants" without a list, "variants" with none.
+ */
+export function variantsEnabledError(values: { variantsEnabled?: boolean; variants?: readonly unknown[] }): string | null {
+  if (values.variantsEnabled === false && values.variants === undefined) return "Məhsul seçimlərini əlavə edin";
+  if (values.variantsEnabled === false && (values.variants?.length ?? 0) > 0) return "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz";
+  if (values.variantsEnabled && !values.variants?.length) return "Məhsul seçimlərinin xüsusiyyətlərini və variantlarını daxil edin";
+  return null;
+}
 export type VendorProductPatchDatabase = Pick<PrismaClient, "$transaction">;
 
 export type VendorProductStoreAccess = {
@@ -322,6 +335,15 @@ export async function updateVendorProduct(
     include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true },
   });
   if (!updated) throw new VendorProductPatchError("NOT_FOUND");
+  // VARIANTS-FIX-1 F9 (owner D5): a seller save that switches variants off (box unticked, or a colour / size removed)
+  // is written to the audit log (label T4). The admin edit has its own ADMIN_PRODUCT_UPDATE row with the same count.
+  if (input.actor !== "ADMIN") {
+    const wasActive = new Set(existingVariants.filter((variant) => variant.isActive).map((variant) => variant.id));
+    const switchedOff = updated.variants.filter((variant) => wasActive.has(variant.id) && !variant.isActive).map((variant) => variant.id);
+    if (switchedOff.length) {
+      await tx.auditLog.create({ data: { actorId: input.actorUserId, action: SELLER_PRODUCT_VARIANTS_OFF, entityType: "Product", entityId: product.id, metadata: { storeId, switchedOff: switchedOff.length, variantIds: switchedOff, unticked: values.variantsEnabled === false } } });
+    }
+  }
   return updated;
 }
 

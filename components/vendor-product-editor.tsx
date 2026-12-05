@@ -150,7 +150,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
         {inlineError("price") && <div className="sm:col-span-2">{inlineError("price")}</div>}
       </VendorFormSection>
       <VendorFormSection title="Anbar" eyebrow="Standart məhsul stoku" bodyClassName="sm:grid-cols-2">
-        <label className={vendorLabel}>{P3.stock}<input name="quantity" type="number" min="0" inputMode="numeric" aria-invalid={errorField==="stock"||undefined} defaultValue={product.inventory?.find((item:any)=>item.variantId===null)?.quantity??0} className={vendorInput}/></label>
+        <label className={vendorLabel}>{P3.stock}<input name="quantity" type="number" min="0" inputMode="numeric" aria-invalid={errorField==="stock"||undefined} defaultValue={product.inventory?.find((item:any)=>item.variantId===null)?.quantity??""} className={vendorInput}/></label>
         <label className={vendorLabel}>{P3.lowStock}<input name="lowStockThreshold" type="number" min="0" inputMode="numeric" aria-invalid={errorField==="stock"||undefined} defaultValue={product.inventory?.find((item:any)=>item.variantId===null)?.lowStockThreshold??5} className={vendorInput}/></label>
         <p className={`${vendorHint} sm:col-span-2`}>Bu stok yalnız variantlar söndürüldükdə istifadə olunur.</p>
         {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}

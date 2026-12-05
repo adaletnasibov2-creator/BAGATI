@@ -373,3 +373,11 @@ test("F9 the admin edit keeps only its own ADMIN_PRODUCT_UPDATE row (no seller r
   assert.deepEqual(w.state.audits.map((row) => row.action), ["ADMIN_PRODUCT_UPDATE"]);
   assert.equal((w.state.audits[0].metadata as { variantsSwitchedOff: number }).variantsSwitchedOff, 4);
 });
+
+// ------------------------------------------------------------------------------- D2: stock field after unticking
+test("D2 the stock field is empty when the product has no own stock row, so unticking needs a typed stock", () => {
+  const editor = read("components/vendor-product-editor.tsx");
+  assert.match(editor, /<input name="quantity" type="number"[^>]*defaultValue=\{product\.inventory\?\.find\(\(item:any\)=>item\.variantId===null\)\?\.quantity\?\?""\}/);
+  // An empty field with the box unticked keeps today's message (no silent 0).
+  assert.match(editor, /if \(!variantsEnabled && quantity === null\) \{ setError\("Stok miqdarı boş qala bilməz\. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir\."\);/);
+});

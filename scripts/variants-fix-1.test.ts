@@ -11,6 +11,7 @@ import {
 } from "../lib/variant-editor-state";
 import { assertUniqueVariantCombinations } from "../lib/product-variants";
 import type { ExistingVariant } from "../lib/variant-matrix";
+import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "../lib/variants-fix-text";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 const STORE = "store_1";
@@ -141,4 +142,17 @@ test("create form (admin and seller): auto-open as before, and saving without va
   const route = read("lib/store-product-create.ts");
   assert.match(route, /variants: value\.variantsEnabled === false \? \[\] : value\.variants/);
   assert.match(route, /saving it as a draft still works/);
+});
+
+// ------------------------------------------------------------------------------------------------- F2: T1 confirm
+test("F2 T1 is asked only when the product has saved SWITCHED-ON variants and the box is unticked", () => {
+  assert.equal(needsUntickConfirm([{ isActive: true }, { isActive: false }], false), true);
+  assert.equal(needsUntickConfirm([{ isActive: true }], true), false, "box ticked: no question");
+  assert.equal(needsUntickConfirm([{ isActive: false }, { isActive: false }], false), false, "only switched-off variants: nothing to switch off");
+  assert.equal(needsUntickConfirm([], false), false, "product without variants");
+  assert.equal(VARIANTS_FIX_1_TEXT.untickConfirm, "Bütün rəng və ölçü seçimləri saytdan gizlədiləcək. Köhnə sifarişlər dəyişməyəcək. Məhsul aşağıda yazdığınız stokla satılacaq. Davam edək?");
+  const editor = read("components/vendor-product-editor.tsx");
+  assert.match(editor, /if \(needsUntickConfirm\(data\?\.product\?\.variants \?\? \[\], variantsEnabled\) && !window\.confirm\(VARIANTS_FIX_1_TEXT\.untickConfirm\)\) \{ setBusy\(false\); return; \}/);
+  // Asked after the form checks of the variant block and before the request (cancel = nothing is sent).
+  assert.ok(editor.indexOf("needsUntickConfirm(data") < editor.indexOf('fetch(admin?.saveUrl ?? url, { method: "PATCH"'));
 });

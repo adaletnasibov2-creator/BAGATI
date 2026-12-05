@@ -22,6 +22,7 @@ import { ProductRowActions } from "@/components/product-actions";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
 import { categoryIdRequiresSize, liveProductMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
+import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 
 const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
 const box = "rounded-card border border-line bg-white p-5 text-sm text-fg-secondary";
@@ -78,6 +79,8 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     event.preventDefault(); setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
     let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";if(variantsEnabled&&!variants.some((variant)=>variant?.isActive!==false)){setError("Ən azı bir rəng və ya ölçü seçin.");setErrorField("variants");setBusy(false);return}
+    // VARIANTS-FIX-1 F2 (T1): unticking a product that sells in options switches them all off; asked before saving.
+    if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
     // PRODUCT-ENTRY-P3: prices are text ("12,50" or "12.50"); an unreadable or ambiguous one ("1,250") gets E7.
     const price = parsePriceInput(form.price);
     const discountPrice = parsePriceInput(form.discountPrice);

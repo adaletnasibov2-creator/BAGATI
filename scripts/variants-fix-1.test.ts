@@ -12,7 +12,8 @@ import {
 import { assertUniqueVariantCombinations } from "../lib/product-variants";
 import type { ExistingVariant } from "../lib/variant-matrix";
 import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "../lib/variants-fix-text";
-import { variantsEnabledError } from "../lib/vendor-product-patch";
+import { runVendorProductPatch, variantsEnabledError, vendorProductPatchSchema } from "../lib/vendor-product-patch";
+import { auditActionLabel } from "../lib/audit-action-labels";
 import { handleAdminProductUpdate } from "../lib/admin-product-update";
 import { adminBody, patchWorld } from "./product-patch-fake";
 import { restoreCancelledStoreOrderInventory } from "../lib/order-fulfillment";
@@ -334,4 +335,41 @@ test("F8 admin export: isActive inside each variant's JSON; header and columns u
   const json = JSON.parse(line.slice(line.indexOf("\"[{") + 1, line.lastIndexOf("}]\"") + 2).replaceAll("\"\"", "\""));
   assert.deepEqual(json.map((variant: { name: string; isActive: boolean; stock: number }) => [variant.name, variant.isActive, variant.stock]), [["Qara", false, 4], ["Ağ", true, 1]]);
   assert.deepEqual(Object.keys(json[0]), ["name", "sku", "options", "price", "discountPrice", "stock", "isActive"], "earlier keys keep their order");
+});
+
+// ------------------------------------------------------------------------------------------- F9: seller audit row
+async function sellerSave(w: ReturnType<typeof patchWorld>, body: Record<string, unknown>) {
+  const values = vendorProductPatchSchema.parse({ ...body, status: "DRAFT" });
+  return runVendorProductPatch(w.db as never, { storeId: "store-1", productId: "p1", values, isOwnedImage: ownImage, actorUserId: "seller-1" });
+}
+
+test("F9 seller untick: one SELLER_PRODUCT_VARIANTS_OFF row with the count, the ids and unticked=true (label T4)", async () => {
+  const w = shopWorld();
+  const { categoryParentId: _drop, ...body } = adminBody(w, "p1", () => [], { variantsEnabled: false, quantity: 9, lowStockThreshold: 5 });
+  void _drop;
+  await sellerSave(w, body);
+  assert.deepEqual(w.state.audits, [{ actorId: "seller-1", action: "SELLER_PRODUCT_VARIANTS_OFF", entityType: "Product", entityId: "p1", metadata: { storeId: "store-1", switchedOff: 4, variantIds: ["q-s", "q-m", "a-s", "a-m"], unticked: true } }]);
+  assert.equal(auditActionLabel("SELLER_PRODUCT_VARIANTS_OFF"), "Satıcı məhsul seçimlərini söndürdü");
+  assert.equal(VARIANTS_FIX_1_TEXT.sellerVariantsOffAudit, "Satıcı məhsul seçimlərini söndürdü");
+});
+
+test("F9 seller: removing one colour writes the row (unticked=false); a save that switches nothing off writes none", async () => {
+  const w = shopWorld();
+  const { categoryParentId: _a, ...removeWhite } = adminBody(w, "p1", (rows) => rows.map((row) => (row.options as Record<string, string>)["Rəng"] === "Ağ" ? { ...row, isActive: false } : row));
+  void _a;
+  await sellerSave(w, removeWhite);
+  assert.equal(w.state.audits.length, 1);
+  assert.deepEqual(w.state.audits[0].metadata, { storeId: "store-1", switchedOff: 2, variantIds: ["a-s", "a-m"], unticked: false });
+  const { categoryParentId: _b, ...same } = adminBody(w, "p1");
+  void _b;
+  await sellerSave(w, same);
+  assert.equal(w.state.audits.length, 1, "nothing switched off = no row");
+});
+
+test("F9 the admin edit keeps only its own ADMIN_PRODUCT_UPDATE row (no seller row)", async () => {
+  const w = shopWorld();
+  const off = await adminSave(w, adminBody(w, "p1", () => [], { variantsEnabled: false, quantity: 1, lowStockThreshold: 5 }));
+  assert.equal(off.status, 200);
+  assert.deepEqual(w.state.audits.map((row) => row.action), ["ADMIN_PRODUCT_UPDATE"]);
+  assert.equal((w.state.audits[0].metadata as { variantsSwitchedOff: number }).variantsSwitchedOff, 4);
 });

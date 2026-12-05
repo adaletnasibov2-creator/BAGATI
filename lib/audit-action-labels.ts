@@ -4,6 +4,7 @@
  */
 import { adminStatusLabel, type AdminStatusKind } from "@/lib/admin-labels";
 import { DEVICES_1_TEXT } from "@/lib/devices-text";
+import { SELLER_PRODUCT_VARIANTS_OFF, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // Admin sign-in and account security
@@ -64,6 +65,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   LEGAL_TERMS_ACCEPTED: "Hüquqi şərtlər qəbul edildi",
   // Catalogue, content, settings
   ADMIN_PRODUCT_UPDATE: "Admin məhsulu dəyişdi",
+  [SELLER_PRODUCT_VARIANTS_OFF]: VARIANTS_FIX_1_TEXT.sellerVariantsOffAudit, // VARIANTS-FIX-1 F9 (owner's T4)
   ADMIN_PRODUCT_IMPORT: "Admin məhsul idxal etdi",
   ADMIN_PRODUCT_CREATE: "Admin məhsul yaratdı",
   // PRODUCT-LIFECYCLE-1 (T24-T28)

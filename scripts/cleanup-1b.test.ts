@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { Prisma } from "@prisma/client";
 import { bakuDateText, complimentaryGrantView } from "../lib/complimentary-entitlements";
+import { ADMIN_LOGIN_IP_BATCH, maskOldAdminLoginIps, RETENTION } from "../lib/security-monitoring/jobs";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
@@ -65,4 +67,47 @@ test("(2) the import job route writes processedAt with utcTimestamp, never ::tim
   // No raw `${date}::timestamp` cast anywhere in the app code that would use the session time zone.
   for (const path of ["lib/catalog-import-undo.ts", "lib/sql-timestamp.ts"]) assert.doesNotMatch(read(path), /\$\{[^}]*\}::timestamp\b(?!tz)/, path);
   assert.doesNotMatch(read("lib/catalog-import-undo.ts").replace(/\s+/g, " "), /[<>=] jobRow\."processedAt"/);
+});
+
+// (3) Admin sign-in IPs in AuditLog: masked 30 days after the sign-in, inside the security maintenance job.
+function fakeDb(rows: { id: string; ip: string | null }[]) {
+  const reads: Prisma.Sql[] = [];
+  const writes: Prisma.Sql[] = [];
+  const db = {
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { reads.push(Prisma.sql(strings, ...values)); return rows; },
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { writes.push(Prisma.sql(strings, ...values)); return rows.length; },
+  };
+  return { db: db as never, reads, writes };
+}
+const flat = (sql: Prisma.Sql) => sql.text.replace(/\s+/g, " ");
+
+test("(3) reads only old admin sign-in rows that still have the ip key, batched, through the action index", async () => {
+  const now = new Date("2026-12-05T12:00:00Z");
+  const { db, reads, writes } = fakeDb([]);
+  assert.equal(await maskOldAdminLoginIps(db, now), 0);
+  assert.equal(writes.length, 0, "nothing to do = no write");
+  const sql = flat(reads[0]);
+  assert.match(sql, /FROM "AuditLog" WHERE "action" IN \('ADMIN_LOGIN', 'ADMIN_LOGIN_FAILED'\) AND "createdAt" < \(\$1::timestamptz AT TIME ZONE 'UTC'\) AND \("metadata" -> 'ip'\) IS NOT NULL LIMIT \$2/);
+  assert.equal(RETENTION.rawIpDays, 30);
+  assert.deepEqual(reads[0].values, [new Date(now.getTime() - 30 * 86_400_000), ADMIN_LOGIN_IP_BATCH]);
+  assert.equal(ADMIN_LOGIN_IP_BATCH, 500);
+});
+
+test("(3) replaces ip with ipMasked (IPv4, IPv6), a null ip only loses the key; idempotent guard in the UPDATE", async () => {
+  const { db, writes } = fakeDb([{ id: "a1", ip: "198.51.100.23" }, { id: "a2", ip: "2001:db8:85a3::8a2e:370:7334" }, { id: "a3", ip: null }]);
+  assert.equal(await maskOldAdminLoginIps(db, new Date()), 3);
+  const sql = flat(writes[0]);
+  assert.match(sql, /UPDATE "AuditLog" AS a SET "metadata" = CASE WHEN v\.masked = '' THEN a\."metadata" - 'ip' ELSE \(a\."metadata" - 'ip'\) \|\| jsonb_build_object\('ipMasked', v\.masked\) END/);
+  assert.match(sql, /FROM unnest\(\$1::text\[\], \$2::text\[\]\) AS v\(id, masked\) WHERE a\."id" = v\.id AND \(a\."metadata" -> 'ip'\) IS NOT NULL$/);
+  assert.deepEqual(writes[0].values, [["a1", "a2", "a3"], ["198.51.*.*", "2001:db8:*:*", ""]]);
+});
+
+test("(3) runs inside the locked maintenance transaction, after the session IP clearing", () => {
+  const jobs = read("lib/security-monitoring/jobs.ts");
+  assert.match(jobs, /pg_try_advisory_xact_lock[\s\S]+await clearOldSessionIps\(tx, now\);\r?\n\s+await maskOldAdminLoginIps\(tx, now\);/);
+  // The notice it keeps true (shown on every full-IP page).
+  assert.match(read("components/security-center-ui.tsx"), /Tam IP 30 gün saxlanılır, sonra yalnız maskalı forma qalır\./);
+  // Still the only audit rows that carry an IP.
+  assert.match(read("lib/admin-login-audit.ts"), /metadata: \{ ip, portal, reason \}/);
+  assert.match(read("lib/admin-login-audit.ts"), /metadata: \{ ip, method, portal: "admin" \}/);
 });

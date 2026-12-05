@@ -161,7 +161,8 @@ test("DEVICES-2 R4: retention clears a full session IP at most 30 days after it 
   assert.equal(RETENTION.rawIpDays, 30);
   const jobs = read("lib/security-monitoring/jobs.ts");
   assert.match(jobs, /UPDATE "AuthSession" SET "ipFull" = NULL\s+WHERE "id" IN \(\s+SELECT "id" FROM "AuthSession"\s+WHERE "ipFull" IS NOT NULL AND "expiresAt" < \$\{utcTimestamp\(sessionIpClearBefore\(now\)\)\}\s+LIMIT \$\{SESSION_IP_BATCH\}/);
-  assert.match(jobs, /await applyRetention\(tx, now\);\r?\n\s+await clearOldSessionIps\(tx, now\);\r?\n\s+return true;/, "inside the locked maintenance transaction");
+  // CLEANUP-1B (3) adds the admin-login IP masking right after it, in the same transaction.
+  assert.match(jobs, /await applyRetention\(tx, now\);\r?\n\s+await clearOldSessionIps\(tx, now\);\r?\n\s+await maskOldAdminLoginIps\(tx, now\);\r?\n\s+return true;/, "inside the locked maintenance transaction");
 });
 
 test("DEVICES-2 R4: migration = ONLY the ipFull column and its partial index; additive, idempotent, LF; schema matches", () => {

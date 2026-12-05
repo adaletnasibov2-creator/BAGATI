@@ -16,6 +16,8 @@ import { variantsEnabledError } from "../lib/vendor-product-patch";
 import { handleAdminProductUpdate } from "../lib/admin-product-update";
 import { adminBody, patchWorld } from "./product-patch-fake";
 import { restoreCancelledStoreOrderInventory } from "../lib/order-fulfillment";
+import { duplicatePrefill } from "../lib/seller-panel-3";
+import { PRODUCT_EXPORT_HEADER, productExportLine } from "../lib/admin-products-export";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 const STORE = "store_1";
@@ -303,4 +305,33 @@ test("F5 Anbar: a switched-off variant's stock row shows T2 and is not counted o
 test("F6 admin product detail: each variant shows Aktiv / Deaktiv (existing admin words)", () => {
   const page = read("app/admin/_sections/product-detail.tsx");
   assert.match(page, /\{label:"Status",cell:r=><span data-variant-status=\{r\.isActive\?"active":"off"\}>\{r\.isActive\?"Aktiv":"Deaktiv"\}<\/span>\}\]\} empty="Variant yoxdur\."/);
+});
+
+// ------------------------------------------------------------------------------- F7 / F8: duplicate and export
+const source = { name: "Köynək", description: null, categoryId: "cat-1", brandId: null, price: 30, discountPrice: null, images: [] };
+
+test("F7 'Surətini yarat' copies only switched-on variants; a copy of an unticked product has none (box unticked)", () => {
+  const mixed = duplicatePrefill({ ...source, variants: [
+    { name: "Qara", options: { "Rəng": "Qara" }, isActive: true }, { name: "Ağ", options: { "Rəng": "Ağ" }, isActive: false }, { name: "Mavi", options: { "Rəng": "Mavi" } },
+  ] });
+  assert.deepEqual(mixed.variants.map((variant) => [variant.name, variant.isActive, variant.sku]), [["Qara", true, ""], ["Mavi", true, ""]]);
+  const unticked = duplicatePrefill({ ...source, variants: [{ name: "Qara", options: { "Rəng": "Qara" }, isActive: false }] });
+  assert.deepEqual(unticked.variants, []);
+  assert.equal(hasActiveVariants(unticked.variants), false);
+});
+
+test("F8 admin export: isActive inside each variant's JSON; header and columns unchanged", () => {
+  assert.deepEqual([...PRODUCT_EXPORT_HEADER], ["id", "name", "sku", "description", "category", "store", "price", "discountPrice", "status", "stock", "images", "variants"]);
+  const line = productExportLine({
+    id: "p1", name: "Köynək", sku: "k1", description: null, price: { toString: () => "30" }, discountPrice: null, status: "ACTIVE", images: [],
+    category: { name: "Geyim" }, store: { name: "Mağaza" }, inventory: [{ quantity: 12 }],
+    variants: [
+      { name: "Qara", sku: "q", options: { "Rəng": "Qara" }, price: null, discountPrice: null, isActive: false, inventory: [{ quantity: 4 }] },
+      { name: "Ağ", sku: null, options: { "Rəng": "Ağ" }, price: null, discountPrice: null, isActive: true, inventory: [{ quantity: 1 }] },
+    ],
+  } as never);
+  assert.equal(line.split(",").length >= 12, true);
+  const json = JSON.parse(line.slice(line.indexOf("\"[{") + 1, line.lastIndexOf("}]\"") + 2).replaceAll("\"\"", "\""));
+  assert.deepEqual(json.map((variant: { name: string; isActive: boolean; stock: number }) => [variant.name, variant.isActive, variant.stock]), [["Qara", false, 4], ["Ağ", true, 1]]);
+  assert.deepEqual(Object.keys(json[0]), ["name", "sku", "options", "price", "discountPrice", "stock", "isActive"], "earlier keys keep their order");
 });

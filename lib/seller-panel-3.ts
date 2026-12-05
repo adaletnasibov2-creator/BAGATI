@@ -156,8 +156,10 @@ export function duplicatePrefill(source: DuplicateSource) {
     discountPrice: toNumber(source.discountPrice),
     images: [...source.images],
     quantity: 0,
-    variants: (source.variants ?? []).map((variant) => ({
-      name: variant.name, sku: "", options: variant.options, isActive: variant.isActive !== false,
+    // VARIANTS-FIX-1 F7: only the switched-on variants are copied (a copy of an unticked product has no options, so its
+    // box opens unticked; the switched-off rows of the original are history, not part of the copy).
+    variants: (source.variants ?? []).filter((variant) => variant.isActive !== false).map((variant) => ({
+      name: variant.name, sku: "", options: variant.options, isActive: true,
       price: toNumber(variant.price), discountPrice: toNumber(variant.discountPrice), images: [...(variant.images ?? [])],
       inventory: [{ quantity: 0, lowStockThreshold: 5 }],
     })),

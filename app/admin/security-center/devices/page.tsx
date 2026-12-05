@@ -10,7 +10,7 @@ import { findUserByLoginEmail } from "@/lib/login-user-lookup";
 import { adminRoleLabel } from "@/lib/admin-power-1";
 import { prisma } from "@/lib/prisma";
 import { loadDevices, type DeviceState } from "@/lib/user-devices";
-import { DEVICES_1_REUSED as R, DEVICES_1_TEXT as T } from "@/lib/devices-text";
+import { DEVICES_1_REUSED as R, DEVICES_1_TEXT as T, DEVICES_2_TEXT as T2 } from "@/lib/devices-text";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +58,7 @@ export default async function AdminSecurityDevicesPage({ searchParams }: { searc
             <span key="d" data-device-label="">{device.label ?? R.unknownDevice}</span>,
             <Ip key="ip" value={device.ipMasked} />,
             <span key="f" className="whitespace-nowrap">{date(device.firstLogin)}</span>,
-            <span key="l" className="whitespace-nowrap">{date(device.lastActive)}</span>,
+            <span key="l" className="whitespace-nowrap" data-device-last-active="">{device.lastActive ? date(device.lastActive) : T2.unknownTime}</span>,
             <span key="s" data-device-state={device.state}><Badge tone={STATE[device.state].tone}>{STATE[device.state].label}</Badge></span>,
             ...(canAct ? [<AdminDeviceRowActions key="a" userId={account.id} device={{ sessionId: device.sessionId, blockId: device.blockId, state: device.state, blockable: device.blockable }} />] : []),
           ] }))} />}

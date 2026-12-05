@@ -32,8 +32,13 @@ export type DeviceView = {
   blockId: string | null;
   label: string | null;
   ipMasked: string | null;
-  firstLogin: Date;
-  lastActive: Date;
+  /** The earliest login of the device; null for a block-only row (its sessions are outside the list window). */
+  firstLogin: Date | null;
+  /**
+   * DEVICES-2 (R3): the newest RECORDED activity (lastSeenAt) of the device's sessions, or null ("məlum deyil") when
+   * none was recorded. Never the login time or the block time.
+   */
+  lastActive: Date | null;
   state: DeviceState;
   current: boolean;
   /** False for a session from before DEVICES-1 (no device cookie): close only. */
@@ -42,7 +47,11 @@ export type DeviceView = {
 
 const sessionRef = (id: string) => id.slice(0, 8);
 
-/** Pure: sessions + active blocks -> device rows, the most recently active first. */
+/**
+ * Pure: sessions + active blocks -> device rows, the most recently active first. DEVICES-2 (R3): sorted by the
+ * recorded activity; a device without one sorts by its newest login (a block-only row by its block time). Those sort
+ * keys are never shown as activity.
+ */
 export function groupDevices(sessions: readonly SessionRow[], blocks: readonly BlockRow[], now: Date, currentSessionId: string | null): DeviceView[] {
   const groups = new Map<string, SessionRow[]>();
   for (const row of sessions) {
@@ -50,31 +59,34 @@ export function groupDevices(sessions: readonly SessionRow[], blocks: readonly B
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   const blockByHash = new Map(blocks.map((block) => [block.deviceHash, block]));
-  const devices: DeviceView[] = [];
+  const devices: Array<{ view: DeviceView; sortAt: number }> = [];
   for (const rows of groups.values()) {
     const newest = [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const hash = newest[0].deviceHash;
     const block = hash ? blockByHash.get(hash) : undefined;
     if (hash) blockByHash.delete(hash);
     const open = rows.some((row) => !row.revokedAt && row.expiresAt > now);
-    devices.push({
+    const seen = rows.flatMap((row) => (row.lastSeenAt ? [row.lastSeenAt.getTime()] : []));
+    const lastActive = seen.length ? new Date(Math.max(...seen)) : null;
+    devices.push({ sortAt: lastActive?.getTime() ?? newest[0].createdAt.getTime(), view: {
       key: newest[0].id,
       sessionId: newest[0].id,
       blockId: block?.id ?? null,
       label: newest.find((row) => row.userAgent)?.userAgent ?? block?.label ?? null,
       ipMasked: newest.find((row) => row.ipMasked)?.ipMasked ?? null,
       firstLogin: new Date(Math.min(...rows.map((row) => row.createdAt.getTime()))),
-      lastActive: new Date(Math.max(...rows.map((row) => (row.lastSeenAt ?? row.createdAt).getTime()))),
+      lastActive,
       state: block ? "blocked" : open ? "active" : "closed",
       current: Boolean(currentSessionId && rows.some((row) => row.id === currentSessionId)),
       blockable: Boolean(hash),
-    });
+    } });
   }
-  // A blocked device whose sessions are older than the list window still shows (so it can be unblocked).
+  // A blocked device whose sessions are older than the list window still shows (so it can be unblocked). Its login
+  // and activity are not in the list: shown as unknown, not as the block time.
   for (const block of blockByHash.values()) {
-    devices.push({ key: `block:${block.id}`, sessionId: null, blockId: block.id, label: block.label, ipMasked: null, firstLogin: block.blockedAt, lastActive: block.blockedAt, state: "blocked", current: false, blockable: true });
+    devices.push({ sortAt: block.blockedAt.getTime(), view: { key: `block:${block.id}`, sessionId: null, blockId: block.id, label: block.label, ipMasked: null, firstLogin: null, lastActive: null, state: "blocked", current: false, blockable: true } });
   }
-  return devices.sort((a, b) => b.lastActive.getTime() - a.lastActive.getTime());
+  return devices.sort((a, b) => b.sortAt - a.sortAt).map((device) => device.view);
 }
 
 type Where = Record<string, unknown>;

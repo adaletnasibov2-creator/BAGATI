@@ -42,6 +42,11 @@ export const DEVICES_1_TEXT = {
   timesNote: "Vaxtlar Bakı vaxtı ilə göstərilir.", // D30
 } as const;
 
+/** DEVICES-2: owner-approved texts (release-output/devices-2-phase0.md section 6, approved 2026-12-05). */
+export const DEVICES_2_TEXT = {
+  unknownTime: "məlum deyil", // N8: no recorded activity (never the login time)
+} as const;
+
 /** Existing texts reused as they are (components/admin-sessions-list.tsx and the admin kit). */
 export const DEVICES_1_REUSED = {
   close: "Bağla",

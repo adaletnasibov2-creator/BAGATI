@@ -9,7 +9,7 @@ import { currentSessionId, currentUser } from "@/lib/auth";
 import { SellerDevices, type SellerDeviceRow } from "@/components/seller-devices";
 import { loadDevices } from "@/lib/user-devices";
 import { formatBakuDateTime } from "@/lib/admin-audit-log";
-import { DEVICES_1_TEXT } from "@/lib/devices-text";
+import { DEVICES_1_TEXT, DEVICES_2_TEXT } from "@/lib/devices-text";
 import { vendorAreaRedirectPath } from "@/lib/vendor-area";
 import { prisma } from "@/lib/prisma";
 import { VendorTheme } from "@/components/vendor-theme";
@@ -29,7 +29,10 @@ export default async function VendorSecurityPage({ searchParams }: { searchParam
   const devices = await loadDevices(prisma as never, user.id, new Date(), await currentSessionId());
   const deviceRows: SellerDeviceRow[] = devices.map((device) => ({
     key: device.key, sessionId: device.sessionId, label: device.label, ipMasked: device.ipMasked,
-    firstLogin: formatBakuDateTime(device.firstLogin), lastActive: formatBakuDateTime(device.lastActive), state: device.state, current: device.current,
+    // DEVICES-2 (R3): only recorded activity; "məlum deyil" when none was recorded.
+    firstLogin: device.firstLogin ? formatBakuDateTime(device.firstLogin) : "—",
+    lastActive: device.lastActive ? formatBakuDateTime(device.lastActive) : DEVICES_2_TEXT.unknownTime,
+    state: device.state, current: device.current,
   }));
   return (
     <VendorTheme><main className="min-h-screen bg-surface-page text-fg-body">

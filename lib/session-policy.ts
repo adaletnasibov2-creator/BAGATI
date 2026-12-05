@@ -27,6 +27,21 @@ export function shouldWriteLastSeen(lastSeenAt: Date | null, now: Date): boolean
   return !lastSeenAt || now.getTime() - lastSeenAt.getTime() >= SESSION_LAST_SEEN_WRITE_INTERVAL_MS;
 }
 
+/**
+ * DEVICES-2 (R2): the client data an existing session still lacks, taken from the current request. Only empty fields
+ * are filled (a session from before DEVICES-1 has no browser summary and no masked IP); a stored value is never
+ * replaced and a missing request value never clears one. Used inside the write currentUser makes anyway.
+ */
+export function sessionClientFill(
+  stored: { userAgent: string | null; ipMasked: string | null },
+  current: { userAgent: string | null; ipMasked: string | null },
+): { userAgent?: string; ipMasked?: string } {
+  return {
+    ...(!stored.userAgent && current.userAgent ? { userAgent: current.userAgent } : {}),
+    ...(!stored.ipMasked && current.ipMasked ? { ipMasked: current.ipMasked } : {}),
+  };
+}
+
 /** Short, non-identifying browser description, e.g. "Chrome 140 · Windows". Never stores the full header. */
 export function summarizeUserAgent(header: string | null | undefined): string | null {
   const ua = (header ?? "").slice(0, 512);

@@ -91,7 +91,7 @@ test("(3) reads only old admin sign-in rows that still have the ip key, batched,
   assert.equal(await maskOldAdminLoginIps(db, now), 0);
   assert.equal(writes.length, 0, "nothing to do = no write");
   const sql = flat(reads[0]);
-  assert.match(sql, /FROM "AuditLog" WHERE "action" IN \('ADMIN_LOGIN', 'ADMIN_LOGIN_FAILED'\) AND "createdAt" < \(\$1::timestamptz AT TIME ZONE 'UTC'\) AND \("metadata" -> 'ip'\) IS NOT NULL LIMIT \$2/);
+  assert.match(sql, /FROM "AuditLog" WHERE "action" IN \('ADMIN_LOGIN', 'ADMIN_LOGIN_FAILED'\) AND "createdAt" < \(\$1::timestamptz AT TIME ZONE 'UTC'\) AND \("metadata" -> 'ip'\) IS NOT NULL ORDER BY "action", "createdAt" LIMIT \$2/);
   assert.equal(RETENTION.rawIpDays, 30);
   assert.deepEqual(reads[0].values, [new Date(now.getTime() - 30 * 86_400_000), ADMIN_LOGIN_IP_BATCH]);
   assert.equal(ADMIN_LOGIN_IP_BATCH, 500);

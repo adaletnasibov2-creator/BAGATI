@@ -173,9 +173,11 @@ export async function clearOldSessionIps(db: Db, now = new Date()): Promise<numb
  * forma qalır"). After that the `ip` key is replaced by `ipMasked` (maskIpAddress); every other key stays. A row
  * whose IP was null only loses the key.
  *
- * Batched and idempotent: only rows that still have the `ip` key are read or written. The read uses the
- * ("action", "createdAt") index for the two actions (never the whole AuditLog); cleared rows stay in that index
- * range, but there are only a few admin sign-ins a day. The readers (security pages) look at the last 7 days only.
+ * Batched and idempotent: only rows that still have the `ip` key are written. ORDER BY "action", "createdAt" is
+ * what makes PostgreSQL read through the ("action", "createdAt") index: without it the planner chose a sequential
+ * scan of the whole AuditLog (5433 proof with 1,000,000 rows: 230 ms per run; with it, an index scan of the old
+ * admin sign-in rows only: 15 ms). Cleared rows stay in that index range, but there are only a few admin sign-ins a
+ * day. The readers (security pages) look at the last 7 days only.
  */
 export const ADMIN_LOGIN_IP_BATCH = 500;
 export async function maskOldAdminLoginIps(db: Db, now = new Date()): Promise<number> {
@@ -185,6 +187,7 @@ export async function maskOldAdminLoginIps(db: Db, now = new Date()): Promise<nu
     WHERE "action" IN ('ADMIN_LOGIN', 'ADMIN_LOGIN_FAILED')
       AND "createdAt" < ${utcTimestamp(retentionCutoffs(now).rawIpBefore)}
       AND ("metadata" -> 'ip') IS NOT NULL
+    ORDER BY "action", "createdAt"
     LIMIT ${ADMIN_LOGIN_IP_BATCH}`;
   if (!rows.length) return 0;
   const ids = rows.map((row) => row.id);

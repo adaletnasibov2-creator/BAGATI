@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { Badge } from "@/components/ui/badge";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
+import { VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 
 type Adjustment = { id: string; delta: number; reason: string; createdAt: string };
 type Row = {
@@ -15,6 +16,11 @@ type Row = {
 
 const input = "w-full rounded-xl border border-[#ded9cf] bg-white px-3 py-2.5 text-sm";
 type Filter = "" | "low" | "out" | "ok";
+
+/** VARIANTS-FIX-1 F5: the stock row of a variant that is switched off (box unticked, or "Satışda aktiv" off). */
+function isSwitchedOff(row: Row) {
+  return Boolean(row.variant && !row.variant.isActive);
+}
 
 function levelOf(row: Row) {
   const available = Math.max(0, row.quantity - row.reserved);
@@ -50,11 +56,13 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
 
   // PRODUCT-LIFECYCLE-1 (G7): archived products are hidden here unless "Arxivdəkiləri göstər" is ticked.
   const shown = useMemo(() => showArchived ? rows : rows.filter((row) => row.product.status !== "ARCHIVED"), [rows, showArchived]);
-  const counts = useMemo(() => shown.reduce((acc, row) => { acc[levelOf(row)]++; return acc; }, { ok: 0, low: 0, out: 0 } as Record<string, number>), [shown]);
+  // VARIANTS-FIX-1 F5: the stock row of a switched-off variant is kept as history (labelled T2); it is not for sale, so it
+  // never counts as "Az qalıb" / "Stokda yoxdur" and the low / out filters do not list it.
+  const counts = useMemo(() => shown.reduce((acc, row) => { if (!isSwitchedOff(row)) acc[levelOf(row)]++; return acc; }, { ok: 0, low: 0, out: 0 } as Record<string, number>), [shown]);
   const visible = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("az-AZ");
     return shown
-      .filter((row) => !filter || levelOf(row) === filter)
+      .filter((row) => !filter || (!isSwitchedOff(row) && levelOf(row) === filter))
       .filter((row) => !term || [row.product.name, row.product.sku, row.variant?.name, row.variant?.sku].some((value) => value?.toLocaleLowerCase("az-AZ").includes(term)))
       .sort((a, b) => ({ out: 0, low: 1, ok: 2 }[levelOf(a)] - { out: 0, low: 1, ok: 2 }[levelOf(b)]) || a.product.name.localeCompare(b.product.name, "az"));
   }, [shown, search, filter]);
@@ -106,8 +114,8 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
         const available = Math.max(0, row.quantity - row.reserved), level = levelOf(row), message = messages[row.id];
         return <article key={row.id} className="rounded-2xl border border-[#e9e4da] bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0"><Link href={`/vendor/${storeId}/products/${row.productId}`} className="break-words font-semibold text-[#173c40] hover:underline">{row.product.name}</Link><p className="mt-1 break-words text-sm text-slate-600">{label(row)}{row.variant && !row.variant.isActive ? " · Satışdan çıxarılıb" : ""}</p><p className="mt-1 text-xs text-slate-500">Məhsul kodu: {row.variant?.sku || row.product.sku || "—"}</p></div>
-            <div className="flex flex-wrap gap-2">{row.product.status === "ARCHIVED" && <Badge tone="neutral">Arxivdə</Badge>}<Badge tone={level === "out" ? "danger" : level === "low" ? "gold" : "primary"}>{level === "out" ? "Stokda yoxdur" : level === "low" ? "Az qalıb" : "Mövcuddur"} · {available} ədəd satışa açıq</Badge></div>
+            <div className="min-w-0"><Link href={`/vendor/${storeId}/products/${row.productId}`} className="break-words font-semibold text-[#173c40] hover:underline">{row.product.name}</Link><p className="mt-1 break-words text-sm text-slate-600">{label(row)}</p><p className="mt-1 text-xs text-slate-500">Məhsul kodu: {row.variant?.sku || row.product.sku || "—"}</p></div>
+            <div className="flex flex-wrap gap-2">{row.product.status === "ARCHIVED" && <Badge tone="neutral">Arxivdə</Badge>}{isSwitchedOff(row) ? <Badge tone="neutral" data-variant-off="">{VARIANTS_FIX_1_TEXT.variantOff}</Badge> : <Badge tone={level === "out" ? "danger" : level === "low" ? "gold" : "primary"}>{level === "out" ? "Stokda yoxdur" : level === "low" ? "Az qalıb" : "Mövcuddur"} · {available} ədəd satışa açıq</Badge>}</div>
           </div>
           <form key={`${row.id}:${row.quantity}:${row.lowStockThreshold}:${row.updatedAt ?? ""}`} onSubmit={(event) => void save(event, row)} className="mt-3 grid gap-2 sm:grid-cols-[120px_140px_1fr_auto] sm:items-end">
             <label className="grid gap-1 text-xs text-slate-500">Ümumi miqdar<input className={input} name="quantity" type="number" min={row.reserved} step="1" inputMode="numeric" defaultValue={row.quantity} required/></label>

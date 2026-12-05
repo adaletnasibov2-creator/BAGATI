@@ -286,3 +286,21 @@ test("F4 cancel: a legacy line with variantName but no variantId is still skippe
   // The returns route uses the same rule.
   assert.match(read("app/api/vendor/[storeId]/returns/route.ts"), /if \(current\.orderItem\.variantName && !current\.orderItem\.variantId\)/);
 });
+
+// ------------------------------------------------------------------------- F5 / F6: Anbar and admin detail labels
+test("F5 Anbar: a switched-off variant's stock row shows T2 and is not counted or filtered as low / out of stock", () => {
+  assert.equal(VARIANTS_FIX_1_TEXT.variantOff, "Seçim söndürülüb");
+  const panel = read("components/vendor-inventory-panel.tsx");
+  assert.match(panel, /function isSwitchedOff\(row: Row\) \{\r?\n\s+return Boolean\(row\.variant && !row\.variant\.isActive\);/);
+  assert.match(panel, /\{isSwitchedOff\(row\) \? <Badge tone="neutral" data-variant-off="">\{VARIANTS_FIX_1_TEXT\.variantOff\}<\/Badge> : <Badge tone=\{level === "out"/, "T2 instead of the sale badge");
+  assert.match(panel, /if \(!isSwitchedOff\(row\)\) acc\[levelOf\(row\)\]\+\+;/, "counters skip it");
+  assert.match(panel, /\.filter\(\(row\) => !filter \|\| \(!isSwitchedOff\(row\) && levelOf\(row\) === filter\)\)/, "low / out filters skip it");
+  assert.doesNotMatch(panel, /Satışdan çıxarılıb/, "replaced by the approved T2 (no second label for the same state)");
+  // The API already sends variant.isActive for every stock row.
+  assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /variant:\{select:\{id:true,name:true,sku:true,options:true,isActive:true\}\}/);
+});
+
+test("F6 admin product detail: each variant shows Aktiv / Deaktiv (existing admin words)", () => {
+  const page = read("app/admin/_sections/product-detail.tsx");
+  assert.match(page, /\{label:"Status",cell:r=><span data-variant-status=\{r\.isActive\?"active":"off"\}>\{r\.isActive\?"Aktiv":"Deaktiv"\}<\/span>\}\]\} empty="Variant yoxdur\."/);
+});

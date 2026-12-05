@@ -94,11 +94,16 @@ export function SecurityCenterHeader({ active, renderedAt, actions, fullIp = fal
   </div>;
 }
 
-/** The audited full-IP reveal: a GET form (never prefetched), as on the SECURITY-PAGE-1 summary. */
-export function FullIpToggle({ action, full }: { action: string; full: boolean }) {
+/**
+ * The audited full-IP reveal: a GET form (never prefetched), as on the SECURITY-PAGE-1 summary. DEVICES-2: `keep`
+ * carries other query values (the selected account) through the reveal and back.
+ */
+export function FullIpToggle({ action, full, keep = {} }: { action: string; full: boolean; keep?: Record<string, string> }) {
+  const kept = Object.entries(keep);
+  const back = kept.length ? `${action}?${new URLSearchParams(kept).toString()}` : action;
   return full
-    ? <Link href={action} prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#c7ad78] bg-white px-4 text-sm font-semibold text-[#85621d]">IP-ləri gizlət</Link>
-    : <form method="get" action={action}><input type="hidden" name="ip" value="full" /><button className="min-h-11 rounded-xl border border-[#c7ad78] bg-white px-4 text-sm font-semibold text-[#85621d]">Tam IP-ləri göstər</button></form>;
+    ? <Link href={back} prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#c7ad78] bg-white px-4 text-sm font-semibold text-[#85621d]">IP-ləri gizlət</Link>
+    : <form method="get" action={action}><input type="hidden" name="ip" value="full" /><button className="min-h-11 rounded-xl border border-[#c7ad78] bg-white px-4 text-sm font-semibold text-[#85621d]">Tam IP-ləri göstər</button>{kept.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}</form>;
 }
 
 /** The messages around the reveal (existing texts). */

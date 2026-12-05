@@ -21,7 +21,8 @@ export const DEVICE_AUDIT_ACTIONS = {
 } as const;
 
 export type DeviceState = "active" | "closed" | "blocked";
-export type SessionRow = { id: string; createdAt: Date; lastSeenAt: Date | null; expiresAt: Date; revokedAt: Date | null; ipMasked: string | null; userAgent: string | null; deviceHash: string | null };
+/** `ipFull` is selected only for the admin's audited full-IP view (loadDevices `fullIp`). */
+export type SessionRow = { id: string; createdAt: Date; lastSeenAt: Date | null; expiresAt: Date; revokedAt: Date | null; ipMasked: string | null; ipFull?: string | null; userAgent: string | null; deviceHash: string | null };
 export type BlockRow = { id: string; deviceHash: string; label: string | null; blockedAt: Date };
 export type DeviceView = {
   /** Stable React key; never the hash. */
@@ -32,6 +33,8 @@ export type DeviceView = {
   blockId: string | null;
   label: string | null;
   ipMasked: string | null;
+  /** DEVICES-2 (R4): the full IP of the same session as `ipMasked`; null unless loaded for the audited admin view. */
+  ipFull: string | null;
   /** The earliest login of the device; null for a block-only row (its sessions are outside the list window). */
   firstLogin: Date | null;
   /**
@@ -68,12 +71,15 @@ export function groupDevices(sessions: readonly SessionRow[], blocks: readonly B
     const open = rows.some((row) => !row.revokedAt && row.expiresAt > now);
     const seen = rows.flatMap((row) => (row.lastSeenAt ? [row.lastSeenAt.getTime()] : []));
     const lastActive = seen.length ? new Date(Math.max(...seen)) : null;
+    // The newest session that has an IP: its masked and (admin view only) full form describe the same address.
+    const ipRow = newest.find((row) => row.ipMasked || row.ipFull);
     devices.push({ sortAt: lastActive?.getTime() ?? newest[0].createdAt.getTime(), view: {
       key: newest[0].id,
       sessionId: newest[0].id,
       blockId: block?.id ?? null,
       label: newest.find((row) => row.userAgent)?.userAgent ?? block?.label ?? null,
-      ipMasked: newest.find((row) => row.ipMasked)?.ipMasked ?? null,
+      ipMasked: ipRow?.ipMasked ?? null,
+      ipFull: ipRow?.ipFull ?? null,
       firstLogin: new Date(Math.min(...rows.map((row) => row.createdAt.getTime()))),
       lastActive,
       state: block ? "blocked" : open ? "active" : "closed",
@@ -84,7 +90,7 @@ export function groupDevices(sessions: readonly SessionRow[], blocks: readonly B
   // A blocked device whose sessions are older than the list window still shows (so it can be unblocked). Its login
   // and activity are not in the list: shown as unknown, not as the block time.
   for (const block of blockByHash.values()) {
-    devices.push({ sortAt: block.blockedAt.getTime(), view: { key: `block:${block.id}`, sessionId: null, blockId: block.id, label: block.label, ipMasked: null, firstLogin: null, lastActive: null, state: "blocked", current: false, blockable: true } });
+    devices.push({ sortAt: block.blockedAt.getTime(), view: { key: `block:${block.id}`, sessionId: null, blockId: block.id, label: block.label, ipMasked: null, ipFull: null, firstLogin: null, lastActive: null, state: "blocked", current: false, blockable: true } });
   }
   return devices.sort((a, b) => b.sortAt - a.sortAt).map((device) => device.view);
 }
@@ -107,12 +113,16 @@ export type DevicesDb = DevicesTx & { $transaction<T>(work: (tx: DevicesTx) => P
 
 const SESSION_SELECT = { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, revokedAt: true, ipMasked: true, userAgent: true, deviceHash: true } as const;
 
-export async function loadDevices(db: Pick<DevicesTx, "authSession" | "deviceBlock">, userId: string, now: Date, currentSessionId: string | null): Promise<DeviceView[]> {
+/**
+ * DEVICES-2 (R4): `fullIp` adds the full IP to the read; only the admin page passes it, and only after the
+ * SECURITY_FULL_IP_VIEW audit row was written. The seller page never does, so a full IP never reaches it.
+ */
+export async function loadDevices(db: Pick<DevicesTx, "authSession" | "deviceBlock">, userId: string, now: Date, currentSessionId: string | null, options: { fullIp?: boolean } = {}): Promise<DeviceView[]> {
   const since = new Date(now.getTime() - DEVICE_LIST_DAYS * 24 * 60 * 60 * 1000);
   const [sessions, blocks] = await Promise.all([
     db.authSession.findMany({
       where: { userId, OR: [{ revokedAt: null, expiresAt: { gt: now } }, { createdAt: { gte: since } }] },
-      orderBy: { createdAt: "desc" }, take: DEVICE_LIST_MAX_SESSIONS, select: SESSION_SELECT,
+      orderBy: { createdAt: "desc" }, take: DEVICE_LIST_MAX_SESSIONS, select: options.fullIp ? { ...SESSION_SELECT, ipFull: true } : SESSION_SELECT,
     }),
     db.deviceBlock.findMany({ where: { userId, unblockedAt: null }, select: { id: true, deviceHash: true, label: true, blockedAt: true } }),
   ]);

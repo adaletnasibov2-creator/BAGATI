@@ -285,9 +285,10 @@ export async function listSecurityEvents(input: { window: EventWindow; eventType
  * Full IPs are shown only after this audit row is written (who, which page, when). Returns false when the write fails,
  * and the page then keeps the masked IPs.
  */
-export async function recordFullIpView(adminId: string, page: "summary" | "events" | "logins"): Promise<boolean> {
+export async function recordFullIpView(adminId: string, page: "summary" | "events" | "logins" | "devices", account?: string): Promise<boolean> {
   try {
-    await prisma.auditLog.create({ data: { actorId: adminId, action: "SECURITY_FULL_IP_VIEW", entityType: "SecurityCenter", entityId: page, metadata: { page } } });
+    // DEVICES-2 (R4): the devices tab also records WHOSE device IPs were viewed (the account's user id).
+    await prisma.auditLog.create({ data: { actorId: adminId, action: "SECURITY_FULL_IP_VIEW", entityType: "SecurityCenter", entityId: page, metadata: account ? { page, account } : { page } } });
     return true;
   } catch (error) {
     console.error(`security full IP view not audited (${error instanceof Error ? error.name : "unknown"})`);

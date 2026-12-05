@@ -64,14 +64,17 @@ function sessionCookie(value: string, maxAge = SESSION_TTL_SECONDS, secure?: boo
   return { name: AUTH_SESSION_COOKIE, value, ...cookieOptions(maxAge, secure) };
 }
 
-/** Masked IP and short browser summary for the admin session list. Never the full IP or User-Agent. */
+/**
+ * Masked IP and short browser summary for the session lists; never the full User-Agent. DEVICES-2 (R4): also the full
+ * IP, only from the trusted Cloudflare header (shown to admins only after the audited reveal; cleared after 30 days).
+ */
 async function sessionClientMetadata() {
   try {
     const list = await headers();
     const ip = trustedCloudflareClientIp(list);
-    return { ipMasked: ip ? maskIpAddress(ip) : null, userAgent: summarizeUserAgent(list.get("user-agent")) };
+    return { ipMasked: ip ? maskIpAddress(ip) : null, ipFull: ip ?? null, userAgent: summarizeUserAgent(list.get("user-agent")) };
   } catch {
-    return { ipMasked: null, userAgent: null };
+    return { ipMasked: null, ipFull: null, userAgent: null };
   }
 }
 
@@ -121,7 +124,7 @@ export async function currentUser() {
   try {
     const claims = await readSessionClaims(token);
     if (!claims) return null;
-    const session = await prisma.authSession.findUnique({ where: { id: claims.sessionId }, select: { userId: true, expiresAt: true, revokedAt: true, createdAt: true, lastSeenAt: true, deviceHash: true, userAgent: true, ipMasked: true } });
+    const session = await prisma.authSession.findUnique({ where: { id: claims.sessionId }, select: { userId: true, expiresAt: true, revokedAt: true, createdAt: true, lastSeenAt: true, deviceHash: true, userAgent: true, ipMasked: true, ipFull: true } });
     const now = new Date();
     if (!session || session.userId !== claims.userId || session.revokedAt || session.expiresAt <= new Date()) return null;
     const user = await prisma.user.findUnique({
@@ -155,6 +158,7 @@ export async function currentUser() {
     // DEVICES-1: last activity for every role (before: admin only), written at most every 5 minutes per session.
     // DEVICES-2 (R2): the same single write links an old session (only while its hash is still empty) and fills the
     // browser summary / masked IP it lacks, from this request. No extra read: the fields come with the session above.
+    // R4: the full IP follows the device (replaced when the trusted IP changed), at most as often as this write.
     const writeSeen = shouldWriteLastSeen(session.lastSeenAt, now);
     if (writeSeen || linkHash) {
       const fill = sessionClientFill(session, await sessionClientMetadata());

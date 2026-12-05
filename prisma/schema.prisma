@@ -259,6 +259,11 @@ model AuthSession {
   lastSeenAt DateTime?
   /// Masked client IP (e.g. 203.0.*.*), never the full address. Null when no trusted IP is available. Every role since DEVICES-1.
   ipMasked   String?   @db.VarChar(64)
+  /// DEVICES-2: the full client IP, ONLY from the trusted Cloudflare header (else NULL); the latest one (updated with the
+  /// 5-minute lastSeenAt write when it changes). Shown to admins only after the audited "Tam IP-ləri göstər"; sellers
+  /// never see it. Cleared 30 days after it was last written (security maintenance job, partial index
+  /// "AuthSession_ipFull_expiresAt_idx" in migration 20261205180000_session_full_ip; not expressible here).
+  ipFull     String?   @db.VarChar(45)
   /// Short browser summary (e.g. "Chrome 140 · Windows"), never the full User-Agent header. Every role since DEVICES-1.
   userAgent  String?   @db.VarChar(120)
   /// DEVICES-1: SHA-256 (hex) of the browser's random `bagati_device` cookie; never the cookie itself. Null for sessions

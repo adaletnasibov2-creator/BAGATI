@@ -31,15 +31,17 @@ export function shouldWriteLastSeen(lastSeenAt: Date | null, now: Date): boolean
  * DEVICES-2 (R2): the client data an existing session still lacks, taken from the current request. Only empty fields
  * are filled (a session from before DEVICES-1 has no browser summary and no masked IP); a stored value is never
  * replaced and a missing request value never clears one. Used inside the write currentUser makes anyway.
+ * The IP is the exception (owner decision R4, "latest IP"): when the request has a trusted full IP that differs from
+ * the stored one, the full IP and its mask are both replaced, so the list shows where the device is now.
  */
 export function sessionClientFill(
-  stored: { userAgent: string | null; ipMasked: string | null },
-  current: { userAgent: string | null; ipMasked: string | null },
-): { userAgent?: string; ipMasked?: string } {
-  return {
-    ...(!stored.userAgent && current.userAgent ? { userAgent: current.userAgent } : {}),
-    ...(!stored.ipMasked && current.ipMasked ? { ipMasked: current.ipMasked } : {}),
-  };
+  stored: { userAgent: string | null; ipMasked: string | null; ipFull: string | null },
+  current: { userAgent: string | null; ipMasked: string | null; ipFull: string | null },
+): { userAgent?: string; ipMasked?: string; ipFull?: string } {
+  const ip = current.ipFull && current.ipFull !== stored.ipFull
+    ? { ipFull: current.ipFull, ...(current.ipMasked ? { ipMasked: current.ipMasked } : {}) }
+    : !stored.ipMasked && current.ipMasked ? { ipMasked: current.ipMasked } : {};
+  return { ...(!stored.userAgent && current.userAgent ? { userAgent: current.userAgent } : {}), ...ip };
 }
 
 /** Short, non-identifying browser description, e.g. "Chrome 140 · Windows". Never stores the full header. */

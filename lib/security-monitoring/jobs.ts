@@ -10,6 +10,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { utcTimestamp } from "@/lib/sql-timestamp";
 import { maskIpAddress } from "@/lib/admin-system-status";
+import { DEFAULT_SESSION_TTL_SECONDS } from "@/lib/session-policy";
 import {
   effectiveRuleSettings, incidentTitle, SECURITY_ALERT_RULES, shouldOpenIncident, TWO_FACTOR_PATHS, ADMIN_LOGIN_PATHS,
   type AlertRuleDefinition, type RuleSettings,
@@ -145,6 +146,27 @@ export async function applyRetention(db: Db, now = new Date()): Promise<{ masked
   return { masked, rawCleared, minuteDeleted, hourDeleted };
 }
 
+/**
+ * DEVICES-2 (R4): a session's full IP is written at most until the session ends (lastSeenAt writes stop then), and a
+ * session lives at most DEFAULT_SESSION_TTL_SECONDS (7 days). Clearing it once `expiresAt` is older than
+ * 30 − 7 = 23 days therefore never keeps a full IP longer than 30 days after it was written (+ the job's 10-minute
+ * period). The masked IP stays. Batched; the partial index "AuthSession_ipFull_expiresAt_idx" (WHERE "ipFull" IS NOT
+ * NULL) means cleared rows are never read again. Idempotent.
+ */
+export const SESSION_IP_BATCH = 5_000;
+export function sessionIpClearBefore(now: Date): Date {
+  return new Date(now.getTime() - RETENTION.rawIpDays * DAY_MS + DEFAULT_SESSION_TTL_SECONDS * 1000);
+}
+export async function clearOldSessionIps(db: Db, now = new Date()): Promise<number> {
+  return db.$executeRaw`
+    UPDATE "AuthSession" SET "ipFull" = NULL
+    WHERE "id" IN (
+      SELECT "id" FROM "AuthSession"
+      WHERE "ipFull" IS NOT NULL AND "expiresAt" < ${utcTimestamp(sessionIpClearBefore(now))}
+      LIMIT ${SESSION_IP_BATCH}
+    )`;
+}
+
 /** Maintenance (roll-up + retention) by one process at a time: a transaction-scoped try-lock. */
 export async function runMaintenance(db: PrismaClient, now = new Date()): Promise<boolean> {
   return db.$transaction(async (tx) => {
@@ -152,6 +174,7 @@ export async function runMaintenance(db: PrismaClient, now = new Date()): Promis
     if (!lock?.locked) return false;
     await rollupHours(tx, now);
     await applyRetention(tx, now);
+    await clearOldSessionIps(tx, now);
     return true;
   }, { timeout: 30_000 });
 }

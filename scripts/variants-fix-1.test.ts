@@ -45,7 +45,7 @@ test("F1 with one switched-on variant the box is ticked and the editor is exactl
   const initial = [saved("v1", "Qara", true), saved("v2", "Ağ", false)];
   assert.equal(hasActiveVariants(initial), true);
   assert.equal(hasActiveVariants([]), false);
-  assert.equal(hasActiveVariants([{ name: "x" }]), true, "an old row without isActive counts as switched on (as before)");
+  assert.equal(hasActiveVariants([{}]), true, "an old row without isActive counts as switched on (as before)");
   const start = startEditor(initial);
   assert.equal(start.mode, "simple");
   // Unchanged: a mixed product shows both colours, Ağ as a switched-off row the seller can switch on again.

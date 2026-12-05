@@ -11,6 +11,7 @@ import { ADMIN_LOGIN_IP_BATCH, maskOldAdminLoginIps, RETENTION } from "../lib/se
 import { encryptEmailSecret } from "../lib/email-outbox";
 import { processEmailOutboxBatch, requeueRetrySafeOutbox } from "../lib/email-outbox-worker";
 import { orderLineVariantText } from "../lib/order-line-variant";
+import { auditActionLabel } from "../lib/audit-action-labels";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
@@ -186,4 +187,16 @@ test("(order page) the visible strings listed in the Phase 0 report", () => {
   assert.equal(line({ variantName: null, variantOptions: null, variant: live }), "Köynək · Qara / M"); // old order: name only (owner OK)
   assert.equal(line({ variantName: null, variantOptions: { "Rəng": "Qara", "Ölçü": "M" }, variant: live }), "Köynək · Rəng: Qara · Ölçü: M");
   assert.equal(line({ variantName: null, variantOptions: null, variant: null }), "Köynək");
+});
+
+// (5 of the report) Audit labels for every category action code (owner's wording).
+test("(labels) every audit code written by the category service has an Azerbaijani label", () => {
+  assert.equal(auditActionLabel("CATEGORY_UPDATE"), "Kateqoriya dəyişdi");
+  assert.equal(auditActionLabel("CATEGORY_MOVE"), "Kateqoriya köçürüldü");
+  assert.equal(auditActionLabel("CATEGORY_ACTIVATE"), "Kateqoriya aktivləşdirildi");
+  assert.equal(auditActionLabel("CATEGORY_DEACTIVATE"), "Kateqoriya deaktiv edildi");
+  const service = read("lib/admin-category-service.ts");
+  const written = new Set([...service.matchAll(/"(CATEGORY_[A-Z_]+|PRODUCTS_CATEGORY_MOVE)"/g)].map((match) => match[1]).filter((code) => !["CATEGORY_DEPTH", "CATEGORY_IN_USE"].includes(code)));
+  assert.equal(written.size, 8);
+  for (const code of written) assert.notEqual(auditActionLabel(code), code, code);
 });

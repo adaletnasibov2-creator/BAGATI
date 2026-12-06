@@ -40,7 +40,7 @@ export const ROW_CELLS_KEY = "__bagati_cells";
 /** `hidden` (PRODUCT-ENTRY-P2): the row is hidden in Excel -> refused with the approved hidden-row text. */
 export type RowCells = { row: number; columns: Record<string, string>; hidden?: true };
 
-const FIELD_KEYS = ["name", "sku", "description", "price", "discountPrice", "category", "brand", "quantity", "lowStockThreshold", "images"];
+const FIELD_KEYS = ["name", "sku", "description", "price", "discountPrice", "category", "groupCode", "colour", "size", "brand", "quantity", "lowStockThreshold", "images"];
 
 export function encodeRowCells(cells: RowCells): string {
   return JSON.stringify(cells);
@@ -61,7 +61,8 @@ export function decodeRowCells(value: unknown): RowCells | null {
   return { row: row as number, columns: clean, ...(hidden === true ? { hidden: true as const } : {}) };
 }
 
-const DATE_FIELDS = new Set(["price", "discountPrice", "quantity", "lowStockThreshold", "sku"]);
+// SIZE-2 S7a-3: also the group code and the size (Excel turns a size like 10-12 into 10 December outside Text columns).
+const DATE_FIELDS = new Set(["price", "discountPrice", "quantity", "lowStockThreshold", "sku", "groupCode", "size"]);
 const NUMBER_FIELDS = new Set(["price", "discountPrice"]);
 
 /**

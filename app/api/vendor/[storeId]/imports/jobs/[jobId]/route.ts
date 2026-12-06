@@ -5,6 +5,8 @@ import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canAccessImportJob, importJobForJson, MAX_IMPORT_ROW_BYTES, normalizeImportSku } from "@/lib/catalog-import-jobs";
 import { readJsonBodyLimited } from "@/lib/request-json";
+import { decodeRowCells, ROW_CELLS_KEY } from "@/lib/import-cell-marks";
+import { IMPORT_VARIANTS_COLUMN } from "@/lib/import-variant-groups";
 
 const db = prisma;
 const MAX_RETRY_REQUEST_BYTES = 1024 * 1024;
@@ -60,7 +62,16 @@ export async function GET(
     orderBy: { rowNumber: "asc" },
     take: parsedPage.data.take,
   });
-  return NextResponse.json({ job, rows, nextAfter: rows.length ? rows[rows.length - 1].rowNumber : null });
+  // SIZE-2 S7a-3: in a job with grouped rows one job row can be several file rows, so a failed row also gets its own Excel
+  // row number for the error report. Other jobs: no extra query, the same answer as before.
+  const failedNumbers = rows.filter((row) => row.status === "FAILED").map((row) => row.rowNumber);
+  const grouped = failedNumbers.length > 0 && await db.importJob.count({ where: { id: jobId, storeId: access.storeId, mapping: { path: ["variants"], equals: IMPORT_VARIANTS_COLUMN } } }) > 0;
+  const excelRows = grouped
+    ? new Map((await db.importJobRow.findMany({ where: { jobId, rowNumber: { in: failedNumbers } }, select: { rowNumber: true, sourceData: true } }))
+      .map((row) => [row.rowNumber, decodeRowCells((row.sourceData as Record<string, unknown> | null)?.[ROW_CELLS_KEY])?.row]))
+    : null;
+  const items = excelRows ? rows.map((row) => ({ ...row, ...(excelRows.get(row.rowNumber) ? { excelRow: excelRows.get(row.rowNumber) } : {}) })) : rows;
+  return NextResponse.json({ job, rows: items, nextAfter: rows.length ? rows[rows.length - 1].rowNumber : null });
 }
 
 const actionSchema = z.discriminatedUnion("action", [

@@ -148,6 +148,7 @@ test("S2: the seller's own header order maps each field to its own column", () =
   assert.deepEqual(mapping, {
     name: "Məhsul adı", sku: "Məhsul kodu", description: "Təsvir", price: "Qiymət", discountPrice: "Endirimli qiymət",
     category: "Kateqoriya", brand: "Brend", quantity: "Stok", lowStockThreshold: "Az stok həddi", images: "Şəkil",
+    groupCode: "", colour: "", size: "", // SIZE-2 S7a-3: new fields, not in this file
   });
 });
 
@@ -163,7 +164,9 @@ test("S2: input table of single headers", () => {
     ["SKU", "sku"], ["Artikul", "sku"], ["Barkod", "sku"], ["Ad", "name"], ["Name", "name"], ["Məhsul", "name"], ["Title", "name"],
     ["Price", "price"], ["Qiyməti", "price"], ["Endirim", "discountPrice"], ["Sale price", "discountPrice"], ["Miqdar", "quantity"],
     ["Anbar qalığı", "quantity"], ["Qty", "quantity"], ["Az stok xəbərdarlığı", "lowStockThreshold"], ["Category", "category"],
-    ["Marka", "brand"], ["Açıqlama", "description"], ["Foto", "images"], ["Şəkil ünvanları", "images"], ["Rəng", null], ["", null],
+    ["Marka", "brand"], ["Açıqlama", "description"], ["Foto", "images"], ["Şəkil ünvanları", "images"], ["", null],
+    // SIZE-2 S7a-3: colour, size and group code are fields now; the unit of measure still is not.
+    ["Rəng", "colour"], ["Ölçü", "size"], ["Qrup kodu", "groupCode"], ["Ölçü vahidi", null],
   ];
   for (const [header, expected] of cases) {
     const mapping = field([header]);
@@ -201,7 +204,7 @@ test("S3: the template has the category sheet second; the reader still reads the
   assert.match(workbook ?? "", new RegExp(`<sheet name="${CATALOG_TEMPLATE_SHEET_NAME}"[^>]*/><sheet name="${CATALOG_TEMPLATE_CATEGORY_SHEET}"`));
   const table = await readXlsxTable(buffer);
   assert.deepEqual(table.headers, [...CATALOG_TEMPLATE_HEADERS]);
-  assert.equal(table.rows.length, 1);
+  assert.equal(table.rows.length, 2, "SIZE-2: two sample rows");
   assert.equal(table.rows[0]["Kateqoriya"], "Elektronika > Telefonlar", "first subcategory path");
   const strings = readSharedStrings((await unzipEntry(buffer, "xl/sharedStrings.xml")) ?? "");
   const list = readSheetMatrix((await unzipEntry(buffer, "xl/worksheets/sheet2.xml")) ?? "", strings);
@@ -416,7 +419,8 @@ test("S16: in-file repeats: later no-code rows with an earlier name (case/space-
   assert.deepEqual([...repeatedNameRows(rows, "Ad", undefined)], [1, 2, 6]);
   assert.deepEqual([...repeatedNameRows(rows, undefined, "Kod")], []);
   const wizard = read("components/vendor-import.tsx");
-  assert.match(wizard, /const repeated = repeatedNameRows\(rows, mapping\.name, mapping\.sku\);/);
+  // SIZE-2 S7a-3: per product; without group columns the rows as before.
+  assert.match(wizard, /const repeated = repeatedNameRows\(groups \? groups\.sources\.map\(\(\[first\]\) => rows\[first\]\) : rows, mapping\.name, mapping\.sku\);/);
   // The store's names are loaded only where all of the store's products are loaded.
   // PRODUCT-ENTRY-P2 H3 added discountPrice to the same select (a kept discount is checked against the new price).
   assert.ok(read("app/api/vendor/[storeId]/[section]/route.ts").includes("findMany({where:{storeId},select:{id:true,sku:true,name:true,discountPrice:true,inventory:"), "seller validate loads names");
@@ -438,7 +442,7 @@ test("N14: an old .xls file (by name or by its OLE signature) is refused with th
 
 test("wizard: N7 in the help text for both modes, N11 for the admin, N9 when nothing is guessed, N3 blocks 'Yoxla'", () => {
   const wizard = read("components/vendor-import.tsx");
-  assert.match(wizard, /Məhsul kodunu boş saxlasanız, sistem özü yaradacaq\. \{UPLOAD_CHECK_TEXT\.categoriesHint\} Seçimlər/);
+  assert.match(wizard, /Məhsul kodunu boş saxlasanız, sistem özü yaradacaq\. \{UPLOAD_CHECK_TEXT\.categoriesHint\} \{CATALOG_TEMPLATE_GROUP_HELP\}/); // SIZE-2: I4 instead of the old sentence
   assert.match(wizard, /başqa saytlardakı şəkil linkləri qəbul edilmir\." : ADMIN_IMPORT_IMAGE_ERROR\}/);
   assert.match(wizard, /\{nothingGuessed\(mapping\) && <p role="status"[^>]*>\{UPLOAD_CHECK_TEXT\.headerRowHint\}<\/p>\}/);
   assert.match(wizard, /\{duplicateColumn && <p id="import-duplicate-column" role="alert"[^>]*>\{duplicateColumnMessage\(duplicateColumn\)\}<\/p>\}/);
@@ -451,7 +455,7 @@ test("seller job: only chosen fields are sent (the job route refuses an empty co
   // The rule on the server side, unchanged: every mapping value must be a non-empty string.
   assert.match(read("lib/catalog-import-job-route.ts"), /mapping: z\.record\(z\.string\(\)\.trim\(\)\.min\(1\)\.max\(128\)\)/);
   const wizard = read("components/vendor-import.tsx");
-  assert.match(wizard, /const chosenMapping = Object\.fromEntries\(Object\.entries\(mapping\)\.filter\(\(\[, column\]\) => column\)\);/);
+  assert.match(wizard, /const chosenMapping = Object\.fromEntries\(Object\.entries\(sentMapping\)\.filter\(\(\[, column\]\) => column\)\);/);
   assert.match(wizard, /const jobMapping = imageArchive\.length \? \{ \.\.\.chosenMapping, images: imageColumn \} : chosenMapping;/);
   assert.match(wizard, /mode, mapping: jobMapping, chunkSize: 50/);
   // A typical seller file has fields the guess leaves empty.
@@ -516,7 +520,12 @@ test("no other new visible text: every new literal is an approved text (N1-N14) 
     "Kateqoriyanı “Kateqoriyalar” vərəqindən kopyalayın, məsələn “Qadın > Ayaqqabı”.", "Məhsul kodunu boş saxlasanız, sistem özü yaradacaq.",
     "Şəkilləri ZIP arxivi ilə yükləyin: fayl adı məhsul kodu olsun, məsələn K-1.jpg, K-1__2.jpg.", "Məsələn: 12,50",
     "Məhsullar faylın birinci vərəqində olmalıdır.", "Bu xana birləşdirilib və boşdur. Birləşdirməni ləğv edin və hər sətirdə dəyəri yazın.",
-    "Faylda məhsul kodu təkrarlanır: {}"];
+    "Faylda məhsul kodu təkrarlanır: {}",
+    // SIZE-2 I1-I5 and the approved two-sample-rows sentence (pinned in scripts/size-2-s7a-3.test.ts).
+    "Qrup kodu (istəyə bağlı)", "Rəng (istəyə bağlı)", "Ölçü (istəyə bağlı)",
+    "Məhsulun bir neçə ölçüsü və ya rəngi varsa, hər biri üçün ayrıca sətir yazın və bu sətirlərə eyni “Qrup kodu” verin. Ad, qiymət və kateqoriya qrupun birinci sətirindən götürülür.",
+    "Hər ölçünün stokunu öz sətirində “Anbar qalığı” sütununda yazın. Stok yoxdursa 0 yazın.",
+    "Şablonda iki nümunə sətri var: onları öz məlumatlarınızla əvəz edin."];
   const approved = [...Object.values(APPROVED), ...LATER].map(placeholders);
   const unexpected: string[] = [];
   const seenNew = new Set<string>();

@@ -160,7 +160,8 @@ test("5: without the loaded file (older job, page reloaded) or with row numbers 
 test("5: the wizard downloads the .xlsx report; original columns only for the job of the file still loaded", () => {
   const source = wizard();
   assert.doesNotMatch(source, /row,errors|bagati-import-errors\.csv|JSON\.stringify\(item\.errors\)/);
-  assert.match(source, /failures\.push\(\{ rowNumber: row\.rowNumber, errors: row\.errors \}\)/);
+  // SIZE-2 S7a-3: + the Excel row, sent only for a job with grouped rows.
+  assert.match(source, /failures\.push\(\{ rowNumber: row\.rowNumber, errors: row\.errors, \.\.\.\(Number\.isInteger\(row\.excelRow\) \? \{ excelRow: row\.excelRow \} : \{\}\) \}\)/);
   assert.match(source, /const source = jobId === completedJobId && rows\.length \? \{ headers, rows \} : null;/);
   assert.match(source, /new Blob\(\[bytes as BlobPart\], \{ type: XLSX_MIME \}\)/);
   assert.match(source, /link\.download = ERROR_REPORT_FILENAME;/);

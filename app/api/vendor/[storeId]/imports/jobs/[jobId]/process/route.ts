@@ -28,9 +28,11 @@ import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import {
   assertFeature,
   EntitlementError,
+  entitlementErrorMessage,
   entitlementErrorResponse,
   lockStoreEntitlement,
 } from "@/lib/subscription-entitlements";
+import { assertImportJobVariantLimit, assertImportVariantLimit, newImportVariantCount } from "@/lib/import-variant-limit";
 
 const db = prisma;
 const CHUNK_PERSISTENCE_FAILURE_MESSAGE = "Hissə atomik saxlanmadı; heç bir sətir yazılmayıb. Məlumatı düzəldin və ya yenidən cəhd edin.";
@@ -80,6 +82,11 @@ export async function POST(
       }
 
       const mapping = job.mapping as Record<string, string>;
+      // SIZE-2 S7a-2: at the start (or resume) of a job every waiting row's variants must fit the plan, so a file that is
+      // too big is refused before its first product is written. "update" never creates variants.
+      if (job.status === "QUEUED" && mapping.variants && job.mode !== "update" && entitlement.plan) {
+        await assertImportJobVariantLimit(tx, { jobId, storeId: access.storeId, plan: entitlement.plan, variantsColumn: mapping.variants });
+      }
       const rawRows: Record<string, unknown>[] = rows.map((row: { sourceData: unknown }) => row.sourceData as Record<string, unknown>);
       const skuColumn = mapping.sku;
       const skuRows = skuColumn
@@ -100,16 +107,17 @@ export async function POST(
         new Map(firstSkuRows.map((row: { normalizedSku: string; firstRowNumber: number }) => [row.normalizedSku, row.firstRowNumber])),
       );
 
-      const skuValues = [...new Set(rawRows.flatMap((row) => {
-        const value = skuColumn ? row[skuColumn] : null;
-        const candidate = value === null || value === undefined ? "" : String(value).trim();
-        return candidate ? [candidate] : [];
-      }))];
-      const productMatches = await findExistingProductSkuMatches(tx, access.storeId, skuValues);
-      const productIds = productMatches.map((product: { id: string }) => product.id);
       const variantSkuValues = mapping.variants
         ? rawRows.flatMap((row) => parseImportVariants(String(row[mapping.variants] ?? "")).variants.flatMap((variant) => variant.sku ? [variant.sku] : []))
         : [];
+      // SIZE-2 S7a-3: also the codes of grouped sizes, so a code that already is a product of this store is found.
+      const skuValues = [...new Set([...rawRows.flatMap((row) => {
+        const value = skuColumn ? row[skuColumn] : null;
+        const candidate = value === null || value === undefined ? "" : String(value).trim();
+        return candidate ? [candidate] : [];
+      }), ...variantSkuValues])];
+      const productMatches = await findExistingProductSkuMatches(tx, access.storeId, skuValues);
+      const productIds = productMatches.map((product: { id: string }) => product.id);
       const existingVariantSkuKeys = await findExistingVariantSkuKeys(tx, variantSkuValues);
       if (productIds.length) {
         await tx.$queryRaw(Prisma.sql`
@@ -172,6 +180,8 @@ export async function POST(
         const activeCount = await tx.product.count({ where: { storeId: access.storeId, status: "ACTIVE" } });
         if (activeCount + createCount > activeLimit) throw new Error("IMPORT_PRODUCT_LIMIT_REACHED");
       }
+      // SIZE-2 S7a-2: the exact count of this chunk, under the store lock (variants may have been added meanwhile).
+      await assertImportVariantLimit(tx, access.storeId, entitlement.plan, newImportVariantCount(checked));
 
       const persisted = await withImportPersistenceSavepoint(tx, () => persistCatalogImportChunk({
         tx,
@@ -263,7 +273,16 @@ export async function POST(
     return NextResponse.json({ ...result, job: importJobForJson(result.job) });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
-    if (error instanceof EntitlementError) return entitlementErrorResponse(error);
+    if (error instanceof EntitlementError) {
+      // SIZE-2 S7a-2: the import history keeps the reason, and "Davam et" works after slots are freed or the plan changes.
+      if (error.code === "VARIANT_LIMIT_REACHED") {
+        await db.importJob.updateMany({
+          where: { id: jobId, storeId: access.storeId, status: { in: ["QUEUED", "PROCESSING"] } },
+          data: { status: "FAILED", lastError: entitlementErrorMessage(error) },
+        });
+      }
+      return entitlementErrorResponse(error);
+    }
     if (code === "IMPORT_SUBSCRIPTION_REQUIRED") {
       return NextResponse.json({ error: "Məhsul idxalı üçün aktiv plan tələb olunur", code: "SUBSCRIPTION_REQUIRED" }, { status: 409 });
     }

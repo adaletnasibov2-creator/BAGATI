@@ -15,7 +15,8 @@ import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { deliveryAmountSchema } from "@/lib/delivery";
 import { allowedShipmentTransitions, shipmentChangeAllowedForOrder, shipmentTimestamps, SHIPMENT_STATUSES, type ShipmentStatusValue } from "@/lib/shipment-tracking";
 import { countProductsWithLowStock } from "@/lib/vendor-inventory";
-import { activeVariantLimitWhere, assertFeature, EntitlementError, entitlementErrorResponse, getStoreEntitlements } from "@/lib/subscription-entitlements";
+import { activeVariantLimitWhere, assertFeature, EntitlementError, entitlementErrorMessage, entitlementErrorResponse, getStoreEntitlements, lockStoreEntitlement } from "@/lib/subscription-entitlements";
+import { assertImportVariantLimit, newImportVariantCount } from "@/lib/import-variant-limit";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { checkImportRows, ImportInventoryReservationError, importUpdateData, isSafeImportImageUrl, parseImportVariants } from "@/lib/product-import";
 import { SELLER_IMPORT_IMAGE_ERROR } from "@/lib/catalog-import-values";
@@ -217,6 +218,9 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
      const record=await db.productImport.create({data:{storeId,sourceName,status:"VALIDATING",columnMapping:{...effectiveMapping,mode,format:"xlsx"}}});
    try{
     const result=await db.$transaction(async(tx:any)=>{
+     // SIZE-2 S7a-2: new variants must fit the plan, checked under the store lock before any write (as the admin import).
+     const newVariants=newImportVariantCount(validRows);
+     if(newVariants>0)await assertImportVariantLimit(tx,storeId,(await lockStoreEntitlement(tx,storeId)).plan,newVariants);
      let created=0,updated=0;
       const updateProductIds=[...new Set(validRows.filter((row:any)=>row.action==="update"&&row.existingId).map((row:any)=>row.existingId as string))];
       if(updateProductIds.length){
@@ -253,7 +257,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
     });
     invalidatePublicCategoryCache();
     return NextResponse.json({created:result.created,updated:result.updated,successCount:result.created+result.updated,errorCount:result.errors.length,rows:checked,mode},{status:result.errors.length?207:201});
-    }catch(error){const reservationConflict=error instanceof ImportInventoryReservationError;const skuConflict=error instanceof CatalogSkuConflictError||isSkuUniqueViolation(error);const summary=reservationConflict?"Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz":skuConflict?"Məhsul və ya seçim kodu artıq istifadə olunur":"Məhsulları saxlamaq mümkün olmadı";await db.productImport.update({where:{id:record.id},data:{status:"FAILED",completedAt:new Date(),result:{rowCount:checked.length,successCount:0,errorCount:checked.length,errors:[summary],mode}}});return NextResponse.json({error:reservationConflict||skuConflict?summary:"Məhsullar saxlanmadı. İdxal tarixçəsində nəticəni yoxlayın."},{status:reservationConflict||skuConflict?409:500})}
+    }catch(error){const reservationConflict=error instanceof ImportInventoryReservationError;const skuConflict=error instanceof CatalogSkuConflictError||isSkuUniqueViolation(error);const summary=error instanceof EntitlementError?entitlementErrorMessage(error):reservationConflict?"Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz":skuConflict?"Məhsul və ya seçim kodu artıq istifadə olunur":"Məhsulları saxlamaq mümkün olmadı";await db.productImport.update({where:{id:record.id},data:{status:"FAILED",completedAt:new Date(),result:{rowCount:checked.length,successCount:0,errorCount:checked.length,errors:[summary],mode}}});if(error instanceof EntitlementError)return entitlementErrorResponse(error);return NextResponse.json({error:reservationConflict||skuConflict?summary:"Məhsullar saxlanmadı. İdxal tarixçəsində nəticəni yoxlayın."},{status:reservationConflict||skuConflict?409:500})}
   }
   return NextResponse.json({error:"Bu əməliyyat dəstəklənmir"},{status:405});
 }

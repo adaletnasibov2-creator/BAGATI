@@ -2,27 +2,31 @@
  * SELLER-SAVE-1: a seller can save a product that has colours / sizes and no own stock row. Its "Stok" field is empty in
  * the edit form (VARIANTS-FIX-1 D2), and the seller body sent that "" to the server, which refused every save with 422.
  * The seller body is taken from the component's own source line, so these tests run the real expression.
+ * VARIANTS-UX-1 commit 2 replaced the first fix (withoutEmptyStockFields) by "only a changed stock is sent"
+ * (lib/stock-changes.ts): an own stock that was not changed is now left out too; everything else in the body is the same.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { presentStockQuantity, withoutEmptyStockFields } from "../lib/stock-quantity";
+import { changedStock, withoutStockFields } from "../lib/stock-changes";
+import { presentStockQuantity } from "../lib/stock-quantity";
 import { runVendorProductPatch, vendorProductPatchSchema } from "../lib/vendor-product-patch";
 import { adminBody, patchWorld } from "./product-patch-fake";
 
 const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
 const editor = read("components/vendor-product-editor.tsx");
-const NEW_BODY = /\n {6}: (\{ \.\.\.withoutEmptyStockFields\(form\), .*, \.\.\.stock \});\n/.exec(editor)?.[1] ?? "";
-/** The seller body before the fix (main 438650c): the same line with the plain form fields. */
-const OLD_BODY = NEW_BODY.replace("...withoutEmptyStockFields(form)", "...form");
+const NEW_BODY = /\n {6}: (\{ \.\.\.withoutStockFields\(form\), .*, \.\.\.stock \});\n/.exec(editor)?.[1] ?? "";
+/** The seller body before the fix (main 438650c): the same line with the plain form fields and every readable stock. */
+const OLD_BODY = NEW_BODY.replace("...withoutStockFields(form)", "...form").replace("...stock", "...oldStock");
 
 type Fields = Record<string, string>;
-/** The body the form sends for these fields, as JSON text (exactly what fetch sends). */
-function body(expression: string, form: Fields): string {
+/** The body the form sends for these fields, as JSON text (exactly what fetch sends). `shown` = the own stock loaded with the page. */
+function body(expression: string, form: Fields, shown?: number): string {
   const quantity = presentStockQuantity(form.quantity), lowStockThreshold = presentStockQuantity(form.lowStockThreshold);
+  const threshold = lowStockThreshold !== null ? { lowStockThreshold } : {};
   const scope = {
     form, price: 30, discountPrice: null, images: [], variantsEnabled: form.variantsEnabled === "true", variants: JSON.parse(form.variants),
-    stock: { ...(quantity !== null ? { quantity } : {}), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) }, withoutEmptyStockFields,
+    stock: { ...changedStock(quantity, shown), ...threshold }, oldStock: { ...(quantity !== null ? { quantity } : {}), ...threshold }, withoutStockFields,
   };
   return JSON.stringify(new Function(...Object.keys(scope), `return (${expression});`)(...Object.values(scope)));
 }
@@ -49,7 +53,8 @@ const save = (world: ReturnType<typeof shop>, json: string) =>
 
 test("the component's seller body is the line under test; the admin body is unchanged", () => {
   assert.ok(NEW_BODY, "seller body line not found");
-  assert.equal(editor.split("withoutEmptyStockFields(form)").length - 1, 1);
+  assert.equal(editor.split("withoutStockFields(form)").length - 1, 1);
+  assert.ok(editor.includes("const stock = { ...changedStock(quantity, ownStock), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) };"));
   assert.match(editor, /const payload = admin\n {6}\? \{ name: String\(form\.name \|\| ""\), [^\n]*, variantsEnabled, variants, \.\.\.stock \}\n/);
 });
 
@@ -80,15 +85,16 @@ test("AFTER: both stock fields empty -> both left out, accepted", () => {
   assert.equal(parse(now).success, true);
 });
 
-test("a product WITH an own stock row sends byte for byte the same body as before (with options and without)", async () => {
+test("a product WITH an own stock row: the same body as before, only an unchanged stock is left out (with options and without)", async () => {
   const changes: Fields[] = [{ quantity: "7" }, { quantity: "0" }, { quantity: "7", variants: "[]", variantsEnabled: "false" }, { quantity: "0", lowStockThreshold: "0", variants: "[]", variantsEnabled: "false" }];
   for (const change of changes) {
     const form = fields(shop(7), change);
-    assert.equal(body(NEW_BODY, form), body(OLD_BODY, form));
-    assert.equal(parse(body(NEW_BODY, form)).success, true);
+    const { quantity: oldQuantity, ...oldRest } = JSON.parse(body(OLD_BODY, form));
+    assert.deepEqual(JSON.parse(body(NEW_BODY, form, 7)), { ...oldRest, ...(oldQuantity === 7 ? {} : { quantity: oldQuantity, seenQuantity: 7 }) });
+    assert.equal(parse(body(NEW_BODY, form, 7)).success, true);
   }
   const world = shop(7);
-  await save(world, body(NEW_BODY, fields(world, { quantity: "7" })));
+  await save(world, body(NEW_BODY, fields(world, { quantity: "7" }), 7));
   assert.equal(world.state.inventory.find((row) => row.variantId === null)?.quantity, 7);
 });
 

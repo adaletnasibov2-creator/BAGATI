@@ -11,6 +11,7 @@ import { isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { LEGAL_GATE_MESSAGES, SELLER_TERMS_REQUIRED } from "@/lib/legal-gates";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
+import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 import { runProductAction } from "@/lib/product-removal";
 import { productActionRuntime } from "@/lib/product-actions-runtime";
 
@@ -75,6 +76,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (error.code === "IMAGE_NOT_OWNED") return NextResponse.json({ error: "Yeni şəkilləri bu mağazanın yükləmə bölməsindən əlavə edin" }, { status: 422 });
       if (error.code === "VARIANT_NOT_OWNED") return NextResponse.json({ error: "Seçim bu məhsula aid deyil" }, { status: 422 });
       if (error.code === "VARIANT_IMAGE_NOT_OWNED") return NextResponse.json({ error: "Seçim şəkillərini bu mağazanın yükləmə bölməsindən əlavə edin" }, { status: 422 });
+      if (error.code === "STOCK_CHANGED") return NextResponse.json({ error: VARIANTS_UX_TEXT.stockChanged }, { status: 409 });
       if (error.code === "STOCK_BELOW_RESERVED") return NextResponse.json({ error: "Stok rezerv edilmiş miqdardan az ola bilməz" }, { status: 422 });
       if (error.code === "SKU_CONFLICT") return NextResponse.json({ error: "Məhsul və ya seçim kodu artıq istifadə olunur" }, { status: 409 });
       if (error.code === "SKU_CONFLICT_ARCHIVED") return NextResponse.json({ error: PRODUCT_LIFECYCLE_TEXT.skuArchived }, { status: 409 });

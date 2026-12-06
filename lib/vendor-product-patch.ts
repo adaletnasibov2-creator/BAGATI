@@ -12,6 +12,7 @@ import { checkVendorProductActivation, isVendorProductActivation } from "@/lib/v
 // SIZE-1 S3: the publish check reads the category's size tick and its parent's.
 import { sizeCategorySelect } from "@/lib/size-requirement";
 import { optionalStockQuantitySchema, requiredStockQuantitySchema } from "@/lib/stock-quantity";
+import { stockToStore } from "@/lib/stock-changes";
 import { findExistingProductSkuMatches, findExistingVariantSkuKeys } from "@/lib/catalog-import-persistence";
 import { productCodeFor } from "@/lib/product-code";
 import { hasDuplicateNormalizedSkus, nullableSkuSchema } from "@/lib/sku-normalization";
@@ -32,8 +33,12 @@ const variantSchema = z.object({
   price: z.coerce.number().positive().nullable().optional(),
   discountPrice: z.coerce.number().positive().nullable().optional(),
   images: z.array(z.string().min(1).max(500)).max(12).default([]),
-  quantity: requiredStockQuantitySchema,
+  // VARIANTS-UX-1 commit 2 (lib/stock-changes.ts): a saved option may leave its stock out (not changed on the page).
+  quantity: optionalStockQuantitySchema,
+  seenQuantity: optionalStockQuantitySchema,
   lowStockThreshold: requiredStockQuantitySchema,
+}).superRefine((variant, context) => {
+  if (!variant.id && variant.quantity === undefined) context.addIssue({ code: z.ZodIssueCode.custom, path: ["quantity"], message: "Stok miqdarı 0 və 1000000 arasında tam ədəd olmalıdır" });
 });
 
 export const vendorProductPatchSchema = z.object({
@@ -48,6 +53,7 @@ export const vendorProductPatchSchema = z.object({
   status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]),
   variantsEnabled: z.boolean().optional(),
   quantity: optionalStockQuantitySchema,
+  seenQuantity: optionalStockQuantitySchema,
   lowStockThreshold: optionalStockQuantitySchema,
   variants: z.array(variantSchema).max(100).optional(),
 });
@@ -175,6 +181,20 @@ export async function updateVendorProduct(
       throw new VendorProductPatchError("SKU_CONFLICT");
     }
   }
+  // VARIANTS-UX-1 commit 2: the stock rows are locked above, so these are the numbers a sale left behind. An unchanged
+  // stock keeps them; a changed one that no longer starts from the number the person saw stops the whole save (V21).
+  const storedStock = (id: string | undefined) => existingVariants.find((row) => row.id === id)?.inventory[0]?.quantity;
+  const variantStock = (values.variants || []).map((variant) => {
+    if (!variant.id) return variant.quantity!;
+    if (!existingVariants.some((row) => row.id === variant.id)) return variant.quantity ?? 0; // refused below: VARIANT_NOT_OWNED
+    const quantity = stockToStore(variant, storedStock(variant.id));
+    if (quantity === "CHANGED") throw new VendorProductPatchError("STOCK_CHANGED");
+    return quantity;
+  });
+  const ownStock = product.inventory.find((row) => row.variantId === null)?.quantity;
+  if (values.variantsEnabled === false && ownStock !== undefined && stockToStore(values, ownStock) === "CHANGED") {
+    throw new VendorProductPatchError("STOCK_CHANGED");
+  }
   const candidateVariants = values.variants === undefined
     ? existingVariants.map((variant) => ({
       id: variant.id,
@@ -201,7 +221,7 @@ export async function updateVendorProduct(
         discountPrice: variant.discountPrice ?? null,
         inventory: [{
           variantId,
-          quantity: variant.quantity,
+          quantity: variantStock[index],
           reserved: current?.inventory[0]?.reserved ?? 0,
         }],
       };
@@ -292,7 +312,8 @@ export async function updateVendorProduct(
   if (input.actor !== "ADMIN" && product.status !== values.status) {
     await tx.auditLog.create({ data: { actorId: input.actorUserId, action: SELLER_PRODUCT_STATUS_AUDIT, entityType: "Product", entityId: product.id, metadata: { storeId, previousStatus: product.status, nextStatus: values.status } } });
   }
-  for (const variant of values.variants || []) {
+  for (const [index, variant] of (values.variants || []).entries()) {
+    const quantity = variantStock[index];
     const variantValues = {
       name: variant.name,
       sku: variant.sku || null,
@@ -306,12 +327,12 @@ export async function updateVendorProduct(
       ? await tx.productVariant.update({ where: { id: variant.id }, data: variantValues, include: { inventory: true } })
       : await tx.productVariant.create({ data: { productId: product.id, ...variantValues }, include: { inventory: true } });
     const inventory = current.inventory[0];
-    if (inventory && variant.quantity < inventory.reserved) throw new VendorProductPatchError("STOCK_BELOW_RESERVED");
+    if (inventory && quantity < inventory.reserved) throw new VendorProductPatchError("STOCK_BELOW_RESERVED");
     if (inventory) {
-      const saved = await tx.inventory.update({ where: { id: inventory.id }, data: { quantity: variant.quantity, lowStockThreshold: variant.lowStockThreshold } });
+      const saved = await tx.inventory.update({ where: { id: inventory.id }, data: { quantity, lowStockThreshold: variant.lowStockThreshold } });
       if (saved.quantity !== inventory.quantity) await tx.inventoryAdjustment.create({ data: { inventoryId: inventory.id, actorUserId: input.actorUserId, delta: saved.quantity - inventory.quantity, previousQuantity: inventory.quantity, newQuantity: saved.quantity, reason: reasons.variantChanged } });
     } else {
-      const saved = await tx.inventory.create({ data: { productId: product.id, variantId: current.id, quantity: variant.quantity, lowStockThreshold: variant.lowStockThreshold } });
+      const saved = await tx.inventory.create({ data: { productId: product.id, variantId: current.id, quantity, lowStockThreshold: variant.lowStockThreshold } });
       if (saved.quantity > 0) await tx.inventoryAdjustment.create({ data: { inventoryId: saved.id, actorUserId: input.actorUserId, delta: saved.quantity, previousQuantity: 0, newQuantity: saved.quantity, reason: reasons.variantInitial } });
     }
   }

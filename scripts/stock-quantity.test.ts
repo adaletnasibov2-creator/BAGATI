@@ -47,7 +47,8 @@ test("seller stock writers no longer coerce an empty field to zero", async () =>
   }
   assert.match(products, /vendorProductCreateSchema/);
   assert.match(productSchemas, /quantity: optionalStockQuantitySchema\.default\(0\)/);
-  assert.match(section, /quantity:requiredStockQuantitySchema/);
+  // VARIANTS-UX-1 stage B: an unchanged stock is left out; an empty text is still refused (the schema test above).
+  assert.match(section, /quantity:optionalStockQuantitySchema,seenQuantity:optionalStockQuantitySchema/);
   assert.match(editor, /presentStockQuantity\(form\.quantity\)/);
   assert.match(variants, /presentStockQuantity\(row\.quantity\)/);
   assert.match(inventory, /presentStockQuantity\(body\.quantity\)/);

@@ -93,7 +93,7 @@ test("ADMIN-TODAY-1 (A): dashboard runs both counts in its existing Promise.all,
 });
 
 test("ADMIN-TODAY-1 (B): answerReasons keeps the server's own texts only", () => {
-  const Z3 = "Bu kateqoriyada ölçü göstərilməlidir. “Məhsul seçimləri” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).";
+  const Z3 = "Bu kateqoriyada ölçü göstərilməlidir. “Rəng, ölçü və stok” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).";
   assert.deepEqual(answerReasons({ error: "Məhsul yayımlanmaq üçün hazır deyil.", reasons: [Z3, " Məhsul üçün kateqoriya seçilməyib. ", Z3, "", 5, null] }), [Z3, "Məhsul üçün kateqoriya seçilməyib."]);
   for (const answer of [null, undefined, "x", 3, {}, { error: "x" }, { reasons: "x" }, { reasons: null }]) assert.deepEqual(answerReasons(answer), []);
 });

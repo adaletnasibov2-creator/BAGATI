@@ -110,12 +110,12 @@ test("server messages go under their field (existing texts only)", () => {
   assert.equal(fieldForServerError("Məhsul yaradıla bilmədi"), null);
 });
 
-test("duplicate prefill: no id, no product or variant code, stock 0, photos copied (new arrays)", () => {
+test("duplicate prefill: no id, no product or variant code, no stock (VARIANTS-UX-1 D4: it must be typed), photos copied (new arrays)", () => {
   const images = ["/uploads/vendors/s1/a.webp"];
   const draft = duplicatePrefill({ name: "Pambıq köynək", description: "100% pambıq.", categoryId: "c3", brandId: "b1", price: "35.00", discountPrice: null, images, variants: [{ name: "M", options: { Ölçü: "M" }, isActive: true, price: "36.00", discountPrice: null, images: [] }] });
-  assert.equal(draft.sourceName, "Pambıq köynək"); assert.equal(draft.price, 35); assert.equal(draft.quantity, 0);
+  assert.equal(draft.sourceName, "Pambıq köynək"); assert.equal(draft.price, 35); assert.ok(!("quantity" in draft));
   assert.notEqual(draft.images, images); assert.deepEqual(draft.images, images);
-  assert.equal(draft.variants[0].sku, ""); assert.deepEqual(draft.variants[0].inventory, [{ quantity: 0, lowStockThreshold: 5 }]);
+  assert.equal(draft.variants[0].sku, ""); assert.deepEqual(draft.variants[0].inventory, [{ lowStockThreshold: 5 }]);
   assert.ok(!("id" in draft) && !("sku" in draft));
   assert.ok(!draft.variants.some((variant) => "id" in variant));
 });
@@ -125,7 +125,7 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
     const source = read(path);
     assert.ok(source.indexOf('title="Şəkillər"') < source.indexOf('title="Ümumi məlumat"'), `${path}: photos first`);
     assert.match(source, /<VendorPublishChecklist blockers=\{blockers\} serverBlockers=\{serverBlockers\}\/>/);
-    assert.match(source, /<VendorPlanMeter storeId=\{storeId\}\/>/);
+    assert.match(source, /<VendorPlanMeter storeId=\{storeId\} onOptions=\{options\.setPlan\}\/>/);
     assert.match(source, /useUnsavedGuard\(dirty\);/);
     // PRODUCT-ENTRY-P3: productPhotos = the G4b 12-photo text for the product gallery.
     assert.match(source, /coverAction productPhotos onChange=/);

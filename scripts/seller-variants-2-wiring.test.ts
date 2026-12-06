@@ -37,7 +37,9 @@ test("touch target: the size chip's remove button is 44 px (h-11), like the othe
 
 test("reopen stays advanced when switched-off leftovers can't be shown simply (other keys, or switched-on rows outside a grid)", () => {
   assert.equal(startEditor([...afterEdit, { id: "x", name: "x", options: { Rəng: "Qara", Material: "Pambıq" }, isActive: false }]).mode, "advanced");
-  assert.equal(startEditor([v("a", "Qara", "S"), v("b", "Ağ", "M")]).mode, "advanced", "an incomplete grid of switched-on rows");
+  // VARIANTS-UX-1: a missing combination is "yoxdur" in the simple form (not a reason for the advanced one); see variants-ux-1-state.test.ts.
+  assert.equal(startEditor([v("a", "Qara", "S"), v("b", "Ağ", "M")]).mode, "simple");
+  assert.equal(startEditor([v("a", "Qara", "S"), { id: "b", name: "Ağ", options: { Rəng: "Ağ" } }]).mode, "advanced", "options on only some switched-on rows");
 });
 
 const BASE = "c2cfeae";

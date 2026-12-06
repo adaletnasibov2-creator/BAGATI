@@ -7,8 +7,9 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  hasActiveVariants, payloadRows, rebuild, sizeAutoOpenChange, startEditor, submittedVariantsEnabled,
+  hasActiveVariants, payloadRows, rebuild, sizeAutoOpenChange, startEditor,
 } from "../lib/variant-editor-state";
+import { optionProblems } from "../lib/variant-form-check";
 import { assertUniqueVariantCombinations } from "../lib/product-variants";
 import type { ExistingVariant } from "../lib/variant-matrix";
 import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "../lib/variants-fix-text";
@@ -48,11 +49,13 @@ test("F1 with one switched-on variant the box is ticked and the editor is exactl
   assert.equal(hasActiveVariants([{}]), true, "an old row without isActive counts as switched on (as before)");
   const start = startEditor(initial);
   assert.equal(start.mode, "simple");
-  // Unchanged: a mixed product shows both colours, Ağ as a switched-off row the seller can switch on again.
+  // VARIANTS-UX-1: only a colour that is on sale is a chosen chip. The switched-off Ağ waits aside: it is sent back as it
+  // was, and tapping Ağ switches the same saved row on again (no second row).
   if (start.mode === "simple") {
-    assert.deepEqual(start.state.colours, ["Qara", "Ağ"]);
-    assert.deepEqual(start.state.rows.map((row) => [row.id, row.isActive]), [["v1", true], ["v2", false]]);
-    assert.deepEqual(start.state.autoOff, []);
+    assert.deepEqual(start.state.colours, ["Qara"]);
+    assert.deepEqual(payloadRows(start.state).map((row) => [row.id, row.isActive]), [["v1", true], ["v2", false]]);
+    const again = rebuild(start.state, { colours: ["Qara", "Ağ"] }, STORE);
+    assert.deepEqual(again.ok && payloadRows(again.state).map((row) => [row.id, row.isActive, row.quantity]), [["v1", true, 7], ["v2", true, 7]]);
   }
 });
 
@@ -91,7 +94,8 @@ test("F1 switched-off rows the simple editor cannot read stay in the advanced ed
   const initial = [saved("v1", "Qara", false, { options: { Material: "Pambıq" } })];
   assert.equal(startEditor(initial).mode, "advanced");
   const advanced = read("components/vendor-variant-editor.tsx");
-  assert.match(advanced, /const \[enabled, setEnabled\] = useState\(\(\) => hasActiveVariants\(initialRows\)\);/);
+  assert.match(advanced, /const \[enabled, setEnabled\] = useState\(\(\) => startOn \?\? hasActiveVariants\(initialRows\)\);/);
+  assert.match(read("components/vendor-variant-matrix-editor.tsx"), /startOn=\{start\.mode === "simple" \|\| hadActive\}/);
   // A combination generated again on a switched-off product reuses its old row and switches it on.
   assert.match(advanced, /\.\.\.\(old\.id && dormantIds\.has\(old\.id\) \? \{ isActive: true \} : \{\}\)/);
 });
@@ -114,25 +118,24 @@ test("untick in a normal category: never opened by itself; a self-opened block c
   assert.equal(sizeAutoOpenChange({ ...base, requiresSize: false, enabled: true, autoOpened: true, anyActiveRow: true }), null, "chosen sizes are kept");
 });
 
-test("unticked = no variants sent; a block with only switched-off rows also sends no variants", () => {
-  assert.equal(submittedVariantsEnabled({ enabled: false, autoOpened: false, payloadRows: 3 }), false);
-  assert.equal(submittedVariantsEnabled({ enabled: true, autoOpened: true, payloadRows: 0 }), false);
-  assert.equal(submittedVariantsEnabled({ enabled: true, autoOpened: false, payloadRows: 1 }), true);
+test("'Xeyr' = no variants sent; 'Bəli' with nothing on sale is stopped by the form check (never sent)", () => {
   const matrix = read("components/vendor-variant-matrix-editor.tsx");
-  assert.match(matrix, /const submitEnabled = submittedVariantsEnabled\(\{ enabled, autoOpened, payloadRows: state\.rows\.filter\(\(row\) => row\.isActive\)\.length \}\);/);
-  assert.match(matrix, /const payload = submitEnabled \? payloadRows\(state\) : \[\];/);
-  assert.match(matrix, /name=\{`\$\{name\}Enabled`\} value=\{String\(submitEnabled\)\}/);
+  assert.match(matrix, /const payload = useMemo\(\(\) => \(enabled \? payloadRows\(state\) : \[\]\), \[enabled, state\]\);/);
+  assert.match(matrix, /name=\{`\$\{name\}Enabled`\} value=\{String\(enabled\)\}/);
+  const rows = payloadRows((startEditor([saved("v1", "Qara", false)]) as { state: Parameters<typeof payloadRows>[0] }).state);
+  assert.deepEqual(rows.map((row) => row.isActive), [false]);
+  assert.equal(optionProblems(rows, { mainPrice: 25, needsSize: false }).text, "Ən azı bir rəng və ya ölçü seçin.");
 });
 
 test("edit form (admin and seller: the same component): the box follows the saved variants, never opens by itself", () => {
   const matrix = read("components/vendor-variant-matrix-editor.tsx");
   assert.match(matrix, /const \[hadActive\] = useState\(\(\) => hasActiveVariants\(initial \?\? \[\]\)\);/);
   assert.match(matrix, /const \[enabled, setEnabled\] = useState\(hadActive\);/);
-  assert.match(matrix, /useState\(autoOpenAtStart \? false : requiresSize\)/, "edit: no change of requiresSize at start");
-  assert.match(matrix, /setEnabled\(event\.target\.checked\); setAutoOpened\(false\); setUserChose\(true\);/);
+  assert.match(matrix, /if \(isNew && requiresSize !== seenRequiresSize\) \{/, "VARIANTS-UX-1: an edited product is never opened by itself, also not by a new category");
+  assert.match(matrix, /setEnabled\(value\); setAutoOpened\(false\); setUserChose\(true\);/);
   assert.doesNotMatch(matrix, /initial\?\.length/, "the box never counts switched-off rows");
   const editor = read("components/vendor-product-editor.tsx");
-  assert.match(editor, /<VendorVariantMatrixEditor key=\{`\$\{product\.id\}:\$\{product\.updatedAt\}`\}[^\n]*?autoOpenAtStart=\{false\}\/>/);
+  assert.match(editor, /<VendorVariantMatrixEditor key=\{`\$\{product\.id\}:\$\{product\.updatedAt\}`\}[^\n]*? isNew=\{false\} /);
   // Admin and seller use this one editor.
   assert.match(read("app/admin/_sections/product-detail.tsx"), /import VendorProductEditor from "@\/components\/vendor-product-editor";/);
   assert.match(read("app/vendor/[storeId]/products/[productId]/page.tsx"), /import VendorProductEditor from "@\/components\/vendor-product-editor";/);
@@ -140,11 +143,12 @@ test("edit form (admin and seller: the same component): the box follows the save
 
 test("create form (admin and seller): auto-open as before, and saving without variants is allowed", () => {
   const create = read("components/vendor-product-create-form.tsx");
-  assert.doesNotMatch(create, /autoOpenAtStart/, "create keeps the SIZE-1 auto-open (default true)");
-  // The box ticked with no switched-on option asks for a choice (existing text); unticked sends no variants at all.
-  assert.match(create, /if \(variantsEnabled && !variants\.some\(\(variant\) => \(variant as \{ isActive\?: unknown \}\)\?\.isActive !== false\)\) \{ setError\("Ən azı bir rəng və ya ölçü seçin\."\);/);
+  assert.doesNotMatch(create, /isNew/, "create keeps the SIZE-1 auto-open (default true)");
+  // "Bəli" with no switched-on option asks for a choice (existing text, lib/variant-form-check.ts); "Xeyr" sends no variants at all.
+  assert.ok(create.includes("const problem = variantsEnabled ? optionProblems(variants, { mainPrice: price, needsSize: categoryIdRequiresSize(categories, categoryId) }).text : null;"));
   const editor = read("components/vendor-product-editor.tsx");
-  assert.match(editor, /if\(variantsEnabled&&!variants\.some\(\(variant\)=>variant\?\.isActive!==false\)\)\{setError\("Ən azı bir rəng və ya ölçü seçin\."\)/);
+  assert.ok(editor.includes("const problem = variantsEnabled ? optionProblems(variants, { mainPrice: price, needsSize: false }).text : null;"), "a saved product without a size can still be saved");
+  for (const source of [create, editor]) assert.ok(source.includes('if (problem) { setError(problem); setErrorField("variants"); options.setShowProblems(true); setBusy(false); return; }'));
   // The size rule is checked only when publishing (a draft without variants saves), as before.
   const route = read("lib/store-product-create.ts");
   assert.match(route, /variants: value\.variantsEnabled === false \? \[\] : value\.variants/);
@@ -377,12 +381,12 @@ test("F9 the admin edit keeps only its own ADMIN_PRODUCT_UPDATE row (no seller r
 // ------------------------------------------------------------------------------- D2: stock field after unticking
 test("D2 the stock field is empty when the product has no own stock row, so unticking needs a typed stock", () => {
   const editor = read("components/vendor-product-editor.tsx");
-  assert.match(editor, /<input name="quantity" type="number"[^>]*defaultValue=\{product\.inventory\?\.find\(\(item:any\)=>item\.variantId===null\)\?\.quantity\?\?""\}/);
+  assert.ok(editor.includes('ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }}'));
   // An empty field with the box unticked keeps today's message (no silent 0).
   assert.match(editor, /if \(!variantsEnabled && quantity === null\) \{ setError\("Stok miqdarı boş qala bilməz\. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir\."\);/);
   // T1 is asked only once the form is otherwise valid: after the stock checks, before the request.
   const confirmAt = editor.indexOf("needsUntickConfirm(data");
   assert.ok(editor.indexOf("if (!variantsEnabled && quantity === null)") < confirmAt);
-  assert.ok(editor.indexOf("Hər variantın stoku və az stok həddi tam ədəd olmalıdır.") < confirmAt);
+  assert.ok(editor.indexOf("const problem = variantsEnabled") > 0 && editor.indexOf("const problem = variantsEnabled") < confirmAt);
   assert.ok(confirmAt < editor.indexOf('fetch(admin?.saveUrl ?? url, { method: "PATCH"'));
 });

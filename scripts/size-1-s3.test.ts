@@ -16,7 +16,8 @@ import { fakeWorld, ownImage, productBody } from "./store-product-create-fake";
 
 const root = resolve(__dirname, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
-const Z3 = "Bu kateqoriyada ölçü göstərilməlidir. “Məhsul seçimləri” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).";
+// VARIANTS-UX-1: only the block's name changed (owner, 2026-12-07).
+const Z3 = "Bu kateqoriyada ölçü göstərilməlidir. “Rəng, ölçü və stok” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).";
 const Z4 = (name: string) => `${name} variantının ölçüsü göstərilməyib.`;
 
 type Variant = DraftProductCandidate["variants"][number];

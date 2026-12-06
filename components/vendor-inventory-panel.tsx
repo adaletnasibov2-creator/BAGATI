@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { presentStockQuantity } from "@/lib/stock-quantity";
+// VARIANTS-UX-1 stage B: only a changed stock is sent, with the number this page showed, so a sale is never overwritten.
+import { changedStock } from "@/lib/stock-changes";
 import { Badge } from "@/components/ui/badge";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
@@ -81,7 +83,7 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
     if (reason.length < 2) return fail("Dəyişikliyin səbəbini qısaca yazın (məs. “Yeni mal gəldi”).");
     setSaving(row.id);
     try {
-      const response = await fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id, quantity, lowStockThreshold, reason }) });
+      const response = await fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id, ...changedStock(quantity, row.quantity), lowStockThreshold, reason }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Anbar qalığı yenilənmədi.");
       setMessages((current) => ({ ...current, [row.id]: { ok: true, text: "Yadda saxlanıldı." } }));

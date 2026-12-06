@@ -8,7 +8,7 @@ import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import VendorVariantMatrixEditor from "../components/vendor-variant-matrix-editor";
 import {
-  applyStockToAll, gridSize, isOwnedStoreImage, payloadRows, rebuild, rowKey, savedActiveRowsWith, startEditor, toAdvancedInitial,
+  gridSize, hidesSavedOptions, isOwnedStoreImage, payloadRows, rebuild, rowKey, startEditor, toAdvancedInitial, writeStockToAll,
   type SimpleState,
 } from "../lib/variant-editor-state";
 import { presentStockQuantity } from "../lib/stock-quantity";
@@ -68,8 +68,9 @@ test("adding a colour and a size builds the grid; the new colour's photos go to 
 
 test("removing a saved size switches its rows off (kept, never dropped); re-adding switches them on again", () => {
   let state = simple([saved("a", "Qara", "S"), saved("b", "Qara", "M"), saved("c", "Ağ", "S"), saved("d", "Ağ", "M")]);
-  assert.equal(savedActiveRowsWith(state, "size", "M"), 2, "removing M needs the confirmation");
+  const before = state;
   state = ok(rebuild(state, { sizes: ["S"] }, "store-1"));
+  assert.equal(hidesSavedOptions(before, state), true, "removing M needs the confirmation");
   assert.deepEqual(state.rows.map((row) => [row.id, row.isActive]), [["a", true], ["c", true], ["b", false], ["d", false]]);
   assert.deepEqual(state.autoOff.sort(), ["b", "d"]);
   state = ok(rebuild(state, { sizes: ["S", "M"] }, "store-1"));
@@ -77,11 +78,12 @@ test("removing a saved size switches its rows off (kept, never dropped); re-addi
   assert.deepEqual(state.autoOff, []);
 });
 
-test("a row the seller switched off by hand stays off when its size is removed and re-added", () => {
-  let state = simple([saved("a", "Qara", "S"), saved("b", "Qara", "M", { isActive: false })]);
+test("a combination the seller marked as missing stays off when its size is removed and re-added", () => {
+  // VARIANTS-UX-1: M exists in Ağ, so Qara / M is "yoxdur" (a saved, switched-off row inside the grid).
+  let state = simple([saved("a", "Qara", "S"), saved("b", "Qara", "M", { isActive: false }), saved("c", "Ağ", "S"), saved("d", "Ağ", "M")]);
   state = ok(rebuild(state, { sizes: ["S"] }, "store-1"));
   state = ok(rebuild(state, { sizes: ["S", "M"] }, "store-1"));
-  assert.deepEqual(state.rows.map((row) => [row.id, row.isActive]), [["a", true], ["b", false]]);
+  assert.deepEqual(state.rows.map((row) => [row.id, row.isActive]), [["a", true], ["b", false], ["c", true], ["d", true]]);
 });
 
 test("removing every colour and size: saved rows stay, all off; unsaved rows go", () => {
@@ -103,7 +105,7 @@ test("refusals: duplicate colour / size, more than 100 variants (state unchanged
 test("typed values: empty stock -> null (the form refuses it, as today); price/discount/code; same stock for the grid only", () => {
   let state = simple([saved("a", "Qara", "S"), saved("b", "Qara", "M")]);
   state = ok(rebuild(state, { sizes: ["S"] }, "store-1")); // b leaves the grid
-  state = applyStockToAll(state, "8");
+  state = writeStockToAll({ ...state, same: "8" });
   state = { ...state, text: { ...state.text, [rowKey(state.rows[0])]: { ...state.text[rowKey(state.rows[0])], price: "19.5", discountPrice: "", sku: " q-1 " } } };
   const rows = payloadRows(state);
   assert.deepEqual([rows[0].quantity, rows[0].price, rows[0].discountPrice, rows[0].sku], [8, 19.5, null, "q-1"]);
@@ -114,17 +116,20 @@ test("typed values: empty stock -> null (the form refuses it, as today); price/d
 
 test("switching to advanced keeps every row: today's editor gets the same variants back", () => {
   let state = simple([saved("a", "Qara", "S"), saved("b", "Qara", "M")]);
-  state = ok(rebuild(state, { sizes: ["S", "L"] }, "store-1"));
+  state = { ...ok(rebuild(state, { sizes: ["S", "L"] }, "store-1")), same: "4" };
   assert.deepEqual(oldEditorPayload(toAdvancedInitial(state)), payloadRows(state));
+  // VARIANTS-UX-1 (D4): a stock that was not typed yet stays empty in the advanced form.
+  assert.deepEqual(toAdvancedInitial({ ...state, same: "" }).map((row) => row.inventory?.[0].quantity), [3, undefined, 3]);
 });
 
 const render = (initial: ExistingVariant[]) => renderToStaticMarkup(createElement(VendorVariantMatrixEditor, { initial, storeId: "store-1" }));
 const hiddenPayload = (html: string) => JSON.parse((/name="variants" value="([^"]*)"/.exec(html)?.[1] ?? "[]").replace(/&quot;/g, "\"").replace(/&amp;/g, "&"));
 
-test("render: a new product starts off (toggle + the existing 'off' sentence), empty payload", () => {
+test("render: a new product starts with the question answered 'Xeyr', an empty stock field and an empty payload", () => {
   const html = render([]);
-  assert.ok(html.includes("Bu məhsulun fərqli rəngləri və ya ölçüləri var"));
-  assert.ok(html.includes("Seçimləri söndürdükdə əvvəlkilər deaktiv ediləcək."));
+  assert.ok(html.includes("Bu məhsulun bir neçə rəngi və ya ölçüsü var?"));
+  const own = (field: string) => /value="([^"]*)"/.exec((html.match(/<input[^>]*>/g) ?? []).find((input) => input.includes(`name="${field}"`)) ?? "")?.[1];
+  assert.deepEqual([own("quantity"), own("lowStockThreshold")], ["", "5"]);
   assert.ok(html.includes('name="variantsEnabled" value="false"'));
   assert.deepEqual(hiddenPayload(html), []);
 });
@@ -132,7 +137,8 @@ test("render: a new product starts off (toggle + the existing 'off' sentence), e
 test("render: a saved 2x3 product opens in simple mode with colours, photos per colour, stock rows and the count line", () => {
   const initial = ["Qara", "Ağ"].flatMap((colour, c) => ["S", "M", "L"].map((size, s) => saved(`v${c}${s}`, colour, size)));
   const html = render(initial);
-  for (const text of ["Rənglər", "Qara rəngin şəkilləri", "Ağ rəngin şəkilləri", "Qara rəngini sil", "Ölçülər", "Geyim ölçüləri", "Ayaqqabı ölçüləri", "M ölçüsünü sil", "Stok və qiymət", "6 variant: 2 rəng × 3 ölçü", "Hamısına eyni stok", "Tətbiq et", "Daha çox", "Başqa seçimlər (məsələn, material)", "+ Başqa seçim əlavə et"]) assert.ok(html.includes(text), text);
+  // VARIANTS-UX-1: the new steps (the texts themselves are checked in scripts/variants-ux-1-logic.test.ts).
+  for (const text of ["1. Hansı ölçülər var?", "2. Hansı rənglər var?", "3. Neçə ədəd var?", "Qara rəngin şəkilləri", "Ağ rəngin şəkilləri", "Hər birindən neçə ədəd var?", "Olmayanı seç", "Fərqli qiymət və ya kod yaz", "Başqa seçim lazımdır (yaddaş, material)"]) assert.ok(html.includes(text), text);
   assert.ok(html.includes('aria-pressed="true"'), "selected chips are announced");
   assert.ok(!html.includes("Variant kombinasiyalarını yarat"), "no 'create combinations' button");
   assert.deepEqual(hiddenPayload(html), oldEditorPayload(initial));

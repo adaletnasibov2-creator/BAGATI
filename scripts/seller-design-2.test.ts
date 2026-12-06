@@ -62,12 +62,15 @@ test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and
   const form = read("components/vendor-product-create-form.tsx");
   // SELLER-PANEL-3: photos come first (mobile-first order); the same four sections. PRODUCT-ENTRY-P3 G1: the price
   // section title is the approved "Qiymət" (lib/product-entry-p3.ts), between the same neighbours.
-  assert.deepEqual(sectionTitles(form), ["Şəkillər", "Ümumi məlumat", "Anbar"]);
-  assert.ok(form.indexOf('title="Ümumi məlumat"') < form.indexOf("title={P3.priceSection}") && form.indexOf("title={P3.priceSection}") < form.indexOf('title="Anbar"'));
-  assert.match(read("components/vendor-variant-editor.tsx"), /<VendorFormSection title="Məhsul seçimləri"/);
+  // VARIANTS-UX-1 (D3): "Anbar" is gone; the block "Rəng, ölçü və stok" after the price is the one place for stock.
+  assert.deepEqual(sectionTitles(form), ["Şəkillər", "Ümumi məlumat"]);
+  assert.ok(form.indexOf('title="Ümumi məlumat"') < form.indexOf("title={P3.priceSection}") && form.indexOf("title={P3.priceSection}") < form.indexOf("<VendorVariantMatrixEditor storeId"));
+  assert.match(read("components/vendor-variant-matrix-editor.tsx"), /<VendorFormSection title=\{T\.title\}/);
+  assert.match(read("components/vendor-variant-editor.tsx"), /<VendorFormSection title=\{VARIANTS_UX_TEXT\.title\}/);
   const bar = form.slice(form.indexOf("<VendorStickyActions"), form.indexOf("</VendorStickyActions>"));
-  assert.match(bar, /<button type="submit" name="intent" value="draft" disabled=\{busy\} onClick=\{\(\) => setPublish\(false\)\}[^>]*>\{busy && !publish \? "Saxlanılır…" : "Qaralama saxla"\}<\/button>/);
-  assert.match(bar, /<button type="submit" name="intent" value="publish" disabled=\{busy \|\| !canSell \|\| !categories\.length\} onClick=\{\(\) => setPublish\(true\)\}[^>]*>\{busy && publish \? "Yayımlanır…" : "Yayımla"\}<\/button>/);
+  // VARIANTS-UX-1: the buttons wait for a running photo upload (V29).
+  assert.match(bar, /<button type="submit" name="intent" value="draft" disabled=\{busy \|\| options\.uploading\} onClick=\{\(\) => setPublish\(false\)\}[^>]*>\{busy && !publish \? "Saxlanılır…" : "Qaralama saxla"\}<\/button>/);
+  assert.match(bar, /<button type="submit" name="intent" value="publish" disabled=\{busy \|\| options\.uploading \|\| !canSell \|\| !categories\.length\} onClick=\{\(\) => setPublish\(true\)\}[^>]*>\{busy && publish \? "Yayımlanır…" : "Yayımla"\}<\/button>/);
   // Submit logic unchanged: draft vs publish, payload status, the same request.
   assert.match(form, /const shouldPublish = submitter\?\.value === "publish";/);
   // ADMIN-PRODUCTS-3: admin mode (prop `admin`) is always a draft on the admin route; sellers (no prop) as before.
@@ -80,8 +83,8 @@ test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and
 test("Məhsulu redaktə et: the same sections; sticky bar keeps its own save and archive buttons", () => {
   const editor = read("components/vendor-product-editor.tsx");
   // SELLER-PANEL-3: photos come first (mobile-first order); the same four sections (PRODUCT-ENTRY-P3 G1: "Qiymət").
-  assert.deepEqual(sectionTitles(editor), ["Şəkillər", "Ümumi məlumat", "Anbar"]);
-  assert.ok(editor.indexOf('title="Ümumi məlumat"') < editor.indexOf("title={P3.priceSection}") && editor.indexOf("title={P3.priceSection}") < editor.indexOf('title="Anbar"'));
+  assert.deepEqual(sectionTitles(editor), ["Şəkillər", "Ümumi məlumat"]);
+  assert.ok(editor.indexOf('title="Ümumi məlumat"') < editor.indexOf("title={P3.priceSection}") && editor.indexOf("title={P3.priceSection}") < editor.indexOf("<VendorVariantMatrixEditor key"));
   const bar = editor.slice(editor.indexOf("<VendorStickyActions"), editor.indexOf("</VendorStickyActions>"));
   assert.match(bar, /\{busy\?"Yadda saxlanılır…":"Dəyişiklikləri yadda saxla"\}/);
   assert.match(bar, /onClick=\{\(\)=>void archive\(\)\}[^>]*>Məhsulu arxivlə<\/button>/);
@@ -97,12 +100,14 @@ test("inline errors: the existing stock and variant messages show next to their 
     // SELLER-PANEL-3: the field list moved to lib/seller-panel-3.ts and gained name/price/category/sku/brand.
     assert.match(source, /type ErrorField = ErrorFieldKey \| null;/, path);
     assert.match(source, /inlineError\("stock"\)/, path);
-    assert.match(source, /error=\{inlineError\("variants"\)\}/, path);
+    // VARIANTS-UX-1: V19 / V20 stand next to their step inside the block, every other message under it.
+    assert.match(source, /error=\{shownInBlock\(error\) \? null : inlineError\("variants"\)\} ownError=\{inlineError\("stock"\)\}/, path);
     // One announcement: the copy in the sticky bar is hidden from screen readers when the inline one is shown.
     assert.match(source, /errorField ?&& ?<p aria-hidden="true"/, path);
   }
   const create = read("components/vendor-product-create-form.tsx");
-  for (const text of ["Variant məlumatlarının formatı yanlışdır.", /* SELLER-VARIANTS-2: owner-approved replacement */ "Ən azı bir rəng və ya ölçü seçin.", "Hər variantın stoku tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır.", "İlkin stok və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır; sıfır yazıla bilər."]) assert.ok(create.includes(text), text);
+  assert.ok(read("lib/variant-form-check.ts").includes("Ən azı bir rəng və ya ölçü seçin."));
+  for (const text of ["Variant məlumatlarının formatı yanlışdır.", "İlkin stok və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır; sıfır yazıla bilər."]) assert.ok(create.includes(text), text);
   const variants = read("components/vendor-variant-editor.tsx");
   assert.match(variants, /error\?: ReactNode/);
   assert.match(variants, /\{error\}\n  <\/VendorFormSection>;/);
@@ -126,7 +131,7 @@ test("variants: the 'has options' checkbox is a clear card row; the logic is unt
   const variants = read("components/vendor-variant-editor.tsx");
   assert.match(variants, /<label className=\{`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3[^`]*`\}><input type="checkbox" checked=\{enabled\} onChange=\{event => setEnabled\(event\.target\.checked\)\} className=\{vendorCheckbox\}\/> Məhsulun ölçü, rəng və ya başqa seçimləri var<\/label>/);
   assert.match(variants, /if \(matrix\.length > 100\)/);
-  assert.match(variants, /<input type="hidden" name=\{name\} value=\{JSON\.stringify\(payload\)\}\/>/);
+  assert.match(variants, /<input type="hidden" name=\{name\} value=\{payloadText\}\/>/);
 });
 
 test("CategoryPicker: admin and preview keep the exact old look; only appearance=\"vendor\" changes it", () => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { ChangeEvent, useEffect, useState } from "react";
+import { ChangeEvent, useEffect, useState, type ReactNode } from "react";
+import { ColourPhotoLine } from "@/components/vendor-variant-photos";
 import { ImagePlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SELLER_PANEL_3_TEXT } from "@/lib/seller-panel-3";
@@ -10,21 +11,28 @@ import { PRODUCT_ENTRY_P3_TEXT, uploadFailureMessage } from "@/lib/product-entry
 // ADMIN-PRODUCTS-2: endpointUrl (admin: /api/admin/stores/<id>/assets); without it the seller URL is used exactly as before.
 // PRODUCT-ENTRY-P3: productPhotos (the product's own gallery in the four product forms) uses G4b for the 12 limit; the
 // colour photos of a variant keep the variant sentence. A failed file no longer stops the batch (G4c).
-type Props = { storeId: string; initialUrls?: string[]; name?: string | null; label?: string; onChange?: (urls: string[]) => void; coverAction?: boolean; endpointUrl?: string; productPhotos?: boolean };
+// VARIANTS-UX-1 commit 5: `lineTitle` (the photos of one colour) shows the same uploader as one slim line; `onUploading`
+// counts running uploads (+1 / -1), so the form can wait for them.
+type Props = { storeId: string; initialUrls?: string[]; name?: string | null; label?: string; onChange?: (urls: string[]) => void; coverAction?: boolean; endpointUrl?: string; productPhotos?: boolean; lineTitle?: ReactNode; onUploading?: (change: 1 | -1) => void };
 
-export default function VendorImageUploader({ storeId, initialUrls = [], name = "images", label = "Məhsul şəkilləri", onChange, coverAction = false, endpointUrl, productPhotos = false }: Props) {
+export default function VendorImageUploader({ storeId, initialUrls = [], name = "images", label = "Məhsul şəkilləri", onChange, coverAction = false, endpointUrl, productPhotos = false, lineTitle, onUploading }: Props) {
   const [urls, setUrls] = useState(initialUrls);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
   useEffect(() => setUrls(initialUrls), [initialUrls.join("|")]);
   const update = (next: string[]) => { setUrls(next); onChange?.(next); };
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
+  function upload(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
+    void uploadFiles(files);
+  }
+  async function uploadFiles(files: File[]) {
     if (!files.length) return;
+    setFailed(urls.length + files.length > 12);
     if (urls.length + files.length > 12) { setMessage(productPhotos ? PRODUCT_ENTRY_P3_TEXT.photoLimit : "Bir variant üçün ən çox 12 şəkil əlavə etmək olar."); return; }
-    setBusy(true); setMessage("");
+    setBusy(true); setMessage(""); onUploading?.(1);
     const added: string[] = [];
     const failures: { file: string; reason: string }[] = [];
     try {
@@ -41,7 +49,8 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
       }
       if (added.length) update([...urls, ...added]);
       setMessage(uploadFailureMessage(failures, added.length) ?? `${added.length} şəkil yadda saxlanıldı.`);
-    } finally { setBusy(false); }
+      setFailed(failures.length > 0);
+    } finally { setBusy(false); onUploading?.(-1); }
   }
 
   function makeCover(index: number) {
@@ -59,6 +68,8 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     if (target < 0 || target >= urls.length) return;
     const next = [...urls]; [next[index], next[target]] = [next[target], next[index]]; update(next);
   }
+
+  if (lineTitle !== undefined) return <ColourPhotoLine title={lineTitle} label={label} urls={urls} busy={busy} message={message} failed={failed} onFiles={(files) => void uploadFiles(files)} onMakeCover={makeCover} onRemove={(index) => update(urls.filter((_, i) => i !== index))}/>;
 
   // Dropzone: the file input covers the whole box (transparent), so a click opens the picker and a dropped file goes
   // through the same onChange upload as before (same limits, same messages).

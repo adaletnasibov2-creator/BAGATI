@@ -32,16 +32,6 @@ export function presentStockQuantity(value: unknown): number | null {
   return parsed.value;
 }
 
-/**
- * SELLER-SAVE-1: a product created with colours / sizes has no own stock row, so its "Stok" field is empty in the edit
- * form. An empty (unreadable) stock field is left out of the request instead of being sent as "" (the server refuses ""
- * and the seller could not save anything). Without options the form itself stops an empty stock before this point.
- */
-export function withoutEmptyStockFields<T extends Record<string, unknown>>(form: T): Partial<T> {
-  return Object.fromEntries(Object.entries(form).filter(([name, value]) =>
-    (name !== "quantity" && name !== "lowStockThreshold") || presentStockQuantity(value) !== null)) as Partial<T>;
-}
-
 export const requiredStockQuantitySchema = z.custom<number>((value) => {
   const parsed = parseStockQuantity(value);
   return parsed.ok && !parsed.omitted;

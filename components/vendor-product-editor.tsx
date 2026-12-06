@@ -7,7 +7,9 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
 import VendorBrandSelector from "@/components/vendor-brand-selector";
-import { presentStockQuantity, withoutEmptyStockFields } from "@/lib/stock-quantity";
+import { presentStockQuantity } from "@/lib/stock-quantity";
+import { changedStock, variantsWithChangedStock, withoutStockFields } from "@/lib/stock-changes";
+import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 import { SellerTermsCard } from "@/components/seller-terms-card";
 import { VendorPageHeader } from "@/components/vendor-page-header";
 import { Badge } from "@/components/ui/badge";
@@ -93,12 +95,15 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     // otherwise valid (so the seller is not asked and then told to type the stock), right before the request.
     if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
     const images = String(form.images || "").split(/\n|,/).map(value => value.trim()).filter(Boolean);
-    const stock = { ...(quantity !== null ? { quantity } : {}), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) };
+    // VARIANTS-UX-1 commit 2: only a stock that was changed on this page is sent, with the number the page showed, so a
+    // sale made meanwhile is never overwritten. SELLER-SAVE-1: an empty stock field is never sent.
+    const ownStock = (data?.product?.inventory ?? []).find((item: { variantId: string | null; quantity: number }) => item.variantId === null)?.quantity;
+    const stock = { ...changedStock(quantity, ownStock), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) };
+    variants = variantsWithChangedStock(variants, data?.product?.variants ?? []);
     // Admin: exactly the fields the admin PATCH accepts (strict; no status: the admin page changes the status).
-    // SELLER-SAVE-1: the seller body leaves out an empty stock field too (a product created with options has no own stock).
     const payload = admin
       ? { name: String(form.name || ""), description: String(form.description || "") || null, sku: String(form.sku || "").trim() || null, price, discountPrice, categoryId: form.categoryId || null, categoryParentId: form.categoryParentId || null, brandId: form.brandId || null, images, variantsEnabled, variants, ...stock }
-      : { ...withoutEmptyStockFields(form), sku: String(form.sku || "").trim() || null, price, discountPrice, categoryId: form.categoryId || null, brandId: form.brandId || null, images, variantsEnabled, variants, ...stock };
+      : { ...withoutStockFields(form), sku: String(form.sku || "").trim() || null, price, discountPrice, categoryId: form.categoryId || null, brandId: form.brandId || null, images, variantsEnabled, variants, ...stock };
     try {
       const response = await fetch(admin?.saveUrl ?? url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json();
@@ -107,7 +112,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
       // The seller route answers `blockers`; the admin route answers `reasons` (an active product that would break).
       const reasons = Array.isArray(result.blockers) ? result.blockers : Array.isArray(result.reasons) ? result.reasons : null;
       if (!response.ok && reasons) setServerBlockers(reasons.filter((item: unknown): item is string => typeof item === "string"));
-      if (!response.ok) { const text = result.error === "Məhsul yenilənə bilmədi" ? "Bu məhsulu yeniləmək mümkün olmadı. Məlumatları yoxlayın." : result.error || "Məhsul yenilənmədi"; setErrorField(fieldForServerError(text)); throw new Error(text); }
+      if (!response.ok) { const text = result.error === "Məhsul yenilənə bilmədi" ? "Bu məhsulu yeniləmək mümkün olmadı. Məlumatları yoxlayın." : result.error || "Məhsul yenilənmədi"; setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : fieldForServerError(text)); throw new Error(text); }
       setDirty(false); setMessage("Məhsul məlumatları yadda saxlanıldı.");
       if (admin) { setReloadKey((key) => key + 1); router.refresh(); }
       else setData((current:any)=>({...current,product:result.product}));

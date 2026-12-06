@@ -16,6 +16,7 @@ import { hasDuplicateNormalizedSkus } from "@/lib/sku-normalization";
 import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
 import { updateVendorProduct, VendorProductPatchError, variantsEnabledError, type StockReasons } from "@/lib/vendor-product-patch";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
+import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 
 /** The admin's existing stock-history reasons (unchanged texts). */
 export const ADMIN_STOCK_REASONS: StockReasons = {
@@ -44,6 +45,7 @@ const patchErrors: Record<string, [number, string]> = {
   IMAGE_NOT_OWNED: [422, "Məhsul şəkilləri həmin mağazanın yüklənmiş resurslarından seçilməlidir"],
   VARIANT_IMAGE_NOT_OWNED: [422, "Məhsul şəkilləri həmin mağazanın yüklənmiş resurslarından seçilməlidir"],
   VARIANT_NOT_OWNED: [409, "Variant siyahısı dəyişdirilib; yenidən yükləyin və mövcud variantları saxlayın"],
+  STOCK_CHANGED: [409, VARIANTS_UX_TEXT.stockChanged],
   STOCK_BELOW_RESERVED: [422, "Stok rezerv edilmiş saydan aşağı ola bilməz"],
 };
 
@@ -88,6 +90,8 @@ export function changedProductEditFields(before: ProductEditSnapshot, after: Pro
     categoryId: (s) => s.categoryId ?? null, brandId: (s) => s.brandId ?? null, images: (s) => JSON.stringify(s.images ?? []),
     quantity: (s) => stock(s.inventory)?.quantity ?? null, lowStockThreshold: (s) => stock(s.inventory)?.lowStockThreshold ?? null,
     variants: variantsKey, variantsEnabled: variantsKey,
+    // VARIANTS-UX-1 commit 2: the number the page showed is only compared, never stored, so it is never a changed field.
+    seenQuantity: () => null,
   };
   return submitted.filter((field) => !compare[field] || compare[field](before) !== compare[field](after));
 }

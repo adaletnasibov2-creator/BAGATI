@@ -195,8 +195,8 @@ test("editor admin mode: admin routes, never the status, only the fields the str
   assert.match(editor, /if \(admin\) \{ setReloadKey\(\(key\) => key \+ 1\); router\.refresh\(\); \}/);
   // Seller mode unchanged: own GET / PATCH / DELETE URL, status select, archive, lifecycle buttons, plan meter.
   assert.match(editor, /const url = `\/api\/vendor\/\$\{storeId\}\/products\/\$\{productId\}`;/);
-  // SELLER-SAVE-1: the form fields without an empty stock (scripts/seller-save-1.test.ts); the rest of the line is as before.
-  assert.match(editor, /\{ \.\.\.withoutEmptyStockFields\(form\), sku: String\(form\.sku \|\| ""\)\.trim\(\) \|\| null, price, discountPrice, categoryId: form\.categoryId \|\| null, brandId: form\.brandId \|\| null, images, variantsEnabled, variants, \.\.\.stock \}/);
+  // SELLER-SAVE-1 + VARIANTS-UX-1 commit 2: the form fields without the two stock texts (only a changed stock is sent, in `stock`).
+  assert.match(editor, /\{ \.\.\.withoutStockFields\(form\), sku: String\(form\.sku \|\| ""\)\.trim\(\) \|\| null, price, discountPrice, categoryId: form\.categoryId \|\| null, brandId: form\.brandId \|\| null, images, variantsEnabled, variants, \.\.\.stock \}/);
 });
 
 test("admin GET for the editor: admin only, no-store, the seller GET's shape; admin PATCH logic untouched", () => {

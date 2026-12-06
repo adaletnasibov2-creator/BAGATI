@@ -1,0 +1,112 @@
+/**
+ * SELLER-SAVE-1: a seller can save a product that has colours / sizes and no own stock row. Its "Stok" field is empty in
+ * the edit form (VARIANTS-FIX-1 D2), and the seller body sent that "" to the server, which refused every save with 422.
+ * The seller body is taken from the component's own source line, so these tests run the real expression.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { presentStockQuantity, withoutEmptyStockFields } from "../lib/stock-quantity";
+import { runVendorProductPatch, vendorProductPatchSchema } from "../lib/vendor-product-patch";
+import { adminBody, patchWorld } from "./product-patch-fake";
+
+const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+const editor = read("components/vendor-product-editor.tsx");
+const NEW_BODY = /\n {6}: (\{ \.\.\.withoutEmptyStockFields\(form\), .*, \.\.\.stock \});\n/.exec(editor)?.[1] ?? "";
+/** The seller body before the fix (main 438650c): the same line with the plain form fields. */
+const OLD_BODY = NEW_BODY.replace("...withoutEmptyStockFields(form)", "...form");
+
+type Fields = Record<string, string>;
+/** The body the form sends for these fields, as JSON text (exactly what fetch sends). */
+function body(expression: string, form: Fields): string {
+  const quantity = presentStockQuantity(form.quantity), lowStockThreshold = presentStockQuantity(form.lowStockThreshold);
+  const scope = {
+    form, price: 30, discountPrice: null, images: [], variantsEnabled: form.variantsEnabled === "true", variants: JSON.parse(form.variants),
+    stock: { ...(quantity !== null ? { quantity } : {}), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) }, withoutEmptyStockFields,
+  };
+  return JSON.stringify(new Function(...Object.keys(scope), `return (${expression});`)(...Object.values(scope)));
+}
+
+function shop(ownStock?: number) {
+  return patchWorld({
+    stores: [{ id: "store-1", plan: "basic" }],
+    products: [{ id: "p1", storeId: "store-1", status: "DRAFT" }],
+    variants: [{ id: "q-s", productId: "p1", colour: "Qara", size: "S", quantity: 4 }, { id: "a-s", productId: "p1", colour: "Ağ", size: "S", quantity: 6 }],
+    ...(ownStock === undefined ? {} : { standardStock: { p1: ownStock } }),
+  });
+}
+/** The fields as the browser gives them (every value a text, in page order). */
+function fields(world: ReturnType<typeof shop>, change: Fields = {}): Fields {
+  const variants = adminBody(world, "p1").variants;
+  return {
+    images: "", name: "Test məhsul", sku: "code-p1", status: "DRAFT", brandId: "", categoryId: "cat-1", categoryParentId: "", description: "Yeni təsvir",
+    price: "30", discountPrice: "", quantity: "", lowStockThreshold: "5", variants: JSON.stringify(variants), variantsEnabled: "true", ...change,
+  };
+}
+const parse = (json: string) => vendorProductPatchSchema.safeParse(JSON.parse(json));
+const save = (world: ReturnType<typeof shop>, json: string) =>
+  runVendorProductPatch(world.db as never, { storeId: "store-1", productId: "p1", values: vendorProductPatchSchema.parse(JSON.parse(json)), isOwnedImage: () => true, actorUserId: "seller-1" });
+
+test("the component's seller body is the line under test; the admin body is unchanged", () => {
+  assert.ok(NEW_BODY, "seller body line not found");
+  assert.equal(editor.split("withoutEmptyStockFields(form)").length - 1, 1);
+  assert.match(editor, /const payload = admin\n {6}\? \{ name: String\(form\.name \|\| ""\), [^\n]*, variantsEnabled, variants, \.\.\.stock \}\n/);
+});
+
+test("BEFORE: options and no own stock row -> the body holds quantity \"\" and the server schema refuses it (the 422)", () => {
+  const old = body(OLD_BODY, fields(shop()));
+  assert.equal(JSON.parse(old).quantity, "");
+  const result = parse(old);
+  assert.equal(result.success, false);
+  assert.deepEqual(result.error?.issues.map((issue) => issue.path.join(".")), ["quantity"], "the empty stock is the only problem");
+});
+
+test("AFTER: the same form is accepted; the save changes the description and no stock, and creates no own stock row", async () => {
+  const world = shop();
+  const now = body(NEW_BODY, fields(world));
+  assert.equal("quantity" in JSON.parse(now), false);
+  assert.equal(parse(now).success, true);
+  const stockBefore = structuredClone(world.state.inventory);
+  await save(world, now);
+  assert.equal(world.state.products[0].description, "Yeni təsvir");
+  assert.deepEqual(world.state.inventory, stockBefore);
+  assert.deepEqual(world.state.variants.map((variant) => variant.isActive), [true, true]);
+  assert.deepEqual(world.state.adjustments, []);
+});
+
+test("AFTER: both stock fields empty -> both left out, accepted", () => {
+  const now = body(NEW_BODY, fields(shop(), { lowStockThreshold: "" }));
+  assert.equal("quantity" in JSON.parse(now) || "lowStockThreshold" in JSON.parse(now), false);
+  assert.equal(parse(now).success, true);
+});
+
+test("a product WITH an own stock row sends byte for byte the same body as before (with options and without)", async () => {
+  const changes: Fields[] = [{ quantity: "7" }, { quantity: "0" }, { quantity: "7", variants: "[]", variantsEnabled: "false" }, { quantity: "0", lowStockThreshold: "0", variants: "[]", variantsEnabled: "false" }];
+  for (const change of changes) {
+    const form = fields(shop(7), change);
+    assert.equal(body(NEW_BODY, form), body(OLD_BODY, form));
+    assert.equal(parse(body(NEW_BODY, form)).success, true);
+  }
+  const world = shop(7);
+  await save(world, body(NEW_BODY, fields(world, { quantity: "7" })));
+  assert.equal(world.state.inventory.find((row) => row.variantId === null)?.quantity, 7);
+});
+
+test("without options an empty stock is still stopped in the form, before the body is built", () => {
+  const check = editor.indexOf("if (!variantsEnabled && quantity === null) { setError("), threshold = editor.indexOf("if (!variantsEnabled && lowStockThreshold === null) { setError(");
+  assert.ok(check > 0 && threshold > check && threshold < editor.indexOf("const payload = admin"));
+});
+
+test("create form: the stock fields start filled and an empty one is refused in the form, so \"\" is never sent", () => {
+  const create = read("components/vendor-product-create-form.tsx");
+  assert.match(create, /<input name="quantity" type="number"[^>]*defaultValue="0"/);
+  assert.match(create, /<input name="lowStockThreshold" type="number"[^>]*defaultValue="5"/);
+  assert.ok(create.indexOf("if (quantity === null || lowStockThreshold === null) { setError(") < create.indexOf("const payload = {"));
+  assert.doesNotMatch(create, /\.\.\.form\b/);
+});
+
+test("imports: every path creates the product's own stock row, also for a product with sizes (the field is never empty)", () => {
+  assert.match(read("lib/catalog-import-persistence.ts"), /for \(const row of createRows\) \{\n[^}]*inventoryRows\.push\(\{\n\s+id: inventoryId,\n\s+productId,\n\s+variantId: null,/);
+  assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /const inv=await tx\.inventory\.create\(\{data:\{productId:product\.id,quantity:createdQuantity,/);
+  assert.match(read("app/api/admin/stores/[storeId]/imports/route.ts"), /const inventory = await tx\.inventory\.create\(\{\n\s+data: \{\n\s+productId: product\.id,\n\s+quantity: value\.variants\.length \? 0 : /);
+});

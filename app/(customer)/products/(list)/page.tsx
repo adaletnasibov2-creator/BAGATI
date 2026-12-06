@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { allowPublicSearch, limitedSearch } from "@/lib/public-search-rate-limit";
 import { RATE_LIMITED_MESSAGE } from "@/lib/rate-limit-response";
 import { PRODUCT_GRID_WITH_SIDEBAR_CLASS } from "@/components/product-layout";
+import { CatalogSizeFilter } from "@/components/catalog-size-filter";
 import { CategoryEmptyState } from "@/components/category-empty-state";
 import { prisma } from "@/lib/prisma";
 import { createPrismaPublicProductCatalogSelectClient, decodeProductCatalogCursor, findPublicProductCatalogPage } from "@/lib/public-product-catalog";
@@ -116,7 +117,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const storeEligibility = requestPublicStoreEligibility();
   // SEARCH-QUALITY-1 (D5): folded category / brand names (per-process cache), only for a search that runs.
   const searchLookup = searchQuery && !searchLimited ? await loadSearchNameLookup(prisma) : undefined;
-  const [categoryData, storePage, selectedStore, products] = await Promise.all([
+  const [categoryData, storePage, selectedStore, products, offeredSizes] = await Promise.all([
     getPublicCategoryData(params.city || null),
     findPublicStoreDiscoveryCursorPage(
       createPrismaPublicStoreDiscoveryClient(prisma, storeEligibility), { citySlug: params.city }, { pageSize: 20, allowMissingRecords: true },
@@ -140,6 +141,7 @@ export default async function ProductsPage({ searchParams }: Props) {
         sizes,
       }, { sort, now, limit: 48, paginate: true, allowMissingRecords: true, ...(cursor ? { cursor } : {}) },
     )),
+    offeredSizesRead,
   ]);
   // SEARCH-QUALITY-1 (D3): the first page of a search found nothing -> similar names (pg_trgm only; [] without it),
   // read through the same public filters (city, category, store, price, stock, size), one page of at most 48, no paging.
@@ -229,6 +231,8 @@ export default async function ProductsPage({ searchParams }: Props) {
       <details open={panelFilterCount > 0} data-catalog-filter-panel="" className="rounded-control border border-line bg-surface-page sm:col-span-2 lg:col-span-5">
         <summary className={cx("flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-fg", focusRing)}>{panelFilterCount > 0 ? T.panelWithCount(panelFilterCount) : T.panel}</summary>
         <div className="grid gap-4 border-t border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          {/* SIZE-2 S8-3 (D9): only in a category that needs a size, with the sizes in stock there. */}
+          {offeredSizes && <CatalogSizeFilter offered={offeredSizes} chosen={chosenSizes}/>}
           <fieldset className="grid min-w-0 gap-2">
             <legend className="mb-2 text-sm font-medium text-fg">{T.priceLegend}</legend>
             <div className="grid grid-cols-2 gap-3">

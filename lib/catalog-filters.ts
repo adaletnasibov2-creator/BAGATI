@@ -40,9 +40,11 @@ export const CATALOG_FILTER_TEXTS = {
   chipList: "Seçilmiş filtrlər", // T20
 } as const;
 
-/** Owner-approved texts of the size filter (SIZE-2 F3). */
+/** Owner-approved texts of the size filter (SIZE-2 F1, F3, F5). */
 export const CATALOG_SIZE_TEXTS = {
+  legend: "Ölçü", // F1
   chip: (sizes: string) => `Ölçü: ${sizes}`, // F3
+  hint: "Yalnız stokda olan ölçülər göstərilir.", // F5
 } as const;
 
 export type CatalogFilters = { minPrice: string | null; maxPrice: string | null; inStock: boolean; /** Size keys; absent = no size filter. */ sizes?: string[] };

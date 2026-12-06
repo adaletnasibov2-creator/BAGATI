@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import { presentStockQuantity } from "@/lib/stock-quantity";
-import { hasActiveVariants } from "@/lib/variant-editor-state";
+import { hasActiveVariants, type AdvancedRow, type SimpleState } from "@/lib/variant-editor-state";
 // PRODUCT-ENTRY-P3: price text read with the form price rules ("12,50"; ambiguous "1,250" stays text -> E7 in the form).
 import { variantPriceValue } from "@/lib/product-entry-p3";
 import { suggestedVariantAttributes, suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
@@ -13,7 +13,7 @@ import { optionProblems } from "@/lib/variant-form-check";
 import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 
 type Axis = { id: string; name: string; values: string[]; customValue: string };
-type Row = { id?: string; name: string; sku: string; options: Record<string, string>; isActive: boolean; price: string; discountPrice: string; images: string[]; quantity: string; threshold: string };
+type Row = AdvancedRow;
 const input = vendorInput;
 const normalize = (value: string) => value.trim().normalize("NFKC").toLocaleLowerCase("az-AZ");
 const combination = (options: Record<string, string>) => JSON.stringify(Object.entries(options).map(([key, value]) => [normalize(key), normalize(value)]).sort(([a], [b]) => String(a).localeCompare(String(b), "az-AZ")));
@@ -28,8 +28,8 @@ function objectOptions(value: unknown): Record<string, string> {
 // ADMIN-PRODUCTS-3: assetsUrl (admin create form) routes the option-photo uploads to the admin store assets route.
 // VARIANTS-UX-1 commit 5: the advanced form of the "Rəng, ölçü və stok" block. `ownFields`: the product's own stock, shown while
 // the box is unticked (there is no separate "Anbar" block any more). A new option's stock starts empty and must be typed (D4).
-type Props = { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; ownFields?: ReactNode; startOn?: boolean; showProblems?: boolean; mainPrice?: number | null; onChanged?: () => void; onUploading?: (change: 1 | -1) => void };
-export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, ownFields, startOn, showProblems = false, mainPrice = null, onChanged, onUploading }: Props) {
+type Props = { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; ownFields?: ReactNode; startOn?: boolean; showProblems?: boolean; mainPrice?: number | null; onChanged?: () => void; onUploading?: (change: 1 | -1) => void; /** Commit 7: the same options in the simple form (null = they do not fit), and the way back to it (V31). */ simpleOf?: (rows: AdvancedRow[]) => SimpleState | null; onSimple?: (state: SimpleState) => void };
+export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, ownFields, startOn, showProblems = false, mainPrice = null, onChanged, onUploading, simpleOf, onSimple }: Props) {
   const initialRows = useMemo<Row[]>(() => initial.map(variant => ({
     id: variant.id, name: variant.name, sku: variant.sku || "", options: objectOptions(variant.options), isActive: variant.isActive !== false,
     price: variant.price == null ? "" : String(variant.price), discountPrice: variant.discountPrice == null ? "" : String(variant.discountPrice), images: variant.images || [],
@@ -58,6 +58,7 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     if (now === reported.current) return;
     reported.current = now; onChanged?.();
   }, [enabled, payloadText, onChanged]);
+  const simple = enabled ? simpleOf?.(rows) ?? null : null;
   const problems = showProblems && enabled ? optionProblems(payload, { mainPrice, needsSize: false }) : null;
   const wrong = (row: Row, field: "quantity" | "price" | "discountPrice" | "sku" | "lowStockThreshold") => Boolean(problems && row.isActive && problems.fields[rows.filter(item => item.id || item.isActive).indexOf(row)]?.has(field)) || undefined;
   const patch = (index: number, values: Partial<Row>) => setRows(current => current.map((row, i) => i === index ? { ...row, ...values } : row));
@@ -116,6 +117,7 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     <input type="hidden" name={name} value={payloadText}/>
     <input type="hidden" name={`${name}Enabled`} value={String(enabled)}/>
     <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-sm font-medium text-fg transition-colors ${enabled ? "border-primary bg-primary-subtle" : "border-line-strong bg-white hover:border-primary"}`}><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} className={vendorCheckbox}/> Məhsulun ölçü, rəng və ya başqa seçimləri var</label>
+    {simple && onSimple && <button type="button" onClick={() => onSimple(simple)} className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-full border border-line-strong bg-white px-4 text-sm font-semibold text-primary transition-colors hover:border-primary">{VARIANTS_UX_TEXT.toSimple}</button>}
     {enabled ? <>
     <div className="grid gap-3">{axes.map((axis, index) => {
       const suggestions = suggestedVariantValues(axis.name);
@@ -130,9 +132,9 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
         </div>
         {suggestions.length > 0 && <div><p className="mb-2 text-xs font-medium text-fg-secondary">Təklif olunan seçimlər</p><div className="flex flex-wrap gap-2">{suggestions.map(value => {
           const selected = axis.values.some(item => normalize(item) === normalize(value));
-          return <button key={value} type="button" aria-pressed={selected} onClick={() => toggleSuggestion(index, value)} className={`min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`}>{value}</button>;
+          return <button key={value} type="button" aria-pressed={selected} onClick={() => toggleSuggestion(index, value)} className={`min-h-11 min-w-11 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ${selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`}>{value}</button>;
         })}</div></div>}
-        <div><p className="mb-2 text-sm font-medium text-fg">Seçimlər</p><div className="flex flex-wrap gap-2">{axis.values.map(value => <span key={normalize(value)} className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-primary-tint px-3 py-1.5 text-sm font-medium text-primary">{value}<button type="button" aria-label={`${value} seçimini sil`} onClick={() => updateAxis(index, { values: axis.values.filter(item => normalize(item) !== normalize(value)) })} className="ml-1 rounded-full px-1 font-semibold hover:bg-white">×</button></span>)}{!axis.values.length && <span className="text-sm text-fg-muted">Hələ seçim əlavə edilməyib.</span>}</div></div>
+        <div><p className="mb-2 text-sm font-medium text-fg">Seçimlər</p><div className="flex flex-wrap gap-2">{axis.values.map(value => <span key={normalize(value)} className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-primary-tint pl-4 text-sm font-medium text-primary">{value}<button type="button" aria-label={`${value} seçimini sil`} onClick={() => updateAxis(index, { values: axis.values.filter(item => normalize(item) !== normalize(value)) })} className="inline-flex h-11 min-w-11 items-center justify-center rounded-full font-semibold hover:bg-white">×</button></span>)}{!axis.values.length && <span className="text-sm text-fg-muted">Hələ seçim əlavə edilməyib.</span>}</div></div>
         <div className="grid gap-2 sm:grid-cols-[1fr_auto]"><input className={input} value={axis.customValue} onChange={event => updateAxis(index, { customValue: event.target.value })} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); addValue(index, axis.customValue); } }} placeholder="Yeni seçim əlavə et" aria-label={`${axis.name || "Xüsusiyyət"} üçün xüsusi seçim`}/><button type="button" onClick={() => addValue(index, axis.customValue)} className="inline-flex min-h-11 items-center justify-center rounded-full border border-line-strong bg-white px-4 text-sm font-medium text-fg transition-colors hover:border-primary hover:text-primary">+ Seçim əlavə et</button></div>
       </div>;
     })}</div>

@@ -17,7 +17,7 @@ import { VendorFormSection, vendorFieldError, vendorHint, vendorInput, vendorLab
 import { PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
 import { normalizeVariantText, type ExistingVariant } from "@/lib/variant-matrix";
 import {
-  EMPTY_STATE, gridRows, gridSize, hasActiveVariants, hidesSavedOptions, MAX_VARIANTS_PER_PRODUCT, payloadRows, rebuild, rowKey, setMissing, sizeAutoOpenChange, startEditor, stockText, toAdvancedInitial, writeStockToAll,
+  EMPTY_STATE, fromAdvanced, gridRows, gridSize, hasActiveVariants, hidesSavedOptions, MAX_VARIANTS_PER_PRODUCT, payloadRows, rebuild, rowKey, setMissing, sizeAutoOpenChange, startEditor, stockText, toAdvancedInitial, writeStockToAll,
   type RowText, type SimpleState,
 } from "@/lib/variant-editor-state";
 import { optionProblems, type OptionField } from "@/lib/variant-form-check";
@@ -142,7 +142,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   if (mode === "advanced") return <div className="grid gap-5" onKeyDown={onBlockKey}>
     {start.mode === "advanced" && <p className={vendorNotice}>Bu məhsulun seçimləri köhnə qaydada saxlanıb. Onları aşağıda əvvəlki kimi dəyişə bilərsiniz.</p>}
     {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
-    <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading}/>
+    <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading} simpleOf={(rows) => fromAdvanced(rows, initial ?? [])} onSimple={(next) => { setState(next); setEnabled(true); setNote(null); setOther(null); setPickedType(null); setMode("simple"); }}/>
   </div>;
 
   /** Applies a change; asks first when it hides saved options. `value`: the colour or size the question names. */

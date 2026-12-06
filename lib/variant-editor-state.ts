@@ -215,4 +215,22 @@ export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text" | "sa
   return payloadRows(state).map(({ quantity, lowStockThreshold, ...row }) => ({ ...row, inventory: [{ ...(quantity === null ? {} : { quantity }), ...(lowStockThreshold === null ? {} : { lowStockThreshold }) }] }));
 }
 
+/** A row of the advanced form (every value as typed). */
+export type AdvancedRow = { id?: string; name: string; sku: string; options: Record<string, string>; isActive: boolean; price: string; discountPrice: string; images: string[]; quantity: string; threshold: string };
+
+/**
+ * VARIANTS-UX-1 commit 7 (V31): advanced -> simple with everything that was typed, or null when the options do not fit the
+ * simple form (memory, material, different photos for the sizes of one colour ...). `saved`: the variants as loaded.
+ */
+export function fromAdvanced(rows: readonly AdvancedRow[], saved: readonly ExistingVariant[]): SimpleState | null {
+  const start = startEditor(rows.filter((row) => row.id || row.isActive).map((row) => {
+    const held = row.id ? saved.find((variant) => variant.id === row.id) : undefined;
+    const shared = { name: row.name, options: row.options, isActive: row.isActive, images: row.images };
+    return held ? { ...held, ...shared } : { ...shared, ...(row.id ? { id: row.id } : {}) };
+  }));
+  if (start.mode !== "simple") return null;
+  const text = Object.fromEntries(rows.filter((row) => row.isActive).map((row) => [rowKey(row), { quantity: row.quantity, threshold: row.threshold, price: row.price, discountPrice: row.discountPrice, sku: row.sku }]));
+  return { ...start.state, text };
+}
+
 export { MAX_VARIANTS_PER_PRODUCT };

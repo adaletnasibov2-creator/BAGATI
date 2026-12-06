@@ -70,12 +70,15 @@ test("(b) the six counts: right filters, started together with the existing read
   assert.deepEqual(calls["support IN_PROGRESS"], { where: { status: "IN_PROGRESS" } });
   assert.deepEqual(calls.emails, { where: { status: "FAILED" } });
   assert.deepEqual(calls.sellers, { where: { stores: { none: {} }, user: { role: "VENDOR", isActive: true } } });
-  // Low stock: the seller dashboard's rule (0 < available <= the row's own threshold), active products, counted once.
+  // Low stock: SIZE-2 STOCK moved both dashboards to ONE SQL (lib/vendor-stock-summary.ts): active products, one row
+  // per product (GROUP BY), sellable rows only, 0 < available <= the row's own threshold or a size at 0, not sold out.
   const sql = lowStockActiveProductsQuery().sql;
-  assert.match(sql, /COUNT\(DISTINCT p\."id"\)/);
+  assert.match(sql, /GROUP BY p\."id"/);
   assert.match(sql, /p\."status" = 'ACTIVE'::"ProductStatus"/);
-  assert.match(sql, /i\."quantity" - i\."reserved" > 0 AND i\."quantity" - i\."reserved" <= i\."lowStockThreshold"/);
-  assert.match(read("app/vendor/[storeId]/page.tsx"), /i\."quantity" - i\."reserved" > 0 AND i\."quantity" - i\."reserved" <= i\."lowStockThreshold"/, "same rule as the seller dashboard");
+  assert.match(sql, /r\."available" > 0 AND r\."available" <= r\."threshold"/);
+  assert.match(sql, /NOT s\."allOut" AND \(s\."someOut" OR s\."someLow"\)/);
+  assert.doesNotMatch(sql, /p\."storeId" =/, "marketplace-wide");
+  assert.match(read("lib/admin-dashboard-activity.ts"), /return lowStockProductCountSql\(\);/, "same SQL as the seller dashboard");
   // Counts only (no row lists) in the loader.
   assert.doesNotMatch(read("lib/admin-dashboard-activity.ts"), /findMany|findFirst/);
   // Indexes that serve the filtered counts (prisma/schema.prisma, no migration).

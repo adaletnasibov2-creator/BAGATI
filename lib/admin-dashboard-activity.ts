@@ -13,6 +13,7 @@
  */
 import { OrderStatus, Prisma, type PrismaClient } from "@prisma/client";
 import { utcTimestamp } from "@/lib/sql-timestamp";
+import { lowStockProductCountSql } from "@/lib/vendor-stock-summary";
 import { countOpenConversationReports } from "@/lib/messaging-admin";
 import { bakuDateKey, bakuDayStartUtc, DASHBOARD_DAYS, fillDailyActivity, lastBakuDays, type DailyActivity } from "@/lib/admin-power-1";
 
@@ -34,14 +35,14 @@ export function dailyStoresQuery(start: Date): Prisma.Sql {
 }
 
 /**
- * ADMIN-3-TODAY-1: active products with at least one stock row that is low. Same rule as the seller dashboard
- * (app/vendor/[storeId]/page.tsx) and the seller inventory panel: available = quantity - reserved, low when
- * 0 < available <= that row's lowStockThreshold (default 5; no new setting). Counted once per product.
- * The ACTIVE products are found through Product(status, ...) and their stock rows through Inventory(productId).
+ * ADMIN-3-TODAY-1: active products with low stock, counted once per product.
+ * SIZE-2 STOCK: the very same SQL as the seller dashboard's "Az stok" tile (lib/vendor-stock-summary.ts, the rule of
+ * lib/stock-level.ts): only the sellable rows (active variants, else the own row); low = not sold out, and a size at 0 or
+ * a row with 0 < available <= its own lowStockThreshold. Before, a switched-off variant or the leftover own row of a
+ * product with variants could make it "low".
  */
 export function lowStockActiveProductsQuery(): Prisma.Sql {
-  return Prisma.sql`SELECT COUNT(DISTINCT p."id")::int AS n FROM "Product" p JOIN "Inventory" i ON i."productId" = p."id"
-    WHERE p."status" = 'ACTIVE'::"ProductStatus" AND i."quantity" - i."reserved" > 0 AND i."quantity" - i."reserved" <= i."lowStockThreshold"`;
+  return lowStockProductCountSql();
 }
 
 /** The two chart series (30 rows, oldest first) and the queue counts that are not on the page already. */

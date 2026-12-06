@@ -183,7 +183,14 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
       actionLink = { url: verifyUrl, label: "E-poçtu təsdiqlə" };
       break;
     }
-    case "CUSTOMER_ORDER_CONFIRMED": subject = "Sifarişiniz BAGATI-da qeydə alındı"; lines = [`Sifariş #${value(payload, "orderRef")} yaradıldı.`, `Məbləğ: ${azn(payload, "total")}`, "Sifarişinizin statusu dəyişdikdə sizə məlumat göndəriləcək."]; break;
+    // SIZE-2 S7b-2 (E1, E2): the ordered products with their size / colour, no line prices (D7). Rows queued before this
+    // change have no itemLines and keep the old wording.
+    case "CUSTOMER_ORDER_CONFIRMED": subject = "Sifarişiniz BAGATI-da qeydə alındı"; lines = [
+      `Sifariş #${value(payload, "orderRef")} yaradıldı.`,
+      ...(payload.itemLines === undefined ? [] : ["Məhsullar:", ...value(payload, "itemLines").split("\n").filter(Boolean).map((line) => `• ${line}`)]),
+      `Məbləğ: ${azn(payload, "total")}`,
+      "Sifarişinizin statusu dəyişdikdə sizə məlumat göndəriləcək.",
+    ]; break;
     case "ORDER_STATUS": subject = "Sifariş statusu yeniləndi"; lines = [`Sifariş #${value(payload, "orderRef")} — ${value(payload, "storeName", "Mağaza")}.`, `Yeni status: ${orderStatus(value(payload, "status"))}.`, ...(value(payload, "reason") === ORDER_EXPIRED_UNPAID_REASON ? ["Ödəniş vaxtında tamamlanmadığı üçün sifariş avtomatik ləğv edildi."] : [])]; break;
     case "SHIPMENT_UPDATE":
       subject = "Sifarişinizin çatdırılma məlumatı yeniləndi";

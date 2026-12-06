@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { returnStatusTone } from "@/lib/vendor-status-tone";
 import { buttonClass } from "@/components/ui/button";
 import { vendorTextarea } from "@/components/vendor-form";
+// SIZE-2 S7b: the returned size / colour from the order line's snapshot (the API already sends variantOptions).
+import { orderLineVariantText } from "@/lib/order-line-variant";
 
 type Row = { id: string; reason: string; explanation: string | null; resolution: ReturnResolutionValue; status: ReturnStatusValue; refundAmount: string | number; vendorResponse: string | null; stockRestoredAt: string | null; createdAt: string; orderItem: { productName: string; variantName: string | null; variantOptions: unknown; quantity: number; unitPrice: string | number; lineTotal: string | number }; storeOrder: { id: string; orderId: string; createdAt: string }; customer: { customerProfile: { firstName: string | null; lastName: string | null } | null } };
 const reasons: Record<string, string> = { WRONG_ITEM: "Yanlış məhsul", DAMAGED: "Zədələnmiş məhsul", MISSING_PARTS: "Hissə çatışmır", NOT_AS_DESCRIBED: "Təsvirə uyğun deyil", OTHER: "Digər səbəb" };
@@ -46,7 +48,7 @@ export function VendorReturns({ storeId }: { storeId: string }) {
       const nextResolution = nextReturnStatus(item.status, "process-resolution", item.resolution);
       const exchangeComplete = nextReturnStatus(item.status, "complete-exchange", item.resolution);
       return <article key={item.id} className={panel}>
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">{item.orderItem.productName}{item.orderItem.variantName ? ` · ${item.orderItem.variantName}` : ""}</h2><p className="mt-1 text-sm text-slate-500">Sifariş #{item.storeOrder.orderId.slice(-8).toUpperCase()} · {customerName} · {new Date(item.createdAt).toLocaleDateString("az-AZ")}</p></div><Badge tone={returnStatusTone(item.status)}>{returnStatusLabel(item.status)}</Badge></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">{item.orderItem.productName}{orderLineVariantText(item.orderItem) ? ` · ${orderLineVariantText(item.orderItem)}` : ""}</h2><p className="mt-1 text-sm text-slate-500">Sifariş #{item.storeOrder.orderId.slice(-8).toUpperCase()} · {customerName} · {new Date(item.createdAt).toLocaleDateString("az-AZ")}</p></div><Badge tone={returnStatusTone(item.status)}>{returnStatusLabel(item.status)}</Badge></div>
         <div className="mt-3 grid gap-1 text-sm text-slate-600 sm:grid-cols-2"><p>Səbəb: {reasons[item.reason] || item.reason}</p><p>Həll: {item.resolution === "REFUND" ? "Geri ödəniş" : "Dəyişdirilmə"}</p><p>Miqdar: {item.orderItem.quantity} ədəd</p><p>Sifarişdə tutulan məbləğ: {Number(item.refundAmount).toFixed(2)} ₼</p></div>
         {item.explanation && <p className="mt-3 rounded-xl bg-[#f8f7f4] p-3 text-sm">{item.explanation}</p>}
         <label className="mt-3 block text-sm">Müştəriyə cavab<textarea maxLength={2000} rows={2} value={responses[item.id] ?? item.vendorResponse ?? ""} onChange={event => setResponses(current => ({ ...current, [item.id]: event.target.value }))} className={`mt-1.5 ${vendorTextarea} min-h-20`}/></label>

@@ -78,7 +78,8 @@ test("read: this store only, newest first, at most 5001 orders, only the exporte
   assert.deepEqual(args.select, {
     id: true, status: true, subtotal: true, deliveryFee: true, createdAt: true,
     order: { select: { id: true, addressSnapshot: true, user: { select: { customerProfile: { select: { firstName: true, lastName: true, phone: true } } } } } },
-    items: { select: { productName: true, variantName: true, quantity: true, unitPrice: true }, orderBy: { id: "asc" } },
+    // SIZE-2 S7b: + the line's option snapshot, so the variant column shows the ordered size.
+    items: { select: { productName: true, variantName: true, variantOptions: true, quantity: true, unitPrice: true }, orderBy: { id: "asc" } },
   });
   assert.doesNotMatch(JSON.stringify(args), /email|payments|latitude|password|token/i);
 });

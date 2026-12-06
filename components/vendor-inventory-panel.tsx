@@ -5,6 +5,7 @@ import { presentStockQuantity } from "@/lib/stock-quantity";
 import { Badge } from "@/components/ui/badge";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
+import { rowStockLevel, STOCK_LEVEL_TEXT } from "@/lib/stock-level";
 
 type Adjustment = { id: string; delta: number; reason: string; createdAt: string };
 type Row = {
@@ -22,9 +23,9 @@ function isSwitchedOff(row: Row) {
   return Boolean(row.variant && !row.variant.isActive);
 }
 
+/** SIZE-2 STOCK: the per-row part of the shared rule (lib/stock-level.ts), so this page and the product list agree. */
 function levelOf(row: Row) {
-  const available = Math.max(0, row.quantity - row.reserved);
-  return available <= 0 ? "out" : available <= row.lowStockThreshold ? "low" : "ok";
+  return rowStockLevel(row);
 }
 
 export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
@@ -98,11 +99,11 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
 
   return <div className="mt-5 space-y-4">
     <div className="grid gap-3 sm:grid-cols-3">
-      {([["", "Bütün qeydlər", shown.length, "text-[#142d38]"], ["low", "Az qalıb", counts.low, "text-amber-700"], ["out", "Stokda yoxdur", counts.out, "text-red-700"]] as const).map(([key, title, value, tone]) => <button key={title} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key} className={`rounded-2xl border bg-white p-4 text-left transition ${filter === key ? "border-[#173c40] ring-1 ring-[#173c40]" : "border-[#e9e4da] hover:border-[#cbb47e]"}`}><p className="text-sm text-slate-500">{title}</p><b className={`mt-1 block text-2xl ${tone}`}>{value}</b></button>)}
+      {([["", "Bütün qeydlər", shown.length, "text-[#142d38]"], ["low", STOCK_LEVEL_TEXT.low, counts.low, "text-amber-700"], ["out", STOCK_LEVEL_TEXT.out, counts.out, "text-red-700"]] as const).map(([key, title, value, tone]) => <button key={title} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key} className={`rounded-2xl border bg-white p-4 text-left transition ${filter === key ? "border-[#173c40] ring-1 ring-[#173c40]" : "border-[#e9e4da] hover:border-[#cbb47e]"}`}><p className="text-sm text-slate-500">{title}</p><b className={`mt-1 block text-2xl ${tone}`}>{value}</b></button>)}
     </div>
     <div className="grid gap-3 rounded-2xl border border-[#e9e4da] bg-white p-4 sm:grid-cols-[1fr_200px]">
       <label className="grid gap-1 text-xs text-slate-500">Axtar<input className={input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Məhsul adı, seçim və ya məhsul kodu"/></label>
-      <label className="grid gap-1 text-xs text-slate-500">Vəziyyət<select className={input} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="">Hamısı</option><option value="low">Az qalıb</option><option value="out">Stokda yoxdur</option><option value="ok">Kifayət qədər var</option></select></label>
+      <label className="grid gap-1 text-xs text-slate-500">Vəziyyət<select className={input} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="">Hamısı</option><option value="low">{STOCK_LEVEL_TEXT.low}</option><option value="out">{STOCK_LEVEL_TEXT.out}</option><option value="ok">Kifayət qədər var</option></select></label>
     </div>
     <p className="text-xs text-slate-500">Sifariş verildikdə miqdar avtomatik azalır, sifariş ləğv edildikdə geri qaytarılır. Satışa açıq qalıq = ümumi miqdar − ayrılmış miqdar.</p>
     <label className="inline-flex min-h-11 items-center gap-2 text-sm text-slate-600"><input type="checkbox" data-inventory-show-archived="" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} className="h-5 w-5 accent-primary"/>{PRODUCT_LIFECYCLE_TEXT.showArchived}</label>
@@ -115,7 +116,7 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
         return <article key={row.id} className="rounded-2xl border border-[#e9e4da] bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><Link href={`/vendor/${storeId}/products/${row.productId}`} className="break-words font-semibold text-[#173c40] hover:underline">{row.product.name}</Link><p className="mt-1 break-words text-sm text-slate-600">{label(row)}</p><p className="mt-1 text-xs text-slate-500">Məhsul kodu: {row.variant?.sku || row.product.sku || "—"}</p></div>
-            <div className="flex flex-wrap gap-2">{row.product.status === "ARCHIVED" && <Badge tone="neutral">Arxivdə</Badge>}{isSwitchedOff(row) ? <Badge tone="neutral" data-variant-off="">{VARIANTS_FIX_1_TEXT.variantOff}</Badge> : <Badge tone={level === "out" ? "danger" : level === "low" ? "gold" : "primary"}>{level === "out" ? "Stokda yoxdur" : level === "low" ? "Az qalıb" : "Mövcuddur"} · {available} ədəd satışa açıq</Badge>}</div>
+            <div className="flex flex-wrap gap-2">{row.product.status === "ARCHIVED" && <Badge tone="neutral">Arxivdə</Badge>}{isSwitchedOff(row) ? <Badge tone="neutral" data-variant-off="">{VARIANTS_FIX_1_TEXT.variantOff}</Badge> : <Badge tone={level === "out" ? "danger" : level === "low" ? "gold" : "primary"}>{level === "out" ? STOCK_LEVEL_TEXT.out : level === "low" ? STOCK_LEVEL_TEXT.low : "Mövcuddur"} · {available} ədəd satışa açıq</Badge>}</div>
           </div>
           <form key={`${row.id}:${row.quantity}:${row.lowStockThreshold}:${row.updatedAt ?? ""}`} onSubmit={(event) => void save(event, row)} className="mt-3 grid gap-2 sm:grid-cols-[120px_140px_1fr_auto] sm:items-end">
             <label className="grid gap-1 text-xs text-slate-500">Ümumi miqdar<input className={input} name="quantity" type="number" min={row.reserved} step="1" inputMode="numeric" defaultValue={row.quantity} required/></label>

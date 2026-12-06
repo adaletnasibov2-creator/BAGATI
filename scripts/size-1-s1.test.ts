@@ -27,8 +27,9 @@ test("option text: the cart / seller-page format; empty keys, values and odd sha
 
 test("order line: the snapshot wins over a renamed or removed live variant", () => {
   const snapshot = { variantName: "Qara / M", variantOptions: { Rəng: "Qara", Ölçü: "M" } };
-  assert.equal(orderLineVariantText({ ...snapshot, variant: { name: "Qara / L (adı dəyişdi)" } }), "Qara / M · Rəng: Qara · Ölçü: M", "renamed");
-  assert.equal(orderLineVariantText({ ...snapshot, variant: null }), "Qara / M · Rəng: Qara · Ölçü: M", "removed (variantId set to null)");
+  // SIZE-2 D6: the editor-made name repeats the options and is left out of order lines.
+  assert.equal(orderLineVariantText({ ...snapshot, variant: { name: "Qara / L (adı dəyişdi)" } }), "Rəng: Qara · Ölçü: M", "renamed");
+  assert.equal(orderLineVariantText({ ...snapshot, variant: null }), "Rəng: Qara · Ölçü: M", "removed (variantId set to null)");
   assert.equal(orderLineVariantText({ variantName: "Qara / M", variantOptions: null, variant: { name: "başqa ad" } }), "Qara / M", "snapshot name without options: still the snapshot");
 });
 
@@ -51,9 +52,10 @@ test("seller e-mail: the options follow the variant name in the same brackets; l
     { productName: "Gümüş üzük", variantName: null, variantOptions: null, quantity: 1 },
     { productName: "Sırğa", variantName: "Qızılı / S", quantity: 1 },
   ]), "https://shopbagati.com");
-  assert.equal(payload.itemLines, "Köynək (Qara / M · Rəng: Qara · Ölçü: M) × 2\nGümüş üzük × 1\nSırğa (Qızılı / S) × 1");
+  // SIZE-2 D6: "Qara / M" repeats the options and is left out; "Qızılı / S" has no options, so the name stays.
+  assert.equal(payload.itemLines, "Köynək (Rəng: Qara · Ölçü: M) × 2\nGümüş üzük × 1\nSırğa (Qızılı / S) × 1");
   const mail = buildTransactionalEmail("SELLER_NEW_ORDER", payload, FROM, "s@x.az", "m1");
-  assert.match(String(mail.text), /• Köynək \(Qara \/ M · Rəng: Qara · Ölçü: M\) × 2/);
+  assert.match(String(mail.text), /• Köynək \(Rəng: Qara · Ölçü: M\) × 2/); // SIZE-2 D6
   const noisy = sellerOrderEmailPayload({ id: "x" }, storeOrder([{ productName: "A", variantName: null, variantOptions: { Ölçü: "M\r\nBcc: evil@x.az" }, quantity: 1 }]), "https://shopbagati.com");
   assert.doesNotMatch(String(noisy.itemLines), /[\r\n]/, "options cannot add lines");
 });
@@ -85,6 +87,6 @@ test("admin order page, seller order list, admin product table: snapshot helper,
   assert.ok(!list.includes("order.items[0].variant ? ` · ${order.items[0].variant.name}`"));
   assert.ok(read("app/api/vendor/[storeId]/[section]/route.ts").includes("items:{select:{id:true,productName:true,quantity:true,variantName:true,variantOptions:true,variant:{select:{name:true,options:true}}"), "the list loads the snapshot");
   assert.ok(read("app/admin/_sections/product-detail.tsx").includes('{label:"Variant",cell:r=>variantLabel(r.name,r.options)}'));
-  // The seller order page and the buyer order page already used the snapshot first: unchanged.
-  assert.match(read("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx"), /item\.variantOptions\?\?item\.variant\?\.options/);
+  // SIZE-2 S7b: the seller order page (and packing slip) now uses the shared helper too.
+  assert.match(read("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx"), /const variant = orderLineVariantText\(item\);/);
 });

@@ -6,6 +6,7 @@ import { requireStoreAccess } from "@/lib/auth";
 import { resolvePublicStoreEligibility } from "@/lib/store-eligibility";
 import { prisma } from "@/lib/prisma";
 import { matchesProductStockFilter } from "@/lib/vendor-inventory";
+import { productStockSummary } from "@/lib/stock-level";
 import { collectStockFilteredPage, type StockPageCursor } from "@/lib/vendor-product-stock-page";
 import { createStoreProduct } from "@/lib/store-product-create";
 import { productSearchWhere } from "@/lib/product-search-where";
@@ -135,7 +136,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     });
   }
   const eligibleStoreIds = await resolvePublicStoreEligibility([access.storeId], db);
-  const withStock = items.map((product: any) => { const rows = product.variants.length ? product.variants.filter((variant: any) => variant.isActive).flatMap((variant: any) => variant.inventory) : product.inventory.filter((inventory: any) => inventory.variantId === null); const stockQuantity = rows.reduce((sum: number, row: any) => sum + row.quantity, 0), stockReserved = rows.reduce((sum: number, row: any) => sum + row.reserved, 0); return { ...product, stockQuantity, stockReserved, availableStock: Math.max(0, stockQuantity - stockReserved), lowStockThreshold: Math.max(0, ...rows.map((row: any) => row.lowStockThreshold)), activeVariantCount: product.variants.filter((variant: any) => variant.isActive).length, sizeMissing: liveProductMissingSize(product) }; });
+  // SIZE-2 STOCK: the shared rule (lib/stock-level.ts). Before, a product whose variants were all switched off counted
+  // no row (shown "Stok 0" in red although buyers buy it from its own stock), and the sum over all sizes hid a sold-out size.
+  const withStock = items.map((product: any) => { const stock = productStockSummary(product); return { ...product, stockQuantity: stock.quantity, stockReserved: stock.reserved, availableStock: stock.available, stockLevel: stock.level, lowStockThreshold: stock.threshold, activeVariantCount: product.variants.filter((variant: any) => variant.isActive).length, sizeMissing: liveProductMissingSize(product) }; });
   return NextResponse.json({ items: withStock, total, page, pages: Math.max(1, Math.ceil(total / take)), categories: flattenCategoryTree(categories.map((category: Omit<CategoryRow, "isActive">) => ({ ...category, isActive: true }))), brands, canSell: eligibleStoreIds.has(access.storeId) });
 }
 

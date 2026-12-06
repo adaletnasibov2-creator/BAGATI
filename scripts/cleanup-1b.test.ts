@@ -182,7 +182,8 @@ test("(order page) the product line uses orderLineVariantText, no \" / \" join o
 test("(order page) the visible strings listed in the Phase 0 report", () => {
   const line = (item: Parameters<typeof orderLineVariantText>[0]) => ["Köynək", orderLineVariantText(item)].filter(Boolean).join(" · ");
   const live = { name: "Qara / M", options: { "Rəng": "Qara", "Ölçü": "M" } };
-  assert.equal(line({ variantName: "Qara / M", variantOptions: { "Rəng": "Qara", "Ölçü": "M" }, variant: live }), "Köynək · Qara / M · Rəng: Qara · Ölçü: M");
+  // SIZE-2 D6 (owner decision): the editor-made name "Qara / M" only repeats the options, so it is left out.
+  assert.equal(line({ variantName: "Qara / M", variantOptions: { "Rəng": "Qara", "Ölçü": "M" }, variant: live }), "Köynək · Rəng: Qara · Ölçü: M");
   assert.equal(line({ variantName: "Qara / M", variantOptions: {}, variant: live }), "Köynək · Qara / M");
   assert.equal(line({ variantName: null, variantOptions: null, variant: live }), "Köynək · Qara / M"); // old order: name only (owner OK)
   assert.equal(line({ variantName: null, variantOptions: { "Rəng": "Qara", "Ölçü": "M" }, variant: live }), "Köynək · Rəng: Qara · Ölçü: M");

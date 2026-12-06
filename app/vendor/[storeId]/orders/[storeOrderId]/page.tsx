@@ -22,6 +22,7 @@ import { VendorOrderPrintButton } from "@/components/vendor-order-print-button";
 import { customerInitials, formatOrderDateTime, itemThumbnail, orderNumber, orderTimeline, SELLER_CUSTOMER_CARD_TEXT, SELLER_ORDERS_DESIGN_2_TEXT, SELLER_ORDERS_TEXT, storeOrderTotal } from "@/lib/vendor-order-view";
 import { buildOnTheWayWhatsAppUrl } from "@/lib/seller-on-the-way";
 import { formatPrice } from "@/lib/price";
+import { orderLineVariantText } from "@/lib/order-line-variant";
 import { ORDER_NOTIFY_TEXT } from "@/lib/order-notify-text";
 
 export const dynamic = "force-dynamic";
@@ -31,10 +32,6 @@ const panelTitle = "font-display text-h3 text-fg";
 const term = "text-xs font-medium text-fg-muted";
 const textValue = (value: unknown) => typeof value === "string" ? value : "";
 type OrderItemRow = { id: string; productName: string; variantName?: string | null; variantOptions?: unknown; sku?: string | null; quantity: number; unitPrice: unknown; lineTotal: unknown; variant?: { name: string; options: unknown } | null; product?: { images?: string[] | null } | null };
-function optionText(options: unknown) {
-  if (!options || typeof options !== "object" || Array.isArray(options)) return "";
-  return Object.entries(options).map(([key, value]) => `${key}: ${String(value)}`).join(" · ");
-}
 
 /**
  * Seller order page (SELLER-ORDERS-DESIGN-1 layout). Same data rules as before: only this store's part of the order
@@ -95,7 +92,8 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
   const paymentStatus = storeOrderPaymentStatus(order.order.payments, order.id, "newest") ?? undefined;
   // Only the payment STATUS is shown (for an older order the payment amount is the whole customer order, which can include other stores).
   const timeline = orderTimeline({ createdAt: order.order.createdAt, status: order.status, shippedAt: order.shippedAt, outForDeliveryAt: order.outForDeliveryAt, deliveredAt: order.deliveredAt, cancelledAt: approvedCancellation?.decidedAt });
-  const variantLine = (item: OrderItemRow) => `${(item.variantName||item.variant) ? `Variant: ${item.variantName||item.variant?.name}${optionText(item.variantOptions??item.variant?.options) ? ` · ${optionText(item.variantOptions??item.variant?.options)}` : ""}` : "Standart məhsul"}${item.sku ? ` · Məhsul kodu: ${item.sku}` : ""}`;
+  // SIZE-2 S7b: the shared order-line text (snapshot first, D6), same as every other order screen; words unchanged.
+  const variantLine = (item: OrderItemRow) => { const variant = orderLineVariantText(item); return `${variant ? `Variant: ${variant}` : "Standart məhsul"}${item.sku ? ` · Məhsul kodu: ${item.sku}` : ""}`; };
   const addressText = addressLines.length ? addressLines.join(", ") : "Ünvan məlumatı yoxdur";
   const deliveryRows: [string, string | null][] = [["Çatdırılma üsulu", order.deliveryMethod], ["Daşıyıcı", order.deliveryCarrier], ["İzləmə kodu", order.deliveryTrackingCode], ["Çatdırılma qeydi", order.deliveryNote]];
 

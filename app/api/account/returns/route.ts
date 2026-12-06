@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { chargedReturnAmount, nextReturnStatus, type ReturnResolutionValue, type ReturnStatusValue } from "@/lib/returns";
 import { enqueueEmail } from "@/lib/email-outbox";
+import { productNameWithVariant } from "@/lib/order-line-variant";
 
 export const dynamic = "force-dynamic";
 const db: any = prisma;
@@ -16,13 +17,13 @@ export async function GET() {
   const [requests, eligibleItems] = await Promise.all([
     db.returnRequest.findMany({
       where: { customerId: customer.id },
-      select: { id: true, reason: true, explanation: true, resolution: true, status: true, refundAmount: true, vendorResponse: true, createdAt: true, orderItem: { select: { productName: true, variantName: true, quantity: true, unitPrice: true } }, storeOrder: { select: { id: true, orderId: true, store: { select: { name: true } } } } },
+      select: { id: true, reason: true, explanation: true, resolution: true, status: true, refundAmount: true, vendorResponse: true, createdAt: true, orderItem: { select: { productName: true, variantName: true, variantOptions: true, quantity: true, unitPrice: true } }, storeOrder: { select: { id: true, orderId: true, store: { select: { name: true } } } } },
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
     db.orderItem.findMany({
       where: { storeOrder: { status: "DELIVERED", order: { userId: customer.id } }, returnRequest: null },
-      select: { id: true, productName: true, variantName: true, quantity: true, unitPrice: true, lineTotal: true, storeOrder: { select: { id: true, createdAt: true, store: { select: { name: true } } } } },
+      select: { id: true, productName: true, variantName: true, variantOptions: true, quantity: true, unitPrice: true, lineTotal: true, storeOrder: { select: { id: true, createdAt: true, store: { select: { name: true } } } } },
       orderBy: { storeOrder: { createdAt: "desc" } },
       take: 100,
     }),
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
       const orderItem = await tx.orderItem.findFirst({
         where: { id: parsed.data.orderItemId, storeOrder: { status: "DELIVERED", order: { userId: customer.id } }, returnRequest: null },
         select: {
-          id: true, storeOrderId: true, productId: true, variantId: true, productName: true, quantity: true, lineTotal: true,
+          id: true, storeOrderId: true, productId: true, variantId: true, productName: true, variantName: true, variantOptions: true, quantity: true, lineTotal: true,
           storeOrder: {
             select: {
               orderId: true,
@@ -64,7 +65,7 @@ export async function POST(request: NextRequest) {
         refundAmount: chargedReturnAmount(orderItem.lineTotal),
       }, select: { id: true, status: true, resolution: true, refundAmount: true, createdAt: true } });
       await tx.notification.create({ data: { userId: orderItem.storeOrder.store.vendor.userId, storeId: orderItem.storeOrder.storeId, title: "Yeni qaytarılma sorğusu", body: "Mağazanıza qaytarılma və ya dəyişdirilmə sorğusu göndərilib." } });
-      await enqueueEmail(tx, { eventKey: `seller-return:${created.id}`, recipient: orderItem.storeOrder.store.vendor.user.email, template: "SELLER_RETURN_REQUEST", payload: { productName: orderItem.productName, resolution: parsed.data.resolution, orderRef: orderItem.storeOrder.orderId } });
+      await enqueueEmail(tx, { eventKey: `seller-return:${created.id}`, recipient: orderItem.storeOrder.store.vendor.user.email, template: "SELLER_RETURN_REQUEST", payload: { productName: productNameWithVariant(orderItem.productName, orderItem), resolution: parsed.data.resolution, orderRef: orderItem.storeOrder.orderId } });
       return created;
     }, { isolationLevel: "Serializable" });
     return NextResponse.json({ item }, { status: 201 });

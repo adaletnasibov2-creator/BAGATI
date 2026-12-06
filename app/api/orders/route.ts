@@ -11,6 +11,7 @@ import { readOrderCoordinates } from "@/lib/delivery-location";
 import { calculateVariantEffectivePrice, orderVariantSnapshot, quantityAfterSale, resolveVariantInventory } from "@/lib/product-variants";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { queueSellerNewOrderEmails, type SellerOrderEmailOrder } from "@/lib/seller-order-emails";
+import { customerOrderConfirmedPayload } from "@/lib/customer-order-email";
 import { scheduleNewOrderPushes } from "@/lib/seller-push-runtime";
 import { stockAlertCrossing, stockAlertNotification, VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
 import { listCustomerOrderPage, parseCustomerOrderPageSize } from "@/lib/customer-order-pagination";
@@ -137,7 +138,7 @@ export async function POST(request:NextRequest) {
    // EPOINT-B3: each row also keeps the store's Epoint ID of this moment (Payment.splitUser; NULL when the store has none).
    await tx.payment.createMany({data:storeOrderPaymentRows(created.id,created.storeOrders,orderCreatedAt,splitUsers)});
    const customer=await tx.user.findUnique({where:{id:user.id},select:{email:true}});
-   if(customer)await enqueueEmail(tx,{eventKey:`order-confirmed:${created.id}:${customer.email}`,recipient:customer.email,template:"CUSTOMER_ORDER_CONFIRMED",payload:{orderRef:created.id,total:Number(created.total)}});
+   if(customer)await enqueueEmail(tx,{eventKey:`order-confirmed:${created.id}:${customer.email}`,recipient:customer.email,template:"CUSTOMER_ORDER_CONFIRMED",payload:customerOrderConfirmedPayload(created)}); // SIZE-2 S7b-2: + product lines
    for(const storeOrder of created.storeOrders){
     // In-app seller notification; created in this transaction so a rolled-back or retried checkout cannot duplicate it.
     const sellerUserId=storeOrder.store.vendor.user.id;

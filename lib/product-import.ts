@@ -8,6 +8,8 @@ import {
   IMPORT_PRICE_FORMAT_ERROR,
   IMPORT_SAMPLE_ROW_ERROR,
   IMPORT_STOCK_FORMAT_ERROR,
+  IMPORT_STOCK_RANGE_ERROR,
+  IMPORT_THRESHOLD_ERROR,
   importCategorySuggestion,
   importCellPrefix,
   importExcelDateError,
@@ -26,8 +28,12 @@ import { decodeRowCells, readCellMark, ROW_CELLS_KEY, type CellMark } from "@/li
 import { formatPrice } from "@/lib/price";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { categoryIdRequiresSize, importRowMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
+import { readImportGroup, type ImportGroup } from "@/lib/import-variant-groups";
 
-const THRESHOLD_ERROR = "Az stok həddi mənfi olmayan tam ədəd olmalıdır";
+const THRESHOLD_ERROR = IMPORT_THRESHOLD_ERROR;
+/** SIZE-2 D5: an import never changes the variants of an existing product. */
+const VARIANTS_NOT_UPDATED_ERROR = "Mövcud məhsul variantları idxalla yenilənmir; məhsulun redaktə səhifəsindən istifadə edin";
+const codeExistsError = (sku: string) => `Məhsul kodu artıq mövcuddur: ${sku}`;
 /** Variants one import row may create (SIZE-2 D14: stays 50; the editor allows 100). */
 export const MAX_IMPORT_VARIANTS_PER_PRODUCT = 50;
 
@@ -210,8 +216,11 @@ function optionNamesKey(options: Record<string, unknown>): string {
   return Object.keys(options).map((key) => key.trim()).sort().join("\u0000");
 }
 
-/** Parse a variants cell (JSON string) into normalized variant drafts. */
-export function parseImportVariants(raw: string): { variants: ImportVariant[]; error: string | null } {
+/**
+ * Parse a variants cell (JSON string) into normalized variant drafts. Two forms: the JSON array of SIZE-2 D2 (unchanged;
+ * no screen offers it), and the group the wizard builds from several rows (S7a-3, `group` = its messages and codes).
+ */
+export function parseImportVariants(raw: string): { variants: ImportVariant[]; error: string | null; group?: ImportGroup } {
   const trimmed = raw.trim();
   if (!trimmed) return { variants: [], error: null };
   let data: unknown;
@@ -220,6 +229,8 @@ export function parseImportVariants(raw: string): { variants: ImportVariant[]; e
   } catch {
     return { variants: [], error: "Variant məlumatlarının formatı yanlışdır" };
   }
+  const group = readImportGroup(data);
+  if (group) return { variants: group.variants, error: null, group };
   if (!Array.isArray(data)) return { variants: [], error: "Variant məlumatları JSON massivi olmalıdır" };
   const variants: ImportVariant[] = [];
   for (const entry of data) {
@@ -367,8 +378,10 @@ export function checkImportRows(input: {
       ? get("images").split(/[\n,;|]/).map((url) => url.trim()).filter(Boolean).slice(0, 12)
       : [];
 
-    const { variants, error: variantsError } = parseImportVariants(get("variants"));
+    const { variants, error: variantsError, group } = parseImportVariants(get("variants"));
     if (variantsError) errors.push(variantsError);
+    // SIZE-2 S7a-3: the group's own messages (already with their cells).
+    if (group) { errors.push(...group.errors); warnings.push(...group.warnings); }
 
     const categoryResult = categoryName ? resolveImportCategory(categories, categoryName) : null;
     const category = categoryResult?.category ?? null;
@@ -391,7 +404,7 @@ export function checkImportRows(input: {
     else if (categoryResult && "error" in categoryResult) fail("category", categoryResult.error);
     else if (categoryResult?.warning) warnings.push(categoryResult.warning);
     if (brandName && !brand) fail("brand", `Brend tapılmadı: ${brandName}`);
-    if (!quantityCell.reported && parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) fail("quantity", "Stok sıfır və ya müsbət tam ədəd olmalıdır");
+    if (!quantityCell.reported && parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) fail("quantity", IMPORT_STOCK_RANGE_ERROR);
     if (!thresholdCell.reported && (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0)) {
       fail("lowStockThreshold", THRESHOLD_ERROR);
     }
@@ -399,12 +412,14 @@ export function checkImportRows(input: {
     if (variants.length > MAX_IMPORT_VARIANTS_PER_PRODUCT) errors.push("Bir məhsul üçün maksimum 50 variant qəbul edilir");
     if (variants.length) {
       for (const [variantIndex, variant] of variants.entries()) {
-        if (!variant.name) errors.push(`Variant ${variantIndex + 1}: ad yoxdur`);
+        // A group names its variants itself; one without size and colour gets only the missing-options message below.
+        if (!variant.name && !group) errors.push(`Variant ${variantIndex + 1}: ad yoxdur`);
         if (variant.name.length > 100) errors.push(`Variant ${variantIndex + 1}: ad 100 simvoldan çox ola bilməz`);
         if ((variant.sku?.length ?? 0) > 80) errors.push(`Variant ${variantIndex + 1}: məhsul kodu 80 simvoldan çox ola bilməz`);
         const variantSkuKey = normalizeSku(variant.sku);
         if (variantSkuKey) {
-          if (seenVariantSkus.has(variantSkuKey)) errors.push(`Variant ${variantIndex + 1}: məhsul kodu artıq mövcuddur və ya faylda təkrarlanır`);
+          // A code repeated inside the file is reported once for a group, with its cell (the codes check below).
+          if ((group ? input.existingVariantSkuKeys?.has(variantSkuKey) : seenVariantSkus.has(variantSkuKey))) errors.push(`Variant ${variantIndex + 1}: məhsul kodu artıq mövcuddur və ya faylda təkrarlanır`);
           else seenVariantSkus.add(variantSkuKey);
         }
         if (!Object.keys(variant.options).length) errors.push(`Variant ${variantIndex + 1}: parametrlər yoxdur`);
@@ -426,7 +441,7 @@ export function checkImportRows(input: {
           errors.push(`Variant ${variantIndex + 1}: şəkil ünvanı təhlükəsiz deyil və ya mağazaya aid deyil`);
         }
       }
-      if (!errors.some((message) => message.startsWith("Variant"))) {
+      if (!group && !errors.some((message) => message.startsWith("Variant"))) {
         try {
           assertUniqueVariantCombinations(variants);
         } catch {
@@ -455,7 +470,7 @@ export function checkImportRows(input: {
       seenSkus.add(key);
       const match = existingBySku.get(key);
       if (mode === "create") {
-        if (match) fail("sku", `Məhsul kodu artıq mövcuddur: ${sku}`);
+        if (match) fail("sku", codeExistsError(sku));
       } else if (mode === "update") {
         if (!match) fail("sku", `Yeniləmək üçün məhsul kodu tapılmadı: ${sku}`);
         else {
@@ -475,7 +490,7 @@ export function checkImportRows(input: {
         }
       }
       if (action === "update" && variants.length) {
-        errors.push("Mövcud məhsul variantları idxalla yenilənmir; məhsulun redaktə səhifəsindən istifadə edin");
+        errors.push(VARIANTS_NOT_UPDATED_ERROR);
       }
       // PRODUCT-ENTRY-P2 H3: an empty discount cell keeps the current discount; it must still be below the new price.
       const kept = action === "update" && discountPrice === null && !discountCell.reported && !priceCell.reported ? match?.discountPrice : null;
@@ -483,9 +498,18 @@ export function checkImportRows(input: {
         fail("discountPrice", "Endirimli qiymət əsas qiymətdən aşağı olmalıdır");
       }
     } else {
+      // SIZE-2 S7a-3: a group's codes belong to its sizes. One that already is a code of this store or of an earlier row
+      // refuses the group: a new product would be a copy of the existing one, and D5 forbids changing its variants.
+      const codes = mode === "update" ? [] : group?.codes ?? [];
+      for (const { code, prefix } of codes) {
+        if (seenSkus.has(code)) errors.push(`${prefix}${importFileDuplicateCodeError(code)}`);
+        seenSkus.add(code);
+        if (existingBySku.has(code)) errors.push(prefix + (mode === "create" ? codeExistsError(code) : VARIANTS_NOT_UPDATED_ERROR));
+      }
       if (mode === "update") {
-        if (!skuCell.mark) fail("sku", "Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
-      } else if (mode === "mixed") {
+        if (group) errors.push(VARIANTS_NOT_UPDATED_ERROR);
+        else if (!skuCell.mark) fail("sku", "Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
+      } else if (mode === "mixed" && !codes.length) {
         // SELLER-UPLOAD-CHECK-1 S4: no warning in "create" mode (the template says the code is optional).
         warnings.push("SKU qeyd edilməyib; yeni məhsul yaradılacaq");
       }

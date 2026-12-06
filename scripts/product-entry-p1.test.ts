@@ -68,6 +68,9 @@ const APPROVED = {
   E8: "Bu nümunə sətirdir. Silin və ya öz məhsulunuzla əvəz edin.",
   E10: ["Necə doldurmalı",
     "Hər sətir bir məhsuldur. Birinci sətirdəki sütun adlarını dəyişməyin.",
+    // SIZE-2 I4, I5 (owner-approved, 2026-12-06).
+    "Məhsulun bir neçə ölçüsü və ya rəngi varsa, hər biri üçün ayrıca sətir yazın və bu sətirlərə eyni “Qrup kodu” verin. Ad, qiymət və kateqoriya qrupun birinci sətirindən götürülür.",
+    "Hər ölçünün stokunu öz sətirində “Anbar qalığı” sütununda yazın. Stok yoxdursa 0 yazın.",
     "Qiyməti belə yazın: 12,50 və ya 1250.",
     "Qiymət və stok sütunları mətn formatındadır ki, Excel rəqəmi tarixə çevirməsin. Formatı dəyişməyin.",
     "Kateqoriyanı “Kateqoriyalar” vərəqindən kopyalayın, məsələn “Qadın > Ayaqqabı”.",
@@ -339,16 +342,17 @@ test("new template: Text columns (code, price, discount, stock, low stock), E11 
   assert.deepEqual([...workbook.matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1]), ["Məhsullar", "Kateqoriyalar", APPROVED.E10[0]]);
   const sheet = (await unzipEntry(buffer, "xl/worksheets/sheet1.xml")) ?? "";
   const textColumns = CATALOG_TEMPLATE_HEADERS.map((header, index) => [header, index + 1] as const).filter(([header]) => (CATALOG_TEMPLATE_TEXT_COLUMNS as readonly string[]).includes(header)).map(([, column]) => column);
-  assert.deepEqual(textColumns, [2, 4, 5, 8, 9]);
+  // SIZE-2 S7a-3: + group code, colour and size (7-9), so stock and low stock moved to 11 and 12.
+  assert.deepEqual(textColumns, [2, 4, 5, 7, 8, 9, 11, 12]);
   for (const column of textColumns) assert.match(sheet, new RegExp(`<col min="${column}" max="${column}" [^>]*style="2"/>`));
-  for (const column of [1, 3, 6, 7, 10]) assert.doesNotMatch(sheet, new RegExp(`<col min="${column}" max="${column}" [^>]*style="2"/>`));
+  for (const column of [1, 3, 6, 10, 13]) assert.doesNotMatch(sheet, new RegExp(`<col min="${column}" max="${column}" [^>]*style="2"/>`));
   assert.match(sheet, /<dataValidations count="1"><dataValidation type="none" allowBlank="1" showInputMessage="1" prompt="Məsələn: 12,50" sqref="D2:D1048576 E2:E1048576"\/><\/dataValidations><\/worksheet>$/);
   assert.match(sheet, /<c r="D2" t="inlineStr" s="2"><is><t xml:space="preserve">10<\/t><\/is><\/c>/, "the sample price is text");
   const help = readSheetMatrix((await unzipEntry(buffer, "xl/worksheets/sheet3.xml")) ?? "", []);
   assert.deepEqual(help, APPROVED.E10.map((line) => [line]));
   // The data tab stays first: the reader reads it, and the sample row is refused with E8.
   const table = await readCatalogImportFile({ name: "şablon.xlsx", text: async () => "", arrayBuffer: async () => buffer });
-  assert.equal(table.rows.length, 1);
+  assert.equal(table.rows.length, 2, "SIZE-2: two sample rows");
   assert.equal(table.rows[0]["Qiymət (AZN)"], "10");
   // Without categories: data + instructions (no empty "Kateqoriyalar" tab).
   const plain = (await unzipEntry(bufferOf(buildCatalogTemplateXlsx()), "xl/workbook.xml")) ?? "";
@@ -369,11 +373,13 @@ test("E13 only when the first tab is empty and a later one has data; an empty fi
 test("wizard: sends the marked rows in validate / seller job / admin import; Sətir = Excel row; whole-file code check", () => {
   const wizard = read("components/vendor-import.tsx");
   assert.match(wizard, /setRows\(parsed\.rows\); setCells\(parsed\.cells\);/);
-  assert.match(wizard, /const sendRows = \(\) => prepareImportRows\(rows, cells, Object\.fromEntries\(Object\.entries\(mapping\)\.filter\(\(\[, column\]\) => column\)\)\);/);
+  // SIZE-2 S7a-3: the same marked copy; grouped afterwards only when a group / colour / size column is chosen.
+  assert.match(wizard, /const preparedRows = useCallback\(\(\) => prepareImportRows\(rows, cells, Object\.fromEntries\(Object\.entries\(mapping\)\.filter\(\(\[, column\]\) => column\)\)\), \[rows, cells, mapping\]\);/);
+  assert.match(wizard, /if \(!groups\) return \{ rows: preparedRows\(\), mapping: serverImportMapping\(mapping\) \};/);
   assert.match(wizard, /rows: prepared\.slice\(offset, offset \+ 100\)/, "validate");
-  assert.match(wizard, /const prepared = sendRows\(\);\s*\n\s*const jobRows = imageArchive\.length \? prepared\.map/, "seller job");
-  assert.match(wizard, /let importRowsData = sendRows\(\);/, "admin import");
-  assert.match(wizard, /const prior = mapping\.images \? String\(rows\[index\]\?\.\[imageColumn\] \|\| ""\) : "";/);
+  assert.match(wizard, /const \{ rows: prepared, mapping: sentMapping \} = sendRows\(\);\s*\n\s*const chosenMapping[^]*?const jobRows = imageArchive\.length \? prepared\.map/, "seller job");
+  assert.match(wizard, /const sent = sendRows\(\);\s*\n\s*let importRowsData = sent\.rows;/, "admin import");
+  assert.match(wizard, /const prior = mapping\.images \? String\(rows\[sourceIndex\(index\)\]\?\.\[imageColumn\] \|\| ""\) : "";/);
   assert.match(wizard, /<td className="p-3">\{row\.excelRow \?\? row\.index\}<\/td>/);
   assert.match(wizard, /Sətir \{row\.excelRow \?\? row\.index\}:/);
   assert.match(wizard, /const repeatedCodes = repeatedCodeRows\(rows, mapping\.sku \|\| undefined, cells\);/);
@@ -410,6 +416,8 @@ test("no other new visible text: every new literal of the changed files is an ap
   const FILES = ["components/vendor-import.tsx", "lib/catalog-import-values.ts", "lib/catalog-import-file.ts", "lib/catalog-import-template.ts", "lib/catalog-import-wizard.ts", "lib/product-import.ts", "lib/xlsx-lite.ts", "lib/import-cell-marks.ts"];
   const placeholders = (text: string) => text.replace(/\{[^}]*\}/g, "{}").trim();
   const approved = [APPROVED.E1, APPROVED.E3, APPROVED.E4, APPROVED.E5, APPROVED.E7, APPROVED.E8, ...APPROVED.E10, APPROVED.E11, APPROVED.E12, APPROVED.E13, APPROVED.E14].map(placeholders);
+  // SIZE-2 S7a-3: the approved column names I1-I3, and two existing texts moved into shared constants (same words).
+  approved.push("Qrup kodu (istəyə bağlı)", "Rəng (istəyə bağlı)", "Ölçü (istəyə bağlı)", "Stok sıfır və ya müsbət tam ədəd olmalıdır", "Az stok həddi mənfi olmayan tam ədəd olmalıdır");
   const unexpected: string[] = [];
   for (const path of FILES) {
     let before = "";

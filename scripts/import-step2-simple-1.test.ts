@@ -122,7 +122,10 @@ test("no other new visible text versus main: the only new literals are T1-T3 (+ 
     // PRODUCT-ENTRY-P1: an import path and a code fragment the simple scanner cuts out of a template literal (no text).
     "@/lib/import-cell-marks", "${importCellPrefix(", ", mapping.sku)}{}",
     // PRODUCT-ENTRY-P2: import paths and the undo route path (its visible texts come from lib/product-entry-p2-text.ts).
-    "@/components/admin-ui/confirm-dialog", "@/lib/product-entry-p2-text", "@/lib/product-lifecycle-text", "{}/{}/drafts"]);
+    "@/components/admin-ui/confirm-dialog", "@/lib/product-entry-p2-text", "@/lib/product-lifecycle-text", "{}/{}/drafts",
+    // SIZE-2 S7a-3: the approved field labels I1-I3 (I11), an import path, field keys and the column-guess words.
+    "Qrup kodu (istəyə bağlı)", "Rəng (istəyə bağlı)", "Ölçü (istəyə bağlı)", "@/lib/import-variant-groups", "groupCode", "colour", "size",
+    "ayaqqabı", "bağlı", "color", "geyim", "group", "istəyə", "qrup", "rəng", "rəngi", "ölçü", "ölçüsü"]);
   const added: string[] = [];
   for (const [path, jsx] of [["components/vendor-import.tsx", true], ["lib/catalog-import-mapping.ts", false]] as const) {
     const before = texts(execFileSync("git", ["show", `${BASE}:${path}`], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }), jsx);

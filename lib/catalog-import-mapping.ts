@@ -12,7 +12,9 @@
  */
 import { CATALOG_TEMPLATE_HEADERS } from "@/lib/catalog-import-template";
 
-export const IMPORT_FIELD_KEYS = ["name", "sku", "description", "price", "discountPrice", "category", "brand", "quantity", "lowStockThreshold", "images"] as const;
+export const IMPORT_FIELD_KEYS = ["name", "sku", "description", "price", "discountPrice", "category", "groupCode", "colour", "size", "brand", "quantity", "lowStockThreshold", "images"] as const;
+/** SIZE-2 S7a-3: fields of the wizard only; it turns them into the server's `variants` (lib/import-variant-groups.ts). */
+export const IMPORT_GROUP_FIELDS = ["groupCode", "colour", "size"] as const satisfies readonly (typeof IMPORT_FIELD_KEYS)[number][];
 export type ImportFieldKey = (typeof IMPORT_FIELD_KEYS)[number];
 
 /** The template header of each field (same order as CATALOG_TEMPLATE_HEADERS); also the wizard's field labels. */
@@ -37,8 +39,18 @@ const STOCK = ["stok", "anbar", "miqdar", "miqdarı", "qalıq", "qalığı", "sa
 const DESCRIPTION = ["təsvir", "təsviri", "açıqlama", "description"];
 const IMAGES = ["şəkil", "şəkli", "şəkillər", "şəkilləri", "foto", "image", "images", "photo", "photos"];
 
+// SIZE-2 S7a-3: guessed only when the header says nothing else. "Ölçü vahidi" (unit of measure), "Ölçü cədvəli" and
+// "Məhsul qrupu" are common in sellers' own files and must never become a size or a group.
+const OPTIONAL = ["istəyə", "bağlı"];
+const only = (set: Set<string>, required: readonly string[], allowed: readonly string[] = []) => any(set, required) && [...set].every((word) => required.includes(word) || allowed.includes(word) || OPTIONAL.includes(word));
+const GROUP = ["qrup", "group"];
+const GROUP_CODE = ["kod", "kodu", "code"];
+const COLOUR = ["rəng", "rəngi", "color", "colour"];
+const SIZE = ["ölçü", "ölçüsü", "size"];
+
 /** Word rules per field, in the order they claim headers. */
 const RULES: ReadonlyArray<[ImportFieldKey, (w: Set<string>) => boolean]> = [
+  ["groupCode", (w) => any(w, GROUP_CODE) && only(w, GROUP, GROUP_CODE)],
   ["sku", (w) => any(w, CODE)],
   ["discountPrice", (w) => any(w, DISCOUNT)],
   ["lowStockThreshold", (w) => any(w, THRESHOLD)],
@@ -49,6 +61,8 @@ const RULES: ReadonlyArray<[ImportFieldKey, (w: Set<string>) => boolean]> = [
   ["quantity", (w) => any(w, STOCK) && !any(w, THRESHOLD)],
   ["description", (w) => any(w, DESCRIPTION)],
   ["images", (w) => any(w, IMAGES)],
+  ["colour", (w) => only(w, COLOUR)],
+  ["size", (w) => only(w, SIZE, ["ayaqqabı", "geyim"])],
 ];
 
 /** The automatic choice: field -> header ("" = not chosen). Every header is used at most once. */

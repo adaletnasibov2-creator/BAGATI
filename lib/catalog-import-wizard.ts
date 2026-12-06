@@ -71,7 +71,8 @@ export function importErrorText(errors: unknown): string {
   return parts.length ? parts.join("; ") : NO_REASON;
 }
 
-export type ImportFailure = { rowNumber: number; errors: unknown };
+/** `excelRow` (SIZE-2 S7a-3): the real row in the file, for a job whose rows were grouped (its own numbers count products). */
+export type ImportFailure = { rowNumber: number; errors: unknown; excelRow?: number };
 export type ImportSource = { headers: readonly string[]; rows: readonly Record<string, string>[] };
 
 export const ERROR_REPORT_FILENAME = "bagati-idxal-xetalari.xlsx";
@@ -112,6 +113,6 @@ export function buildImportErrorReport(failures: readonly ImportFailure[], sourc
     return { bytes: buildXlsxWorkbook({ sheetName: ERROR_REPORT_SHEET, columns, rows }), withSourceColumns: true };
   }
   const columns: XlsxColumn[] = [{ header: ERROR_REPORT_ROW_COLUMN, width: 10 }, { header: ERROR_REPORT_COLUMN, width: 80 }];
-  const rows = ordered.map((failure) => [failure.rowNumber + 1, importErrorText(failure.errors)]);
+  const rows = ordered.map((failure) => [failure.excelRow ?? failure.rowNumber + 1, importErrorText(failure.errors)]);
   return { bytes: buildXlsxWorkbook({ sheetName: ERROR_REPORT_SHEET, columns, rows }), withSourceColumns: false };
 }

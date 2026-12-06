@@ -107,16 +107,17 @@ export async function POST(
         new Map(firstSkuRows.map((row: { normalizedSku: string; firstRowNumber: number }) => [row.normalizedSku, row.firstRowNumber])),
       );
 
-      const skuValues = [...new Set(rawRows.flatMap((row) => {
-        const value = skuColumn ? row[skuColumn] : null;
-        const candidate = value === null || value === undefined ? "" : String(value).trim();
-        return candidate ? [candidate] : [];
-      }))];
-      const productMatches = await findExistingProductSkuMatches(tx, access.storeId, skuValues);
-      const productIds = productMatches.map((product: { id: string }) => product.id);
       const variantSkuValues = mapping.variants
         ? rawRows.flatMap((row) => parseImportVariants(String(row[mapping.variants] ?? "")).variants.flatMap((variant) => variant.sku ? [variant.sku] : []))
         : [];
+      // SIZE-2 S7a-3: also the codes of grouped sizes, so a code that already is a product of this store is found.
+      const skuValues = [...new Set([...rawRows.flatMap((row) => {
+        const value = skuColumn ? row[skuColumn] : null;
+        const candidate = value === null || value === undefined ? "" : String(value).trim();
+        return candidate ? [candidate] : [];
+      }), ...variantSkuValues])];
+      const productMatches = await findExistingProductSkuMatches(tx, access.storeId, skuValues);
+      const productIds = productMatches.map((product: { id: string }) => product.id);
       const existingVariantSkuKeys = await findExistingVariantSkuKeys(tx, variantSkuValues);
       if (productIds.length) {
         await tx.$queryRaw(Prisma.sql`

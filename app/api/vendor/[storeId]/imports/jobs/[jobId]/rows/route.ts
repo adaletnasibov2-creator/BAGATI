@@ -11,6 +11,7 @@ import {
   planImportRowAppend,
 } from "@/lib/catalog-import-jobs";
 import { sameJsonValue } from "@/lib/sku-normalization";
+import { parseImportVariants } from "@/lib/product-import";
 
 const db = prisma;
 const MAX_STAGING_REQUEST_BYTES = 512 * 1024;
@@ -99,6 +100,10 @@ export async function POST(
         for (const row of newRows) {
           const sku = normalizeImportSku(row.data[skuColumn]);
           if (sku && !firstBySku.has(sku)) firstBySku.set(sku, row.rowNumber);
+          // SIZE-2 S7a-3: the codes of a group's sizes count as used, so a later plain row with the same code is refused
+          // wherever it is in the file (as the preview already says).
+          const codes = mapping.variants ? parseImportVariants(String(row.data[mapping.variants] ?? "")).group?.codes ?? [] : [];
+          for (const { code } of codes) if (!firstBySku.has(code)) firstBySku.set(code, row.rowNumber);
         }
         if (firstBySku.size) {
           await tx.importJobSku.createMany({

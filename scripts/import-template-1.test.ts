@@ -9,14 +9,16 @@ import test from "node:test";
 import { crc32 as zlibCrc32, deflateRawSync } from "node:zlib";
 import { buildXlsxWorkbook, crc32, readSharedStrings, readSheetMatrix, readXlsxTable, unzipEntry, XlsxReadError, zipStore } from "../lib/xlsx-lite";
 import { LEGACY_ENCODING_MESSAGE, looksLikeLegacyEncoding, parseCatalogCsv, readCatalogImportFile, splitSepLine } from "../lib/catalog-import-file";
-import { buildCatalogTemplateCsv, buildCatalogTemplateXlsx, CATALOG_TEMPLATE_HEADERS, CATALOG_TEMPLATE_SAMPLE, catalogTemplateXlsxDataUrl, XLSX_MIME } from "../lib/catalog-import-template";
+import { buildCatalogTemplateCsv, buildCatalogTemplateXlsx, CATALOG_TEMPLATE_HEADERS, CATALOG_TEMPLATE_SAMPLE, CATALOG_TEMPLATE_SAMPLE_SECOND, catalogTemplateXlsxDataUrl, XLSX_MIME } from "../lib/catalog-import-template";
 import { checkImportRows } from "../lib/product-import";
 
 const root = resolve(__dirname, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8").replace(/\r\n/g, "\n");
 const bufferOf = (bytes: Uint8Array) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 const sampleAsText = CATALOG_TEMPLATE_SAMPLE.map((value) => (value === null ? "" : String(value)));
-const expectedSampleRow = Object.fromEntries(CATALOG_TEMPLATE_HEADERS.map((header, index) => [header, sampleAsText[index]]));
+// SIZE-2 S7a-3: 13 columns (+ group code, colour, size) and two sample rows (one product in two sizes).
+const secondAsText = CATALOG_TEMPLATE_SAMPLE_SECOND.map((value) => (value === null ? "" : String(value)));
+const expectedSampleRows = [sampleAsText, secondAsText].map((row) => Object.fromEntries(CATALOG_TEMPLATE_HEADERS.map((header, index) => [header, row[index]])));
 const encoder = new TextEncoder();
 
 /** ZIP central-directory listing (name, method, crc, sizes) for structure checks. */
@@ -81,21 +83,22 @@ test("the .xlsx template is a valid STORE zip: every entry's CRC and size match 
 
 // ---------------------------------------------------------------- template round trip
 
-test("template .xlsx round-trips through the app's own XLSX reader: 10 headers and the sample row", async () => {
+test("template .xlsx round-trips through the app's own XLSX reader: 13 headers and the sample rows", async () => {
   const table = await readXlsxTable(bufferOf(buildCatalogTemplateXlsx()));
   assert.deepEqual(table.headers, [...CATALOG_TEMPLATE_HEADERS]);
-  assert.equal(table.headers.length, 10);
-  assert.deepEqual(table.rows, [expectedSampleRow]);
+  assert.equal(table.headers.length, 13);
+  assert.deepEqual(table.rows, expectedSampleRows);
   assert.equal(table.rows[0]["Məhsulun adı"], "Nümunə məhsul", "Azerbaijani letters intact");
 });
 
 test("template .csv: UTF-8 BOM, semicolons, CRLF, and it reads back to the same table as the .xlsx", async () => {
   const csv = buildCatalogTemplateCsv();
   assert.equal(csv.charCodeAt(0), 0xfeff);
-  const [headerLine, sampleLine] = csv.slice(1).split("\r\n");
+  const [headerLine, sampleLine, secondLine] = csv.slice(1).split("\r\n");
   assert.equal(headerLine, CATALOG_TEMPLATE_HEADERS.join(";"));
-  assert.equal(headerLine.split(";").length, 10);
-  assert.equal(sampleLine, "Nümunə məhsul;;Məhsul haqqında qısa məlumat;10;;;;0;5;");
+  assert.equal(headerLine.split(";").length, 13);
+  assert.equal(sampleLine, "Nümunə məhsul;;Məhsul haqqında qısa məlumat;10;;;Q-1;Qara;S;;0;5;");
+  assert.equal(secondLine, "Nümunə məhsul;;;;;;Q-1;Qara;M;;0;5;");
   assert.ok(!headerLine.includes(","), "no comma in the header row");
   const fromCsv = parseCatalogCsv(csv);
   const fromXlsx = await readXlsxTable(bufferOf(buildCatalogTemplateXlsx()));
@@ -105,11 +108,11 @@ test("template .csv: UTF-8 BOM, semicolons, CRLF, and it reads back to the same 
 test("template .xlsx content: bold frozen header, column widths, text-formatted product code, sheet name, data URL", () => {
   const parts = Object.fromEntries(listZip(buildCatalogTemplateXlsx()).map((entry) => [entry.name, new TextDecoder().decode(entry.data)]));
   const sheet = parts["xl/worksheets/sheet1.xml"];
-  assert.equal((sheet.match(/<c r="[A-J]1" t="inlineStr" s="1">/g) || []).length, 10, "10 bold header cells");
-  assert.equal((sheet.match(/<col /g) || []).length, 10);
+  assert.equal((sheet.match(/<c r="[A-M]1" t="inlineStr" s="1">/g) || []).length, 13, "13 bold header cells");
+  assert.equal((sheet.match(/<col /g) || []).length, 13);
   assert.match(sheet, /<col min="2" max="2" width="24" customWidth="1" style="2"\/>/);
   assert.match(sheet, /<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/>/);
-  assert.match(sheet, /<dimension ref="A1:J2"\/>/);
+  assert.match(sheet, /<dimension ref="A1:M3"\/>/);
   // PRODUCT-ENTRY-P1: price is a Text column, so the sample price is a text cell in it (Excel cannot make it a date).
   assert.match(sheet, /<c r="D2" t="inlineStr" s="2"><is><t xml:space="preserve">10<\/t><\/is><\/c>/, "price is a text cell");
   assert.match(parts["xl/styles.xml"], /<font><b\/>/);
@@ -242,11 +245,11 @@ test("readCatalogImportFile picks the reader by extension and reports the format
   const xlsxBytes = buildCatalogTemplateXlsx();
   const xlsx = await readCatalogImportFile({ name: "Şablon.XLSX", text: async () => { throw new Error("not text"); }, arrayBuffer: async () => bufferOf(xlsxBytes) });
   assert.equal(xlsx.format, "xlsx");
-  assert.deepEqual(xlsx.rows, [expectedSampleRow]);
+  assert.deepEqual(xlsx.rows, expectedSampleRows);
   // SELLER-UPLOAD-CHECK-1 S11/N14: a CSV is now read as bytes (UTF-8, like File.text()) so a renamed old .xls is recognised.
   const csv = await readCatalogImportFile({ name: "mehsullar.csv", text: async () => { throw new Error("not text"); }, arrayBuffer: async () => bufferOf(new TextEncoder().encode(buildCatalogTemplateCsv())) });
   assert.equal(csv.format, "csv");
-  assert.deepEqual(csv.rows, [expectedSampleRow]);
+  assert.deepEqual(csv.rows, expectedSampleRows);
 });
 
 test("the wizard uses the shared reader and offers the Excel template (CSV link removed in IMPORT-FIX-1); import rules and limits are unchanged", () => {
@@ -261,8 +264,10 @@ test("the wizard uses the shared reader and offers the Excel template (CSV link 
   for (const rule of ["Faylda maksimum 50 sütun qəbul edilir.", "Bir idxalda maksimum 100 000 sətir qəbul edilir.", "Fayl 10 MB-dan böyük olmamalıdır.", "Hər sətir 8 KB-dan kiçik olmalıdır."]) assert.ok(wizard.includes(rule), rule);
 });
 
-test("template headers are exactly the previous CSV template's headers (the wizard's column guesses are unchanged)", () => {
+test("template headers are the previous CSV template's headers plus the three of SIZE-2 (I1-I3) after the category", () => {
+  const added = ["Qrup kodu (istəyə bağlı)", "Rəng (istəyə bağlı)", "Ölçü (istəyə bağlı)"];
+  assert.deepEqual(CATALOG_TEMPLATE_HEADERS.slice(6, 9), added);
   const previous = "Məhsulun adı,Məhsul kodu (istəyə bağlı),Məhsulun təsviri,Qiymət (AZN),Endirimli qiymət (AZN),Kateqoriya,Brend,Anbar qalığı,Az stok xəbərdarlığı,Şəkil ünvanları";
-  assert.deepEqual([...CATALOG_TEMPLATE_HEADERS], previous.split(","));
-  assert.deepEqual(sampleAsText, "Nümunə məhsul,,Məhsul haqqında qısa məlumat,10,,,,0,5,".split(","));
+  assert.deepEqual(CATALOG_TEMPLATE_HEADERS.filter((header) => !added.includes(header)), previous.split(","));
+  assert.deepEqual(sampleAsText.filter((_, index) => index < 6 || index > 8), "Nümunə məhsul,,Məhsul haqqında qısa məlumat,10,,,,0,5,".split(","));
 });

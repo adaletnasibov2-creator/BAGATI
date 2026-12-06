@@ -22,6 +22,9 @@ export const importFileDuplicateCodeError = (code: string) => `Faylda məhsul ko
 export const IMPORT_MERGED_CELL_ERROR = "Bu xana birləşdirilib və boşdur. Birləşdirməni ləğv edin və hər sətirdə dəyəri yazın.";
 /** N2 */
 export const IMPORT_STOCK_FORMAT_ERROR = "Stoku tam ədədlə yazın, məsələn 1000.";
+/** The existing stock-range and warning-level texts (shared by plain rows and SIZE-2 groups). */
+export const IMPORT_STOCK_RANGE_ERROR = "Stok sıfır və ya müsbət tam ədəd olmalıdır";
+export const IMPORT_THRESHOLD_ERROR = "Az stok həddi mənfi olmayan tam ədəd olmalıdır";
 /** N11 (admin import: image links) */
 export const ADMIN_IMPORT_IMAGE_ERROR = "Şəkil linki birbaşa şəkil faylına aparmalıdır (.jpg, .png, .webp). Google Drive və Instagram linkləri işləmir.";
 /** N12 (seller import: image links) */

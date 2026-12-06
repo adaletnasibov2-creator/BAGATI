@@ -29,15 +29,20 @@ export const CATALOG_TEMPLATE_HEADERS = [
 /** The sample row's product name; a row still holding it is refused on import (PRODUCT-ENTRY-P1 E8). */
 export const CATALOG_TEMPLATE_SAMPLE_NAME = "Nümunə məhsul";
 /**
+ * SIZE-2 D17: the group code of both sample rows. Letters only: Excel counts a code that ends in a number up when the
+ * seller drags it down (seen in real Excel: Q-1, Q-2, Q-3), and then the sizes no longer belong to one product.
+ */
+export const CATALOG_TEMPLATE_SAMPLE_GROUP = "KOYNEK";
+/**
  * Sample row (same values as the earlier CSV template). PRODUCT-ENTRY-P1: in the .xlsx file the numbers are written as
  * text, because their columns are Text columns (see buildCatalogTemplateXlsx).
  */
-export const CATALOG_TEMPLATE_SAMPLE: readonly XlsxCell[] = [CATALOG_TEMPLATE_SAMPLE_NAME, null, "Məhsul haqqında qısa məlumat", 10, null, null, "Q-1", "Qara", "S", null, 0, 5, null];
+export const CATALOG_TEMPLATE_SAMPLE: readonly XlsxCell[] = [CATALOG_TEMPLATE_SAMPLE_NAME, null, "Məhsul haqqında qısa məlumat", 10, null, null, CATALOG_TEMPLATE_SAMPLE_GROUP, "Qara", "S", null, 0, 5, null];
 /**
  * SIZE-2 S7a-3: the second sample row shows the same product in another size: only the group code, colour, size and stock
  * are needed. The name is repeated so that the row alone is refused as a sample too (E8).
  */
-export const CATALOG_TEMPLATE_SAMPLE_SECOND: readonly XlsxCell[] = [CATALOG_TEMPLATE_SAMPLE_NAME, null, null, null, null, null, "Q-1", "Qara", "M", null, 0, 5, null];
+export const CATALOG_TEMPLATE_SAMPLE_SECOND: readonly XlsxCell[] = [CATALOG_TEMPLATE_SAMPLE_NAME, null, null, null, null, null, CATALOG_TEMPLATE_SAMPLE_GROUP, "Qara", "M", null, 0, 5, null];
 
 export const CATALOG_TEMPLATE_SHEET_NAME = "Məhsullar";
 export const CATALOG_TEMPLATE_XLSX_FILENAME = "bagati-product-import-template.xlsx";

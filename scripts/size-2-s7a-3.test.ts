@@ -285,6 +285,19 @@ test("template: I1-I3 after the category, Text columns, two sample rows of one p
   }
 });
 
+test("D17: the sample group code has no digit and does not end in a number (Excel counts such a code up when dragged)", async () => {
+  const column = "Qrup kodu (istəyə bağlı)";
+  for (const file of [new File([buildCatalogTemplateXlsx(["Kitablar"]) as BlobPart], "t.xlsx"), new File([buildCatalogTemplateCsv()], "t.csv")]) {
+    const codes = (await readCatalogImportFile(file)).rows.map((row) => row[column]);
+    assert.equal(codes.length, 2);
+    assert.equal(codes[0], codes[1], "both sample rows belong to one product");
+    assert.match(codes[0], /^[A-Z]{3,}$/, "letters only");
+    assert.doesNotMatch(codes[0], /\p{N}/u, "no digit anywhere");
+    assert.doesNotMatch(codes[0], /\p{N}\s*$/u, "does not end in a number");
+  }
+  assert.doesNotMatch(CATALOG_TEMPLATE_HELP_LINES.join("\n"), /Q-\d/, "the help sheet shows no counting group code either");
+});
+
 test("wizard: field labels = template headers (I11), approved sentences, all requests go through sendRows", () => {
   const wizard = read("components/vendor-import.tsx");
   for (const key of IMPORT_FIELD_KEYS) assert.ok(wizard.includes(`${key}: "${IMPORT_FIELD_HEADERS[key]}"`), key);

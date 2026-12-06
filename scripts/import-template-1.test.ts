@@ -97,8 +97,8 @@ test("template .csv: UTF-8 BOM, semicolons, CRLF, and it reads back to the same 
   const [headerLine, sampleLine, secondLine] = csv.slice(1).split("\r\n");
   assert.equal(headerLine, CATALOG_TEMPLATE_HEADERS.join(";"));
   assert.equal(headerLine.split(";").length, 13);
-  assert.equal(sampleLine, "Nümunə məhsul;;Məhsul haqqında qısa məlumat;10;;;Q-1;Qara;S;;0;5;");
-  assert.equal(secondLine, "Nümunə məhsul;;;;;;Q-1;Qara;M;;0;5;");
+  assert.equal(sampleLine, "Nümunə məhsul;;Məhsul haqqında qısa məlumat;10;;;KOYNEK;Qara;S;;0;5;");
+  assert.equal(secondLine, "Nümunə məhsul;;;;;;KOYNEK;Qara;M;;0;5;");
   assert.ok(!headerLine.includes(","), "no comma in the header row");
   const fromCsv = parseCatalogCsv(csv);
   const fromXlsx = await readXlsxTable(bufferOf(buildCatalogTemplateXlsx()));

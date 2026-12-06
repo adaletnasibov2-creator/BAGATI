@@ -71,14 +71,15 @@ export function VendorFormSection({ title, eyebrow, description, aside, bodyClas
  * `admin`: inside the admin layout, whose <main> padding stops at lg:p-9 (the seller layout goes on to xl:px-10), so
  * the bar does not pull 4 px past the page at xl widths (SIZE-1 S4: sideways scroll of the admin product page).
  */
-export function VendorStickyActions({ children, status, className, admin = false }: { children: ReactNode; status?: ReactNode; className?: string; admin?: boolean }) {
+// VARIANTS-UX-1 commit 5: `summary` (what the product will sell) stands first and outside the live region of the messages.
+export function VendorStickyActions({ children, status, summary, className, admin = false }: { children: ReactNode; status?: ReactNode; summary?: ReactNode; className?: string; admin?: boolean }) {
   return <div data-vendor-sticky-actions="" className={cx(
     "sticky bottom-0 z-10 -mx-4 border-t border-line bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(23,58,58,0.08)] backdrop-blur",
     admin ? "sm:-mx-7 sm:px-7 lg:-mx-9 lg:px-9" : "sm:-mx-7 sm:px-7 lg:-mx-9 lg:px-9 xl:-mx-10 xl:px-10",
     className,
   )}>
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 sm:flex-1" aria-live="polite">{status}</div>
+      {summary ? <div className="grid min-w-0 gap-1 sm:flex-1">{summary}<div className="min-w-0" aria-live="polite">{status}</div></div> : <div className="min-w-0 sm:flex-1" aria-live="polite">{status}</div>}
       <div className="flex flex-wrap items-center gap-2 sm:justify-end">{children}</div>
     </div>
   </div>;

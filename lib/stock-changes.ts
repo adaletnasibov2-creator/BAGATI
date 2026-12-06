@@ -9,6 +9,8 @@
  * A request without `seenQuantity` (a page opened before this change) is handled as before. The warning level is not
  * changed by sales and is always sent. Pure functions: no React, no database.
  */
+import { presentStockQuantity } from "@/lib/stock-quantity";
+
 export type StockSent = { quantity?: number; seenQuantity?: number };
 
 /** What the form sends for one stock. `typed` null = empty field; `shown` = the number loaded with the page (none = no row). */
@@ -23,7 +25,7 @@ type SavedVariant = { id?: string; inventory?: ReadonlyArray<{ quantity?: number
 /** The option rows of the form (stock already checked to be whole numbers) with only the changed stocks. New rows keep theirs. */
 export function variantsWithChangedStock<T extends { id?: string; quantity?: unknown }>(rows: readonly T[], saved: readonly SavedVariant[]): Array<Omit<T, "quantity"> & StockSent> {
   const shown = new Map(saved.flatMap((variant) => (variant.id ? [[variant.id, variant.inventory?.[0]?.quantity] as const] : [])));
-  return rows.map(({ quantity, ...row }) => ({ ...row, ...changedStock(Number(quantity), row.id ? shown.get(row.id) : undefined) }));
+  return rows.map(({ quantity, ...row }) => ({ ...row, ...changedStock(presentStockQuantity(quantity), row.id ? shown.get(row.id) : undefined) }));
 }
 
 /** The form's own fields without its two stock texts (they are added as numbers, only when they have to be sent). */

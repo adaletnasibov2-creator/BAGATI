@@ -14,8 +14,11 @@ import { VendorPublishChecklist } from "@/components/vendor-publish-checklist";
 import { VendorPlanMeter } from "@/components/vendor-plan-meter";
 import { useUnsavedGuard } from "@/components/use-unsaved-guard";
 import { duplicatePrefill, fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_TEXT, type DuplicateDraft, type ErrorFieldKey } from "@/lib/seller-panel-3";
-import { hasBadVariantPrice, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
+import { parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
 import { categoryIdRequiresSize } from "@/lib/size-requirement";
+// VARIANTS-UX-1: the one block for colours, sizes and stock, its checks and the summary in the save bar.
+import { OptionSummaryLine, useProductOptions } from "@/components/use-product-options";
+import { optionProblems, shownInBlock, type OptionRow } from "@/lib/variant-form-check";
 
 type Option = { id: string; name: string };
 /**
@@ -26,7 +29,6 @@ type Option = { id: string; name: string };
 type AdminMode = { submitUrl: string; assetsUrl: string; savedUrlPrefix: string; /** PRODUCT-ENTRY-P3: admin copy reads /api/admin/products/<id>. */ copyUrlPrefix?: string };
 // Which block an error belongs to, so the message shows next to it (the texts and checks are unchanged).
 type ErrorField = ErrorFieldKey | null;
-
 /**
  * SELLER-PANEL-3: photos first; a live "what is missing to publish" list (the server's own rules and messages); errors
  * under the field they belong to; the plan meter; a leave-page guard; and "Surətini yarat" prefill (`copyFrom`).
@@ -69,16 +71,20 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
   const [serverBlockers, setServerBlockers] = useState<string[]>([]);
   const [dirty, setDirty] = useState(Boolean(prefill));
   useUnsavedGuard(dirty);
+  const options = useProductOptions(), { readView } = options;
 
   // Re-read the form after React has applied the change (the variant editor writes a hidden JSON input).
   const recompute = useCallback(() => {
     window.setTimeout(() => {
       if (!formRef.current) return;
-      setBlockers(publishChecklist(readProductForm(new FormData(formRef.current), { categoryActive: (id) => categories.find((item) => item.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(categories, id) })));
+      const form = new FormData(formRef.current);
+      readView(form);
+      setBlockers(publishChecklist(readProductForm(form, { categoryActive: (id) => categories.find((item) => item.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(categories, id) })));
     }, 0);
-  }, [categories]);
+  }, [categories, readView]);
   useEffect(() => { recompute(); }, [recompute, categoryId]);
   const onEdit = () => { setDirty(true); setServerBlockers([]); recompute(); };
+  const onOptionsChanged = useCallback(() => { setDirty(true); setServerBlockers([]); recompute(); }, [recompute]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
@@ -86,26 +92,26 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
     const form = new FormData(event.currentTarget);
     const shouldPublish = submitter?.value === "publish";
     const saveAndNew = submitter?.value === "draft-new";
-    let variants: unknown[];
+    let variants: OptionRow[];
     try { variants = JSON.parse(String(form.get("variants") || "[]")); }
     catch { setError("Variant məlumatlarının formatı yanlışdır."); setErrorField("variants"); setBusy(false); return; }
     const variantsEnabled = form.get("variantsEnabled") === "true";
-    // VARIANTS-FIX-1: the box ticked with no switched-on option is the same as nothing chosen.
-    if (variantsEnabled && !variants.some((variant) => (variant as { isActive?: unknown })?.isActive !== false)) { setError("Ən azı bir rəng və ya ölçü seçin."); setErrorField("variants"); setBusy(false); return; }
     // PRODUCT-ENTRY-P3: prices are text ("12,50" or "12.50"); an unreadable or ambiguous one ("1,250") gets E7.
     const price = parsePriceInput(form.get("price"));
     const discountPrice = parsePriceInput(form.get("discountPrice"));
     if (price === null || Number.isNaN(price) || (discountPrice !== null && Number.isNaN(discountPrice))) { setError(PRICE_INPUT_ERROR); setErrorField("price"); setBusy(false); return; }
-    if (hasBadVariantPrice(variants as { price?: unknown; discountPrice?: unknown }[])) { setError(PRICE_INPUT_ERROR); setErrorField("variants"); setBusy(false); return; }
-    if (variantsEnabled && variants.some((variant) => presentStockQuantity((variant as { quantity?: unknown }).quantity) === null)) { setError("Hər variantın stoku tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır."); setErrorField("variants"); setBusy(false); return; }
+    // VARIANTS-UX-1: nothing chosen, no size in a size category (V19), an empty stock (V20) or a wrong extra field: the
+    // block shows the wrong fields in red. With options the product has no own stock, so it is neither asked nor sent.
+    const problem = variantsEnabled ? optionProblems(variants, { mainPrice: price, needsSize: categoryIdRequiresSize(categories, categoryId) }).text : null;
+    if (problem) { setError(problem); setErrorField("variants"); options.setShowProblems(true); setBusy(false); return; }
     const quantity = presentStockQuantity(form.get("quantity"));
     const lowStockThreshold = presentStockQuantity(form.get("lowStockThreshold"));
-    if (quantity === null || lowStockThreshold === null) { setError("İlkin stok və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır; sıfır yazıla bilər."); setErrorField("stock"); setBusy(false); return; }
+    if (!variantsEnabled && (quantity === null || lowStockThreshold === null)) { setError("İlkin stok və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır; sıfır yazıla bilər."); setErrorField("stock"); setBusy(false); return; }
     const payload = {
       name: form.get("name"), sku: form.get("sku") || null, description: form.get("description") || null,
       categoryId: form.get("categoryId") || null, categoryParentId: form.get("categoryParentId") || null, brandId: form.get("brandId") || null,
       price, discountPrice,
-      quantity, lowStockThreshold,
+      ...(variantsEnabled ? {} : { quantity, lowStockThreshold }),
       images: String(form.get("images") || "").split(/\n|,/).map(value => value.trim()).filter(Boolean),
       status: shouldPublish && !admin ? "ACTIVE" : "DRAFT",
       variantsEnabled,
@@ -132,7 +138,7 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
 
   const inlineError = (field: ErrorFieldKey) => error && errorField === field ? <p role="alert" className={vendorFieldError}>{error}</p> : null;
   return <form ref={formRef} onSubmit={submit} onInput={onEdit} onChange={onEdit} onClick={recompute} className="mt-6 grid gap-5">
-    {!admin && <VendorPlanMeter storeId={storeId}/>}
+    {!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}
     {prefill && <p role="status" className={vendorNotice}>{SELLER_PANEL_3_TEXT.duplicateNotice(prefill.sourceName)}</p>}
     <VendorFormSection title="Şəkillər" description="Birinci şəkil əsas şəkil kimi göstərilir. Sıralama yükləmə ardıcıllığı ilə müəyyən olunur."><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl}/></VendorFormSection>
     <VendorFormSection eyebrow="Məhsul kartı" title="Ümumi məlumat" bodyClassName="sm:grid-cols-2">
@@ -149,17 +155,11 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
       <p className={`${vendorHint} sm:col-span-2`}>Endirimli qiymət əsas qiymətdən aşağı olmalıdır.</p>
       {inlineError("price") && <div className="sm:col-span-2">{inlineError("price")}</div>}
     </VendorFormSection>
-    <VendorFormSection title="Anbar" bodyClassName="sm:grid-cols-2">
-      <label className={vendorLabel}>{P3.stock}<input name="quantity" type="number" min="0" step="1" defaultValue="0" inputMode="numeric" aria-invalid={errorField === "stock" || undefined} className={vendorInput}/></label>
-      <label className={vendorLabel}>{P3.lowStock}<input name="lowStockThreshold" type="number" min="0" step="1" defaultValue="5" inputMode="numeric" aria-invalid={errorField === "stock" || undefined} className={vendorInput}/></label>
-      <p className={`${vendorHint} sm:col-span-2`}>Variant əlavə ediləndə stok hər variant üzrə ayrıca idarə olunur.</p>
-      {inlineError("stock") && <div className="sm:col-span-2">{inlineError("stock")}</div>}
-    </VendorFormSection>
-    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={inlineError("variants")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)}/>
+    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged}/>
     {!canSell && !admin && <p className={vendorNotice}>Mağaza, satıcı hesabı və abunəlik aktiv olana qədər məhsul qaralama kimi saxlanıla bilər, lakin yayımlana bilməz.</p>}
     {termsRequired && !admin && <SellerTermsCard compact onAccepted={() => { setTermsRequired(false); setError(""); }}/>}
     <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
-    <VendorStickyActions admin={Boolean(admin)} status={<>{error && !errorField && <p role="alert" className={vendorFieldError}>{error}</p>}{error && errorField && <p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message && <p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty && !error && !message && <p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
+    <VendorStickyActions admin={Boolean(admin)} summary={options.summary && <OptionSummaryLine summary={options.summary}/>} status={<>{error && !errorField && <p role="alert" className={vendorFieldError}>{error}</p>}{error && errorField && <p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message && <p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty && !error && !message && <p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
       <button type="submit" name="intent" value="draft" disabled={busy} onClick={() => setPublish(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>{busy && !publish ? "Saxlanılır…" : "Qaralama saxla"}</button>
       {/* PRODUCT-ENTRY-P3 G5 (seller and admin): saves a draft, then a fresh empty form on this page. */}
       <button type="submit" name="intent" value="draft-new" disabled={busy} onClick={() => setPublish(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>{P3.saveAndNew}</button>

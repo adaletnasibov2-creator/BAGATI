@@ -103,11 +103,12 @@ test("without options an empty stock is still stopped in the form, before the bo
   assert.ok(check > 0 && threshold > check && threshold < editor.indexOf("const payload = admin"));
 });
 
-test("create form: the stock fields start filled and an empty one is refused in the form, so \"\" is never sent", () => {
+test("create form: an empty own stock is refused in the form, and with options it is not sent at all, so \"\" is never sent", () => {
   const create = read("components/vendor-product-create-form.tsx");
-  assert.match(create, /<input name="quantity" type="number"[^>]*defaultValue="0"/);
-  assert.match(create, /<input name="lowStockThreshold" type="number"[^>]*defaultValue="5"/);
-  assert.ok(create.indexOf("if (quantity === null || lowStockThreshold === null) { setError(") < create.indexOf("const payload = {"));
+  // VARIANTS-UX-1 (D4): the own stock starts empty and must be typed; the field is in the block.
+  const check = create.indexOf("if (!variantsEnabled && (quantity === null || lowStockThreshold === null)) { setError(");
+  assert.ok(check > 0 && check < create.indexOf("const payload = {"));
+  assert.ok(create.includes("...(variantsEnabled ? {} : { quantity, lowStockThreshold }),"));
   assert.doesNotMatch(create, /\.\.\.form\b/);
 });
 

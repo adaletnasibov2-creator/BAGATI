@@ -143,7 +143,7 @@ export type DuplicateSource = {
   variants?: { name: string; options: unknown; isActive?: boolean; price?: number | string | null; discountPrice?: number | string | null; images?: string[] }[];
 };
 
-/** Prefill for "Surətini yarat": no id, no product or variant code, stock 0; nothing is saved until the seller does. */
+/** Prefill for "Surətini yarat": no id, no product or variant code, no stock; nothing is saved until the seller does. */
 export function duplicatePrefill(source: DuplicateSource) {
   const toNumber = (value: number | string | null | undefined) => (value === null || value === undefined || value === "" ? null : Number(value));
   return {
@@ -155,13 +155,13 @@ export function duplicatePrefill(source: DuplicateSource) {
     price: toNumber(source.price),
     discountPrice: toNumber(source.discountPrice),
     images: [...source.images],
-    quantity: 0,
     // VARIANTS-FIX-1 F7: only the switched-on variants are copied (a copy of an unticked product has no options, so its
     // box opens unticked; the switched-off rows of the original are history, not part of the copy).
     variants: (source.variants ?? []).filter((variant) => variant.isActive !== false).map((variant) => ({
       name: variant.name, sku: "", options: variant.options, isActive: true,
       price: toNumber(variant.price), discountPrice: toNumber(variant.discountPrice), images: [...(variant.images ?? [])],
-      inventory: [{ quantity: 0, lowStockThreshold: 5 }],
+      // VARIANTS-UX-1 (D4): no stock at all, so every stock field of a copy is empty and must be typed.
+      inventory: [{ lowStockThreshold: 5 }],
     })),
   };
 }

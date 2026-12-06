@@ -65,6 +65,9 @@ export function optionProblems(rows: readonly OptionRow[], input: { mainPrice: n
   return { text, sizeNeeded, fields };
 }
 
+/** V19 and V20 stand next to their step inside the block, so the form does not repeat them under it. */
+export const shownInBlock = (text: string) => text === VARIANTS_UX_TEXT.sizeNeeded || text === VARIANTS_UX_TEXT.stockNeeded;
+
 export type OptionSummary = { count: number; /** "Qara, Ağ" and "S, M" (then any other option). */ parts: string[]; total: number; withoutPhoto: string[] };
 
 /** V17 / V18: what the product will sell, from the switched-on rows. */

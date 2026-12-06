@@ -9,10 +9,11 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { adminProductPatchSchema } from "../lib/admin-product-management";
 import { IMPORT_PRICE_FORMAT_ERROR } from "../lib/catalog-import-values";
-import { hasBadVariantPrice, isBadPriceText, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT, uploadFailureMessage, variantPriceValue } from "../lib/product-entry-p3";
+import { isBadPriceText, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT, uploadFailureMessage, variantPriceValue } from "../lib/product-entry-p3";
 import { publishChecklist, type ProductFormState } from "../lib/seller-panel-3";
 import { exceedsStoreImagePixelLimit, STORE_IMAGE_MAX_PIXELS, validateAndNormalizeStoreImage } from "../lib/storage/store-assets";
 import { payloadRows, rowKey } from "../lib/variant-editor-state";
+import { optionProblems } from "../lib/variant-form-check";
 
 const BASE = "0360f73";
 const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
@@ -58,8 +59,10 @@ test("price inputs: 12,50 and 12.50 are the same; 1,250 and 1.250 alone are REFU
   assert.equal(parsePriceInput(undefined), null);
   // Variant rows: a readable text becomes a number, an empty one null, an unreadable one stays text (-> E7 in the form).
   assert.deepEqual([variantPriceValue("12,50"), variantPriceValue(""), variantPriceValue("1,250")], [12.5, null, "1,250"]);
-  assert.equal(hasBadVariantPrice([{ price: 12.5, discountPrice: null }]), false);
-  assert.equal(hasBadVariantPrice([{ price: 12.5, discountPrice: "1,250" }]), true);
+  // VARIANTS-UX-1: the check of the option rows moved to lib/variant-form-check.ts (same text, and the field turns red).
+  const row = { options: { Ölçü: "M" }, isActive: true, quantity: 1, lowStockThreshold: 5, price: 12.5 };
+  assert.equal(optionProblems([{ ...row, discountPrice: null }], { mainPrice: 20, needsSize: false }).text, null);
+  assert.equal(optionProblems([{ ...row, discountPrice: "1,250" }], { mainPrice: 20, needsSize: false }).text, PRICE_INPUT_ERROR);
 });
 
 test("variant editor JSON: '12,5' is 12.5 (before: NaN, sent as null = silently the product price)", () => {
@@ -68,8 +71,6 @@ test("variant editor JSON: '12,5' is 12.5 (before: NaN, sent as null = silently 
   assert.equal(payloadRows({ rows: [row], text: {} } as never)[0].price, 30, "untouched row keeps its stored price");
   const typed = (price: string, discountPrice = "") => payloadRows({ rows: [row], text: { [key]: { price, discountPrice } } } as never)[0];
   assert.deepEqual([typed("12,5").price, typed("12.50").price, typed("").price, typed("1,250").price, typed("40", "35,5").discountPrice], [12.5, 12.5, null, "1,250", 35.5]);
-  const source = read("lib/variant-editor-state.ts");
-  assert.match(source, /const textNumber = \(value: string \| undefined, fallback: number \| null\) => \(value === undefined \? fallback : variantPriceValue\(value\)\);/);
   assert.match(read("components/vendor-variant-editor.tsx"), /price: variantPriceValue\(row\.price\), discountPrice: variantPriceValue\(row\.discountPrice\),/);
   for (const path of ["components/vendor-variant-matrix-editor.tsx", "components/vendor-variant-editor.tsx"]) {
     assert.doesNotMatch(read(path), /type="number" min="0\.01"/, `${path}: no locale-dependent price input left`);
@@ -83,7 +84,7 @@ test("all four product forms: text price inputs with the decimal keyboard; the s
     assert.match(source, /name="price"[^>]*type="text"[^>]*inputMode="decimal"|name="price" type="text"[^>]*inputMode="decimal"/, path);
     assert.match(source, /name="discountPrice" type="text" inputMode="decimal"/, path);
     assert.match(source, /if \(price === null \|\| Number\.isNaN\(price\) \|\| \(discountPrice !== null && Number\.isNaN\(discountPrice\)\)\) \{ setError\(PRICE_INPUT_ERROR\); setErrorField\("price"\); setBusy\(false\); return; \}/, path);
-    assert.match(source, /hasBadVariantPrice\(variants[^)]*\)\) \{ setError\(PRICE_INPUT_ERROR\); setErrorField\("variants"\);/, path);
+    assert.match(source, /const problem = variantsEnabled \? optionProblems\(variants, \{ mainPrice: price, /, path);
   }
 });
 
@@ -101,11 +102,13 @@ test("G1 / G2 labels in the editor (seller + admin), the create form (seller + a
     const source = read(path);
     assert.ok(source.includes("title={P3.priceSection}"), `${path}: G1`);
     assert.ok(!source.includes("Qiymətləndirmə"), `${path}: old section title gone`);
-    for (const label of ["{P3.price}<input", "{P3.discountPrice}<input", "{P3.stock}<input", "{P3.lowStock}<input", "<span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span>"]) assert.ok(source.includes(label), `${path}: ${label}`);
+    for (const label of ["{P3.price}<input", "{P3.discountPrice}<input", "<span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span>"]) assert.ok(source.includes(label), `${path}: ${label}`);
     for (const old of ["Endirimli qiymət (istəyə görə)", "İlkin stok miqdarı", "Az stok xəbərdarlığı həddi", ">Miqdar<"]) assert.ok(!source.includes(old), `${path}: ${old} gone`);
   }
-  const matrix = read("components/vendor-variant-matrix-editor.tsx");
-  for (const label of ["{P3.price}<input", "{P3.discountPrice}<input", "<span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span>"]) assert.ok(matrix.includes(label), label);
+  // VARIANTS-UX-1: the stock fields are in the block (V4, V13); the extra fields of an option keep the G2 labels.
+  assert.ok(read("components/vendor-variant-matrix-editor.tsx").includes("{P3.lowStock}<input name=\"lowStockThreshold\""));
+  const extras = read("components/vendor-variant-stock-grid.tsx");
+  for (const label of ["field(P3.price,", "field(P3.discountPrice,", "field(P3.sku,", "field(P3.lowStock,", "(istəyə bağlı)"]) assert.ok(extras.includes(label), label);
   const detail = read("app/admin/_sections/product-detail.tsx");
   assert.ok(detail.includes("<p>Məhsul kodu: {product.sku||\"—\"}</p>") && detail.includes('{label:"Məhsul kodu",cell:r=>r.sku||"—"}'), "admin page: no 'SKU' label");
   assert.ok(!/>SKU[:<]|label:"SKU"/.test(detail));
@@ -179,10 +182,10 @@ test("editor admin mode: admin routes, never the status, only the fields the str
   assert.match(editor, /fetch\(admin\?\.saveUrl \?\? url, \{ method: "PATCH"/);
   assert.match(editor, /endpointUrl=\{admin\?\.assetsUrl\}/);
   // SIZE-1 S4 adds requiresSize after assetsUrl on the variant editor.
-  // VARIANTS-FIX-1 adds autoOpenAtStart={false} after requiresSize (the edit form never re-opens the block by itself).
-  assert.match(editor, /assetsUrl=\{admin\?\.assetsUrl\}( requiresSize=\{[^}]+\})?( autoOpenAtStart=\{false\})?\/>/);
+  // VARIANTS-UX-1: isNew={false} after it (the edit form never re-opens the block by itself); no plan line for the admin.
+  assert.match(editor, /assetsUrl=\{admin\?\.assetsUrl\} requiresSize=\{[^}]+\} isNew=\{false\} [^\n]*plan=\{admin \? null : options\.plan\}/);
   // Hidden in admin mode (the admin page has its own): status select, archive, lifecycle buttons, plan meter, terms card.
-  for (const pin of ['{!admin && <label className={vendorLabel}>Status<select name="status"', "{!admin && <VendorPlanMeter storeId={storeId}/>}", "{!admin&&product.status!==\"ARCHIVED\"&&<button", "{!admin&&<ProductRowActions actionsUrl={`/api/vendor/${storeId}/products/actions`}", "{termsRequired&&!admin&&<SellerTermsCard"]) assert.ok(editor.includes(pin), pin);
+  for (const pin of ['{!admin && <label className={vendorLabel}>Status<select name="status"', "{!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}", "{!admin&&product.status!==\"ARCHIVED\"&&<button", "{!admin&&<ProductRowActions actionsUrl={`/api/vendor/${storeId}/products/actions`}", "{termsRequired&&!admin&&<SellerTermsCard"]) assert.ok(editor.includes(pin), pin);
   // The admin payload: these keys only, and they pass the strict admin schema (no status).
   const keys = /\? \{ (name: String[^}]*?), \.\.\.stock \}/.exec(editor)?.[1].split(/, (?=[a-zA-Z]+[:,]|[a-zA-Z]+$)/).map((part) => part.split(":")[0].trim()) ?? [];
   assert.deepEqual(keys, ["name", "description", "sku", "price", "discountPrice", "categoryId", "categoryParentId", "brandId", "images", "variantsEnabled", "variants"]);
@@ -223,5 +226,5 @@ test("admin create: the same form (G1/G2/G5, text prices), drafts only, and 'Sur
   assert.match(page, /admin=\{\{ submitUrl: `\/api\/admin\/stores\/\$\{id\}\/products`, assetsUrl: `\/api\/admin\/stores\/\$\{id\}\/assets`, savedUrlPrefix: "\/admin\/products\/", copyUrlPrefix: "\/api\/admin\/products\/" \}\}/);
   const form = read("components/vendor-product-create-form.tsx");
   assert.match(form, /\{!admin && <button type="submit" name="intent" value="publish"/, "admin still cannot publish from the create form");
-  assert.match(form, /\{!admin && <VendorPlanMeter storeId=\{storeId\}\/>\}/);
+  assert.match(form, /\{!admin && <VendorPlanMeter storeId=\{storeId\} onOptions=\{options\.setPlan\}\/>\}/);
 });

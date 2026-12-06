@@ -1,16 +1,22 @@
 /**
- * SELLER-VARIANTS-2: pure state helpers for the simple colour x size editor (components/vendor-variant-matrix-editor.tsx).
- * Client-safe (no server imports). Builds on lib/variant-matrix.ts; the payload is EXACTLY the hidden `variants` JSON the
- * current editor (components/vendor-variant-editor.tsx) sends and the create / edit routes accept.
+ * Pure state of the "Rəng, ölçü və stok" block (components/vendor-variant-matrix-editor.tsx). Client-safe (no server
+ * imports). Builds on lib/variant-matrix.ts; the payload is the hidden `variants` JSON the create / edit routes accept.
+ * SELLER-VARIANTS-2 made the colour x size model; VARIANTS-UX-1 commit 5 changed three things:
+ *  - a new option has NO stock until it is typed (its own field, or the one number for all): an empty one is null and the
+ *    form refuses it (D4); a saved option shows its saved stock;
+ *  - a combination that does not exist ("yoxdur") is simply not sent; a saved one is switched off, never deleted. So a
+ *    product with a missing combination (for example from an Excel group) opens in the simple form too;
+ *  - the sizes are kept in order (S, M, L / 38, 40). Saved values are never rewritten.
  */
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { variantPriceValue } from "@/lib/product-entry-p3";
 import {
-  buildVariants, combinationKey, normalizeVariantText, parseVariants, toPayloadRow, MAX_VARIANTS_PER_PRODUCT,
+  buildVariants, combinationKey, DEFAULT_COLOUR_KEY, DEFAULT_SIZE_KEY, isColourKey, isSizeKey, MAX_VARIANTS_PER_PRODUCT, normalizeVariantText, toPayloadRow,
   type BuildError, type ExistingVariant, type FlaggedPhoto, type VariantPayloadRow,
 } from "@/lib/variant-matrix";
+import { sortSizes } from "@/lib/variant-size-sets";
 
-/** What the seller typed in a row (kept as text so an empty field stays empty; converted like the old editor). */
+/** What the seller typed in a row (kept as text so an empty field stays empty). */
 export type RowText = { quantity?: string; threshold?: string; price?: string; discountPrice?: string; sku?: string };
 
 export type SimpleState = {
@@ -19,16 +25,20 @@ export type SimpleState = {
   colours: string[];
   sizes: string[];
   colourPhotos: Record<string, string[]>;
-  /** Grid rows first (colour-major), then saved rows that are no longer in the grid (switched off). */
+  /** Grid rows first (colour-major; a row without id that is off = a combination that does not exist), then saved rows outside the grid (off). */
   rows: VariantPayloadRow[];
   /** Typed values per row, keyed by rowKey. */
   text: Record<string, RowText>;
+  /** The one number for all (V13): the stock of every unsaved option that has no own typed stock. */
+  same: string;
   /** Saved ids this editor switched off because their colour/size was removed (switched on again if re-added). */
   autoOff: string[];
   flaggedPhotos: FlaggedPhoto[];
 };
 
 export type EditorStart = { mode: "simple"; state: SimpleState } | { mode: "advanced"; initial: ExistingVariant[] };
+
+export const EMPTY_STATE: SimpleState = { colourKey: DEFAULT_COLOUR_KEY, sizeKey: DEFAULT_SIZE_KEY, colours: [], sizes: [], colourPhotos: {}, rows: [], text: {}, same: "", autoOff: [], flaggedPhotos: [] };
 
 export const rowKey = (row: Pick<VariantPayloadRow, "options" | "name">) => combinationKey(row.options, row.name);
 
@@ -46,61 +56,71 @@ export function isOwnedStoreImage(storeId: string, url: string): boolean {
   } catch { return false; }
 }
 
-/**
- * Saved variants -> the simple editor state, or the advanced editor (today's) with the same variants.
- * A product the simple editor saved after a colour or size was removed has switched-off rows outside the grid (e.g. Qara/L
- * and Ağ/L off, no Mavi/L). It still opens in simple mode: colours and sizes come from the switched-on rows, and the
- * switched-off rows outside that grid stay as leftovers (switched on again if their colour/size is added back). Only when
- * those leftovers are all off and use just the colour/size keys; anything else opens the advanced editor as before.
- */
-export function startEditor(initial: ExistingVariant[]): EditorStart {
-  // VARIANTS-FIX-1 F1: every saved variant is switched off (the box was unticked and saved). The product has no options
-  // any more, so the block starts empty: no chips, nothing in the grid. The switched-off rows are kept aside (all of
-  // them in autoOff) so choosing the same colour / size again reuses the saved row (same id, code, photos and stock)
-  // instead of creating a second one. Rows the simple editor cannot read stay in the advanced editor, as before.
-  if (initial.length && !hasActiveVariants(initial)) {
-    const dormant = parseVariants(initial);
-    if (dormant.mode !== "simple") return { mode: "advanced", initial };
-    const rows = dormant.rows.map((row) => ({ ...row, isActive: false }));
-    return { mode: "simple", state: { colourKey: dormant.colourKey, sizeKey: dormant.sizeKey, colours: [], sizes: [], colourPhotos: dormant.colourPhotos, rows, text: {}, autoOff: rows.flatMap((row) => (row.id ? [row.id] : [])), flaggedPhotos: [] } };
+const same = (left: string, right: string) => normalizeVariantText(left) === normalizeVariantText(right);
+const unique = (values: string[]) => values.reduce<string[]>((list, value) => (list.some((item) => same(item, value)) ? list : [...list, value]), []);
+
+/** The one colour key and / or one size key all rows use; null when a row has no option, another option or a second spelling. */
+function axisKeys(rows: readonly VariantPayloadRow[]): { colourKey: string | null; sizeKey: string | null } | null {
+  let colourKey: string | null = null, sizeKey: string | null = null;
+  for (const row of rows) {
+    const keys = Object.keys(row.options);
+    if (!keys.length) return null;
+    for (const key of keys) {
+      if (isColourKey(key) && (colourKey ?? key) === key) colourKey = key;
+      else if (isSizeKey(key) && (sizeKey ?? key) === key) sizeKey = key;
+      else return null;
+    }
   }
-  const parsed = parseVariants(initial);
-  if (parsed.mode === "simple") return { mode: "simple", state: simpleState(parsed, [], []) };
-  const active = initial.filter((variant) => variant.isActive !== false);
-  if (!active.length || active.length === initial.length) return { mode: "advanced", initial };
-  const probe = parseVariants(active);
-  if (probe.mode !== "simple") return { mode: "advanced", initial };
-  const inGridValue = (list: string[], value: string | undefined) => value !== undefined && list.some((item) => normalizeVariantText(item) === normalizeVariantText(value));
-  const allowed = new Set([probe.colourKey, probe.sizeKey]);
-  const grid: ExistingVariant[] = [], leftovers: ExistingVariant[] = [];
-  for (const variant of initial) {
-    const options = toPayloadRow(variant).options;
-    const keys = Object.keys(options);
-    const inGrid = keys.every((key) => allowed.has(key))
-      && (!probe.colours.length || inGridValue(probe.colours, options[probe.colourKey]))
-      && (!probe.sizes.length || inGridValue(probe.sizes, options[probe.sizeKey]))
-      && keys.length === (probe.colours.length ? 1 : 0) + (probe.sizes.length ? 1 : 0);
-    (inGrid ? grid : leftovers).push(variant);
-  }
-  if (leftovers.some((variant) => variant.isActive !== false || !variant.id || Object.keys(toPayloadRow(variant).options).some((key) => !allowed.has(key)))) return { mode: "advanced", initial };
-  const parsedGrid = parseVariants(grid);
-  if (parsedGrid.mode !== "simple" || parsedGrid.colourKey !== probe.colourKey || parsedGrid.sizeKey !== probe.sizeKey) return { mode: "advanced", initial };
-  const tail = leftovers.map(toPayloadRow);
-  return { mode: "simple", state: simpleState(parsedGrid, tail, tail.map((row) => row.id!)) };
+  return { colourKey, sizeKey };
 }
 
-function simpleState(parsed: Extract<ReturnType<typeof parseVariants>, { mode: "simple" }>, tail: VariantPayloadRow[], autoOff: string[]): SimpleState {
-  return { colourKey: parsed.colourKey, sizeKey: parsed.sizeKey, colours: parsed.colours, sizes: parsed.sizes, colourPhotos: parsed.colourPhotos, rows: [...parsed.rows, ...tail], text: {}, autoOff, flaggedPhotos: [] };
+/**
+ * Saved variants -> the simple state, or the advanced editor with the same variants.
+ * Colours and sizes come from the switched-on rows. A combination of them without a row is "yoxdur"; saved rows outside
+ * the grid (a removed colour or size) are kept aside, switched off, and come back when their colour / size is added again.
+ * Every saved row off (VARIANTS-FIX-1 F1: the product has no options any more): the block starts empty and the rows wait aside.
+ * Advanced: other options (memory, material), two spellings of an option name, options on only some rows, the same
+ * combination twice, different photos for the sizes of one colour, or more than 100 combinations.
+ */
+export function startEditor(initial: ExistingVariant[]): EditorStart {
+  if (!initial.length) return { mode: "simple", state: EMPTY_STATE };
+  const advanced: EditorStart = { mode: "advanced", initial };
+  const rows = initial.map(toPayloadRow), keys = axisKeys(rows);
+  if (!keys || new Set(rows.map(rowKey)).size !== rows.length) return advanced;
+  const colourKey = keys.colourKey ?? DEFAULT_COLOUR_KEY, sizeKey = keys.sizeKey ?? DEFAULT_SIZE_KEY;
+  const active = rows.filter((row) => row.isActive);
+  const shape = (row: VariantPayloadRow) => `${colourKey in row.options}:${sizeKey in row.options}`;
+  if (active.some((row) => shape(row) !== shape(active[0]))) return advanced;
+  const colours = unique(active.flatMap((row) => (colourKey in row.options ? [row.options[colourKey]] : [])));
+  const sizes = sortSizes(unique(active.flatMap((row) => (sizeKey in row.options ? [row.options[sizeKey]] : []))));
+  const isIn = (row: VariantPayloadRow) => active.length > 0 && shape(row) === shape(active[0])
+    && (!colours.length || colours.some((colour) => same(colour, row.options[colourKey]))) && (!sizes.length || sizes.some((size) => same(size, row.options[sizeKey])));
+  const grid = rows.filter(isIn), aside = rows.filter((row) => !isIn(row) && row.id);
+  // The photos belong to a colour (or to the product when it has only sizes).
+  const photoGroups = new Map<string, VariantPayloadRow[]>();
+  for (const row of active.length ? grid : rows) {
+    const colour = colourKey in row.options ? (colours.find((item) => same(item, row.options[colourKey])) ?? row.options[colourKey]) : "";
+    photoGroups.set(colour, [...(photoGroups.get(colour) ?? []), row]);
+  }
+  if ([...photoGroups.values()].some((group) => group.some((row) => row.images.join("\n") !== group[0].images.join("\n")))) return advanced;
+  const colourPhotos = Object.fromEntries([...photoGroups].map(([colour, group]) => [colour, [...group[0].images]]));
+  const state = { ...EMPTY_STATE, colourKey, sizeKey, colours, sizes, colourPhotos, autoOff: aside.flatMap((row) => (row.id ? [row.id] : [])) };
+  if (!active.length) return { mode: "simple", state: { ...state, rows: aside.map((row) => ({ ...row, isActive: false })) } };
+  const built = buildVariants({ colours, sizes, colourKey, sizeKey, previousRows: [...grid, ...aside], isOwnedImage: () => true });
+  if (!built.ok) return advanced;
+  const known = new Set(grid.map(rowKey));
+  return { mode: "simple", state: { ...state, rows: built.rows.map((row) => (row.id || known.has(rowKey(row)) ? row : { ...row, isActive: false })) } };
 }
 
 export const gridSize = (colours: string[], sizes: string[]) => (colours.length || sizes.length ? Math.max(colours.length, 1) * Math.max(sizes.length, 1) : 0);
+export const gridRows = (state: SimpleState) => state.rows.slice(0, gridSize(state.colours, state.sizes));
 
 /**
  * Applies new colours / sizes / photos. Saved rows whose colour or size was removed are switched off (and switched on again
  * if it comes back); unsaved rows just go. With no colour and no size left, only the saved rows remain, all switched off.
  */
 export function rebuild(state: SimpleState, change: Partial<Pick<SimpleState, "colours" | "sizes" | "colourPhotos">>, storeId: string): { ok: true; state: SimpleState } | { ok: false; error: BuildError } {
-  const colours = change.colours ?? state.colours, sizes = change.sizes ?? state.sizes, colourPhotos = change.colourPhotos ?? state.colourPhotos;
+  const colours = change.colours ?? state.colours, sizes = change.sizes ? sortSizes(change.sizes) : state.sizes, colourPhotos = change.colourPhotos ?? state.colourPhotos;
   const autoOff = new Set(state.autoOff);
   if (!colours.length && !sizes.length) {
     const rows = state.rows.filter((row) => row.id).map((row) => {
@@ -122,85 +142,66 @@ export function rebuild(state: SimpleState, change: Partial<Pick<SimpleState, "c
   return { ok: true, state: { ...state, colours, sizes, colourPhotos, rows, autoOff: [...autoOff], flaggedPhotos: built.flaggedPhotos } };
 }
 
-/** Saved rows of this colour (or size) that are on: removing it needs the seller's confirmation. */
-export function savedActiveRowsWith(state: SimpleState, axis: "colour" | "size", value: string): number {
-  const key = axis === "colour" ? state.colourKey : state.sizeKey;
-  return state.rows.filter((row) => row.id && row.isActive && row.options[key] === value).length;
+/** Saved switched-on options that the change would hide: the seller is asked first (the existing question). */
+export function hidesSavedOptions(before: SimpleState, after: SimpleState): boolean {
+  const on = new Set(after.rows.filter((row) => row.id && row.isActive).map((row) => row.id));
+  return before.rows.some((row) => row.id && row.isActive && !on.has(row.id));
 }
 
-/**
- * PRODUCT-ENTRY-P3: typed prices are read with the form price rules ("12,50" and "12.50"; "1,250" refused). A text that
- * is not a price stays text in the JSON, so the form refuses it with E7 (before, "12,50" became NaN and then null).
- */
-const textNumber = (value: string | undefined, fallback: number | null) => (value === undefined ? fallback : variantPriceValue(value));
+/** V15: this combination does not exist (or exists again, with its colour's photos). A saved option is switched off / on; an unsaved one is just not sent. */
+export function setMissing(state: SimpleState, key: string, missing: boolean, storeId: string): SimpleState {
+  const next = { ...state, rows: state.rows.map((row) => (rowKey(row) === key && row.isActive === missing ? { ...row, isActive: !missing } : row)) };
+  const built = rebuild(next, {}, storeId);
+  return built.ok ? built.state : next;
+}
 
-/** Rows -> the hidden `variants` JSON, converted exactly like the old editor (stock via presentStockQuantity, empty price = null). */
-export function payloadRows(state: Pick<SimpleState, "rows" | "text">): Array<Omit<VariantPayloadRow, "quantity" | "lowStockThreshold" | "price" | "discountPrice"> & { quantity: number | null; lowStockThreshold: number | null; price: number | null | string; discountPrice: number | null | string }> {
-  return state.rows.map((row) => {
-    const text = state.text[rowKey(row)] ?? {};
+/** The stock field of an option: what was typed, else the saved stock, else (a new option) the one number for all. */
+export const stockText = (state: Pick<SimpleState, "text" | "same">, row: VariantPayloadRow) => state.text[rowKey(row)]?.quantity ?? (row.id ? String(row.quantity) : state.same);
+
+/** V30 "Hamısına yaz": the number goes into every option of the grid, the saved ones too. */
+export function writeStockToAll(state: SimpleState): SimpleState {
+  const text = { ...state.text };
+  for (const row of gridRows(state)) if (row.isActive) text[rowKey(row)] = { ...text[rowKey(row)], quantity: state.same };
+  return { ...state, text };
+}
+
+export type OptionPayloadRow = Omit<VariantPayloadRow, "quantity" | "lowStockThreshold" | "price" | "discountPrice"> & { quantity: number | null; lowStockThreshold: number | null; price: number | null | string; discountPrice: number | null | string };
+
+/**
+ * Rows -> the hidden `variants` JSON. PRODUCT-ENTRY-P3: typed prices are read with the form price rules; a text that is not
+ * a price stays text, so the form refuses it. A switched-off saved row goes back exactly as it was saved.
+ */
+export function payloadRows(state: Pick<SimpleState, "rows" | "text" | "same">): OptionPayloadRow[] {
+  const price = (value: string | undefined, saved: number | null) => (value === undefined ? saved : variantPriceValue(value));
+  return state.rows.filter((row) => row.id || row.isActive).map((row) => {
+    const text = row.isActive ? state.text[rowKey(row)] ?? {} : {};
     return {
       ...(row.id ? { id: row.id } : {}),
       name: row.name.trim(),
       sku: text.sku === undefined ? row.sku : text.sku.trim() || null,
       options: row.options,
       isActive: row.isActive,
-      price: textNumber(text.price, row.price),
-      discountPrice: textNumber(text.discountPrice, row.discountPrice),
+      price: price(text.price, row.price),
+      discountPrice: price(text.discountPrice, row.discountPrice),
       images: row.images,
-      quantity: text.quantity === undefined ? row.quantity : presentStockQuantity(text.quantity),
+      quantity: row.isActive ? presentStockQuantity(stockText(state, row)) : row.quantity,
       lowStockThreshold: text.threshold === undefined ? row.lowStockThreshold : presentStockQuantity(text.threshold),
     };
   });
 }
 
-/** "Hamısına eyni stok": the same stock text on every grid row (not on switched-off leftovers). */
-export function applyStockToAll(state: SimpleState, value: string): SimpleState {
-  const text = { ...state.text };
-  for (const row of state.rows.slice(0, gridSize(state.colours, state.sizes))) text[rowKey(row)] = { ...text[rowKey(row)], quantity: value };
-  return { ...state, text };
-}
-
-const sameValue = (left: string, right: string) => normalizeVariantText(left) === normalizeVariantText(right);
-
-/** SIZE-1 S4 "Hamısını seç": the list plus every value of one preset group it does not have yet (order kept). */
-export function withAllValues(list: readonly string[], group: readonly string[]): string[] {
-  const out = [...list];
-  for (const value of group) if (!out.some((item) => sameValue(item, value))) out.push(value);
-  return out;
-}
-
-/** The values of `list` that belong to one preset group (as stored in the list). */
-export function selectedInGroup(list: readonly string[], group: readonly string[]): string[] {
-  return list.filter((item) => group.some((value) => sameValue(item, value)));
-}
-
-/**
- * SIZE-1 S4 "Seçilənləri sil": the list without the group's selected values, except those `keep` returns true for
- * (a saved, switched-on value whose removal the seller did not confirm). Values outside the group always stay.
- */
-export function withoutGroupValues(list: readonly string[], group: readonly string[], keep: (value: string) => boolean = () => false): string[] {
-  return list.filter((item) => !group.some((value) => sameValue(item, value)) || keep(item));
-}
-
-/**
- * SIZE-1 S4: the hidden `variantsEnabled` value. In a size category the block opens by itself; if the seller then
- * chose nothing, the form sends exactly what it sent before (false: no variants), so saving an old product never
- * starts failing. A block the seller opened by hand sends `enabled` as before.
- */
 /**
  * VARIANTS-FIX-1 F1: does the product sell in options? Only switched-on variants count: a product whose variants were
- * all switched off (box unticked and saved) has no options, so the box opens unticked. Used by both editors.
+ * all switched off has no options. Used by both editors.
  */
 export function hasActiveVariants(variants: ReadonlyArray<{ isActive?: boolean | null }>): boolean {
   return variants.some((variant) => variant.isActive !== false);
 }
 
 /**
- * SIZE-1 S4 + VARIANTS-FIX-1: what the block does when "needs a size" changes (the category changed, or the create form
- * starts in a size category). "open" only when the seller has not touched the box in this form, it is closed and the
- * product has no switched-on saved variant; "close" only for a block that opened by itself and has no switched-on row.
- * Once the seller ticks or unticks the box by hand it is never changed for them again (owner, 2026-12-05: an unticked
- * box must STAY unticked). The edit form does not run this at start (the box follows the saved variants there).
+ * SIZE-1 S4 + VARIANTS-FIX-1: a NEW product, when "needs a size" changes (the category was chosen or changed). "open" only
+ * when the seller has not answered the question by hand; "close" only for a block that opened by itself and is empty.
+ * The edit form never runs this: there the answer follows the saved variants.
  */
 export function sizeAutoOpenChange(input: { requiresSize: boolean; enabled: boolean; autoOpened: boolean; hadActive: boolean; userChose: boolean; anyActiveRow: boolean }): "open" | "close" | null {
   if (input.userChose) return null;
@@ -209,19 +210,9 @@ export function sizeAutoOpenChange(input: { requiresSize: boolean; enabled: bool
   return null;
 }
 
-/**
- * SIZE-1 S4 + VARIANTS-FIX-1: `payloadRows` is the number of SWITCHED-ON rows (a block opened by itself in a size
- * category with nothing chosen, or with only the old switched-off rows, still sends "no variants").
- */
-export function submittedVariantsEnabled(input: { enabled: boolean; autoOpened: boolean; payloadRows: number }): boolean {
-  if (!input.enabled) return false;
-  return !(input.autoOpened && input.payloadRows === 0);
-}
-
-/** Simple -> advanced: today's editor starts from these rows (its `initial` shape), nothing lost. */
-export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text">): ExistingVariant[] {
-  // The old editor reads stock from inventory[0] (an empty typed field becomes 0 / 5 there, as its own defaults).
-  return payloadRows(state).map(({ quantity, lowStockThreshold, ...row }) => ({ ...row, inventory: [{ quantity: quantity ?? 0, lowStockThreshold: lowStockThreshold ?? 5 }] }));
+/** Simple -> advanced: the advanced editor starts from these rows (its `initial` shape), nothing lost; an empty stock stays empty. */
+export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text" | "same">): ExistingVariant[] {
+  return payloadRows(state).map(({ quantity, lowStockThreshold, ...row }) => ({ ...row, inventory: [{ ...(quantity === null ? {} : { quantity }), ...(lowStockThreshold === null ? {} : { lowStockThreshold }) }] }));
 }
 
 export { MAX_VARIANTS_PER_PRODUCT };

@@ -1,21 +1,23 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { hasActiveVariants } from "@/lib/variant-editor-state";
 // PRODUCT-ENTRY-P3: price text read with the form price rules ("12,50"; ambiguous "1,250" stays text -> E7 in the form).
 import { variantPriceValue } from "@/lib/product-entry-p3";
 import { suggestedVariantAttributes, suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
-import { VendorFormSection, vendorCheckbox, vendorHint, vendorInput, vendorLabel } from "@/components/vendor-form";
+import { VendorFormSection, vendorCheckbox, vendorFieldError, vendorHint, vendorInput, vendorLabel } from "@/components/vendor-form";
 import { buttonClass } from "@/components/ui/button";
+import { optionProblems } from "@/lib/variant-form-check";
+import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 
 type Axis = { id: string; name: string; values: string[]; customValue: string };
 type Row = { id?: string; name: string; sku: string; options: Record<string, string>; isActive: boolean; price: string; discountPrice: string; images: string[]; quantity: string; threshold: string };
 const input = vendorInput;
 const normalize = (value: string) => value.trim().normalize("NFKC").toLocaleLowerCase("az-AZ");
 const combination = (options: Record<string, string>) => JSON.stringify(Object.entries(options).map(([key, value]) => [normalize(key), normalize(value)]).sort(([a], [b]) => String(a).localeCompare(String(b), "az-AZ")));
-const blankRow = (options: Record<string, string>): Row => ({ name: Object.values(options).join(" / "), sku: "", options, isActive: true, price: "", discountPrice: "", images: [], quantity: "0", threshold: "5" });
+const blankRow = (options: Record<string, string>): Row => ({ name: Object.values(options).join(" / "), sku: "", options, isActive: true, price: "", discountPrice: "", images: [], quantity: "", threshold: "5" });
 
 function objectOptions(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -24,11 +26,14 @@ function objectOptions(value: unknown): Record<string, string> {
 
 /** `error`: an inline message from the form (for example "create the combinations first"), shown inside this block. */
 // ADMIN-PRODUCTS-3: assetsUrl (admin create form) routes the option-photo uploads to the admin store assets route.
-export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl }: { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string }) {
+// VARIANTS-UX-1 commit 5: the advanced form of the "Rəng, ölçü və stok" block. `ownFields`: the product's own stock, shown while
+// the box is unticked (there is no separate "Anbar" block any more). A new option's stock starts empty and must be typed (D4).
+type Props = { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; ownFields?: ReactNode; startOn?: boolean; showProblems?: boolean; mainPrice?: number | null; onChanged?: () => void; onUploading?: (change: 1 | -1) => void };
+export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, ownFields, startOn, showProblems = false, mainPrice = null, onChanged, onUploading }: Props) {
   const initialRows = useMemo<Row[]>(() => initial.map(variant => ({
     id: variant.id, name: variant.name, sku: variant.sku || "", options: objectOptions(variant.options), isActive: variant.isActive !== false,
     price: variant.price == null ? "" : String(variant.price), discountPrice: variant.discountPrice == null ? "" : String(variant.discountPrice), images: variant.images || [],
-    quantity: String(variant.inventory?.[0]?.quantity ?? 0), threshold: String(variant.inventory?.[0]?.lowStockThreshold ?? 5),
+    quantity: String(variant.inventory?.[0]?.quantity ?? (variant.id ? 0 : "")), threshold: String(variant.inventory?.[0]?.lowStockThreshold ?? 5),
   })), [initial]);
   const [rows, setRows] = useState<Row[]>(initialRows);
   const [axes, setAxes] = useState<Axis[]>(() => {
@@ -39,11 +44,22 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
   });
   // VARIANTS-FIX-1 F1: ticked only when a saved variant is switched on. When every saved variant is off (the box was
   // unticked and saved), a combination generated again reuses its old row (same id) and switches it on.
-  const [enabled, setEnabled] = useState(() => hasActiveVariants(initialRows));
+  const [enabled, setEnabled] = useState(() => startOn ?? hasActiveVariants(initialRows));
   const [dormantIds] = useState(() => new Set(hasActiveVariants(initialRows) ? [] : initialRows.flatMap(row => row.id ? [row.id] : [])));
   const [message, setMessage] = useState("");
   const suggestedAttributeNames = suggestedVariantAttributes(categoryName);
-  const payload = enabled ? rows.map(row => ({ ...(row.id ? { id: row.id } : {}), name: row.name.trim(), sku: row.sku.trim() || null, options: row.options, isActive: row.isActive, price: variantPriceValue(row.price), discountPrice: variantPriceValue(row.discountPrice), images: row.images, quantity: presentStockQuantity(row.quantity), lowStockThreshold: presentStockQuantity(row.threshold) })) : [];
+  // A switched-off option goes back exactly as it was saved; one that was never saved is not sent at all.
+  const sent = rows.filter(row => row.id || row.isActive).map(row => row.isActive ? row : { ...(initialRows.find(saved => saved.id === row.id) ?? row), options: row.options, isActive: false });
+  const payload = enabled ? sent.map(row => ({ ...(row.id ? { id: row.id } : {}), name: row.name.trim(), sku: row.sku.trim() || null, options: row.options, isActive: row.isActive, price: variantPriceValue(row.price), discountPrice: variantPriceValue(row.discountPrice), images: row.images, quantity: presentStockQuantity(row.quantity), lowStockThreshold: presentStockQuantity(row.threshold) })) : [];
+  const payloadText = JSON.stringify(payload);
+  const reported = useRef(`${enabled}:${payloadText}`);
+  useEffect(() => {
+    const now = `${enabled}:${payloadText}`;
+    if (now === reported.current) return;
+    reported.current = now; onChanged?.();
+  }, [enabled, payloadText, onChanged]);
+  const problems = showProblems && enabled ? optionProblems(payload, { mainPrice, needsSize: false }) : null;
+  const wrong = (row: Row, field: "quantity" | "price" | "discountPrice" | "sku" | "lowStockThreshold") => Boolean(problems && row.isActive && problems.fields[rows.filter(item => item.id || item.isActive).indexOf(row)]?.has(field)) || undefined;
   const patch = (index: number, values: Partial<Row>) => setRows(current => current.map((row, i) => i === index ? { ...row, ...values } : row));
 
   function updateAxis(index: number, values: Partial<Axis>) {
@@ -96,8 +112,8 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     setRows(next); setMessage(`${matrix.length} kombinasiya yaradıldı. Əvvəlki saxlanmış variantlar qorunub; lazım deyilsə, onları ayrıca deaktiv edin.`);
   }
 
-  return <VendorFormSection title="Məhsul seçimləri" description="Rəng, ölçü, yaddaş və başqa seçimlərdən uyğun kombinasiyalar yaradın. Əsas qiymətdən istifadə edə və ya hər seçim üçün ayrıca qiymət göstərə bilərsiniz." bodyClassName="gap-4">
-    <input type="hidden" name={name} value={JSON.stringify(payload)}/>
+  return <VendorFormSection title={VARIANTS_UX_TEXT.title} description="Rəng, ölçü, yaddaş və başqa seçimlərdən uyğun kombinasiyalar yaradın. Əsas qiymətdən istifadə edə və ya hər seçim üçün ayrıca qiymət göstərə bilərsiniz." bodyClassName="gap-4">
+    <input type="hidden" name={name} value={payloadText}/>
     <input type="hidden" name={`${name}Enabled`} value={String(enabled)}/>
     <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-sm font-medium text-fg transition-colors ${enabled ? "border-primary bg-primary-subtle" : "border-line-strong bg-white hover:border-primary"}`}><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} className={vendorCheckbox}/> Məhsulun ölçü, rəng və ya başqa seçimləri var</label>
     {enabled ? <>
@@ -125,10 +141,11 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     {!rows.length && <p className="rounded-control border border-dashed border-line-strong p-4 text-sm text-fg-muted">Məhsul seçimləri yaradılmayıb.</p>}
     {rows.map((row, index) => <article key={row.id || combination(row.options)} className="grid min-w-0 gap-4 rounded-control border border-line bg-surface-page p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="min-w-0 break-words font-semibold text-fg">{Object.entries(row.options).map(([key, value]) => `${key}: ${value}`).join(" / ") || row.name}</h3><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-fg"><input type="checkbox" checked={row.isActive} onChange={event => patch(index, { isActive: event.target.checked })} className={vendorCheckbox}/> Satışda aktiv</label></div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><label className={vendorLabel}>Seçim adı<input className={input} value={row.name} onChange={event => patch(index, { name: event.target.value })}/></label><label className={vendorLabel}>Məhsul kodu (istəyə bağlı)<input className={input} value={row.sku} onChange={event => patch(index, { sku: event.target.value })}/><span className={vendorHint}>Hər seçim üçün ayrıca kod yaza bilərsiniz.</span></label><label className={vendorLabel}>Seçimin qiyməti (boş saxlayın: əsas qiymət istifadə olunur)<input className={input} type="text" inputMode="decimal" autoComplete="off" value={row.price} onChange={event => patch(index, { price: event.target.value })}/></label><label className={vendorLabel}>Endirimli qiymət<input className={input} type="text" inputMode="decimal" autoComplete="off" value={row.discountPrice} onChange={event => patch(index, { discountPrice: event.target.value })}/></label><label className={vendorLabel}>Stok<input className={input} type="number" min="0" value={row.quantity} onChange={event => patch(index, { quantity: event.target.value })}/></label><label className={vendorLabel}>Az stok həddi<input className={input} type="number" min="0" value={row.threshold} onChange={event => patch(index, { threshold: event.target.value })}/></label></div>
-      <VendorImageUploader storeId={storeId} name={null} label="Bu seçimin şəkilləri" initialUrls={row.images} onChange={images => patch(index, { images })} endpointUrl={assetsUrl}/>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><label className={vendorLabel}>Seçim adı<input className={input} value={row.name} onChange={event => patch(index, { name: event.target.value })}/></label><label className={vendorLabel}>Məhsul kodu (istəyə bağlı)<input className={input} aria-invalid={wrong(row, "sku")} value={row.sku} onChange={event => patch(index, { sku: event.target.value })}/><span className={vendorHint}>Hər seçim üçün ayrıca kod yaza bilərsiniz.</span></label><label className={vendorLabel}>Seçimin qiyməti (boş saxlayın: əsas qiymət istifadə olunur)<input className={input} type="text" inputMode="decimal" autoComplete="off" aria-invalid={wrong(row, "price")} value={row.price} onChange={event => patch(index, { price: event.target.value })}/></label><label className={vendorLabel}>Endirimli qiymət<input className={input} type="text" inputMode="decimal" autoComplete="off" aria-invalid={wrong(row, "discountPrice")} value={row.discountPrice} onChange={event => patch(index, { discountPrice: event.target.value })}/></label><label className={vendorLabel}>Stok<input className={input} type="number" min="0" aria-invalid={wrong(row, "quantity")} value={row.quantity} onChange={event => patch(index, { quantity: event.target.value })}/></label><label className={vendorLabel}>Az stok həddi<input className={input} type="number" min="0" aria-invalid={wrong(row, "lowStockThreshold")} value={row.threshold} onChange={event => patch(index, { threshold: event.target.value })}/></label></div>
+      <VendorImageUploader storeId={storeId} name={null} label="Bu seçimin şəkilləri" initialUrls={row.images} onChange={images => patch(index, { images })} endpointUrl={assetsUrl} onUploading={onUploading}/>
     </article>)}
-    </> : <p className="text-sm text-fg-muted">Seçimləri söndürdükdə əvvəlkilər deaktiv ediləcək. Seçim yoxdursa, əsas məhsulun stoku istifadə olunur.</p>}
+    </> : <><p className="text-sm text-fg-muted">Seçimləri söndürdükdə əvvəlkilər deaktiv ediləcək. Seçim yoxdursa, əsas məhsulun stoku istifadə olunur.</p>{ownFields}</>}
+    {problems?.text === VARIANTS_UX_TEXT.stockNeeded && <p data-problem="" role="alert" className={vendorFieldError}>{VARIANTS_UX_TEXT.stockNeeded}</p>}
     {error}
   </VendorFormSection>;
 }

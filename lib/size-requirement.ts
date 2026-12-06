@@ -15,8 +15,8 @@ export const SIZE_1_TEXT = {
   categoryRequiresSize: "Ölçü tələb olunur",
   /** Z2: hint under Z1. */
   categoryRequiresSizeHint: "Bu kateqoriyada məhsul yalnız hər variantın ölçüsü göstərildikdə yayımlanır. Alt kateqoriyalara da aiddir.",
-  /** Z3: publish blocker + checklist, the product has no (active) variants. */
-  noVariants: "Bu kateqoriyada ölçü göstərilməlidir. “Məhsul seçimləri” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).",
+  /** Z3: publish blocker + checklist, the product has no (active) variants. VARIANTS-UX-1: the block's new name V1 (owner, 2026-12-07). */
+  noVariants: "Bu kateqoriyada ölçü göstərilməlidir. “Rəng, ölçü və stok” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).",
   /** Z4: publish blocker + checklist, one variant without a size. */
   variantWithoutSize: (variant: string) => `${variant} variantının ölçüsü göstərilməyib.`,
   /** Z5: form hint at the variant block in a size category. */
@@ -24,12 +24,7 @@ export const SIZE_1_TEXT = {
   /** Z6: badge on a live product in a size category without a size. */
   badge: "Ölçü göstərilməyib",
   /** Z7: import preview warning (the row is still imported as a draft). */
-  importWarning: "Ölçü göstərilməyib. Məhsul qaralama kimi əlavə olunacaq; yayımlamaq üçün ölçüləri məhsulun səhifəsində əlavə edin.",
-  /** Variant editor: select every value of one preset group. */
-  selectAll: "Hamısını seç",
-  /** Variant editor: remove the selected values of one preset group. */
-  clearSelected: "Seçilənləri sil",
-} as const;
+  importWarning: "Ölçü göstərilməyib. Məhsul qaralama kimi əlavə olunacaq; yayımlamaq üçün ölçüləri məhsulun səhifəsində əlavə edin.",} as const;
 
 /** The category facts the rule reads: its own tick and its parent's tick (null parent = top level). */
 export type SizeCategory = { requiresSize: boolean; parent?: { requiresSize: boolean } | null };

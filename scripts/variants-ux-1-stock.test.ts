@@ -59,7 +59,7 @@ test("V21 is exactly the approved text; both routes answer 409 with it; the form
   assert.ok(editor.includes('setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : fieldForServerError(text));'));
   // One body for both: the changed stocks are worked out before the admin / seller payload is built, after the form checks.
   const at = (text: string) => { const index = editor.indexOf(text); assert.ok(index > 0, text); return index; };
-  assert.ok(at("Hər variantın stoku və az stok həddi tam ədəd olmalıdır.") < at("variants = variantsWithChangedStock(variants, data?.product?.variants ?? []);"));
+  assert.ok(at("const problem = variantsEnabled ? optionProblems(") < at("variants = variantsWithChangedStock(variants, data?.product?.variants ?? []);"));
   assert.ok(at("variants = variantsWithChangedStock(") < at("const payload = admin"));
 });
 

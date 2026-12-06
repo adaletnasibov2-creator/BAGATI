@@ -53,11 +53,6 @@ export function variantPriceValue(raw: string | undefined | null): number | null
   return value === null ? null : Number.isNaN(value) ? String(raw) : value;
 }
 
-/** A variant row from the hidden JSON whose price or discount text is not a readable price. */
-export function hasBadVariantPrice(variants: ReadonlyArray<{ price?: unknown; discountPrice?: unknown }>): boolean {
-  return variants.some((variant) => typeof variant.price === "string" || typeof variant.discountPrice === "string");
-}
-
 /**
  * The uploader's line after a batch (G4c): with at least one photo uploaded, one G4c sentence per failed file; with
  * none uploaded, the earlier "file: reason" lines. Null when nothing failed. A trailing full stop of the server reason

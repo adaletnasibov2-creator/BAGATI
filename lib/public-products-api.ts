@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { publicProductCatalogCandidateWhere, type PublicProductCatalogFilters } from "@/lib/public-product-catalog";
+import type { InStockFieldSource } from "@/lib/product-in-stock-where";
 import { publicProductVisibilityWhere } from "@/lib/store-visibility";
 
 /**
@@ -18,22 +19,27 @@ export function publicProductsApiPageTooDeep(page: number, limit: number): boole
   return (page - 1) * limit + limit > PUBLIC_PRODUCTS_API_MAX_RESULTS;
 }
 
-/** Product filters of the count: the catalog filters (city, category, name search) plus the full public visibility. */
-export function publicProductsApiCountWhere(filters: PublicProductCatalogFilters, now: Date): Prisma.ProductWhereInput {
-  return { AND: [publicProductCatalogCandidateWhere(filters, now), publicProductVisibilityWhere(undefined, now)] };
+/**
+ * Product filters of the count: the catalog filters (city, category, name search, size) plus the full public visibility.
+ * `inStockFields` (the Prisma client) is needed for the size filter only.
+ */
+export function publicProductsApiCountWhere(filters: PublicProductCatalogFilters, now: Date, inStockFields?: InStockFieldSource): Prisma.ProductWhereInput {
+  return { AND: [publicProductCatalogCandidateWhere(filters, now, inStockFields), publicProductVisibilityWhere(undefined, now)] };
 }
 
-type CountClient = Pick<PrismaClient, "$transaction" | "$executeRawUnsafe" | "product">;
+type CountClient = Pick<PrismaClient, "$transaction" | "$executeRawUnsafe" | "product"> & Partial<InStockFieldSource>;
 
 /**
  * One short batch transaction: `SET LOCAL statement_timeout` then the COUNT, so the connection is held at most
  * PUBLIC_PRODUCTS_API_COUNT_TIMEOUT_MS. A failure is logged (code only, never the query) and returns null.
  */
 export async function countPublicProductsForApi(client: CountClient, filters: PublicProductCatalogFilters, now: Date): Promise<number | null> {
+  // SIZE-2 S8-2: the chosen sizes are not offered: nothing to count.
+  if (filters.sizes && !filters.sizes.length) return 0;
   try {
     const [, total] = await client.$transaction([
       client.$executeRawUnsafe(`SET LOCAL statement_timeout = ${Math.trunc(PUBLIC_PRODUCTS_API_COUNT_TIMEOUT_MS)}`),
-      client.product.count({ where: publicProductsApiCountWhere(filters, now) }),
+      client.product.count({ where: publicProductsApiCountWhere(filters, now, client.inventory ? { inventory: client.inventory } : undefined) }),
     ]);
     return total;
   } catch (error) {

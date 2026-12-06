@@ -22,6 +22,8 @@ import { getActiveCities, publicCityKey } from "@/lib/active-cities";
 
 export const categoryRowSelect = {
   id: true, name: true, slug: true, parentId: true, isActive: true, sortOrder: true, iconKey: true, imageUrl: true,
+  // SIZE-2 S8-2: which category pages have the size filter (never sent to the browser: toPublicTree picks its fields).
+  requiresSize: true,
 } satisfies Prisma.CategorySelect;
 
 export type PublicCategory = {

@@ -18,6 +18,8 @@ export type CategoryRow = {
   sortOrder: number;
   iconKey: string | null;
   imageUrl: string | null;
+  /** SIZE-2 S8-2: the admin's size tick (lib/size-requirement.ts); read by the public category rows only. */
+  requiresSize?: boolean;
 };
 
 export type CategoryTreeNode<T extends CategoryRow = CategoryRow> = T & { children: T[] };

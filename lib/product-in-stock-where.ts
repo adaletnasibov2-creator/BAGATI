@@ -10,6 +10,14 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 
 export type InStockFieldSource = Pick<PrismaClient, "inventory">;
 
+/**
+ * SIZE-2 S8-2: "a buyer can add it in one of these sizes now": one and the same variant is active, has the size and has
+ * stock. "sizeKey" is kept by the database (lib/variant-option-keys.ts).
+ */
+export function productSizeInStockWhere(db: InStockFieldSource, sizes: readonly string[]): Prisma.ProductWhereInput {
+  return { variants: { some: { isActive: true, sizeKey: { in: [...sizes] }, inventory: { some: { quantity: { gt: db.inventory.fields.reserved } } } } } };
+}
+
 export function productInStockWhere(db: InStockFieldSource): Prisma.ProductWhereInput {
   return {
     OR: [

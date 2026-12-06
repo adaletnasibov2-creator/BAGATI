@@ -126,6 +126,7 @@ const APPROVED: Record<string, string> = {
   "lib/active-cities.ts#globalThis": "30 s cache",
   "lib/home-page-data.ts#globalThis": "30 s cache",
   "lib/public-category-tree.ts#globalThis": "30 s cache",
+  "lib/catalog-size-facets.ts#globalThis": "60 s cache of the sizes a category offers (SIZE-2 S8-2)",
   "lib/sitemap.ts#globalThis": "1 h cache",
   "lib/prisma.ts#globalThis": "one pool per process (connection_limit each)",
   "lib/email-worker-runtime.ts#globalThis": "worker loop; one sender across processes via advisory lock (d)",

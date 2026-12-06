@@ -38,7 +38,7 @@ test("chips: 44 px touch size, wrapping, filled when checked, visible keyboard f
   assert.equal(render([]), "");
 });
 
-test("page: inside the one GET form and the native panel, only when the category has the filter; no JavaScript needed, no colour filter", () => {
+test("page: inside the one GET form and the native panel, only when the category has the filter; the chips need no script of their own, no colour filter", () => {
   const page = read("app/(customer)/products/(list)/page.tsx");
   const form = page.slice(page.indexOf('<form action="/products"'), page.indexOf("</form>"));
   const panel = form.slice(form.indexOf('data-catalog-filter-panel=""'), form.indexOf("</details>"));

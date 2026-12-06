@@ -104,7 +104,8 @@ test("D10: category + size is 'size' (noindex); a search stays 'search'; without
 test("database condition: one variant that is active, has a chosen size and has stock; added to every caller's filter", () => {
   const where = publicProductCatalogCandidateWhere({ categorySlug: "geyim", inStock: true, sizes: ["m", "xl"] }, NOW, FIELDS);
   assert.deepEqual((where.AND as unknown[]).at(-1), { variants: { some: { isActive: true, sizeKey: { in: ["m", "xl"] }, inventory: { some: { quantity: { gt: "RESERVED" } } } } } });
-  assert.equal((where.AND as unknown[]).length, 2);
+  assert.equal((where.AND as unknown[]).length, 1, "a chosen size already means in stock: the general stock condition is left out (1.8 s -> 60 ms at 100k products)");
+  assert.deepEqual(where, publicProductCatalogCandidateWhere({ categorySlug: "geyim", sizes: ["m", "xl"] }, NOW, FIELDS));
   const { AND, ...base } = where;
   assert.deepEqual(base, publicProductCatalogCandidateWhere({ categorySlug: "geyim" }, NOW), "the rest of the filter is untouched");
   assert.ok(AND);

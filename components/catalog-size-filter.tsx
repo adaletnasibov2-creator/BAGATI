@@ -3,8 +3,12 @@ import { sizeKeyLabel } from "@/lib/catalog-sizes";
 
 /**
  * SIZE-2 S8-3: the sizes in the "Filtrlər" panel of /products, as chips. Native checkboxes named `size` inside the page's
- * GET form, so they work without JavaScript and with the keyboard (Tab, Space). The checkbox itself is visually hidden; the
- * chip next to it shows "checked" (filled) and the focus ring. Chips are at least 44 x 44 px and wrap.
+ * GET form, so the chips need no script of their own and work with the keyboard (Tab, Space). The checkbox itself is visually
+ * hidden; the chip next to it shows "checked" (filled) and the focus ring. Chips are at least 44 x 44 px and wrap.
+ *
+ * The /products page around them does need JavaScript today: with its loading.tsx the server streams the page in hidden
+ * pieces that a script puts together (owner decision 2026-12-06: keep the loading screen). This is not special to the sizes:
+ * the price and stock fields of the same form are affected too.
  */
 export function CatalogSizeFilter({ offered, chosen }: { offered: readonly string[]; chosen: readonly string[] }) {
   if (!offered.length) return null;

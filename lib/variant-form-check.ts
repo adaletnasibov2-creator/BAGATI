@@ -65,6 +65,16 @@ export function optionProblems(rows: readonly OptionRow[], input: { mainPrice: n
   return { text, sizeNeeded, fields };
 }
 
+/**
+ * VARIANTS-UX-1 commit 6: where a message of the server belongs. A message about options (or the plan's option limit) goes
+ * to the block. "The product's or an option's code is taken" goes to the block only when an option has a code.
+ */
+export function optionErrorField(text: string, rows: readonly OptionRow[], enabled: boolean): "variants" | "sku" | null {
+  if (!enabled || !/se.im|variant/i.test(text)) return null;
+  return isCodeMessage(text) && !rows.some((row) => row.isActive !== false && normalizeSku(row.sku)) ? "sku" : "variants";
+}
+export const isCodeMessage = (text: string) => /\bkod|\bSKU/.test(text);
+
 /** V19 and V20 stand next to their step inside the block, so the form does not repeat them under it. */
 export const shownInBlock = (text: string) => text === VARIANTS_UX_TEXT.sizeNeeded || text === VARIANTS_UX_TEXT.stockNeeded;
 

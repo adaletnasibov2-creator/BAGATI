@@ -56,7 +56,7 @@ test("V21 is exactly the approved text; both routes answer 409 with it; the form
   assert.ok(read("app/api/vendor/[storeId]/products/[productId]/route.ts").includes('if (error.code === "STOCK_CHANGED") return NextResponse.json({ error: VARIANTS_UX_TEXT.stockChanged }, { status: 409 });'));
   assert.ok(read("lib/admin-product-update.ts").includes("STOCK_CHANGED: [409, VARIANTS_UX_TEXT.stockChanged],"));
   const editor = read("components/vendor-product-editor.tsx");
-  assert.ok(editor.includes('setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : fieldForServerError(text));'));
+  assert.ok(editor.includes('setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : optionErrorField(text, variants, variantsEnabled) ?? fieldForServerError(text));'));
   // One body for both: the changed stocks are worked out before the admin / seller payload is built, after the form checks.
   const at = (text: string) => { const index = editor.indexOf(text); assert.ok(index > 0, text); return index; };
   assert.ok(at("const problem = variantsEnabled ? optionProblems(") < at("variants = variantsWithChangedStock(variants, data?.product?.variants ?? []);"));

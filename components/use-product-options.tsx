@@ -28,6 +28,20 @@ export function useProductOptions() {
   return { ...view, readView, showProblems, setShowProblems, uploading: uploads > 0, onUploading, plan, setPlan };
 }
 
+/**
+ * VARIANTS-UX-1 commit 6: after a refused save the page moves to the first wrong field (or to the message when no field is
+ * wrong), so the person never has to search for it. Nothing happens when nothing is wrong.
+ */
+export function focusFirstProblem(form: HTMLFormElement | null) {
+  window.setTimeout(() => {
+    const target = form?.querySelector<HTMLElement>('[aria-invalid="true"], [data-problem]');
+    if (!target) return;
+    if (!target.matches("input, select, textarea, button")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center" });
+  }, 0);
+}
+
 /** V17 / V18 in the save bar. The screen reader gets a copy that waits until the typing stops. */
 export function OptionSummaryLine({ summary }: { summary: OptionSummary | null }) {
   const text = summary ? summaryText(summary) : "";

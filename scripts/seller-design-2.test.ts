@@ -68,8 +68,9 @@ test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and
   assert.match(read("components/vendor-variant-matrix-editor.tsx"), /<VendorFormSection title=\{T\.title\}/);
   assert.match(read("components/vendor-variant-editor.tsx"), /<VendorFormSection title=\{VARIANTS_UX_TEXT\.title\}/);
   const bar = form.slice(form.indexOf("<VendorStickyActions"), form.indexOf("</VendorStickyActions>"));
-  assert.match(bar, /<button type="submit" name="intent" value="draft" disabled=\{busy\} onClick=\{\(\) => setPublish\(false\)\}[^>]*>\{busy && !publish \? "Saxlanılır…" : "Qaralama saxla"\}<\/button>/);
-  assert.match(bar, /<button type="submit" name="intent" value="publish" disabled=\{busy \|\| !canSell \|\| !categories\.length\} onClick=\{\(\) => setPublish\(true\)\}[^>]*>\{busy && publish \? "Yayımlanır…" : "Yayımla"\}<\/button>/);
+  // VARIANTS-UX-1: the buttons wait for a running photo upload (V29).
+  assert.match(bar, /<button type="submit" name="intent" value="draft" disabled=\{busy \|\| options\.uploading\} onClick=\{\(\) => setPublish\(false\)\}[^>]*>\{busy && !publish \? "Saxlanılır…" : "Qaralama saxla"\}<\/button>/);
+  assert.match(bar, /<button type="submit" name="intent" value="publish" disabled=\{busy \|\| options\.uploading \|\| !canSell \|\| !categories\.length\} onClick=\{\(\) => setPublish\(true\)\}[^>]*>\{busy && publish \? "Yayımlanır…" : "Yayımla"\}<\/button>/);
   // Submit logic unchanged: draft vs publish, payload status, the same request.
   assert.match(form, /const shouldPublish = submitter\?\.value === "publish";/);
   // ADMIN-PRODUCTS-3: admin mode (prop `admin`) is always a draft on the admin route; sellers (no prop) as before.

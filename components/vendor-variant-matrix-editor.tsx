@@ -8,7 +8,8 @@
  * Logic: lib/variant-editor-state.ts, lib/variant-size-sets.ts, lib/variant-form-check.ts. Texts: lib/variants-ux-text.ts.
  * Other options (memory, material) and old-format products use components/vendor-variant-editor.tsx (advanced form).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import VendorVariantEditor from "@/components/vendor-variant-editor";
 import { ColourDot, OptionExtras, StockGroup, type ExtraGroup, type StockCell } from "@/components/vendor-variant-stock-grid";
@@ -52,9 +53,26 @@ type Props = {
   plan?: { used: number; limit: number } | null;
   onChanged?: () => void;
   onUploading?: (change: 1 | -1) => void;
+  /** The server said that a code is taken: the extra part is opened so the codes can be seen. */
+  codeTaken?: boolean;
+  /**
+   * The form calls this before it reads itself: a colour or size that was typed but not added yet is added now (and shown).
+   * false = it could not be added (its message is on the page), so the save stops.
+   */
+  flushRef?: RefObject<(() => boolean) | null>;
 };
 
-export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading }: Props) {
+/** Enter never saves the form from inside the block: it goes to the next stock field, and from the last one nowhere. */
+function onBlockKey(event: KeyboardEvent<HTMLElement>) {
+  const target = event.target as HTMLElement;
+  if (event.key !== "Enter" || event.defaultPrevented || target.tagName !== "INPUT" || (target as HTMLInputElement).type === "file") return;
+  event.preventDefault();
+  const fields = [...event.currentTarget.querySelectorAll<HTMLInputElement>("[data-stock-input]")];
+  const next = fields[fields.indexOf(target as HTMLInputElement) + 1];
+  if (fields.includes(target as HTMLInputElement) && next) { next.focus(); next.select(); }
+}
+
+export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading, codeTaken = false, flushRef }: Props) {
   // Parsed once: the create form passes a new array on every render.
   const [start] = useState(() => startEditor(initial ?? []));
   const [mode, setMode] = useState<"simple" | "advanced">(start.mode);
@@ -104,11 +122,28 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     {ownError && <div className="sm:col-span-2">{ownError}</div>}
   </div>;
 
-  if (mode === "advanced") return <>
+  // Always the newest values: the form calls it from its submit handler.
+  const flush = useRef<() => boolean>(() => true);
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = () => flush.current();
+    return () => { flushRef.current = null; };
+  }, [flushRef]);
+  const pending = mode === "simple" && enabled && other?.text.trim() ? other : null;
+  useEffect(() => {
+    flush.current = () => {
+      if (!pending) return true;
+      let added = true;
+      flushSync(() => { added = addOther(true); });
+      return added;
+    };
+  });
+
+  if (mode === "advanced") return <div className="grid gap-5" onKeyDown={onBlockKey}>
     {start.mode === "advanced" && <p className={vendorNotice}>Bu məhsulun seçimləri köhnə qaydada saxlanıb. Onları aşağıda əvvəlki kimi dəyişə bilərsiniz.</p>}
     {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
     <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading}/>
-  </>;
+  </div>;
 
   /** Applies a change; asks first when it hides saved options. `value`: the colour or size the question names. */
   function apply(change: Partial<Pick<SimpleState, "colours" | "sizes">>, axis: "size" | "colour", value: string, asked = false): boolean {
@@ -160,8 +195,13 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     if (state.sizes.includes(label)) apply({ sizes: state.sizes.filter((size) => size !== label) }, "size", label);
     else if (!state.sizes.some((size) => sameSize(size, label))) addTypedSize(label);
   }
-  function addOther() {
-    if (other && (other.axis === "size" ? addTypedSize(other.text) : addTypedColour(other.text))) setOther(null);
+  /** `saving`: a value that is already chosen needs no message then, it is simply there. */
+  function addOther(saving = false): boolean {
+    if (!other) return true;
+    const held = saving && (other.axis === "size" ? addSize(state.sizes, other.text) : addColour(state.colours, other.text)).status === "duplicate";
+    const added = held || (other.axis === "size" ? addTypedSize(other.text) : addTypedColour(other.text));
+    if (added) setOther(null);
+    return added;
   }
 
   const kidsShoes = Boolean(categorySizeType(categoryName)?.kidsShoes);
@@ -181,7 +221,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const savedInGrid = activeGrid.some((row) => row.id);
 
   const extrasWrong = [...wrongFields.values()].some((fields) => fields.has("price") || fields.has("discountPrice") || fields.has("sku") || fields.has("lowStockThreshold"));
-  const extrasOpen = extras || extrasWrong;
+  const extrasOpen = extras || extrasWrong || codeTaken;
   const extraRow = (row: (typeof grid)[number], label: string) => { const key = rowKey(row), text = state.text[key] ?? {}; return { key, name: label, price: text.price ?? (row.price === null ? "" : String(row.price)), discountPrice: text.discountPrice ?? (row.discountPrice === null ? "" : String(row.discountPrice)), sku: text.sku ?? (row.sku ?? ""), threshold: text.threshold ?? String(row.lowStockThreshold), wrong: wrongOf(key) }; };
   const common = (values: string[]) => (values.every((value) => value === values[0]) ? values[0] ?? "" : "");
   const extraGroups: ExtraGroup[] = !extrasOpen ? [] : both
@@ -193,14 +233,14 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const samePrice = !extrasOpen && mainPrice !== null && activeGrid.length > 0 && payload.every((row) => !row.isActive || (row.price === null && row.discountPrice === null));
   const planLeft = plan ? Math.max(0, plan.limit - plan.used - (payload.filter((row) => row.isActive).length - savedCount)) : null;
 
-  const noteLine = (axis: "size" | "colour") => note?.axis === axis && <p role={note.wrong ? "alert" : "status"} className={note.wrong ? vendorFieldError : vendorNotice}>{note.text}</p>;
+  const noteLine = (axis: "size" | "colour") => note?.axis === axis && <p data-problem={note.wrong ? "" : undefined} role={note.wrong ? "alert" : "status"} className={note.wrong ? vendorFieldError : vendorNotice}>{note.text}</p>;
   const otherField = (axis: "size" | "colour", placeholder: string) => other?.axis === axis && <div className="flex flex-wrap gap-2">
     <input autoFocus data-other-value="" className={`${vendorInput} !w-auto min-w-0 flex-[1_1_10rem]`} value={other.text} placeholder={placeholder} aria-label={placeholder} maxLength={40} onChange={(event) => setOther({ axis, text: event.target.value })} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addOther(); } }}/>
-    <button type="button" onClick={addOther} className={chip(false)}>{T.add}</button>
+    <button type="button" onClick={() => addOther()} className={chip(false)}>{T.add}</button>
   </div>;
   const openOther = (axis: "size" | "colour") => setOther((current) => (current?.axis === axis ? null : { axis, text: "" }));
 
-  return <VendorFormSection title={T.title} bodyClassName="gap-6">
+  return <div className="min-w-0" onKeyDown={onBlockKey}><VendorFormSection title={T.title} bodyClassName="gap-6">
     <input type="hidden" name={name} value={payloadText}/>
     <input type="hidden" name={`${name}Enabled`} value={String(enabled)}/>
     {(!isNew || !requiresSize || userChose) && <div role="group" aria-labelledby="options-question" className="grid gap-3">
@@ -251,5 +291,5 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
       <button type="button" onClick={() => { setAdvancedInitial(toAdvancedInitial(state)); setMode("advanced"); }} className={link}>{T.toAdvanced}</button>
     </>}
     {error}
-  </VendorFormSection>;
+  </VendorFormSection></div>;
 }

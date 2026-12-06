@@ -153,7 +153,7 @@ test("assets routes: a picture over 40 MP says G4d; a storage failure says G4e (
 test("G5: 'Yadda saxla və yenisini əlavə et' saves a draft (seller and admin) and opens a fresh form", () => {
   const form = read("components/vendor-product-create-form.tsx");
   const bar = form.slice(form.indexOf("<VendorStickyActions"), form.indexOf("</VendorStickyActions>"));
-  assert.match(bar, /<button type="submit" name="intent" value="draft-new" disabled=\{busy\} onClick=\{\(\) => setPublish\(false\)\} className=\{buttonClass\(\{ variant: "secondary", size: "sm" \}\)\}>\{P3\.saveAndNew\}<\/button>/);
+  assert.match(bar, /<button type="submit" name="intent" value="draft-new" disabled=\{busy \|\| options\.uploading\} onClick=\{\(\) => setPublish\(false\)\} className=\{buttonClass\(\{ variant: "secondary", size: "sm" \}\)\}>\{P3\.saveAndNew\}<\/button>/);
   assert.doesNotMatch(bar.slice(bar.indexOf('value="draft-new"') - 20, bar.indexOf('value="draft-new"')), /!admin/, "shown for the admin too");
   assert.match(form, /const saveAndNew = submitter\?\.value === "draft-new";/);
   assert.match(form, /status: shouldPublish && !admin \? "ACTIVE" : "DRAFT",/, "G5 never publishes");

@@ -23,8 +23,8 @@ import { fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_
 import { ProductRowActions } from "@/components/product-actions";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 // VARIANTS-UX-1: the one block for colours, sizes and stock, its checks and the summary in the save bar.
-import { OptionSummaryLine, useProductOptions } from "@/components/use-product-options";
-import { optionProblems, shownInBlock } from "@/lib/variant-form-check";
+import { focusFirstProblem, OptionSummaryLine, useProductOptions } from "@/components/use-product-options";
+import { allOptionsZero, isCodeMessage, optionErrorField, optionProblems, shownInBlock } from "@/lib/variant-form-check";
 import { parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
 import { categoryIdRequiresSize, liveProductMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
@@ -82,10 +82,18 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   }, [data, reserved, readView]);
   useEffect(() => { recompute(); }, [recompute]);
   const onEdit = () => { setDirty(true); setServerBlockers([]); recompute(); };
-  const onOptionsChanged = useCallback(() => { setDirty(true); setServerBlockers([]); recompute(); }, [recompute]);
+  // A message about the options is old news as soon as the options change (the red fields correct themselves).
+  const optionsErrorShown = useRef(false);
+  useEffect(() => { optionsErrorShown.current = errorField === "variants"; }, [errorField]);
+  const onOptionsChanged = useCallback(() => { setDirty(true); setServerBlockers([]); if (optionsErrorShown.current) { setError(""); setErrorField(null); } recompute(); }, [recompute]);
+  const flushOptions = useRef<(() => boolean) | null>(null);
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => { void save(event).finally(() => focusFirstProblem(formRef.current)); };
 
   async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
+    event.preventDefault();
+    // VARIANTS-UX-1: a photo is still uploading (the button is off too); a colour or size typed but not added yet is added first.
+    if (options.uploading || flushOptions.current?.() === false) return;
+    setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
     let variants:any[]=[];try{variants=JSON.parse(String(form.variants||"[]"))}catch{setError("Variant məlumatlarının formatı yanlışdır.");setErrorField("variants");setBusy(false);return}const variantsEnabled=String(form.variantsEnabled)==="true";
     // PRODUCT-ENTRY-P3: prices are text ("12,50" or "12.50"); an unreadable or ambiguous one ("1,250") gets E7.
@@ -103,6 +111,8 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     // VARIANTS-FIX-1 F2 (T1): unticking a product that sells in options switches them all off; asked once the form is
     // otherwise valid (so the seller is not asked and then told to type the stock), right before the request.
     if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
+    // D6: the seller publishes it here (status "Aktiv") and every option has 0: asked first (V22).
+    if (!admin && form.status === "ACTIVE" && data?.product?.status !== "ACTIVE" && variantsEnabled && allOptionsZero(variants) && !window.confirm(VARIANTS_UX_TEXT.allZeroConfirm)) { setBusy(false); return; }
     const images = String(form.images || "").split(/\n|,/).map(value => value.trim()).filter(Boolean);
     // VARIANTS-UX-1 commit 2: only a stock that was changed on this page is sent, with the number the page showed, so a
     // sale made meanwhile is never overwritten. SELLER-SAVE-1: an empty stock field is never sent.
@@ -121,7 +131,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
       // The seller route answers `blockers`; the admin route answers `reasons` (an active product that would break).
       const reasons = Array.isArray(result.blockers) ? result.blockers : Array.isArray(result.reasons) ? result.reasons : null;
       if (!response.ok && reasons) setServerBlockers(reasons.filter((item: unknown): item is string => typeof item === "string"));
-      if (!response.ok) { const text = result.error === "Məhsul yenilənə bilmədi" ? "Bu məhsulu yeniləmək mümkün olmadı. Məlumatları yoxlayın." : result.error || "Məhsul yenilənmədi"; setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : fieldForServerError(text)); throw new Error(text); }
+      if (!response.ok) { const text = result.error === "Məhsul yenilənə bilmədi" ? "Bu məhsulu yeniləmək mümkün olmadı. Məlumatları yoxlayın." : result.error || "Məhsul yenilənmədi"; setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : optionErrorField(text, variants, variantsEnabled) ?? fieldForServerError(text)); throw new Error(text); }
       setDirty(false); options.setShowProblems(false); setMessage("Məhsul məlumatları yadda saxlanıldı.");
       if (admin) { setReloadKey((key) => key + 1); router.refresh(); }
       else setData((current:any)=>({...current,product:result.product}));
@@ -151,9 +161,9 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   return <div>{admin
     ? <div className="flex justify-end"><ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></div>
     : <VendorPageHeader back={<Link href={`/vendor/${storeId}/products`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:text-primary-hover">← Məhsullara qayıt</Link>} eyebrow="MƏHSUL İDARƏETMƏSİ" title="Məhsulu redaktə et" description={<>Məhsul kodu: {product.sku||"Sistem özü yaradacaq"}</>} action={<><Badge tone={productStatusTone(product.status)} size="md">Status: {productStatusLabels[product.status] ?? product.status}</Badge>{sizeMissing&&<Badge tone="gold" size="md" data-size-missing="">{SIZE_1_TEXT.badge}</Badge>}<ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></>}/>}
-    <form ref={formRef} key={String(product.updatedAt ?? product.id)} onSubmit={save} onInput={onEdit} onChange={onEdit} onClick={recompute} className={admin ? "mt-4 grid gap-5" : "mt-6 grid gap-5"}>
+    <form ref={formRef} key={String(product.updatedAt ?? product.id)} onSubmit={onSubmit} onInput={onEdit} onChange={onEdit} onClick={recompute} className={admin ? "mt-4 grid gap-5" : "mt-6 grid gap-5"}>
       {!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}
-      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl}/></VendorFormSection>
+      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
       <VendorFormSection eyebrow="Məhsul kartı" title="Ümumi məlumat" bodyClassName="sm:grid-cols-2">
         <label className={`${vendorLabel} sm:col-span-2`}>Məhsul adı<input name="name" required minLength={2} maxLength={160} defaultValue={product.name} aria-invalid={errorField==="name"||undefined} className={vendorInput}/>{inlineError("name")}</label>
         <label className={vendorLabel}><span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span><input name="sku" maxLength={80} defaultValue={product.sku||""} aria-invalid={errorField==="sku"||undefined} className={vendorInput}/><span className={vendorHint}>Stok və satış izləməsi üçün unikal məhsul kodudur. Variantlı məhsullarda hər variantın ayrıca kodu ola bilər.</span>{inlineError("sku")}</label>
@@ -167,13 +177,13 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
         <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={product.discountPrice?String(Number(product.discountPrice)):""} aria-invalid={errorField==="price"||undefined} className={vendorInput}/></label>
         {inlineError("price") && <div className="sm:col-span-2">{inlineError("price")}</div>}
       </VendorFormSection>
-      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} isNew={false} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged}/>
+      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} isNew={false} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
       {termsRequired&&!admin&&<SellerTermsCard compact onAccepted={()=>{setTermsRequired(false);setError("")}}/>}
       <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
-      <VendorStickyActions admin={Boolean(admin)} summary={options.summary && <OptionSummaryLine summary={options.summary}/>} status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{dirty&&!error&&!message&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
+      <VendorStickyActions admin={Boolean(admin)} summary={options.summary && <OptionSummaryLine summary={options.summary}/>} status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{options.uploading&&<p role="status" className="text-sm font-medium text-gold-700">{VARIANTS_UX_TEXT.uploading}</p>}{dirty&&!error&&!message&&!options.uploading&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
         {!admin&&product.status!=="ARCHIVED"&&<button type="button" disabled={busy} onClick={()=>void archive()} className={`${buttonClass({ variant: "ghost", size: "sm" })} text-danger hover:bg-danger-subtle`}>Məhsulu arxivlə</button>}
         {!admin&&<ProductRowActions actionsUrl={`/api/vendor/${storeId}/products/actions`} product={{ id: product.id, status: product.status, orderCount }} deletedHref={`/vendor/${storeId}/products`} labels={{ activate: PRODUCT_LIFECYCLE_TEXT.reactivate, remove: PRODUCT_LIFECYCLE_TEXT.removeProduct }} hideArchive showActivate={product.status === "ARCHIVED"} onOutcome={(outcome) => { setErrorField(null); if (outcome.ok) { setError(""); setMessage(outcome.text); } else { setMessage(""); setError([outcome.text, ...(outcome.reasons ?? [])].filter(Boolean).join(" ")); } }} onDone={() => { setDirty(false); setReloadKey((key) => key + 1); }}/>}
-        <button disabled={busy} className={buttonClass({ size: "sm" })}>{busy?"Yadda saxlanılır…":"Dəyişiklikləri yadda saxla"}</button>
+        <button disabled={busy||options.uploading} className={buttonClass({ size: "sm" })}>{busy?"Yadda saxlanılır…":"Dəyişiklikləri yadda saxla"}</button>
       </VendorStickyActions>
     </form>
   </div>;

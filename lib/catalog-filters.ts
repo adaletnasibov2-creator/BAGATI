@@ -5,8 +5,12 @@
  * URL parameters: minPrice, maxPrice (AZN, "12", "12.5" or "12,50"; at most 2 decimals; 0 to the price cap), stock=1.
  * Anything else is ignored (the filter is simply off); min > max are swapped. Values are normalised ("12,5" -> "12.50")
  * and only ever reach Prisma as parameters (lib/public-product-catalog.ts), never as SQL text.
+ *
+ * SIZE-2 S8-2: size=<key>, repeatable (lib/catalog-sizes.ts). `sizes` is present only when a size is chosen AND the category
+ * has the size filter; the page removes it otherwise (withCatalogSizes), so every other URL keeps exactly its old result.
  */
 import type { Metadata } from "next";
+import { parseCatalogSizes, sizeKeyLabel } from "@/lib/catalog-sizes";
 import { defaultCatalogSort, type ProductCatalogSort } from "@/lib/catalog-sort";
 
 /** Same cap as product prices (lib/admin-store-product-publishing.ts MAX_PRICE, lib/product-import.ts). */
@@ -36,7 +40,14 @@ export const CATALOG_FILTER_TEXTS = {
   chipList: "Seçilmiş filtrlər", // T20
 } as const;
 
-export type CatalogFilters = { minPrice: string | null; maxPrice: string | null; inStock: boolean };
+/** Owner-approved texts of the size filter (SIZE-2 F1, F3, F5). */
+export const CATALOG_SIZE_TEXTS = {
+  legend: "Ölçü", // F1
+  chip: (sizes: string) => `Ölçü: ${sizes}`, // F3
+  hint: "Yalnız stokda olan ölçülər göstərilir.", // F5
+} as const;
+
+export type CatalogFilters = { minPrice: string | null; maxPrice: string | null; inStock: boolean; /** Size keys; absent = no size filter. */ sizes?: string[] };
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -53,11 +64,17 @@ export function parseCatalogPrice(value: string | string[] | undefined): string 
   return amount.toFixed(2);
 }
 
-export function parseCatalogFilters(params: { minPrice?: string | string[]; maxPrice?: string | string[]; stock?: string | string[] }): CatalogFilters {
+/** The same filters with these sizes; an empty list leaves the size filter out. */
+export function withCatalogSizes(filters: CatalogFilters, sizes: readonly string[]): CatalogFilters {
+  const { minPrice, maxPrice, inStock } = filters;
+  return { minPrice, maxPrice, inStock, ...(sizes.length ? { sizes: [...sizes] } : {}) };
+}
+
+export function parseCatalogFilters(params: { minPrice?: string | string[]; maxPrice?: string | string[]; stock?: string | string[]; size?: string | string[] }): CatalogFilters {
   let minPrice = parseCatalogPrice(params.minPrice);
   let maxPrice = parseCatalogPrice(params.maxPrice);
   if (minPrice !== null && maxPrice !== null && Number(minPrice) > Number(maxPrice)) [minPrice, maxPrice] = [maxPrice, minPrice];
-  return { minPrice, maxPrice, inStock: first(params.stock) === "1" };
+  return withCatalogSizes({ minPrice, maxPrice, inStock: first(params.stock) === "1" }, parseCatalogSizes(params.size));
 }
 
 /** D5: whole amounts without ".00" ("10"), cents kept when present ("12.50"). */
@@ -90,6 +107,7 @@ export function catalogSearchParams(state: CatalogListState, cursor?: string | n
   if (state.filters.minPrice !== null) query.set("minPrice", state.filters.minPrice);
   if (state.filters.maxPrice !== null) query.set("maxPrice", state.filters.maxPrice);
   if (state.filters.inStock) query.set("stock", "1");
+  for (const size of state.filters.sizes ?? []) query.append("size", size);
   // SEARCH-QUALITY-1: with a search word the default is "relevance", so "newest" is then written out.
   if (state.sort !== defaultCatalogSort(Boolean(state.q))) query.set("sort", state.sort);
   if (cursor) query.set("cursor", cursor);
@@ -106,14 +124,14 @@ export function catalogHref(state: CatalogListState, cursor?: string | null): st
   return `/products${query.size ? `?${query.toString()}` : ""}`;
 }
 
-/** Filters in the "Filtrlər" panel that are on (price counts once). */
+/** Filters in the "Filtrlər" panel that are on (price counts once, sizes count once). */
 export function activePanelFilterCount(filters: CatalogFilters): number {
-  return (filters.minPrice !== null || filters.maxPrice !== null ? 1 : 0) + (filters.inStock ? 1 : 0);
+  return (filters.minPrice !== null || filters.maxPrice !== null ? 1 : 0) + (filters.inStock ? 1 : 0) + (filters.sizes?.length ? 1 : 0);
 }
 
-export type CatalogChip = { key: "price" | "stock"; label: string; removeLabel: string; href: string };
+export type CatalogChip = { key: "price" | "stock" | "size"; label: string; removeLabel: string; href: string };
 
-/** Removable chips: price (one chip for the range) and stock. Each link drops only its own filter and the cursor. */
+/** Removable chips: price (one chip for the range), stock and size (one chip for all sizes). Each link drops only its own filter and the cursor. */
 export function catalogFilterChips(state: CatalogListState): CatalogChip[] {
   const chips: CatalogChip[] = [];
   const { minPrice, maxPrice, inStock } = state.filters;
@@ -127,10 +145,14 @@ export function catalogFilterChips(state: CatalogListState): CatalogChip[] {
     const label = CATALOG_FILTER_TEXTS.stockChip;
     chips.push({ key: "stock", label, removeLabel: CATALOG_FILTER_TEXTS.removeChip(label), href: catalogHref({ ...state, filters: { ...state.filters, inStock: false } }) });
   }
+  if (state.filters.sizes?.length) {
+    const label = CATALOG_SIZE_TEXTS.chip(state.filters.sizes.map(sizeKeyLabel).join(", "));
+    chips.push({ key: "size", label, removeLabel: CATALOG_FILTER_TEXTS.removeChip(label), href: catalogHref({ ...state, filters: withCatalogSizes(state.filters, []) }) });
+  }
   return chips;
 }
 
-/** "Filtrləri təmizlə": drops price, stock and store; keeps search, city, category and sort. */
+/** "Filtrləri təmizlə": drops price, stock, size and store; keeps search, city, category and sort. */
 export function catalogClearFiltersHref(state: CatalogListState): string {
   return catalogHref({ ...state, store: null, filters: { minPrice: null, maxPrice: null, inStock: false } });
 }
@@ -139,14 +161,15 @@ export function catalogClearFiltersHref(state: CatalogListState): string {
  * D4 robots rule for /products (category pages keep their own canonical, lib/category-seo.ts):
  * - "search": a search (q) -> noindex, follow, no canonical;
  * - "filtered": no category and any of store, price, stock, a non-default sort or a page cursor -> noindex, follow;
+ * - "size" (SIZE-2 D10): a category with a chosen size -> noindex, follow; canonical stays the base category page;
  * - "category": a category without search -> the existing category metadata (canonical to the base category page);
  * - "plain": /products itself -> canonical /products.
  * `city` alone is NOT a filter here: the header city selector (components/city-selector.tsx) adds ?city=<default>
  * to every list URL in the browser, so counting it would turn plain /products into noindex after hydration.
  */
-export function catalogListIndexing(state: CatalogListState & { cursor?: string | null }): "search" | "filtered" | "category" | "plain" {
+export function catalogListIndexing(state: CatalogListState & { cursor?: string | null }): "search" | "filtered" | "size" | "category" | "plain" {
   if (state.q) return "search";
-  if (state.category) return "category";
+  if (state.category) return state.filters.sizes?.length ? "size" : "category";
   const filtered = Boolean(state.store || state.cursor || state.sort !== "newest"
     || state.filters.minPrice !== null || state.filters.maxPrice !== null || state.filters.inStock);
   return filtered ? "filtered" : "plain";

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { allowPublicSearch, limitedSearch } from "@/lib/public-search-rate-limit";
 import { RATE_LIMITED_MESSAGE } from "@/lib/rate-limit-response";
 import { PRODUCT_GRID_WITH_SIDEBAR_CLASS } from "@/components/product-layout";
+import { CatalogSizeFilter } from "@/components/catalog-size-filter";
 import { CategoryEmptyState } from "@/components/category-empty-state";
 import { prisma } from "@/lib/prisma";
 import { createPrismaPublicProductCatalogSelectClient, decodeProductCatalogCursor, findPublicProductCatalogPage } from "@/lib/public-product-catalog";
@@ -42,17 +43,22 @@ import {
   formatChipAmount,
   parseCatalogFilters,
   SEARCH_QUALITY_TEXTS,
+  withCatalogSizes,
   type CatalogListState,
 } from "@/lib/catalog-filters";
+import { offeredCatalogSizes, sizeFilterCategory } from "@/lib/catalog-size-facets";
+import { sizesToSearch } from "@/lib/catalog-sizes";
 import { canonicalMetadata } from "@/lib/share-preview";
 
 export const dynamic = "force-dynamic";
-type Props = { searchParams: Promise<{ q?: string; city?: string; category?: string; store?: string; sort?: string; cursor?: string; minPrice?: string; maxPrice?: string; stock?: string }> };
+type Props = { searchParams: Promise<{ q?: string; city?: string; category?: string; store?: string; sort?: string; cursor?: string; minPrice?: string; maxPrice?: string; stock?: string; size?: string | string[] }> };
 
 /**
  * Category pages (?category=<slug>) get their own title, description, canonical and noindex when empty.
  * SEARCH-FILTERS-1 (D4, lib/catalog-filters.ts catalogListIndexing): a search, or filters/sort/paging without a
  * category -> noindex, follow; plain /products -> canonical /products; category pages unchanged.
+ * SIZE-2 D10: a category page with a chosen size -> noindex, follow, canonical to the category page. In a category without
+ * the size filter ?size= changes nothing, so its page keeps its normal metadata.
  */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const params = await searchParams;
@@ -71,6 +77,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const visibleCount = found ? data.tree.flatMap((top) => [top, ...top.children]).find((node) => node.id === found.category.id)?.count ?? 0 : 0;
   // SMALL-FIXES-1 D: + share preview (og/twitter) for a public category only; a hidden one stays bare.
   const categoryMetadata = categorySharePreviewMetadata({ category: found?.category ?? null, parent: found?.parent ?? null, visibleCount, siteName: settings.siteName });
+  if (indexing === "size" && sizeFilterCategory(data.rows, params.category)) return { ...categoryMetadata, ...CATALOG_NOINDEX };
   // A search inside a category: the category title, but not indexed and no canonical.
   return indexing === "search" ? { title: categoryMetadata.title, ...CATALOG_NOINDEX } : categoryMetadata;
 }
@@ -84,7 +91,14 @@ export default async function ProductsPage({ searchParams }: Props) {
   // SEARCH-QUALITY-1 (D2): with a search word the default sort is "relevance" (T1).
   const sort = normalizeSearchCatalogSort(params.sort, Boolean(searchQuery));
   // SEARCH-FILTERS-1: price range and "in stock" from the URL, validated and clamped (invalid values are ignored).
-  const filters = parseCatalogFilters(params);
+  const requested = parseCatalogFilters(params);
+  // SIZE-2 S8-2: the sizes this category offers in this city (null: no size filter here, then ?size= is ignored). Read
+  // beside the other queries; only a chosen size has to wait for it, because it decides what is searched.
+  const offeredSizesRead = offeredCatalogSizes(params.category, params.city);
+  offeredSizesRead.catch(() => undefined); // reported where it is awaited; never an unhandled rejection if another read fails first
+  const chosenSizes = requested.sizes && await offeredSizesRead ? requested.sizes : [];
+  const sizes = chosenSizes.length ? sizesToSearch(chosenSizes, await offeredSizesRead) : undefined;
+  const filters = withCatalogSizes(requested, chosenSizes);
   const panelFilterCount = activePanelFilterCount(filters);
   const listState: CatalogListState = { q: searchQuery, city: params.city, category: params.category, store: params.store, sort, filters };
   // Only what the cards render (SCALE-FIX-2 A5): no full rows, only promotions that are on and not ended.
@@ -103,7 +117,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const storeEligibility = requestPublicStoreEligibility();
   // SEARCH-QUALITY-1 (D5): folded category / brand names (per-process cache), only for a search that runs.
   const searchLookup = searchQuery && !searchLimited ? await loadSearchNameLookup(prisma) : undefined;
-  const [categoryData, storePage, selectedStore, products] = await Promise.all([
+  const [categoryData, storePage, selectedStore, products, offeredSizes] = await Promise.all([
     getPublicCategoryData(params.city || null),
     findPublicStoreDiscoveryCursorPage(
       createPrismaPublicStoreDiscoveryClient(prisma, storeEligibility), { citySlug: params.city }, { pageSize: 20, allowMissingRecords: true },
@@ -124,12 +138,14 @@ export default async function ProductsPage({ searchParams }: Props) {
         minPrice: filters.minPrice,
         maxPrice: filters.maxPrice,
         inStock: filters.inStock,
+        sizes,
       }, { sort, now, limit: 48, paginate: true, allowMissingRecords: true, ...(cursor ? { cursor } : {}) },
     )),
+    offeredSizesRead,
   ]);
   // SEARCH-QUALITY-1 (D3): the first page of a search found nothing -> similar names (pg_trgm only; [] without it),
-  // read through the same public filters (city, category, store, price, stock), one page of at most 48, no paging.
-  const similarIds = searchQuery && !searchLimited && !cursor && products.items.length === 0 && !products.hasNext
+  // read through the same public filters (city, category, store, price, stock, size), one page of at most 48, no paging.
+  const similarIds = searchQuery && !searchLimited && !cursor && products.items.length === 0 && !products.hasNext && sizes?.length !== 0
     ? await findSimilarProductIds(prisma, searchQuery)
     : [];
   // Most similar first: the ids are taken in their similarity order, 48 at a time, until 48 visible products are found.
@@ -138,7 +154,7 @@ export default async function ProductsPage({ searchParams }: Props) {
     const chunk = similarIds.slice(start, start + 48);
     const page = await findPublicProductCatalogPage(
       createPrismaPublicProductCatalogSelectClient(prisma, productSelect, storeEligibility),
-      { citySlug: params.city, storeId: params.store, categorySlug: params.category, onlyIds: chunk, minPrice: filters.minPrice, maxPrice: filters.maxPrice, inStock: filters.inStock },
+      { citySlug: params.city, storeId: params.store, categorySlug: params.category, onlyIds: chunk, minPrice: filters.minPrice, maxPrice: filters.maxPrice, inStock: filters.inStock, sizes },
       { sort: "newest", now, limit: 48, allowMissingRecords: true },
     );
     const rank = new Map(chunk.map((id, index) => [id, index]));
@@ -215,6 +231,8 @@ export default async function ProductsPage({ searchParams }: Props) {
       <details open={panelFilterCount > 0} data-catalog-filter-panel="" className="rounded-control border border-line bg-surface-page sm:col-span-2 lg:col-span-5">
         <summary className={cx("flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-fg", focusRing)}>{panelFilterCount > 0 ? T.panelWithCount(panelFilterCount) : T.panel}</summary>
         <div className="grid gap-4 border-t border-line p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          {/* SIZE-2 S8-3 (D9): only in a category that needs a size, with the sizes in stock there. */}
+          {offeredSizes && <CatalogSizeFilter offered={offeredSizes} chosen={chosenSizes}/>}
           <fieldset className="grid min-w-0 gap-2">
             <legend className="mb-2 text-sm font-medium text-fg">{T.priceLegend}</legend>
             <div className="grid grid-cols-2 gap-3">

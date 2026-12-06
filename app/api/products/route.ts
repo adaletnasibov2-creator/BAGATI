@@ -4,6 +4,7 @@ import { rateLimitedResponse } from "@/lib/rate-limit-response";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createPrismaPublicProductCatalogClient, findPublicProductCatalogPage } from "@/lib/public-product-catalog";
+import { requestedCatalogSizes } from "@/lib/catalog-size-facets";
 import { productQuerySchema } from "@/lib/validation";
 import { findPublicProductsByIds, parseProductIdsParam } from "@/lib/public-product-batch";
 import { countPublicProductsForApi, PUBLIC_PRODUCTS_API_MAX_RESULTS, publicProductsApiPageTooDeep } from "@/lib/public-products-api";
@@ -37,7 +38,9 @@ export async function GET(request: NextRequest) {
       maxResults: PUBLIC_PRODUCTS_API_MAX_RESULTS,
     }, { status: 400 });
   }
-  const filters = { citySlug: city, categorySlug: category, query: q, searchFields: "name" as const };
+  // SIZE-2 S8-2: ?size= (repeatable), the same rule as /products: only in a category that needs a size.
+  const sizes = await requestedCatalogSizes(request.nextUrl.searchParams.getAll("size"), category, city);
+  const filters = { citySlug: city, categorySlug: category, query: q, searchFields: "name" as const, ...(sizes ? { sizes } : {}) };
   const now = new Date();
   // Plain reads, no interactive transaction: no pool connection is held for the whole scan (SCALE-FIX-1).
   const [result, total] = await Promise.all([

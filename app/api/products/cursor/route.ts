@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createPrismaPublicProductCatalogClient, findPublicProductCatalogPage, publicProductCatalogCursorResponse } from "@/lib/public-product-catalog";
 import { normalizeProductCatalogSort } from "@/lib/catalog-sort";
+import { requestedCatalogSizes } from "@/lib/catalog-size-facets";
 
 export const dynamic = "force-dynamic";
 
@@ -32,11 +33,13 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Sorğu parametrləri yanlışdır" }, { status: 400 });
   const { city, category, q, cursor } = parsed.data;
   const sort = normalizeProductCatalogSort(parsed.data.sort);
+  // SIZE-2 S8-2: ?size= (repeatable), the same rule as /products; read before the transaction starts.
+  const sizes = await requestedCatalogSizes(request.nextUrl.searchParams.getAll("size"), category, city);
   try {
     const page = await prisma.$transaction(
       (tx) => findPublicProductCatalogPage(
         createPrismaPublicProductCatalogClient(tx, productInclude),
-        { citySlug: city, categorySlug: category, query: q, searchFields: "name" },
+        { citySlug: city, categorySlug: category, query: q, searchFields: "name", ...(sizes ? { sizes } : {}) },
         { sort, limit: 20, paginate: true, ...(cursor !== undefined ? { cursor } : {}) },
       ),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },

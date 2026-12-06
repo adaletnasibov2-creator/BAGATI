@@ -5,7 +5,7 @@ import { publicStoreEligibilityBaseWhere } from "@/lib/seller-legal-policy";
 import { categoryScopeWhere } from "@/lib/category-where";
 import { activeComplimentaryEntitlementSelect } from "@/lib/subscription-entitlements";
 import { isPriceSort, productCatalogOrderBy, type ProductCatalogOrderBy, type ProductCatalogSort } from "@/lib/catalog-sort";
-import { productInStockWhere, type InStockFieldSource } from "@/lib/product-in-stock-where";
+import { productInStockWhere, productSizeInStockWhere, type InStockFieldSource } from "@/lib/product-in-stock-where";
 import { productCardPromotionLinks } from "@/lib/product-card-select";
 import { calculateEffectivePrice, productPromotions, type PromotionPriceInput } from "@/lib/promotion-pricing";
 import {
@@ -151,6 +151,11 @@ export type PublicProductCatalogFilters = {
   maxPrice?: string | null;
   /** SEARCH-FILTERS-1: only products a buyer can add now (lib/product-in-stock-where.ts). */
   inStock?: boolean;
+  /**
+   * SIZE-2 S8-2: only products that have one of these size keys in stock (lib/catalog-size-facets.ts gives the list).
+   * undefined = no size filter; an empty list = the chosen sizes are not offered, so nothing matches (and no query runs).
+   */
+  sizes?: readonly string[];
 };
 
 export type PublicProductCatalogQuery = {
@@ -235,9 +240,16 @@ export function publicProductCatalogCandidateWhere(
   if (search) extra.push(search);
   if (filters.onlyIds) extra.push({ id: { in: filters.onlyIds } });
   if (hasPriceFilter(filters)) extra.push(priceRangeWhere(filters, now));
-  if (filters.inStock) {
+  // SIZE-2 S8-2: a chosen size already means "in stock in that size", so the general stock condition is left out then: same
+  // result, and on 100,000 products a rare size with both conditions took 1.8 s instead of about 60 ms.
+  if (filters.inStock && !filters.sizes) {
     if (!inStockFields) throw new Error("PUBLIC_PRODUCT_CATALOG_STOCK_FIELDS_MISSING");
     extra.push(productInStockWhere(inStockFields));
+  }
+  if (filters.sizes && !filters.sizes.length) extra.push({ id: { in: [] } });
+  else if (filters.sizes) {
+    if (!inStockFields) throw new Error("PUBLIC_PRODUCT_CATALOG_STOCK_FIELDS_MISSING");
+    extra.push(productSizeInStockWhere(inStockFields, filters.sizes));
   }
   if (extra.length) where.AND = extra;
   return where;
@@ -417,7 +429,8 @@ function scanSegments(sort: ProductCatalogSort, filters: PublicProductCatalogFil
   if (sort !== "relevance" || !filters.query) return [{}];
   const search = searchTokens(filters.query);
   if (search.tokens.length === 0) return [{}];
-  return relevanceSegments(search, inStockFields ? productInStockWhere(inStockFields) : undefined);
+  // SIZE-2 S8-2: with a size filter every product is in stock, so there is nothing to put "in stock first".
+  return relevanceSegments(search, inStockFields && !filters.sizes ? productInStockWhere(inStockFields) : undefined);
 }
 
 export async function findPublicProductCatalogPage<T extends { id: string }>(
@@ -464,6 +477,10 @@ export async function findPublicProductCatalogPage<T extends { id: string }>(
   const cursorPaging = options.paginate === true || parsedCursor !== null;
   if (cursorPaging && options.exactTotal) throw new RangeError("PUBLIC_PRODUCT_CATALOG_CURSOR_EXACT_TOTAL_UNSUPPORTED");
   if (cursorPaging && options.offset) throw new RangeError("PUBLIC_PRODUCT_CATALOG_CURSOR_OFFSET_CONFLICT");
+  // SIZE-2 S8-2: none of the chosen sizes is offered here: an empty page at once, without a query.
+  if (filters.sizes && !filters.sizes.length) {
+    return { items: [], pageSize: options.limit, total: options.exactTotal ? 0 : null, hasNext: false, hasPrevious: false, nextCursor: null, previousCursor: null };
+  }
   const direction = parsedCursor?.direction ?? "after";
   const now = options.now ?? new Date();
   const candidateWhere = publicProductCatalogCandidateWhere(filters, now, client.inStockFields);

@@ -20,6 +20,7 @@ import { buildAdminListCsv, bakuDateKey } from "@/lib/admin-power-1";
 import type { AdminReportCsvRow } from "@/lib/admin-report-csv";
 import { consumeAuthProcessRateLimit } from "@/lib/auth-rate-limit";
 import { normalizeAzPhone } from "@/lib/az-phone";
+import { orderLineVariantText } from "@/lib/order-line-variant";
 import { statusLabel } from "@/lib/order-status";
 import { priceAmount } from "@/lib/price";
 import { rateLimitedResponse } from "@/lib/rate-limit-response";
@@ -39,7 +40,8 @@ export type SellerExportOrder = {
   deliveryFee: Money | null;
   createdAt: Date;
   order: { id: string; addressSnapshot: unknown; user: { customerProfile: { firstName: string | null; lastName: string | null; phone: string | null } | null } | null };
-  items: { productName: string; variantName: string | null; quantity: number; unitPrice: Money }[];
+  /** SIZE-2 S7b: variantOptions = the order line's snapshot; the variant column prints orderLineVariantText. */
+  items: { productName: string; variantName: string | null; variantOptions?: unknown; quantity: number; unitPrice: Money }[];
 };
 
 /** The read (one query): this store's orders, newest first, at most MAX_ROWS + 1, only the exported columns. */
@@ -51,7 +53,7 @@ export function sellerOrdersExportArgs(storeId: string) {
     select: {
       id: true, status: true, subtotal: true, deliveryFee: true, createdAt: true,
       order: { select: { id: true, addressSnapshot: true, user: { select: { customerProfile: { select: { firstName: true, lastName: true, phone: true } } } } } },
-      items: { select: { productName: true, variantName: true, quantity: true, unitPrice: true }, orderBy: { id: "asc" as const } },
+      items: { select: { productName: true, variantName: true, variantOptions: true, quantity: true, unitPrice: true }, orderBy: { id: "asc" as const } },
     },
   };
 }
@@ -78,7 +80,7 @@ export function sellerOrdersCsvRows(orders: readonly SellerExportOrder[], max = 
     const head = [orderNumber(order.order.id), formatOrderDateTime(order.createdAt), statusLabel(order.status)] as const;
     const tail = [priceAmount(storeOrderTotal(order)) ?? "", buyer.name, buyer.phone, buyer.address, priceAmount(order.deliveryFee ?? 0) ?? ""] as const;
     const lines: AdminReportCsvRow[] = (order.items.length ? order.items : [null]).map((item) => item
-      ? [...head, item.productName, item.variantName ?? "", item.quantity, priceAmount(item.unitPrice) ?? "", ...tail]
+      ? [...head, item.productName, orderLineVariantText(item), item.quantity, priceAmount(item.unitPrice) ?? "", ...tail]
       : [...head, "", "", "", "", ...tail]);
     if (rows.length + lines.length > max) return { rows, orderCount, truncated: true };
     rows.push(...lines);

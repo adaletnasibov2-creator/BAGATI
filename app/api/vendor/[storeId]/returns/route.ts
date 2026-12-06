@@ -5,6 +5,7 @@ import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { nextReturnStatus, returnStatusLabel, type ReturnResolutionValue, type ReturnStatusValue } from "@/lib/returns";
 import { enqueueEmail } from "@/lib/email-outbox";
+import { productNameWithVariant } from "@/lib/order-line-variant";
 
 export const dynamic = "force-dynamic";
 const db: any = prisma;
@@ -39,7 +40,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     const result = await db.$transaction(async (tx: any) => {
       await tx.$queryRaw`SELECT "id" FROM "ReturnRequest" WHERE "id" = ${parsed.data.id} AND "storeId" = ${access.storeId} FOR UPDATE`;
-      const current = await tx.returnRequest.findFirst({ where: { id: parsed.data.id, storeId: access.storeId }, include: { customer: { select: { email: true } }, orderItem: { select: { id: true, productId: true, variantId: true, variantName: true, productName: true, quantity: true, product: { select: { storeId: true } } } }, storeOrder: { select: { orderId: true } }, store: { select: { name: true, vendor: { select: { userId: true } } } } } });
+      const current = await tx.returnRequest.findFirst({ where: { id: parsed.data.id, storeId: access.storeId }, include: { customer: { select: { email: true } }, orderItem: { select: { id: true, productId: true, variantId: true, variantName: true, variantOptions: true, productName: true, quantity: true, product: { select: { storeId: true } } } }, storeOrder: { select: { orderId: true } }, store: { select: { name: true, vendor: { select: { userId: true } } } } } });
       if (!current) return { error: "NOT_FOUND" };
       const next = nextReturnStatus(current.status as ReturnStatusValue, parsed.data.action, current.resolution as ReturnResolutionValue);
       if (!next) return { error: "INVALID_TRANSITION" };
@@ -59,7 +60,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
       const updated = await tx.returnRequest.update({ where: { id: current.id }, data: { status: next, ...(parsed.data.response !== undefined ? { vendorResponse: parsed.data.response } : {}), ...(parsed.data.action === "restore-stock" ? { stockRestoredAt: new Date() } : {}) }, select: { id: true, status: true, resolution: true, stockRestoredAt: true } });
       if (current.customerId) await tx.notification.create({ data: { userId: current.customerId, storeId: access.storeId, title: "Qaytarılma sorğusu yeniləndi", body: `Sorğunun yeni statusu: ${returnStatusLabel(next)}` } });
-      await enqueueEmail(tx, { eventKey: `return-status:${current.id}:${next}`, recipient: current.customer.email, template: "RETURN_STATUS", payload: { productName: current.orderItem.productName, status: next, resolution: current.resolution, refundAmount: current.refundAmount ? Number(current.refundAmount) : null } });
+      await enqueueEmail(tx, { eventKey: `return-status:${current.id}:${next}`, recipient: current.customer.email, template: "RETURN_STATUS", payload: { productName: productNameWithVariant(current.orderItem.productName, current.orderItem), status: next, resolution: current.resolution, refundAmount: current.refundAmount ? Number(current.refundAmount) : null } });
       return { item: updated };
     }, { isolationLevel: "Serializable" });
     if (result.error === "NOT_FOUND") return NextResponse.json({ error: "Sorğu tapılmadı" }, { status: 404 });

@@ -17,7 +17,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { enqueueEmail } from "@/lib/email-outbox";
 import type { EmailPayload } from "@/lib/email-templates";
-import { variantOptionsText } from "@/lib/order-line-variant";
+import { orderLineVariantText } from "@/lib/order-line-variant";
 
 type Amount = Prisma.Decimal | number | string;
 
@@ -48,13 +48,22 @@ export function sellerOrderRecipients(accountEmail: string, store: Pick<StoreNot
   return extra && extra !== account ? [account, extra] : [account];
 }
 
+/**
+ * The product lines of an order e-mail, one per line: "Name (Rəng: Qara · Ölçü: M) × 2" (the brackets are left out
+ * for a line without a variant). SIZE-1 S1: the ordered options come from the order line's snapshot; SIZE-2: through
+ * the shared orderLineVariantText (D6: an editor-made name is not repeated). Rows already queued keep their stored text.
+ */
+export function orderEmailItemLines(items: readonly { productName: string; variantName: string | null; variantOptions?: unknown; quantity: number }[]): string {
+  return items.map((item) => {
+    const variant = clean(orderLineVariantText({ variantName: item.variantName ? clean(item.variantName, 80) : null, variantOptions: item.variantOptions }), 200);
+    return `${clean(item.productName, 120)}${variant ? ` (${variant})` : ""} × ${item.quantity}`;
+  }).join("\n");
+}
+
 /** The encrypted payload of one SELLER_NEW_ORDER email. Seller-side facts only (no customer data). */
 export function sellerOrderEmailPayload(order: { id: string }, storeOrder: SellerOrderEmailStoreOrder, base: string | undefined = process.env.APP_BASE_URL): EmailPayload {
   const subtotal = Number(storeOrder.subtotal), deliveryFee = Number(storeOrder.deliveryFee);
-  // SIZE-1 S1: the ordered options ("Ölçü: M") follow the variant name inside the same brackets, from the order line's
-  // snapshot. A line without options reads exactly as before. Rows already queued keep their stored itemLines.
-  const variantText = (item: SellerOrderEmailStoreOrder["items"][number]) => [item.variantName ? clean(item.variantName, 80) : "", clean(variantOptionsText(item.variantOptions), 120)].filter(Boolean).join(" · ");
-  const itemLines = storeOrder.items.map((item) => `${clean(item.productName, 120)}${variantText(item) ? ` (${variantText(item)})` : ""} × ${item.quantity}`).join("\n");
+  const itemLines = orderEmailItemLines(storeOrder.items);
   return {
     storeName: clean(storeOrder.store.name, 120),
     orderRef: sellerOrderNumber(order.id),

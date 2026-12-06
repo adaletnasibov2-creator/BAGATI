@@ -7,7 +7,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
 import VendorBrandSelector from "@/components/vendor-brand-selector";
-import { presentStockQuantity } from "@/lib/stock-quantity";
+import { presentStockQuantity, withoutEmptyStockFields } from "@/lib/stock-quantity";
 import { SellerTermsCard } from "@/components/seller-terms-card";
 import { VendorPageHeader } from "@/components/vendor-page-header";
 import { Badge } from "@/components/ui/badge";
@@ -95,9 +95,10 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     const images = String(form.images || "").split(/\n|,/).map(value => value.trim()).filter(Boolean);
     const stock = { ...(quantity !== null ? { quantity } : {}), ...(lowStockThreshold !== null ? { lowStockThreshold } : {}) };
     // Admin: exactly the fields the admin PATCH accepts (strict; no status: the admin page changes the status).
+    // SELLER-SAVE-1: the seller body leaves out an empty stock field too (a product created with options has no own stock).
     const payload = admin
       ? { name: String(form.name || ""), description: String(form.description || "") || null, sku: String(form.sku || "").trim() || null, price, discountPrice, categoryId: form.categoryId || null, categoryParentId: form.categoryParentId || null, brandId: form.brandId || null, images, variantsEnabled, variants, ...stock }
-      : { ...form, sku: String(form.sku || "").trim() || null, price, discountPrice, categoryId: form.categoryId || null, brandId: form.brandId || null, images, variantsEnabled, variants, ...stock };
+      : { ...withoutEmptyStockFields(form), sku: String(form.sku || "").trim() || null, price, discountPrice, categoryId: form.categoryId || null, brandId: form.brandId || null, images, variantsEnabled, variants, ...stock };
     try {
       const response = await fetch(admin?.saveUrl ?? url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json();

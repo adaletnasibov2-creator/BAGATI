@@ -19,6 +19,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
   const [urls, setUrls] = useState(initialUrls);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
   useEffect(() => setUrls(initialUrls), [initialUrls.join("|")]);
   const update = (next: string[]) => { setUrls(next); onChange?.(next); };
 
@@ -29,6 +30,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
   }
   async function uploadFiles(files: File[]) {
     if (!files.length) return;
+    setFailed(urls.length + files.length > 12);
     if (urls.length + files.length > 12) { setMessage(productPhotos ? PRODUCT_ENTRY_P3_TEXT.photoLimit : "Bir variant üçün ən çox 12 şəkil əlavə etmək olar."); return; }
     setBusy(true); setMessage(""); onUploading?.(1);
     const added: string[] = [];
@@ -47,6 +49,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
       }
       if (added.length) update([...urls, ...added]);
       setMessage(uploadFailureMessage(failures, added.length) ?? `${added.length} şəkil yadda saxlanıldı.`);
+      setFailed(failures.length > 0);
     } finally { setBusy(false); onUploading?.(-1); }
   }
 
@@ -66,7 +69,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     const next = [...urls]; [next[index], next[target]] = [next[target], next[index]]; update(next);
   }
 
-  if (lineTitle !== undefined) return <ColourPhotoLine title={lineTitle} label={label} urls={urls} busy={busy} message={message} onFiles={(files) => void uploadFiles(files)} onMakeCover={makeCover} onRemove={(index) => update(urls.filter((_, i) => i !== index))}/>;
+  if (lineTitle !== undefined) return <ColourPhotoLine title={lineTitle} label={label} urls={urls} busy={busy} message={message} failed={failed} onFiles={(files) => void uploadFiles(files)} onMakeCover={makeCover} onRemove={(index) => update(urls.filter((_, i) => i !== index))}/>;
 
   // Dropzone: the file input covers the whole box (transparent), so a click opens the picker and a dropped file goes
   // through the same onChange upload as before (same limits, same messages).

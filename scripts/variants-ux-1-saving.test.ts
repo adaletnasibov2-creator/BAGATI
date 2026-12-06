@@ -41,6 +41,16 @@ test("V22 is asked for publishing only: the create button 'Yayımla' and the sel
   assert.ok(read(FORMS[1]).includes('if (!admin && form.status === "ACTIVE" && data?.product?.status !== "ACTIVE" && variantsEnabled && allOptionsZero(variants) && !window.confirm('));
 });
 
+test("both forms re-read themselves once, shortly after the last change (100 options stay quick)", () => {
+  for (const path of FORMS) order(read(path), "window.clearTimeout(rereadTimer.current);", "rereadTimer.current = window.setTimeout(() => {", "readView(form);", "}, 80);");
+});
+
+test("the photo line: a success is only for the screen reader, a problem is shown; the focus stays in the step", () => {
+  assert.ok(read("components/vendor-variant-photos.tsx").includes('{message && <p role="status" className={failed ? "text-sm font-medium text-danger" : "sr-only"}>{message}</p>}'));
+  const block = read("components/vendor-variant-matrix-editor.tsx");
+  for (const axis of ["size", "colour"]) assert.ok(block.includes(`id="options-other-${axis}"`) && block.includes(`keepFocus("${axis}")`), axis);
+});
+
 test("the block: Enter never submits (simple and advanced), it goes to the next stock field", () => {
   const block = read("components/vendor-variant-matrix-editor.tsx");
   assert.equal(block.split("onKeyDown={onBlockKey}").length - 1, 2);

@@ -9,10 +9,10 @@ import type { OptionField } from "@/lib/variant-form-check";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
 
 /** The round colour sign (decoration; the word stands next to it). An own colour gets a striped one. */
-export function ColourDot({ colour }: { colour: string }) {
+export const ColourDot = memo(function ColourDot({ colour }: { colour: string }) {
   const dot = colourDot(colour);
   return <span aria-hidden="true" className="inline-block h-[18px] w-[18px] shrink-0 rounded-full border border-black/20 ring-1 ring-white" style={{ background: dot ?? "repeating-linear-gradient(45deg,#c9d3ce 0 4px,#fff 4px 8px)" }}/>;
-}
+});
 
 export type StockCell = { key: string; /** Above the field: the size, or the colour of a product without sizes. */ label: string; /** "Mavi, XL" for the screen reader. */ name: string; value: string; missing: boolean; wrong: boolean };
 type GroupProps = { colour: string; cells: StockCell[]; picking: boolean; canPick: boolean; onStock: (key: string, value: string) => void; onMissing: (key: string, missing: boolean) => void; onPick: (colour: string) => void };
@@ -24,11 +24,11 @@ export const StockGroup = memo(function StockGroup({ colour, cells, picking, can
       <span className="flex min-w-0 items-center gap-2 break-words text-sm font-semibold text-fg">{colour && <><ColourDot colour={colour}/>{colour}</>}</span>
       {canPick && <button type="button" aria-label={colour ? `${colour}: ${picking ? T.pickDone : T.pickMissing}` : undefined} aria-expanded={picking} onClick={() => onPick(colour)} className="min-h-11 shrink-0 px-1 text-sm font-semibold text-primary underline underline-offset-2 hover:text-primary-hover">{picking ? T.pickDone : T.pickMissing}</button>}
     </div>}
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">{cells.map((cell) => picking
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]">{cells.map((cell) => picking
       ? <button key={cell.key} type="button" aria-pressed={!cell.missing} onClick={() => onMissing(cell.key, !cell.missing)} className={`min-h-12 min-w-11 break-words rounded-control border px-2 text-sm font-semibold ${cell.missing ? "border-dashed border-line-strong bg-white text-fg-muted line-through" : "border-primary bg-primary text-white"}`}>{cell.label}</button>
       : cell.missing
         ? <div key={cell.key} className="grid min-w-0 content-end gap-1 text-center text-xs font-semibold text-fg-muted"><span className="break-words">{cell.label}</span><span className="grid min-h-12 place-items-center rounded-control border border-dashed border-line-strong font-normal">{T.missing}</span></div>
-        : <label key={cell.key} className="grid min-w-0 content-end gap-1 text-center text-xs font-semibold text-fg"><span className="break-words">{cell.label}</span><input data-stock-input="" className={`${vendorInput} !px-1 text-center !text-base`} type="text" inputMode="numeric" autoComplete="off" enterKeyHint="next" maxLength={7} aria-label={`${cell.name}: ${T.howMany}`} aria-invalid={cell.wrong || undefined} value={cell.value} onChange={(event) => onStock(cell.key, event.target.value)}/></label>)}</div>
+        : <label key={cell.key} className="grid min-w-0 content-end gap-1 text-center text-xs font-semibold text-fg"><span className="break-words">{cell.label}</span><input data-stock-input="" className={`${vendorInput} !px-1 text-center !text-base aria-[invalid=true]:!border-2 aria-[invalid=true]:!bg-danger-subtle`} type="text" inputMode="numeric" autoComplete="off" enterKeyHint="next" maxLength={7} aria-label={`${cell.name}: ${T.howMany}`} aria-invalid={cell.wrong || undefined} value={cell.value} onChange={(event) => onStock(cell.key, event.target.value)}/></label>)}</div>
   </div>;
 }, (before, after) => before.colour === after.colour && before.picking === after.picking && before.canPick === after.canPick && before.onStock === after.onStock && before.onMissing === after.onMissing && before.onPick === after.onPick
   && before.cells.length === after.cells.length && before.cells.every((cell, index) => { const next = after.cells[index]; return cell.key === next.key && cell.label === next.label && cell.value === next.value && cell.missing === next.missing && cell.wrong === next.wrong; }));

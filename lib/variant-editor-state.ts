@@ -155,8 +155,8 @@ export function setMissing(state: SimpleState, key: string, missing: boolean, st
   return built.ok ? built.state : next;
 }
 
-/** The stock field of an option: what was typed, else the saved stock, else (a new option) the one number for all. */
-export const stockText = (state: Pick<SimpleState, "text" | "same">, row: VariantPayloadRow) => state.text[rowKey(row)]?.quantity ?? (row.id ? String(row.quantity) : state.same);
+/** The stock field of an option: what was typed, else the saved stock, else (a new option) the one number for all. `key`: its rowKey, when known. */
+export const stockText = (state: Pick<SimpleState, "text" | "same">, row: VariantPayloadRow, key = rowKey(row)) => state.text[key]?.quantity ?? (row.id ? String(row.quantity) : state.same);
 
 /** V30 "Hamısına yaz": the number goes into every option of the grid, the saved ones too. */
 export function writeStockToAll(state: SimpleState): SimpleState {
@@ -174,7 +174,9 @@ export type OptionPayloadRow = Omit<VariantPayloadRow, "quantity" | "lowStockThr
 export function payloadRows(state: Pick<SimpleState, "rows" | "text" | "same">): OptionPayloadRow[] {
   const price = (value: string | undefined, saved: number | null) => (value === undefined ? saved : variantPriceValue(value));
   return state.rows.filter((row) => row.id || row.isActive).map((row) => {
+    // One key per row: this runs on every typed digit, for up to 100 options.
     const text = row.isActive ? state.text[rowKey(row)] ?? {} : {};
+    const quantity = text.quantity ?? (row.id ? String(row.quantity) : state.same);
     return {
       ...(row.id ? { id: row.id } : {}),
       name: row.name.trim(),
@@ -184,7 +186,7 @@ export function payloadRows(state: Pick<SimpleState, "rows" | "text" | "same">):
       price: price(text.price, row.price),
       discountPrice: price(text.discountPrice, row.discountPrice),
       images: row.images,
-      quantity: row.isActive ? presentStockQuantity(stockText(state, row)) : row.quantity,
+      quantity: row.isActive ? presentStockQuantity(quantity) : row.quantity,
       lowStockThreshold: text.threshold === undefined ? row.lowStockThreshold : presentStockQuantity(text.threshold),
     };
   });

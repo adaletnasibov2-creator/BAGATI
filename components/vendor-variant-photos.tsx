@@ -12,8 +12,8 @@ const button = "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 
  * uploading). The button is a file input, so a phone offers its camera and its gallery; on a computer files can also be
  * dropped on the line. A tap on a photo shows what can be done with it; nothing is removed by a single tap.
  */
-export function ColourPhotoLine({ title, label, urls, busy, message, onFiles, onMakeCover, onRemove }: {
-  title: ReactNode; label: string; urls: string[]; busy: boolean; message: string;
+export function ColourPhotoLine({ title, label, urls, busy, message, failed, onFiles, onMakeCover, onRemove }: {
+  title: ReactNode; label: string; urls: string[]; busy: boolean; message: string; /** A message about a photo that was not added; a success is seen as the photo itself. */ failed: boolean;
   onFiles: (files: File[]) => void; onMakeCover: (index: number) => void; onRemove: (index: number) => void;
 }) {
   const [opened, setOpened] = useState<string | null>(null);
@@ -34,6 +34,6 @@ export function ColourPhotoLine({ title, label, urls, busy, message, onFiles, on
       {index > 0 && <button type="button" disabled={busy} onClick={() => { setOpened(null); onMakeCover(index); }} className={button}>{SELLER_PANEL_3_TEXT.makeCover}</button>}
       <button type="button" disabled={busy} aria-label="Şəkli sil" onClick={() => { setOpened(null); onRemove(index); }} className={`${button} text-danger hover:border-danger hover:text-danger`}>Sil</button>
     </div>}
-    {message && <p role="status" className="text-sm text-fg-secondary">{message}</p>}
+    {message && <p role="status" className={failed ? "text-sm font-medium text-danger" : "sr-only"}>{message}</p>}
   </div>;
 }

@@ -85,14 +85,13 @@ export function optionSummary(rows: readonly OptionRow[]): OptionSummary {
   const active = rows.filter((row) => row.isActive !== false).map((row) => ({ ...row, options: optionRecord(row.options) }));
   const names = [...new Set(active.flatMap((row) => Object.keys(row.options)))];
   const order = [...names.filter(isColourKey), ...names.filter(isSizeKey), ...names.filter((name) => !isColourKey(name) && !isSizeKey(name))];
-  const unique = (name: string, same: (left: string, right: string) => boolean) => active.reduce<string[]>((list, row) => {
-    const value = row.options[name];
-    return value === undefined || list.some((item) => same(item, value)) ? list : [...list, value];
-  }, []);
+  // Equal texts first (cheap), then the spellings: this runs after every typed digit, for up to 100 options.
+  const unique = (name: string, same: (left: string, right: string) => boolean) => [...new Set(active.flatMap((row) => (row.options[name] === undefined ? [] : [row.options[name]])))]
+    .reduce<string[]>((list, value) => (list.some((item) => same(item, value)) ? list : [...list, value]), []);
   const values = order.map((name) => (isSizeKey(name) ? sortSizes(unique(name, sameSize)) : unique(name, isColourKey(name) ? sameColour : (left, right) => left === right)));
   const colourName = order.find(isColourKey);
-  const withoutPhoto = colourName === undefined ? [] : unique(colourName, sameColour)
-    .filter((colour) => active.every((row) => row.options[colourName] === undefined || !sameColour(row.options[colourName], colour) || !row.images?.length));
+  const withPhoto = colourName === undefined ? [] : [...new Set(active.flatMap((row) => (row.images?.length && row.options[colourName] !== undefined ? [row.options[colourName]] : [])))];
+  const withoutPhoto = colourName === undefined ? [] : values[order.indexOf(colourName)].filter((colour) => !withPhoto.some((item) => sameColour(item, colour)));
   return { count: active.length, parts: values.map((list) => list.join(", ")).filter(Boolean), total: active.reduce((sum, row) => sum + (presentStockQuantity(row.quantity) ?? 0), 0), withoutPhoto };
 }
 

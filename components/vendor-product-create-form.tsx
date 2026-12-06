@@ -75,13 +75,16 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
   const options = useProductOptions(), { readView } = options;
 
   // Re-read the form after React has applied the change (the variant editor writes a hidden JSON input).
+  // VARIANTS-UX-1: once, shortly after the last change (one typed digit used to re-read the whole form three times).
+  const rereadTimer = useRef(0);
   const recompute = useCallback(() => {
-    window.setTimeout(() => {
+    window.clearTimeout(rereadTimer.current);
+    rereadTimer.current = window.setTimeout(() => {
       if (!formRef.current) return;
       const form = new FormData(formRef.current);
       readView(form);
       setBlockers(publishChecklist(readProductForm(form, { categoryActive: (id) => categories.find((item) => item.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(categories, id) })));
-    }, 0);
+    }, 80);
   }, [categories, readView]);
   useEffect(() => { recompute(); }, [recompute, categoryId]);
   const onEdit = () => { setDirty(true); setServerBlockers([]); recompute(); };

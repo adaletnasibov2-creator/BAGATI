@@ -72,13 +72,16 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   useEffect(() => { const count = data?.product?._count?.orderItems; if (typeof count === "number") setOrderCount(count); }, [data]);
 
   const reserved = (data?.product?.inventory ?? []).find((item: any) => item.variantId === null)?.reserved ?? 0;
+  // VARIANTS-UX-1: once, shortly after the last change (one typed digit used to re-read the whole form three times).
+  const rereadTimer = useRef(0);
   const recompute = useCallback(() => {
-    window.setTimeout(() => {
+    window.clearTimeout(rereadTimer.current);
+    rereadTimer.current = window.setTimeout(() => {
       if (!formRef.current || !data) return;
       const form = new FormData(formRef.current);
       readView(form);
       setBlockers(publishChecklist(readProductForm(form, { categoryActive: (id) => data.categories.find((category: any) => category.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(data.categories, id), reserved })));
-    }, 0);
+    }, 80);
   }, [data, reserved, readView]);
   useEffect(() => { recompute(); }, [recompute]);
   const onEdit = () => { setDirty(true); setServerBlockers([]); recompute(); };

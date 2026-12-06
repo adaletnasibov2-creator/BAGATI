@@ -773,6 +773,13 @@ model ProductVariant {
   sku           String?     @unique
   name          String
   options       Json
+  /// SIZE-2 S8-1: the size / colour of "options" in plain lower-case letters ("XL" -> xl, "Tək ölçü" -> tek olcu), for the
+  /// catalog filter. Kept ONLY by the database trigger "ProductVariant_filterKeys_trigger" (migration
+  /// 20261206120000_variant_size_colour_keys, same rules as lib/variant-option-keys.ts); the app never writes them.
+  /// Partial indexes "ProductVariant_sizeKey_productId_idx" / "ProductVariant_colourKey_productId_idx" (active variants
+  /// with a value) are in the same migration; not expressible here.
+  sizeKey       String?
+  colourKey     String?
   isActive      Boolean     @default(true)
   price         Decimal?    @db.Decimal(12, 2)
   discountPrice Decimal?    @db.Decimal(12, 2)

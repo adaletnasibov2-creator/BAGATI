@@ -28,7 +28,9 @@ import { isStorefrontTheme } from "@/lib/storefront-themes";
 import { getStorefrontBrandingCompatibility } from "@/lib/storefront-branding-compat";
 import { contactPhoneIssue, optionalAzPhoneSchema } from "@/lib/az-phone";
 import { checkStoreSubmission } from "@/lib/store-submission";
-import { optionalStockQuantitySchema, requiredStockQuantitySchema } from "@/lib/stock-quantity";
+import { updateStockRow } from "@/lib/vendor-stock-update";
+import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
+import { optionalStockQuantitySchema } from "@/lib/stock-quantity";
 import { generateProductCode } from "@/lib/product-code";
 import { parseVoen } from "@/lib/voen";
 import { claimVoenForUser, VoenInUseError, VOEN_IN_USE_MESSAGE } from "@/lib/voen-uniqueness";
@@ -344,7 +346,7 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
   }
  }
  if(section==="inventory"){
-  const s=z.object({id:z.string(),quantity:requiredStockQuantitySchema,reason:z.string().trim().min(2).max(300),lowStockThreshold:optionalStockQuantitySchema}).safeParse(b);if(!s.success)return NextResponse.json({error:"Stok məlumatlarını yoxlayın"},{status:422});const prior=await db.inventory.findFirst({where:{id:s.data.id,product:{storeId}},select:{id:true}});if(!prior)return NextResponse.json({error:"Stok qeydi tapılmadı"},{status:404});try{const item=await db.$transaction(async(tx:any)=>{await tx.$queryRaw`SELECT "id" FROM "Inventory" WHERE "id" = ${prior.id} FOR UPDATE`;const current=await tx.inventory.findUnique({where:{id:prior.id}});if(!current)throw new Error("INVENTORY_NOT_FOUND");if(s.data.quantity<current.reserved)throw new Error("STOCK_BELOW_RESERVED");const updated=await tx.inventory.update({where:{id:prior.id},data:{quantity:s.data.quantity,...(s.data.lowStockThreshold!==undefined?{lowStockThreshold:s.data.lowStockThreshold}:{})}});if(current.quantity!==s.data.quantity)await tx.inventoryAdjustment.create({data:{inventoryId:prior.id,actorUserId:access.user.id,delta:s.data.quantity-current.quantity,previousQuantity:current.quantity,newQuantity:s.data.quantity,reason:s.data.reason}});return updated});return NextResponse.json({item})}catch(error){if(error instanceof Error&&error.message==="STOCK_BELOW_RESERVED")return NextResponse.json({error:"Yeni stok rezerv edilmiş miqdardan az ola bilməz"},{status:422});return NextResponse.json({error:"Stok yenilənə bilmədi"},{status:500})}
+  const s=z.object({id:z.string(),quantity:optionalStockQuantitySchema,seenQuantity:optionalStockQuantitySchema,reason:z.string().trim().min(2).max(300),lowStockThreshold:optionalStockQuantitySchema}).safeParse(b);if(!s.success)return NextResponse.json({error:"Stok məlumatlarını yoxlayın"},{status:422});const prior=await db.inventory.findFirst({where:{id:s.data.id,product:{storeId}},select:{id:true}});if(!prior)return NextResponse.json({error:"Stok qeydi tapılmadı"},{status:404});try{const{id:_id,...stock}=s.data;void _id;const item=await db.$transaction((tx:Prisma.TransactionClient)=>updateStockRow(tx,{inventoryId:prior.id,actorUserId:access.user.id,...stock}));return NextResponse.json({item})}catch(error){if(error instanceof Error&&error.message==="STOCK_CHANGED")return NextResponse.json({error:VARIANTS_UX_TEXT.stockChanged},{status:409});if(error instanceof Error&&error.message==="STOCK_BELOW_RESERVED")return NextResponse.json({error:"Yeni stok rezerv edilmiş miqdardan az ola bilməz"},{status:422});return NextResponse.json({error:"Stok yenilənə bilmədi"},{status:500})}
  }
  if(section==="profile"){
    const s=z.object({

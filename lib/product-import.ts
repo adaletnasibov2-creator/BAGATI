@@ -28,6 +28,8 @@ import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { categoryIdRequiresSize, importRowMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 
 const THRESHOLD_ERROR = "Az stok həddi mənfi olmayan tam ədəd olmalıdır";
+/** Variants one import row may create (SIZE-2 D14: stays 50; the editor allows 100). */
+export const MAX_IMPORT_VARIANTS_PER_PRODUCT = 50;
 
 export type ImportMode = "create" | "update" | "mixed";
 export type ImportAction = "create" | "update";
@@ -394,7 +396,7 @@ export function checkImportRows(input: {
       fail("lowStockThreshold", THRESHOLD_ERROR);
     }
 
-    if (variants.length > 50) errors.push("Bir məhsul üçün maksimum 50 variant qəbul edilir");
+    if (variants.length > MAX_IMPORT_VARIANTS_PER_PRODUCT) errors.push("Bir məhsul üçün maksimum 50 variant qəbul edilir");
     if (variants.length) {
       for (const [variantIndex, variant] of variants.entries()) {
         if (!variant.name) errors.push(`Variant ${variantIndex + 1}: ad yoxdur`);

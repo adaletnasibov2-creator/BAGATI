@@ -160,7 +160,8 @@ test("Məhsullarım: one filter bar that keeps Stok in the row from 1024 px; row
   assert.match(section, /data-vendor-product-row=""/);
   assert.match(section, /className="relative grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-control border border-line bg-surface-page text-center"/);
   assert.match(section, /className="line-clamp-2 break-words font-semibold text-fg/, "long names wrap, never overflow");
-  assert.match(section, /available===0\?"text-red-700":available<=.*\?"text-amber-700":"text-fg-muted"/, "stock warning colours kept");
+  // SIZE-2 STOCK: the same three colours, now from the shared level (and always with a word, scripts/size-2-stock.test.ts).
+  assert.match(section, /level==="out"\?"text-red-700":level==="ok"\?"text-fg-muted":"text-amber-700"/, "stock warning colours kept");
   assert.match(section, /<EmptyState className="mt-4" icon=\{<Package size=\{24\}\/>\} title=\{data\.total\?"Bu səhifədə nəticə yoxdur\.":"Məhsul yoxdur\."\}/);
   assert.match(section, /<nav aria-label="Səhifələr"/);
   assert.equal(section.match(/className=\{buttonClass\(\{variant:"secondary",size:"sm"\}\)\}>(Əvvəlki|Növbəti)<\/button>/g)?.length, 2);

@@ -1,25 +1,17 @@
-type StockRow = { quantity: number; reserved: number; lowStockThreshold: number };
+import { productStockLevel, type StockProduct } from "@/lib/stock-level";
 
-type ProductStock = {
-  inventory: StockRow[];
-  variants: { inventory: StockRow[] }[];
-};
-
-export function matchesProductStockFilter(product: ProductStock, filter: "low" | "out"): boolean {
-  const rows = product.variants.length
-    ? product.variants.flatMap((variant) => variant.inventory)
-    : product.inventory;
-  const available = rows.map((row) => Math.max(0, row.quantity - row.reserved));
-  return filter === "out"
-    ? available.length === 0 || available.every((quantity) => quantity === 0)
-    : rows.some((row, index) => available[index] !== 0 && available[index]! <= row.lowStockThreshold);
+/**
+ * SIZE-2 STOCK: both use the shared rule in lib/stock-level.ts (sellable rows as the buyer sees them).
+ *  - "out": every sellable row is at 0 (the card says "Stokda yoxdur").
+ *  - "low": the card says "Az qalıb" or "Bəzi seçimlər bitib" (a size at or below its warning level, or one size
+ *    sold out while another still has stock).
+ */
+export function matchesProductStockFilter(product: StockProduct, filter: "low" | "out"): boolean {
+  const level = productStockLevel(product);
+  return filter === "out" ? level === "out" : level === "low" || level === "someOut";
 }
 
-export function countProductsWithLowStock(products: readonly ProductStock[]): number {
-  return products.filter((product) => {
-    const rows = product.variants.length
-      ? product.variants.flatMap((variant) => variant.inventory)
-      : product.inventory;
-    return rows.some((row) => Math.max(0, row.quantity - row.reserved) <= row.lowStockThreshold);
-  }).length;
+/** Seller analytics "low stock": products that need the seller's attention (any level but "ok"), each counted once. */
+export function countProductsWithLowStock(products: readonly StockProduct[]): number {
+  return products.filter((product) => productStockLevel(product) !== "ok").length;
 }

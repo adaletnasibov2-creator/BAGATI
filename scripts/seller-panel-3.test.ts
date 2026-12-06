@@ -155,7 +155,8 @@ test("dashboard: real data only; pending money is pending; Baku dates; bounded s
   assert.doesNotMatch(SELLER_PANEL_3_TEXT.pendingPayment, /gəlir|satış|qazanc/i, "never called income or sales");
   assert.doesNotMatch(page, /toLocaleString\(/, "dates use formatOrderDateTime (Baku)");
   assert.match(page, /formatOrderDateTime\(order\.createdAt\)/);
-  assert.match(page, /LIMIT 6`/); assert.doesNotMatch(page, /db\.inventory\.findMany\(/);
+  // SIZE-2 STOCK: the bounded SQL moved to lib/vendor-stock-summary.ts (still at most 6 rows, still no row-by-row read).
+  assert.match(page, /vendorStockWarnings\(db, storeId\)/); assert.match(read("lib/vendor-stock-summary.ts"), /limit = 6\)/); assert.doesNotMatch(page, /db\.inventory\.findMany\(/);
   assert.match(page, /\{voenVerified \? SELLER_PANEL_3_REUSED\.verifiedSeller : SELLER_PANEL_3_TEXT\.voenUnverified\}/);
   assert.match(page, /\{hoursLine \?\? SELLER_PANEL_3_TEXT\.hoursMissing\}/);
   assert.match(page, /conversations === null \? \[\] :/, "the conversations card hides while messaging is off, like the sidebar");

@@ -126,9 +126,9 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
     assert.ok(source.indexOf('title="Şəkillər"') < source.indexOf('title="Ümumi məlumat"'), `${path}: photos first`);
     assert.match(source, /<VendorPublishChecklist blockers=\{blockers\} serverBlockers=\{serverBlockers\}\/>/);
     assert.match(source, /<VendorPlanMeter storeId=\{storeId\} onOptions=\{options\.setPlan\}\/>/);
-    assert.match(source, /useUnsavedGuard\(dirty\);/);
-    // PRODUCT-ENTRY-P3: productPhotos = the G4b 12-photo text for the product gallery.
-    assert.match(source, /coverAction productPhotos onChange=/);
+    // PHOTOS-VIEW-1 stage B: a photo on its way is an unsaved change too; one 12-photo text (P10) for every uploader.
+    assert.match(source, /useUnsavedGuard\(dirty \|\| options\.uploading\);/);
+    assert.match(source, /coverAction onChange=/);
     for (const field of ["name", "sku", "brand", "category", "price", "stock"]) assert.match(source, new RegExp(`inlineError\\("${field}"\\)`), `${path}: ${field}`);
   }
   const create = read("components/vendor-product-create-form.tsx");
@@ -143,8 +143,8 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
   // "Əsas şəkil et" only in the product forms; the store-profile uploader is unchanged.
   assert.doesNotMatch(read("components/vendor-store-profile-editor.tsx"), /coverAction/);
   // PHOTOS-VIEW-1 D2: the button is in the large view now (components/photo-viewer.tsx), with the same words and action.
-  assert.match(read("components/vendor-image-uploader.tsx"), /edit=\{\{ busy, makeMainLabel: SELLER_PANEL_3_TEXT\.makeCover, onMakeMain: makeCover, onRemove: removePhoto \}\}/);
-  assert.match(read("components/photo-viewer.tsx"), /\{index === 0 \? <Badge tone="primary" size="md">Əsas şəkil<\/Badge> : <button type="button" disabled=\{edit\.busy\} onClick=\{makeMain\}/);
+  assert.match(read("components/vendor-image-uploader.tsx"), /edit=\{\{ makeMainLabel: SELLER_PANEL_3_TEXT\.makeCover, onMakeMain: \(index\) => queue\.makeMain\(index\), onRemove: removePhoto \}\}/);
+  assert.match(read("components/photo-viewer.tsx"), /\{index === 0 \? <Badge tone="primary" size="md">Əsas şəkil<\/Badge> : <button type="button" onClick=\{makeMain\}/);
   assert.match(read("components/use-unsaved-guard.ts"), /addEventListener\("beforeunload"/);
 });
 

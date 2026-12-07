@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { adminProductPatchSchema } from "../lib/admin-product-management";
 import { IMPORT_PRICE_FORMAT_ERROR } from "../lib/catalog-import-values";
-import { isBadPriceText, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT, uploadFailureMessage, variantPriceValue } from "../lib/product-entry-p3";
+import { isBadPriceText, parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT, variantPriceValue } from "../lib/product-entry-p3";
 import { publishChecklist, type ProductFormState } from "../lib/seller-panel-3";
 import { exceedsStoreImagePixelLimit, STORE_IMAGE_MAX_PIXELS, validateAndNormalizeStoreImage } from "../lib/storage/store-assets";
 import { payloadRows, rowKey } from "../lib/variant-editor-state";
@@ -23,23 +23,20 @@ const atBase = (path: string) => execFileSync("git", ["show", `${BASE}:${path}`]
 const APPROVED = {
   G1: "Qiymət",
   G2: ["Məhsul kodu", "Qiymət (₼)", "Endirimli qiymət (₼)", "Stok", "Az stok həddi"],
-  G4b: "Bir məhsula ən çox 12 şəkil əlavə etmək olar.",
-  G4c: "{fayl} yüklənmədi: {səbəb}. Qalan şəkillər yükləndi.",
+  // G4b and G4c: replaced by PHOTOS-VIEW-1 P10 and P7 (scripts/photos-view-1-upload.test.ts).
   G4d: "Şəkil çox böyükdür. Daha kiçik şəkil seçin.",
   G4e: "Şəkil yadda saxlanmadı. Bir az sonra yenidən cəhd edin.",
   G5: "Yadda saxla və yenisini əlavə et",
 } as const;
 
-test("the approved texts are used exactly (G1, G2, G4b-e, G5); the price error is the P1 text E7", () => {
+test("the approved texts are used exactly (G1, G2, G4d, G4e, G5); the price error is the P1 text E7", () => {
   const t = PRODUCT_ENTRY_P3_TEXT;
   assert.equal(t.priceSection, APPROVED.G1);
   assert.deepEqual([t.sku, t.price, t.discountPrice, t.stock, t.lowStock], APPROVED.G2);
-  assert.equal(t.photoLimit, APPROVED.G4b);
-  assert.equal(t.photoFailed("a.jpg", "Şəkil 5 MB-dan kiçik olmalıdır"), APPROVED.G4c.replace("{fayl}", "a.jpg").replace("{səbəb}", "Şəkil 5 MB-dan kiçik olmalıdır"));
   assert.equal(t.photoTooBig, APPROVED.G4d);
   assert.equal(t.storageFailed, APPROVED.G4e);
   assert.equal(t.saveAndNew, APPROVED.G5);
-  assert.equal(Object.keys(t).length, 11, "no other text in the module");
+  assert.equal(Object.keys(t).length, 9, "no other text in the module");
   assert.equal(PRICE_INPUT_ERROR, IMPORT_PRICE_FORMAT_ERROR);
   assert.equal(PRICE_INPUT_ERROR, "Qiyməti rəqəmlə yazın, məsələn 12,50 və ya 1250.");
 });
@@ -114,20 +111,8 @@ test("G1 / G2 labels in the editor (seller + admin), the create form (seller + a
   assert.ok(!/>SKU[:<]|label:"SKU"/.test(detail));
 });
 
-// ------------------------------------------------------------------ photo uploader G4b / G4c and the routes G4d / G4e
-
-test("uploader: one bad file no longer stops the others (G4c); G4b for the product gallery only", () => {
-  assert.equal(uploadFailureMessage([], 3), null);
-  assert.equal(uploadFailureMessage([{ file: "b.heic", reason: "Yalnız JPEG, PNG və WebP şəkilləri qəbul edilir" }], 2), "b.heic yüklənmədi: Yalnız JPEG, PNG və WebP şəkilləri qəbul edilir. Qalan şəkillər yükləndi.");
-  assert.equal(uploadFailureMessage([{ file: "c.jpg", reason: "Şəkil çox böyükdür. Daha kiçik şəkil seçin." }], 1), "c.jpg yüklənmədi: Şəkil çox böyükdür. Daha kiçik şəkil seçin. Qalan şəkillər yükləndi.", "no double full stop");
-  assert.equal(uploadFailureMessage([{ file: "x.jpg", reason: "Şəkil 5 MB-dan kiçik olmalıdır" }], 0), "x.jpg: Şəkil 5 MB-dan kiçik olmalıdır", "nothing uploaded: the earlier line");
-  const uploader = read("components/vendor-image-uploader.tsx");
-  assert.match(uploader, /if \(!response\.ok \|\| typeof result\?\.asset\?\.url !== "string"\) \{ failures\.push\(\{ file: file\.name, reason: result\?\.error \|\| "Yükləmə uğursuz oldu" \}\); continue; \}/);
-  assert.match(uploader, /if \(added\.length\) update\(\[\.\.\.urls, \.\.\.added\]\);\n      setMessage\(uploadFailureMessage\(failures, added\.length\) \?\? `\$\{added\.length\} şəkil yadda saxlanıldı\.`\);/);
-  assert.doesNotMatch(uploader, /throw new Error\(`\$\{file\.name\}/, "no early stop");
-  for (const path of ["components/vendor-product-create-form.tsx", "components/vendor-product-editor.tsx"]) assert.match(read(path), /coverAction productPhotos onChange=/, path);
-  assert.doesNotMatch(read("components/vendor-variant-matrix-editor.tsx"), /productPhotos/, "colour photos keep the variant sentence");
-});
+// ------------------------------------------------------------------ the upload routes G4d / G4e
+// "One bad file does not stop the others" is checked on the upload queue now: scripts/photos-view-1-upload.test.ts.
 
 test("assets routes: a picture over 40 MP says G4d; a storage failure says G4e (seller and admin)", async () => {
   const seller = read("app/api/vendor/[storeId]/assets/route.ts");

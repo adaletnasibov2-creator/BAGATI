@@ -5,6 +5,8 @@ import PhotoViewer from "@/components/photo-viewer";
 import { PhotoTile, PhotoUploadTile } from "@/components/vendor-photo-tile";
 import { ColourPhotoLine } from "@/components/vendor-variant-photos";
 import { ImagePlus } from "lucide-react";
+import { vendorNotice } from "@/components/vendor-form";
+import { preparePhoto } from "@/lib/photo-shrink";
 import { PHOTO_LIMIT, PhotoQueue, sendPhoto } from "@/lib/photo-upload";
 import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 import { SELLER_PANEL_3_TEXT } from "@/lib/seller-panel-3";
@@ -24,6 +26,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
   const latest = useRef({ onChange, onUploading, url: "" });
   latest.current = { onChange, onUploading, url: endpointUrl ?? `/api/vendor/${storeId}/assets` };
   const [queue] = useState(() => new PhotoQueue(initialUrls, {
+    prepare: preparePhoto,
     send: (file, onPercent, signal) => sendPhoto(latest.current.url, file, onPercent, signal),
     makePreview: (file) => URL.createObjectURL(file),
     releasePreview: (preview) => URL.revokeObjectURL(preview),
@@ -69,17 +72,18 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
   const line = lineTitle !== undefined;
   const messages = <>
     {notices.length > 0 && <div role="alert" data-photo-notices="" className="grid gap-1 text-sm font-medium text-danger">{notices.map((notice) => <p key={notice}>{notice}</p>)}</div>}
+    {line && photos.some((url) => queue.isSmall(url)) && <p role="status" data-photo-small="" className={vendorNotice}>{PHOTOS_VIEW_TEXT.small}</p>}
     {finished > 0 && <p role="status" className={line ? "sr-only" : "text-sm text-fg-secondary"}>{`${finished} şəkil yadda saxlanıldı.`}</p>}
   </>;
 
-  if (line) return <div ref={box} className="min-w-0"><ColourPhotoLine title={lineTitle} label={label} photos={photos} items={items} messages={messages} previewOf={(url) => queue.previewOf(url)} onFiles={(files) => queue.add(files)} onView={view} onRetry={retry} onCancel={cancel}/>{viewer}</div>;
+  if (line) return <div ref={box} className="min-w-0"><ColourPhotoLine title={lineTitle} label={label} photos={photos} items={items} messages={messages} previewOf={(url) => queue.previewOf(url)} isSmall={(url) => queue.isSmall(url)} onFiles={(files) => queue.add(files)} onView={view} onRetry={retry} onCancel={cancel}/>{viewer}</div>;
   // A moved photo keeps its card (and the keyboard focus on its button); the same photo twice has two keys.
   const cardKey = (url: string, index: number) => `${url}#${photos.slice(0, index).filter((other) => other === url).length}`;
 
   // Dropzone: the file input covers the whole box (transparent), so a click opens the picker and a dropped file goes
   // through the same onChange upload as before.
   return <section ref={box} className="grid min-w-0 gap-3">
-    <div><h3 className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-semibold text-fg">{label}<span data-photo-count="" className="font-medium tabular-nums text-fg-secondary">{PHOTOS_VIEW_TEXT.count(photos.length, PHOTO_LIMIT)}</span></h3><p className="mt-1 text-xs leading-5 text-fg-muted">JPEG, PNG və ya WebP · hər fayl maksimum 5 MB · ən çox 12 şəkil</p></div>
+    <div><h3 className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-semibold text-fg">{label}<span data-photo-count="" className="font-medium tabular-nums text-fg-secondary">{PHOTOS_VIEW_TEXT.count(photos.length, PHOTO_LIMIT)}</span></h3><p className="mt-1 text-xs leading-5 text-fg-muted">{PHOTOS_VIEW_TEXT.hint}</p></div>
     {name && <input type="hidden" name={name} value={photos.join("\n")}/>}
     <label data-vendor-dropzone="" className="relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border-2 border-dashed border-line-strong bg-surface-page px-4 py-6 text-center transition-colors focus-within:border-primary focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:border-primary hover:bg-primary-subtle">
       <span aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-full bg-white text-primary ring-1 ring-inset ring-brand-100"><ImagePlus size={20}/></span>
@@ -88,7 +92,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     </label>
     {messages}
     {photos.length + items.length > 0 ? <ul aria-label={label} className={`grid gap-3 ${tiles}`}>
-      {photos.map((url, index) => <PhotoTile key={cardKey(url, index)} url={url} src={queue.previewOf(url)} index={index} total={photos.length} asking={asking === index} onOpen={() => view(index)} onMove={(direction) => { setAsking(null); queue.move(index, direction); }} onAsk={(ask) => setAsking(ask ? index : null)} onRemove={() => removeOnCard(index)}/>)}
+      {photos.map((url, index) => <PhotoTile key={cardKey(url, index)} url={url} src={queue.previewOf(url)} small={queue.isSmall(url)} index={index} total={photos.length} asking={asking === index} onOpen={() => view(index)} onMove={(direction) => { setAsking(null); queue.move(index, direction); }} onAsk={(ask) => setAsking(ask ? index : null)} onRemove={() => removeOnCard(index)}/>)}
       {items.map((item) => <PhotoUploadTile key={`upload-${item.id}`} item={item} onRetry={() => retry(item.id)} onCancel={() => cancel(item.id)}/>)}
     </ul> : <p className="text-sm text-fg-muted">Şəkil yoxdur. Məhsulda “Şəkil yoxdur” görünəcək.</p>}
     {viewer}

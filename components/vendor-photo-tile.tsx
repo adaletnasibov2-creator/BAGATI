@@ -18,7 +18,7 @@ function Picture({ src, iconOnly = false, className }: { src: string; iconOnly?:
 
 /** PHOTOS-VIEW-1: a small product photo that opens large. `src`: the same picture from this device, while it is known. */
 export function PhotoButton({ url, src, index, total, onOpen, className, iconOnly }: { url: string; src: string; index: number; total: number; onOpen: () => void; className?: string; iconOnly?: boolean }) {
-  return <button type="button" data-photo-open={url} aria-label={T.open(index + 1, total)} onClick={onOpen} className={cx("cursor-zoom-in overflow-hidden bg-surface-sunken", className)}><Picture src={src} iconOnly={iconOnly}/></button>;
+  return <button type="button" data-photo-open={url} aria-label={T.open(index + 1, total)} onClick={onOpen} className={cx("cursor-zoom-in overflow-hidden bg-surface-sunken", className)}><Picture key={src} src={src} iconOnly={iconOnly}/></button>;
 }
 
 const shape = "grid h-11 min-w-11 place-items-center rounded-full border border-line-strong bg-white px-2 text-sm font-semibold transition-colors disabled:opacity-40";
@@ -26,6 +26,8 @@ const button = cx(shape, "text-fg hover:border-primary hover:text-primary"), dan
 
 type Props = {
   url: string; src: string; index: number; total: number;
+  /** A photo of this visit that is too small to look good (P11). */
+  small?: boolean;
   /** "Bu şəkil silinsin?" is asked on this card. */
   asking: boolean;
   onOpen: () => void; onMove: (direction: -1 | 1) => void; onAsk: (asking: boolean) => void; onRemove: () => void;
@@ -35,7 +37,7 @@ type Props = {
  * PHOTOS-VIEW-1: one photo card of a product form. The whole photo opens it large; the buttons are under it, so nothing
  * covers the photo. "Sil" asks first, on the card itself.
  */
-export function PhotoTile({ url, src, index, total, asking, onOpen, onMove, onAsk, onRemove }: Props) {
+export function PhotoTile({ url, src, small = false, index, total, asking, onOpen, onMove, onAsk, onRemove }: Props) {
   const keep = useRef<HTMLButtonElement>(null), remove = useRef<HTMLButtonElement>(null), asked = useRef(false);
   useEffect(() => {
     if (asking) keep.current?.focus(); else if (asked.current) remove.current?.focus();
@@ -59,6 +61,7 @@ export function PhotoTile({ url, src, index, total, asking, onOpen, onMove, onAs
         <button type="button" disabled={index === total - 1} aria-label="Şəkli sağa çək" onClick={() => onMove(1)} className={button}>→</button>
         <button ref={remove} type="button" aria-label="Şəkli sil" onClick={() => onAsk(true)} className={cx(danger, "ml-auto")}>Sil</button>
       </div>}
+    {small && <p role="status" data-photo-small="" className="rounded-control border border-gold-200 bg-[#faf5ec] px-2 py-1.5 text-xs leading-5 text-gold-700">{T.small}</p>}
   </li>;
 }
 
@@ -84,7 +87,7 @@ export function PhotoUploadTile({ item, onRetry, onCancel }: UploadProps) {
   const failed = item.status === "failed";
   return <li data-photo-upload={item.status} data-upload-id={item.id} className="grid min-w-0 content-start gap-1.5">
     <div className={cx("relative aspect-square overflow-hidden rounded-control border bg-surface-sunken", failed ? "border-danger" : "border-line")}>
-      <Picture src={item.preview} className="opacity-60"/>
+      <Picture key={item.preview} src={item.preview} className="opacity-60"/>
       {!failed && <UploadProgress item={item}/>}
     </div>
     {failed
@@ -95,7 +98,7 @@ export function PhotoUploadTile({ item, onRetry, onCancel }: UploadProps) {
 
 /** The same in a colour line: a small photo while it is on its way. */
 export function PhotoUploadThumb({ item }: { item: UploadItem }) {
-  return <span data-photo-upload={item.status} data-upload-id={item.id} className="relative h-14 w-14 shrink-0 overflow-hidden rounded-control border border-line bg-surface-sunken"><Picture src={item.preview} iconOnly className="opacity-60"/><UploadProgress item={item} small/></span>;
+  return <span data-photo-upload={item.status} data-upload-id={item.id} className="relative h-14 w-14 shrink-0 overflow-hidden rounded-control border border-line bg-surface-sunken"><Picture key={item.preview} src={item.preview} iconOnly className="opacity-60"/><UploadProgress item={item} small/></span>;
 }
 
 /** ... and a row under the line when it failed. */

@@ -119,7 +119,7 @@ test("image uploader: a dropzone box (same input, limits and messages) and the �
   // messages are in lib/photo-upload.ts (scripts/photos-view-1-upload.test.ts).
   assert.match(uploader, /<label data-vendor-dropzone="" className="relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border-2 border-dashed/);
   assert.match(uploader, /<input type="file" accept="image\/jpeg,image\/png,image\/webp" multiple onChange=\{upload\} className="absolute inset-0 h-full w-full cursor-pointer opacity-0/);
-  assert.match(uploader, /JPEG, PNG və ya WebP · hər fayl maksimum 5 MB · ən çox 12 şəkil/);
+  assert.match(uploader, /text-fg-muted">\{PHOTOS_VIEW_TEXT\.hint\}<\/p>/);
   // PHOTOS-VIEW-1: the card is components/vendor-photo-tile.tsx; a tap on the mark opens the photo too; the section is the
   // place the focus returns to.
   const tile = read("components/vendor-photo-tile.tsx");

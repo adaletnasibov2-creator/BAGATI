@@ -5,7 +5,10 @@
  *   they are at that moment, so whatever was removed or moved meanwhile stays so (F1).
  * - One file after another: on a phone network two at once are not faster, and the order stays the chosen one.
  * - A failed file keeps its card with the reason; it is never part of what the form saves.
+ * - A big photo is made smaller first (lib/photo-shrink.ts). A photo of this visit chosen again is not added twice; photos
+ *   saved earlier cannot be compared, because the server stores them anew.
  */
+import { isSameFile, isSmallPhoto, type PreparedPhoto } from "@/lib/photo-shrink";
 import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 
 export const PHOTO_LIMIT = 12;
@@ -18,7 +21,9 @@ export const UPLOAD_REASON = {
 } as const;
 
 export type UploadItem = {
-  id: number; name: string; file: File;
+  id: number; name: string; /** As it was chosen. */ file: File;
+  /** What is sent, once it is known (kept for "Yenidən cəhd et"). */
+  ready: PreparedPhoto | null;
   /** The file itself, shown before it is uploaded (blob: address). */
   preview: string;
   status: "waiting" | "uploading" | "failed";
@@ -38,6 +43,8 @@ export type UploadState = {
 };
 export type SendResult = { ok: true; url: string } | { ok: false; reason: string; canRetry: boolean };
 export type PhotoQueueDeps = {
+  /** Makes a big photo smaller and reads its size. */
+  prepare: (file: File) => Promise<PreparedPhoto>;
   send: (file: File, onPercent: (percent: number) => void, signal: AbortSignal) => Promise<SendResult>;
   makePreview: (file: File) => string;
   releasePreview: (preview: string) => void;
@@ -53,8 +60,15 @@ export class PhotoQueue {
   private nextId = 1;
   private current: { id: number; abort: AbortController } | null = null;
   private done = 0;
+  /** Open work: the upload run and the comparing of chosen files. The form waits until it is 0. */
+  private work = 0;
+  private running = false;
+  private comparing: Promise<void> | null = null;
+  private visit = 0;
   /** Stored photo -> the same picture already on this device, so it is not downloaded again for its card. */
   private previews = new Map<string, string>();
+  /** Stored photo -> the chosen file, and whether it is small (P11). Only photos of this visit. */
+  private sources = new Map<string, { file: File; small: boolean }>();
 
   constructor(photos: readonly string[], private readonly deps: PhotoQueueDeps) {
     this.state = { photos, items: [], notices: [], finished: 0, busy: false };
@@ -71,7 +85,20 @@ export class PhotoQueue {
   }
   private change(photos: string[]) { this.set({ photos }); this.deps.onPhotos(photos); }
 
+  private hold() {
+    if (this.work++ > 0) return;
+    this.done = 0;
+    this.set({ busy: true, finished: 0 });
+    this.deps.onBusy(1);
+  }
+  private release() {
+    if (--this.work > 0) return;
+    this.set({ busy: false, finished: this.state.items.some((item) => item.status === "failed") ? 0 : this.done });
+    this.deps.onBusy(-1);
+  }
+
   previewOf(url: string): string { return this.previews.get(url) ?? url; }
+  isSmall(url: string): boolean { return this.sources.get(url)?.small ?? false; }
 
   /** The form gave a new list (a saved product, a colour's photos). */
   setPhotos(photos: readonly string[]) { if (photos.join("\n") !== this.state.photos.join("\n")) this.set({ photos }); }
@@ -90,25 +117,50 @@ export class PhotoQueue {
   /** Free places: photos and files on their way count, failed files do not. */
   private room() { return PHOTO_LIMIT - this.state.photos.length - this.state.items.filter((item) => item.status !== "failed").length; }
 
+  /** The files of this visit that are in the list or on their way. */
+  private known(): File[] {
+    return [...this.state.photos.flatMap((url) => this.sources.get(url)?.file ?? []), ...this.state.items.filter((item) => item.status !== "failed").map((item) => item.file)];
+  }
+
+  /** The cards appear at once. Only when two files have exactly the same length are they compared first. */
   add(files: readonly File[]) {
     if (!files.length) return;
+    const others = [...this.known(), ...this.state.items.map((item) => item.file)];
+    const suspicious = files.some((file, at) => [...others, ...files.slice(0, at)].some((other) => other.size === file.size));
+    if (!this.comparing && !suspicious) { this.take(files, []); return; }
+    this.hold();
+    const before = this.comparing, { visit } = this;
+    const mine = (async () => {
+      await before;
+      const fresh: File[] = [], twice: string[] = [];
+      for (const file of files) {
+        let same = false;
+        for (const other of [...this.known(), ...fresh]) same ||= await isSameFile(file, other);
+        if (same) { twice.push(file.name); continue; }
+        fresh.push(file);
+        // The same file failed before: the new choice takes the place of the failed card.
+        for (const item of this.state.items) if (item.status === "failed" && await isSameFile(file, item.file)) this.cancel(item.id);
+      }
+      if (visit === this.visit) this.take(fresh, twice);
+    })().finally(() => { if (this.comparing === mine) this.comparing = null; this.release(); });
+    this.comparing = mine;
+  }
+  private take(files: readonly File[], twice: readonly string[]) {
     let room = this.room(), over = 0;
     const added: UploadItem[] = [];
     for (const file of files) {
       const right = PHOTO_TYPES.includes(file.type);
       if (right && room <= 0) { over += 1; continue; }
       if (right) room -= 1;
-      added.push({ id: this.nextId++, name: file.name, file, preview: this.deps.makePreview(file), status: right ? "waiting" : "failed", percent: 0, reason: right ? "" : UPLOAD_REASON.type, canRetry: right });
+      added.push({ id: this.nextId++, name: file.name, file, ready: null, preview: this.deps.makePreview(file), status: right ? "waiting" : "failed", percent: 0, reason: right ? "" : UPLOAD_REASON.type, canRetry: right });
     }
-    if (!this.state.busy) this.done = 0;
-    this.set({ items: [...this.state.items, ...added], notices: over ? [PHOTOS_VIEW_TEXT.tooMany(over)] : [], finished: 0 });
+    this.set({ items: [...this.state.items, ...added], notices: [...new Set([...twice.map(PHOTOS_VIEW_TEXT.duplicate), ...(over ? [PHOTOS_VIEW_TEXT.tooMany(over)] : [])])], finished: 0 });
     void this.run();
   }
   retry(id: number) {
     const item = this.state.items.find((other) => other.id === id);
     if (item?.status !== "failed" || !item.canRetry) return;
     if (this.room() <= 0) { this.set({ notices: [PHOTOS_VIEW_TEXT.tooMany(1)] }); return; }
-    if (!this.state.busy) this.done = 0;
     this.setItem(id, { status: "waiting", percent: 0, reason: "" });
     this.set({ notices: [], finished: 0 });
     void this.run();
@@ -123,6 +175,7 @@ export class PhotoQueue {
   }
   /** The uploader goes away: nothing more is uploaded or added. It can be used again afterwards (React runs effects twice). */
   stop() {
+    this.visit += 1;
     for (const item of this.state.items) this.deps.releasePreview(item.preview);
     for (const preview of this.previews.values()) this.deps.releasePreview(preview);
     this.previews.clear();
@@ -131,24 +184,35 @@ export class PhotoQueue {
   }
 
   private async run() {
-    if (this.state.busy) return;
-    this.set({ busy: true });
-    this.deps.onBusy(1);
+    if (this.running || !this.waiting()) return;
+    this.running = true;
+    this.hold();
     try {
       for (let item = this.waiting(); item; item = this.waiting()) await this.upload(item);
     } finally {
-      this.set({ busy: false, finished: this.state.items.some((item) => item.status === "failed") ? 0 : this.done });
-      this.deps.onBusy(-1);
+      this.running = false;
+      this.release();
     }
   }
   private waiting() { return this.state.items.find((item) => item.status === "waiting"); }
-  private async upload({ id, file }: UploadItem) {
-    const abort = new AbortController();
+  /** Made smaller once; its card then shows the smaller picture (a phone has little memory for twelve big ones). */
+  private async prepare(item: UploadItem): Promise<PreparedPhoto> {
+    if (item.ready) return item.ready;
+    const ready = await this.deps.prepare(item.file).catch((): PreparedPhoto => ({ file: item.file, longest: null }));
+    if (!this.state.items.some((other) => other.id === item.id)) return ready;
+    if (ready.file === item.file) this.setItem(item.id, { ready });
+    else { this.setItem(item.id, { ready, preview: this.deps.makePreview(ready.file) }); this.deps.releasePreview(item.preview); }
+    return ready;
+  }
+  private async upload(chosen: UploadItem) {
+    const { id } = chosen, abort = new AbortController();
     this.current = { id, abort };
     this.setItem(id, { status: "uploading", percent: 0 });
+    const ready = await this.prepare(chosen);
+    if (!this.state.items.some((item) => item.id === id)) { this.current = null; return; }
     let result: SendResult;
     try {
-      result = await this.deps.send(file, (percent) => { if (this.state.items.some((item) => item.id === id && item.percent !== percent)) this.setItem(id, { percent }); }, abort.signal);
+      result = await this.deps.send(ready.file, (percent) => { if (this.state.items.some((item) => item.id === id && item.percent !== percent)) this.setItem(id, { percent }); }, abort.signal);
     } catch {
       result = { ok: false, reason: UPLOAD_REASON.unknown, canRetry: true };
     }
@@ -158,6 +222,7 @@ export class PhotoQueue {
     if (!result.ok) { this.setItem(id, { status: "failed", reason: result.reason, canRetry: result.canRetry }); return; }
     this.done += 1;
     this.previews.set(result.url, item.preview);
+    this.sources.set(result.url, { file: item.file, small: isSmallPhoto(ready.longest) });
     const photos = [...this.state.photos, result.url];
     this.set({ items: this.state.items.filter((other) => other.id !== id), photos });
     this.deps.onPhotos(photos);

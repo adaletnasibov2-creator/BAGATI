@@ -31,7 +31,8 @@ test("gallery stage: square on phones; from 1024 px the photo's ratio within the
   assert.match(source, /Math\.min\(2\.5, Math\.max\(0\.5, img\.naturalWidth \/ img\.naturalHeight\)\)/, "extreme shapes are bounded");
   // GALLERY-1 pieces kept.
   assert.match(markup, /cursor-zoom-in/);
-  assert.match(markup, /<dialog aria-label="Üzük"/);
+  // PHOTOS-VIEW-1 stage C: the large view is the shared viewer, rendered only while it is open (f2-gallery-scroll.test.ts).
+  assert.doesNotMatch(markup, /<dialog/);
   assert.match(source, /viewer\.current\.showModal\(\);/);
 });
 

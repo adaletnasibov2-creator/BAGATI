@@ -16,6 +16,8 @@ type Props = {
   onClose: () => void;
   /** Where the keyboard focus goes after closing: the opened photo, or what is there instead of it. */
   returnFocus: (openedUrl: string, openedIndex: number) => HTMLElement | null;
+  /** Another photo is shown (arrow, swipe, key): the page behind can follow. */
+  onShow?: (index: number) => void;
   /** In a form: make the open photo the main one, or remove it (asked first). Both change only the list of the form. */
   edit?: { makeMainLabel: string; onMakeMain: (index: number) => void; onRemove: (index: number) => void };
 };
@@ -33,7 +35,7 @@ const arrow = cx("absolute top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-it
  *   for the same page, so Back removes that entry (the photo) and never the page with its unsaved form.
  * - Whatever removes it (also a re-rendered form), the page scrolls again and the extra history entry is gone.
  */
-export default function PhotoViewer({ photos, start, label, onClose, returnFocus, edit }: Props) {
+export default function PhotoViewer({ photos, start, label, onClose, returnFocus, onShow, edit }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), stage = useRef<HTMLDivElement>(null), closeButton = useRef<HTMLButtonElement>(null);
   const [chosen, setChosen] = useState(start);
   const index = Math.min(chosen, Math.max(0, photos.length - 1)), url = photos[index], many = photos.length > 1;
@@ -101,7 +103,7 @@ export default function PhotoViewer({ photos, start, label, onClose, returnFocus
   };
   const fitted = () => fittedSize(latest.current.natural, room());
   // The question belongs to the open photo: another photo takes it back.
-  const go = (step: number) => { if (many && step) { setAsking(false); setView(FIT); setChosen(wrapIndex(index + step, photos.length)); } };
+  const go = (step: number) => { if (many && step) { setAsking(false); setView(FIT); const next = wrapIndex(index + step, photos.length); setChosen(next); onShow?.(next); } };
   const zoomBy = (factor: number) => setView((current) => zoomAt(current, current.scale * factor, { x: 0, y: 0 }, fitted(), room()));
 
   // React listens to the wheel passively; stopping the page's own zoom (Ctrl + wheel, touchpad) needs an active listener.

@@ -8,6 +8,7 @@ import test from "node:test";
 import * as React from "react";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import PhotoViewer from "../components/photo-viewer";
 import ProductGallery from "../components/product-gallery";
 import { changedFiles, git, read, showAt, visibleDiff } from "./admin-products-1-scan";
 
@@ -26,8 +27,11 @@ const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 
 test("gallery: the main photo is a button that opens a modal viewer with close, previous / next and a counter", () => {
   const markup = renderToStaticMarkup(h(ProductGallery, { images: ["/a.webp", "/b.webp", "/c.webp"], name: "Üzük" }));
   assert.match(markup, /<button type="button" class="[^"]*cursor-zoom-in[^"]*"><img alt="Üzük, 1-ci şəkil"/, "the photo itself is the button (its name is the photo's alt)");
-  assert.match(markup, /<dialog aria-label="Üzük" class="[^"]*h-\[100dvh\][^"]*">/);
-  const viewer = markup.slice(markup.indexOf("<dialog"));
+  // PHOTOS-VIEW-1 stage C: the gallery opens the shared viewer, which exists only while it is open.
+  assert.doesNotMatch(markup, /<dialog/);
+  const large = (photos: string[]) => renderToStaticMarkup(h(PhotoViewer, { photos, start: 0, label: "Üzük", onClose: () => {}, returnFocus: () => null }));
+  const viewer = large(["/a.webp", "/b.webp", "/c.webp"]);
+  assert.match(viewer, /<dialog [^>]*aria-label="Üzük" class="[^"]*h-\[100dvh\][^"]*">/);
   assert.equal(count(viewer, /aria-label="Bağla"/g), 1);
   assert.equal(count(viewer, /aria-label="Əvvəlki şəkil"/g), 1);
   assert.equal(count(viewer, /aria-label="Növbəti şəkil"/g), 1);
@@ -39,7 +43,8 @@ test("gallery: the main photo is a button that opens a modal viewer with close, 
 
   const single = renderToStaticMarkup(h(ProductGallery, { images: ["/a.webp"], name: "Üzük" }));
   assert.match(single, /cursor-zoom-in/);
-  assert.match(single, /aria-label="Bağla"/, "one photo: the viewer only has the close button");
+  assert.match(large(["/a.webp"]), /aria-label="Bağla"/);
+  assert.doesNotMatch(large(["/a.webp"]), /Əvvəlki şəkil|Növbəti şəkil/, "one photo: no arrows in the viewer");
   assert.doesNotMatch(single, /Əvvəlki şəkil|Növbəti şəkil|role="group"/);
 
   const none = renderToStaticMarkup(h(ProductGallery, { images: [], name: "Üzük" }));

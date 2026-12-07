@@ -16,6 +16,7 @@ import {
   type StoreAssetStorage,
 } from "@/lib/storage/store-assets";
 import { PRODUCT_ENTRY_P3_TEXT } from "@/lib/product-entry-p3";
+import { asksUnusedOnly } from "@/lib/unused-uploads";
 
 export const ADMIN_STORE_ASSET_UPLOAD_ACTION = "ADMIN_STORE_ASSET_UPLOAD";
 export const ADMIN_STORE_ASSET_DELETE_ACTION = "ADMIN_STORE_ASSET_DELETE";
@@ -127,7 +128,10 @@ export async function handleAdminStoreAssetDelete(request: Request, storeId: str
   const urlDriver = getStoreAssetDriverForUrl(storeId, url);
   if (!key || !urlDriver) return NextResponse.json({ error: "Bu mağazaya aid şəkil tapılmadı" }, { status: 404 });
   if (deps.activeDriver() !== urlDriver) return NextResponse.json({ error: "Şəkil cari yaddaş provayderində deyil" }, { status: 409 });
-  if (await deps.isReferenced(storeId, url)) return NextResponse.json({ error: "İstifadə olunan şəkli əvvəlcə mağaza və məhsul məlumatlarından çıxarın" }, { status: 409 });
+  const referenced = await deps.isReferenced(storeId, url);
+  // The import wizard's clean-up: a photo in use is kept, which is no error there (lib/unused-uploads.ts).
+  if (referenced && asksUnusedOnly(body)) return NextResponse.json({ deleted: false });
+  if (referenced) return NextResponse.json({ error: "İstifadə olunan şəkli əvvəlcə mağaza və məhsul məlumatlarından çıxarın" }, { status: 409 });
   try {
     await deps.audited(
       { actorId: checked.admin.id, action: ADMIN_STORE_ASSET_DELETE_ACTION, entityType: "Store", entityId: storeId, metadata: { key, fileType: fileTypeOfKey(key) } },

@@ -10,6 +10,7 @@ import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { HEADER_ROW_MESSAGE, readCatalogImportFile, type ImportTableCells } from "@/lib/catalog-import-file";
 import { prepareImportRows, repeatedCodeRows } from "@/lib/import-cell-marks";
+import { removeUnusedUploads } from "@/lib/unused-uploads";
 import { CATALOG_TEMPLATE_GROUP_HELP, CATALOG_TEMPLATE_XLSX_FILENAME, catalogTemplateXlsxDataUrl, XLSX_MIME } from "@/lib/catalog-import-template";
 import { groupImportRows, hasGroupColumns, importChoicesText, matchCatalogImagesToGroups, serverImportMapping, sourceRowFailures, type GroupedImportRows } from "@/lib/import-variant-groups";
 import { adminStoreDraftsHref, archiveFileErrorText, buildImportErrorReport, ERROR_REPORT_FILENAME, IMPORT_PUBLISH_HINT, importBlockReason, importResultLines, unmatchedPhotosText, type ImportResultCounts } from "@/lib/catalog-import-wizard";
@@ -321,11 +322,11 @@ export default function VendorImport({ storeId, endpointUrl, assetEndpointUrl, o
       const finalStatus = await runJob(createdJobId, "UPLOADING", jobRows);
       if (finalStatus === "UPLOAD_FAILED") await fetch(`${jobUrl}/${encodeURIComponent(createdJobId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel" }) }).catch(() => undefined);
       if (["COMPLETED", "COMPLETED_WITH_ERRORS", "CANCELLED", "UPLOAD_FAILED"].includes(finalStatus)) {
-        for (const url of uploadedUrls) await fetch(`/api/vendor/${encodeURIComponent(storeId)}/assets`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => undefined);
+        await removeUnusedUploads(`/api/vendor/${encodeURIComponent(storeId)}/assets`, uploadedUrls);
       }
     } catch (reason) {
       if (createdJobId) await fetch(`${jobUrl}/${encodeURIComponent(createdJobId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel" }) }).catch(() => undefined);
-      for (const url of uploadedUrls) await fetch(`/api/vendor/${encodeURIComponent(storeId)}/assets`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) }).catch(() => undefined);
+      await removeUnusedUploads(`/api/vendor/${encodeURIComponent(storeId)}/assets`, uploadedUrls);
       setError(reason instanceof Error ? reason.message : "İdxal başlamadı.");
     } finally { setBusy(false); setProgress(""); }
   }
@@ -444,9 +445,9 @@ export default function VendorImport({ storeId, endpointUrl, assetEndpointUrl, o
       setChecks(result.rows || checks); setStep(3); await refreshImportedProducts();
       // The API refuses to delete any asset that is now referenced. This removes
       // only unreferenced uploads (for example, images on rejected import rows).
-      for (const assetUrl of uploadedUrls) await fetch(assetsUrl!, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: assetUrl }) }).catch(() => undefined);
+      await removeUnusedUploads(assetsUrl!, uploadedUrls);
     } catch (reason) {
-      for (const assetUrl of uploadedUrls) if (assetsUrl) await fetch(assetsUrl, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: assetUrl }) }).catch(() => undefined);
+      if (assetsUrl) await removeUnusedUploads(assetsUrl, uploadedUrls);
       setError(reason instanceof Error ? reason.message : "İdxal bazaya yazılmadı.");
     } finally { setBusy(false); setProgress(""); }
   }

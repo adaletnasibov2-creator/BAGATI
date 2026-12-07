@@ -29,6 +29,8 @@ export const PHOTOS_VIEW_TEXT = {
   small: "Bu şəkil kiçikdir. Müştəri onu aydın görməyə bilər.",
   /** P12 */
   duplicate: (file: string) => `Bu şəkil artıq əlavə olunub: ${file}`,
-  /** P13b: create form; P13 replaces it when photos can be dragged (D7). */
-  orderHint: "Birinci şəkil əsas şəkildir. Sıranı oxlarla dəyişin.",
+  /** P13: create form (P13b before photos could be dragged). */
+  orderHint: "Birinci şəkil əsas şəkildir. Sıranı dəyişmək üçün şəkli basıb saxlayın və çəkin.",
+  /** P14 (screen reader): after a move, by dragging or with the arrows. */
+  place: (number: number, total: number) => `Şəklin yeri: ${number} / ${total}`,
 } as const;

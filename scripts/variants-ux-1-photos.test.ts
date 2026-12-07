@@ -37,6 +37,7 @@ test("a narrow tile wraps its buttons instead of cutting \"Sil\" off; \"Sil\" st
 
 test("colour photos: wide tiles in the half-width card; the product gallery keeps its columns", () => {
   // PHOTOS-VIEW-1: the list is named, so "Şəkil 1 / 2" says which photos these are.
-  assert.match(render(false), /<ul aria-label="Qara rəngin şəkilləri" class="grid gap-3 grid-cols-2 sm:grid-cols-\[repeat\(auto-fill,minmax\(10rem,1fr\)\)\]">/);
-  assert.match(render(true), /<ul aria-label="Qara rəngin şəkilləri" class="grid gap-3 grid-cols-2 min-\[480px\]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">/);
+  // Stage C: data-photo-list = the photos in it can be dragged.
+  assert.match(render(false), /<ul aria-label="Qara rəngin şəkilləri" data-photo-list="" class="grid gap-3 grid-cols-2 sm:grid-cols-\[repeat\(auto-fill,minmax\(10rem,1fr\)\)\]">/);
+  assert.match(render(true), /<ul aria-label="Qara rəngin şəkilləri" data-photo-list="" class="grid gap-3 grid-cols-2 min-\[480px\]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">/);
 });

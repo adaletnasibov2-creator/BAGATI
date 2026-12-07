@@ -5,53 +5,13 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import React from "react";
 import VendorImageUploader from "../components/vendor-image-uploader";
+import { mount, settle } from "./mount-component";
 
-// tsx compiles the component's JSX with the classic runtime (React.createElement), so it needs a global React here.
-(globalThis as { React?: typeof React }).React = React;
 (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = () => 0;
-
-type Element = { type: unknown; props: Record<string, any> };
-function elements(node: unknown): Element[] {
-  if (Array.isArray(node)) return node.flatMap(elements);
-  if (!node || typeof node !== "object" || !("props" in node)) return [];
-  return [node as Element, ...elements((node as Element).props.children)];
-}
-
-/** The component, rendered again after every change, like React does. `unmount` runs the clean-ups. */
-function mount<P extends object>(Component: (props: P) => unknown, props: P) {
-  const internals = (React as unknown as Record<string, { H: unknown }>).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-  const cells: any[] = [], cleanups = new Map<number, () => void>();
-  let tree: unknown;
-  const render = () => {
-    let at = 0;
-    const effects: (() => void)[] = [], before = internals.H;
-    const cell = (make: () => unknown) => { const index = at++; if (!(index in cells)) cells[index] = make(); return index; };
-    const effect = (run: () => void | (() => void), deps?: unknown[]) => {
-      const index = cell(() => undefined), old = cells[index];
-      if (old && deps && deps.every((value, i) => Object.is(value, old[i]))) return;
-      cells[index] = deps ?? [];
-      effects.push(() => { cleanups.get(index)?.(); const clean = run(); if (clean) cleanups.set(index, clean); else cleanups.delete(index); });
-    };
-    internals.H = {
-      useState: (first: unknown) => { const index = cell(() => (typeof first === "function" ? first() : first)); return [cells[index], (next: unknown) => { const value = typeof next === "function" ? next(cells[index]) : next; if (!Object.is(value, cells[index])) { cells[index] = value; render(); } }]; },
-      useRef: (first: unknown) => cells[cell(() => ({ current: first }))],
-      useCallback: (callback: unknown) => callback,
-      useMemo: (make: () => unknown) => cells[cell(make)],
-      useEffect: effect, useLayoutEffect: effect,
-      useSyncExternalStore: (subscribe: (run: () => void) => () => void, snapshot: () => unknown) => { cell(() => subscribe(render)); return snapshot(); },
-    };
-    try { tree = Component(props); } finally { internals.H = before; }
-    for (const run of effects) run();
-  };
-  render();
-  return { all: () => elements(tree), unmount: () => { for (const clean of cleanups.values()) clean(); } };
-}
 
 /** Uploads in the order they were started; each ends when the test calls its function. */
 const running: ((url: string) => void)[] = [];
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
 (globalThis as { fetch?: unknown }).fetch = () => new Promise((resolve) => { running.push((url) => resolve({ ok: true, status: 201, json: async () => ({ asset: { url } }) })); });
 (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = class {
   upload = {}; status = 0; responseText = ""; onload?: () => void;

@@ -2,6 +2,7 @@
 
 import { ChangeEvent, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import PhotoViewer from "@/components/photo-viewer";
+import { usePhotoDrag } from "@/components/use-photo-drag";
 import { PhotoTile, PhotoUploadTile } from "@/components/vendor-photo-tile";
 import { ColourPhotoLine } from "@/components/vendor-variant-photos";
 import { ImagePlus } from "lucide-react";
@@ -65,12 +66,22 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     removePhoto(index);
     focusLater(() => photoToFocus("", index));
   }
+  // Stage C: a photo is dragged (mouse, finger) or moved with the arrows (also the keyboard); the screen reader hears its place.
+  const [place, setPlace] = useState("");
+  const tellPlace = (index: number | null) => { if (index !== null) setPlace(PHOTOS_VIEW_TEXT.place(index + 1, queue.getState().photos.length)); };
+  usePhotoDrag(box, { onStart: () => setAsking(null), onDrop: (url, from, to) => tellPlace(queue.moveTo(url, from, to)) });
+  function moveOnCard(index: number, direction: -1 | 1) {
+    setAsking(null);
+    queue.move(index, direction);
+    tellPlace(index + direction);
+  }
   const view = (index: number) => { setAsking(null); setViewing(index); };
   const cancel = (id: number) => { queue.cancel(id); focusLater(uploadButton); };
   const retry = (id: number) => { queue.retry(id); focusLater(() => box.current?.querySelector<HTMLElement>(`[data-upload-id="${id}"] button`) ?? uploadButton()); };
   const viewer = viewing !== null && photos.length > 0 && <PhotoViewer photos={[...photos]} start={viewing} label={label} onClose={() => setViewing(null)} returnFocus={photoToFocus} edit={{ makeMainLabel: SELLER_PANEL_3_TEXT.makeCover, onMakeMain: (index) => queue.makeMain(index), onRemove: removePhoto }}/>;
   const line = lineTitle !== undefined;
   const messages = <>
+    <p aria-live="polite" data-photo-place="" className="sr-only">{place}</p>
     {notices.length > 0 && <div role="alert" data-photo-notices="" className="grid gap-1 text-sm font-medium text-danger">{notices.map((notice) => <p key={notice}>{notice}</p>)}</div>}
     {line && photos.some((url) => queue.isSmall(url)) && <p role="status" data-photo-small="" className={vendorNotice}>{PHOTOS_VIEW_TEXT.small}</p>}
     {finished > 0 && <p role="status" className={line ? "sr-only" : "text-sm text-fg-secondary"}>{`${finished} şəkil yadda saxlanıldı.`}</p>}
@@ -91,8 +102,8 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
       <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={upload} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/>
     </label>
     {messages}
-    {photos.length + items.length > 0 ? <ul aria-label={label} className={`grid gap-3 ${tiles}`}>
-      {photos.map((url, index) => <PhotoTile key={cardKey(url, index)} url={url} src={queue.previewOf(url)} small={queue.isSmall(url)} index={index} total={photos.length} asking={asking === index} onOpen={() => view(index)} onMove={(direction) => { setAsking(null); queue.move(index, direction); }} onAsk={(ask) => setAsking(ask ? index : null)} onRemove={() => removeOnCard(index)}/>)}
+    {photos.length + items.length > 0 ? <ul aria-label={label} data-photo-list="" className={`grid gap-3 ${tiles}`}>
+      {photos.map((url, index) => <PhotoTile key={cardKey(url, index)} url={url} src={queue.previewOf(url)} small={queue.isSmall(url)} index={index} total={photos.length} asking={asking === index} onOpen={() => view(index)} onMove={(direction) => moveOnCard(index, direction)} onAsk={(ask) => setAsking(ask ? index : null)} onRemove={() => removeOnCard(index)}/>)}
       {items.map((item) => <PhotoUploadTile key={`upload-${item.id}`} item={item} onRetry={() => retry(item.id)} onCancel={() => cancel(item.id)}/>)}
     </ul> : <p className="text-sm text-fg-muted">Şəkil yoxdur. Məhsulda “Şəkil yoxdur” görünəcək.</p>}
     {viewer}

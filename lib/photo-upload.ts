@@ -8,6 +8,7 @@
  * - A big photo is made smaller first (lib/photo-shrink.ts). A photo of this visit chosen again is not added twice; photos
  *   saved earlier cannot be compared, because the server stores them anew.
  */
+import { moveItem } from "@/lib/photo-drag";
 import { isSameFile, isSmallPhoto, type PreparedPhoto } from "@/lib/photo-shrink";
 import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 
@@ -112,6 +113,17 @@ export class PhotoQueue {
     if (index < 0 || target < 0 || index >= photos.length || target >= photos.length) return;
     [photos[index], photos[target]] = [photos[target], photos[index]];
     this.change(photos);
+  }
+
+  /**
+   * A dragged photo was let go at place `to`. The photo counts, not the number it had when the dragging began: the list may
+   * have changed meanwhile (a finished upload). Returns its place now, or null when nothing changed.
+   */
+  moveTo(url: string, from: number, to: number): number | null {
+    const { photos } = this.state, at = photos[from] === url ? from : photos.indexOf(url), place = Math.min(photos.length - 1, Math.max(0, to));
+    if (at < 0 || at === place) return null;
+    this.change(moveItem(photos, at, place));
+    return place;
   }
 
   /** Free places: photos and files on their way count, failed files do not. */

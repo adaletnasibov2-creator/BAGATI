@@ -20,9 +20,9 @@ export function ColourPhotoLine({ title, label, photos, items, messages, preview
 }) {
   const drop = (event: DragEvent) => { event.preventDefault(); onFiles(Array.from(event.dataTransfer.files)); };
   return <div data-colour-photos="" onDragOver={(event) => event.preventDefault()} onDrop={drop} className="grid min-w-0 gap-2 rounded-control border border-line bg-white p-2.5">
-    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+    <div data-photo-list="" className="flex min-w-0 flex-wrap items-center gap-2.5">
       <span className="flex min-w-16 items-center gap-2 break-words text-sm font-semibold text-fg">{title}</span>
-      {photos.length > 0 && <span role="group" aria-label={label} className="contents">{photos.map((url, index) => <PhotoButton key={`${url}-${index}`} url={url} src={previewOf(url)} index={index} total={photos.length} onOpen={() => onView(index)} iconOnly className={`h-14 w-14 shrink-0 rounded-control ${isSmall(url) ? "border-2 border-gold-700" : "border border-line"}`}/>)}</span>}
+      {photos.length > 0 && <span role="group" aria-label={label} className="contents">{photos.map((url, index) => <PhotoButton key={`${url}-${index}`} url={url} src={previewOf(url)} index={index} total={photos.length} onOpen={() => onView(index)} iconOnly slot className={`h-14 w-14 shrink-0 rounded-control ${isSmall(url) ? "border-2 border-gold-700" : "border border-line"}`}/>)}</span>}
       {items.filter((item) => item.status !== "failed").map((item) => <PhotoUploadThumb key={item.id} item={item}/>)}
       <label className={`${button} relative cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus`}>
         <Camera size={18} aria-hidden="true"/>{photos.length || items.length ? T.addMorePhotos : T.addPhoto}

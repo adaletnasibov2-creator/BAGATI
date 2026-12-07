@@ -8,6 +8,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { getPublicContact } from "@/lib/public-contact";
 import AnnouncementBar from "@/components/announcement-bar";
 import { customerMessagesBadge } from "@/lib/messaging-pages";
+import { PageMain } from "@/components/page-main";
 import { PublicTheme } from "@/components/public-theme";
 import { prisma } from "@/lib/prisma";
 
@@ -43,7 +44,8 @@ export default async function CustomerLayout({ children }: Readonly<{ children: 
         cities={cities}
         categories={categories}
       />
-      <main className="min-h-[55vh]">{children}</main>
+      {/* HYDRATION-1: never put {children} directly inside an HTML element here (React #418, see components/page-main.tsx). */}
+      <PageMain className="min-h-[55vh]">{children}</PageMain>
       <CustomerFooter settings={settings} contact={contact} />
       <MobileBottomNav user={publicUser ? { role: publicUser.role } : null} />
     </PublicTheme>

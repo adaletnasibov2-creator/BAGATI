@@ -32,8 +32,8 @@ test("both forms: wait for uploads, add a typed value, then read the form; move 
     assert.ok(source.includes("{VARIANTS_UX_TEXT.uploading}"), path);
     for (const button of source.match(/<button (type="submit" )?(name="intent" value="[^"]*" )?disabled=\{busy[^}]*\}/g) ?? []) assert.match(button, /options\.uploading/, `${path}: ${button}`);
   }
-  const uploader = read("components/vendor-image-uploader.tsx");
-  order(uploader, 'setBusy(true); setMessage(""); onUploading?.(1);', "} finally { setBusy(false); onUploading?.(-1); }");
+  // PHOTOS-VIEW-1 stage B: the upload queue tells it (+1 / -1 in every case: scripts/photos-view-1-upload.test.ts).
+  assert.ok(read("components/vendor-image-uploader.tsx").includes("onBusy: (change) => latest.current.onUploading?.(change),"));
 });
 
 test("V22 is asked for publishing only: the create button 'Yayımla' and the seller's status change to 'Aktiv'", () => {
@@ -46,7 +46,10 @@ test("both forms re-read themselves once, shortly after the last change (100 opt
 });
 
 test("the photo line: a success is only for the screen reader, a problem is shown; the focus stays in the step", () => {
-  assert.ok(read("components/vendor-variant-photos.tsx").includes('{message && <p role="status" className={failed ? "text-sm font-medium text-danger" : "sr-only"}>{message}</p>}'));
+  // PHOTOS-VIEW-1 stage B: both uploaders share these lines.
+  const uploader = read("components/vendor-image-uploader.tsx");
+  assert.ok(uploader.includes('{finished > 0 && <p role="status" className={line ? "sr-only" : "text-sm text-fg-secondary"}>'));
+  assert.ok(uploader.includes('{notices.length > 0 && <div role="alert" data-photo-notices="" className="grid gap-1 text-sm font-medium text-danger">'));
   const block = read("components/vendor-variant-matrix-editor.tsx");
   for (const axis of ["size", "colour"]) assert.ok(block.includes(`id="options-other-${axis}"`) && block.includes(`keepFocus("${axis}")`), axis);
 });

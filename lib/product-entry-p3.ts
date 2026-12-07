@@ -13,10 +13,7 @@ export const PRODUCT_ENTRY_P3_TEXT = {
   discountPrice: "Endirimli qiymət (₼)",
   stock: "Stok",
   lowStock: "Az stok həddi",
-  /** G4b: product photos, 12-photo limit. */
-  photoLimit: "Bir məhsula ən çox 12 şəkil əlavə etmək olar.",
-  /** G4c: one photo failed, the others were uploaded. */
-  photoFailed: (file: string, reason: string) => `${file} yüklənmədi: ${reason}. Qalan şəkillər yükləndi.`,
+  // G4b and G4c (the 12-photo limit, a failed photo) were replaced by PHOTOS-VIEW-1 P10 and P7 (lib/photos-view-text.ts).
   /** G4d: assets route, picture over 40 megapixels. */
   photoTooBig: "Şəkil çox böyükdür. Daha kiçik şəkil seçin.",
   /** G4e: assets route, storage failure (replaces the technical storage sentence). */
@@ -51,15 +48,4 @@ export const isBadPriceText = (raw: unknown) => Number.isNaN(parsePriceInput(raw
 export function variantPriceValue(raw: string | undefined | null): number | null | string {
   const value = parsePriceInput(raw);
   return value === null ? null : Number.isNaN(value) ? String(raw) : value;
-}
-
-/**
- * The uploader's line after a batch (G4c): with at least one photo uploaded, one G4c sentence per failed file; with
- * none uploaded, the earlier "file: reason" lines. Null when nothing failed. A trailing full stop of the server reason
- * is dropped so the sentence does not get two.
- */
-export function uploadFailureMessage(failures: ReadonlyArray<{ file: string; reason: string }>, uploaded: number): string | null {
-  if (!failures.length) return null;
-  if (!uploaded) return failures.map((failure) => `${failure.file}: ${failure.reason}`).join(" ");
-  return failures.map((failure) => PRODUCT_ENTRY_P3_TEXT.photoFailed(failure.file, failure.reason.trim().replace(/\.$/, ""))).join(" ");
 }

@@ -15,6 +15,20 @@ export const PHOTOS_VIEW_TEXT = {
   removeQuestion: "Bu şəkil silinsin?",
   /** P5 */
   broken: "Şəkil açılmadı",
+  /** P6 */
+  waiting: "Gözləyir…",
+  /** P7 (the reason is under it) */
+  failed: "Yüklənmədi",
+  /** P8 */
+  count: (photos: number, limit: number) => `${photos} / ${limit} şəkil`,
+  /** P9 */
+  hint: "Böyük görmək üçün şəklə toxunun. JPEG, PNG və ya WebP, ən çox 12 şəkil.",
+  /** P10 */
+  tooMany: (notAdded: number) => `Ən çox 12 şəkil olar. ${notAdded} şəkil əlavə olunmadı.`,
+  /** P11 */
+  small: "Bu şəkil kiçikdir. Müştəri onu aydın görməyə bilər.",
+  /** P12 */
+  duplicate: (file: string) => `Bu şəkil artıq əlavə olunub: ${file}`,
   /** P13b: create form; P13 replaces it when photos can be dragged (D7). */
   orderHint: "Birinci şəkil əsas şəkildir. Sıranı oxlarla dəyişin.",
 } as const;

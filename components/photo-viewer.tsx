@@ -17,11 +17,11 @@ type Props = {
   /** Where the keyboard focus goes after closing: the opened photo, or what is there instead of it. */
   returnFocus: (openedUrl: string, openedIndex: number) => HTMLElement | null;
   /** In a form: make the open photo the main one, or remove it (asked first). Both change only the list of the form. */
-  edit?: { busy: boolean; makeMainLabel: string; onMakeMain: (index: number) => void; onRemove: (index: number) => void };
+  edit?: { makeMainLabel: string; onMakeMain: (index: number) => void; onRemove: (index: number) => void };
 };
 
 const round = cx("grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-inset ring-white/25 transition-colors hover:bg-white/25 aria-disabled:opacity-40", focusRingInverse);
-const wide = cx("inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-5 text-sm font-semibold transition-colors disabled:opacity-40", focusRingInverse);
+const wide = cx("inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-5 text-sm font-semibold transition-colors", focusRingInverse);
 const plain = cx(wide, "bg-white/15 text-white ring-1 ring-inset ring-white/25 hover:bg-white/25"), danger = cx(wide, "bg-white text-danger hover:bg-danger-subtle");
 const arrow = cx("absolute top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white ring-1 ring-inset ring-white/50 transition-colors hover:bg-black/80", focusRingInverse);
 
@@ -250,10 +250,10 @@ export default function PhotoViewer({ photos, start, label, onClose, returnFocus
         {asking ? <>
           <p role="alert" className="px-2 text-sm font-semibold">{T.removeQuestion}</p>
           <button ref={keepButton} type="button" onClick={keep} className={plain}>Ləğv et</button>
-          <button type="button" aria-label="Şəkli sil" disabled={edit.busy} onClick={remove} className={danger}>Sil</button>
+          <button type="button" aria-label="Şəkli sil" onClick={remove} className={danger}>Sil</button>
         </> : <>
-          {index === 0 ? <Badge tone="primary" size="md">Əsas şəkil</Badge> : <button type="button" disabled={edit.busy} onClick={makeMain} className={plain}>{edit.makeMainLabel}</button>}
-          <button ref={removeButton} type="button" aria-label="Şəkli sil" disabled={edit.busy} onClick={ask} className={danger}>Sil</button>
+          {index === 0 ? <Badge tone="primary" size="md">Əsas şəkil</Badge> : <button type="button" onClick={makeMain} className={plain}>{edit.makeMainLabel}</button>}
+          <button ref={removeButton} type="button" aria-label="Şəkli sil" onClick={ask} className={danger}>Sil</button>
         </>}
       </div>}
     </div>

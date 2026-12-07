@@ -62,8 +62,8 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   const [orderCount, setOrderCount] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  useUnsavedGuard(dirty);
   const options = useProductOptions(), { readView } = options;
+  useUnsavedGuard(dirty || options.uploading);
   const url = `/api/vendor/${storeId}/products/${productId}`;
   const loadUrl = admin?.loadUrl ?? url;
   useEffect(() => { void fetch(loadUrl, { cache: "no-store" }).then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error || "Məhsul tapılmadı"); setData(result); }).catch(reason => setError(reason instanceof Error ? reason.message : "Məhsul yüklənmədi")); }, [loadUrl, reloadKey]);
@@ -166,7 +166,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     : <VendorPageHeader back={<Link href={`/vendor/${storeId}/products`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:text-primary-hover">← Məhsullara qayıt</Link>} eyebrow="MƏHSUL İDARƏETMƏSİ" title="Məhsulu redaktə et" description={<>Məhsul kodu: {product.sku||"Sistem özü yaradacaq"}</>} action={<><Badge tone={productStatusTone(product.status)} size="md">Status: {productStatusLabels[product.status] ?? product.status}</Badge>{sizeMissing&&<Badge tone="gold" size="md" data-size-missing="">{SIZE_1_TEXT.badge}</Badge>}<ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></>}/>}
     <form ref={formRef} key={String(product.updatedAt ?? product.id)} onSubmit={onSubmit} onInput={onEdit} onChange={onEdit} onClick={recompute} className={admin ? "mt-4 grid gap-5" : "mt-6 grid gap-5"}>
       {!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}
-      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
+      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
       <VendorFormSection eyebrow="Məhsul kartı" title="Ümumi məlumat" bodyClassName="sm:grid-cols-2">
         <label className={`${vendorLabel} sm:col-span-2`}>Məhsul adı<input name="name" required minLength={2} maxLength={160} defaultValue={product.name} aria-invalid={errorField==="name"||undefined} className={vendorInput}/>{inlineError("name")}</label>
         <label className={vendorLabel}><span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span><input name="sku" maxLength={80} defaultValue={product.sku||""} aria-invalid={errorField==="sku"||undefined} className={vendorInput}/><span className={vendorHint}>Stok və satış izləməsi üçün unikal məhsul kodudur. Variantlı məhsullarda hər variantın ayrıca kodu ola bilər.</span>{inlineError("sku")}</label>

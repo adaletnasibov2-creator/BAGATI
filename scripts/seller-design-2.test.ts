@@ -115,11 +115,11 @@ test("inline errors: the existing stock and variant messages show next to their 
 
 test("image uploader: a dropzone box (same input, limits and messages) and the Əsas şəkil marker", () => {
   const uploader = read("components/vendor-image-uploader.tsx");
-  assert.match(uploader, /<label data-vendor-dropzone="" className=\{`relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border-2 border-dashed/);
-  assert.match(uploader, /<input type="file" accept="image\/jpeg,image\/png,image\/webp" multiple disabled=\{busy\} onChange=\{upload\} className="absolute inset-0 h-full w-full cursor-pointer opacity-0/);
-  // PRODUCT-ENTRY-P3 G4b: the product gallery says "Bir məhsula…"; a variant's colour photos keep the variant sentence.
-  assert.match(uploader, /if \(urls\.length \+ files\.length > 12\) \{ setMessage\(productPhotos \? PRODUCT_ENTRY_P3_TEXT\.photoLimit : "Bir variant üçün ən çox 12 şəkil əlavə etmək olar\."\); return; \}/);
-  assert.match(uploader, /JPEG, PNG və ya WebP · hər fayl maksimum 5 MB · ən çox 12 şəkil/);
+  // PHOTOS-VIEW-1 stage B: the box is never switched off (more files can be chosen during an upload); the limit and the
+  // messages are in lib/photo-upload.ts (scripts/photos-view-1-upload.test.ts).
+  assert.match(uploader, /<label data-vendor-dropzone="" className="relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border-2 border-dashed/);
+  assert.match(uploader, /<input type="file" accept="image\/jpeg,image\/png,image\/webp" multiple onChange=\{upload\} className="absolute inset-0 h-full w-full cursor-pointer opacity-0/);
+  assert.match(uploader, /text-fg-muted">\{PHOTOS_VIEW_TEXT\.hint\}<\/p>/);
   // PHOTOS-VIEW-1: the card is components/vendor-photo-tile.tsx; a tap on the mark opens the photo too; the section is the
   // place the focus returns to.
   const tile = read("components/vendor-photo-tile.tsx");

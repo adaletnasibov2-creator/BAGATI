@@ -72,8 +72,8 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
   const [blockers, setBlockers] = useState<string[]>([]);
   const [serverBlockers, setServerBlockers] = useState<string[]>([]);
   const [dirty, setDirty] = useState(Boolean(prefill));
-  useUnsavedGuard(dirty);
   const options = useProductOptions(), { readView } = options;
+  useUnsavedGuard(dirty || options.uploading);
 
   // Re-read the form after React has applied the change (the variant editor writes a hidden JSON input).
   // VARIANTS-UX-1: once, shortly after the last change (one typed digit used to re-read the whole form three times).
@@ -155,7 +155,7 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
   return <form ref={formRef} onSubmit={onSubmit} onInput={onEdit} onChange={onEdit} onClick={recompute} className="mt-6 grid gap-5">
     {!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}
     {prefill && <p role="status" className={vendorNotice}>{SELLER_PANEL_3_TEXT.duplicateNotice(prefill.sourceName)}</p>}
-    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
+    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
     <VendorFormSection eyebrow="Məhsul kartı" title="Ümumi məlumat" bodyClassName="sm:grid-cols-2">
       <label className={`${vendorLabel} sm:col-span-2`}>Məhsul adı<input name="name" required minLength={2} maxLength={160} defaultValue={prefill?.name ?? ""} aria-invalid={errorField === "name" || undefined} className={vendorInput}/>{inlineError("name")}</label>
       <label className={vendorLabel}><span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span><input name="sku" maxLength={80} aria-invalid={errorField === "sku" || undefined} className={vendorInput} placeholder="Boş saxlaya bilərsiniz"/><span className={vendorHint}>Bu kod mağazanızdakı məhsulları ayırmağa kömək edir; barkod deyil. Boş qoysanız sistem avtomatik yaradacaq.</span>{inlineError("sku")}</label>

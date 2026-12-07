@@ -18,7 +18,7 @@ import { PHOTOS_VIEW_TEXT } from "../lib/photos-view-text";
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8").replace(/\r\n/g, "\n");
 const nothing = () => {};
-const tile = (more: { index?: number; asking?: boolean; busy?: boolean } = {}) => renderToStaticMarkup(createElement(PhotoTile, { url: "/b.jpg", index: 1, total: 3, busy: false, asking: false, onOpen: nothing, onMove: nothing, onAsk: nothing, onRemove: nothing, ...more }));
+const tile = (more: { index?: number; asking?: boolean } = {}) => renderToStaticMarkup(createElement(PhotoTile, { url: "/b.jpg", src: "/b.jpg", index: 1, total: 3, asking: false, onOpen: nothing, onMove: nothing, onAsk: nothing, onRemove: nothing, ...more }));
 const button = (html: string, label: string) => (html.match(/<button [^>]*>/g) ?? []).find((tag) => tag.includes(`aria-label="${label}"`)) ?? "";
 
 test("texts: exactly as approved (P4, P13b)", () => {
@@ -44,20 +44,20 @@ test("card: the photo is one button, nothing but the mark lies on it; \"Sil\" as
   assert.equal(source.split("onClick={onRemove}").length - 1, 1, "one place removes: the answer");
 });
 
-test("card: the first photo has no left, the last no right; while uploading the list cannot change", () => {
+test("card: the first photo has no left, the last no right; \"Sil\" is always on", () => {
   const off = (html: string, label: string) => / disabled=""/.test(button(html, label));
   assert.deepEqual([off(tile({ index: 0 }), "Şəkli sola çək"), off(tile({ index: 0 }), "Şəkli sağa çək")], [true, false]);
   assert.deepEqual([off(tile({ index: 2 }), "Şəkli sola çək"), off(tile({ index: 2 }), "Şəkli sağa çək")], [false, true]);
-  for (const label of ["Şəkli sola çək", "Şəkli sağa çək", "Şəkli sil"]) assert.equal(off(tile({ busy: true }), label), true, label);
-  assert.equal(off(tile({ busy: true }), "Şəkil 2 / 3, böyük göstər"), false, "looking is always possible");
+  // Stage B: an upload no longer switches the buttons off (F1 is really fixed: scripts/photos-view-1-f1.test.ts).
+  for (const path of ["components/vendor-photo-tile.tsx", "components/photo-viewer.tsx"]) assert.doesNotMatch(read(path), /\bbusy\b/, path);
+  for (const index of [0, 1, 2]) assert.equal(off(tile({ index }), "Şəkli sil"), false);
 });
 
 test("viewer in a form: \"Əsas şəkil et\" and \"Sil\"; the first photo has the mark; without a form neither", () => {
-  const view = (start: number, edit?: { busy: boolean }) => renderToStaticMarkup(createElement(PhotoViewer, { photos: ["/a.jpg", "/b.jpg"], start, label: "L", onClose: nothing, returnFocus: () => null, ...(edit ? { edit: { ...edit, makeMainLabel: "Əsas şəkil et", onMakeMain: nothing, onRemove: nothing } } : {}) }));
-  assert.match(view(1, { busy: false }), />Əsas şəkil et<\/button><button type="button" aria-label="Şəkli sil"/);
-  assert.match(view(0, { busy: false }), />Əsas şəkil<\/span><button type="button" aria-label="Şəkli sil"/);
-  assert.equal(view(1, { busy: true }).match(/ disabled=""/g)?.length, 2, "off while uploading");
-  assert.doesNotMatch(view(1), /Əsas şəkil|Şəkli sil|data-photo-actions/, "view only");
+  const view = (start: number, form: boolean) => renderToStaticMarkup(createElement(PhotoViewer, { photos: ["/a.jpg", "/b.jpg"], start, label: "L", onClose: nothing, returnFocus: () => null, ...(form ? { edit: { makeMainLabel: "Əsas şəkil et", onMakeMain: nothing, onRemove: nothing } } : {}) }));
+  assert.match(view(1, true), />Əsas şəkil et<\/button><button type="button" aria-label="Şəkli sil"/);
+  assert.match(view(0, true), />Əsas şəkil<\/span><button type="button" aria-label="Şəkli sil"/);
+  assert.doesNotMatch(view(1, false), /Əsas şəkil|Şəkli sil|data-photo-actions/, "view only");
   const source = read("components/photo-viewer.tsx");
   assert.match(source, /onClick=\{ask\} className=\{danger\}>Sil/, "the first tap only asks");
   assert.equal(source.split("onClick={remove}").length - 1, 1);

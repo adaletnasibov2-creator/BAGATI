@@ -21,9 +21,9 @@ const nothing = () => {};
 const tile = (more: { index?: number; asking?: boolean } = {}) => renderToStaticMarkup(createElement(PhotoTile, { url: "/b.jpg", src: "/b.jpg", index: 1, total: 3, asking: false, onOpen: nothing, onMove: nothing, onAsk: nothing, onRemove: nothing, ...more }));
 const button = (html: string, label: string) => (html.match(/<button [^>]*>/g) ?? []).find((tag) => tag.includes(`aria-label="${label}"`)) ?? "";
 
-test("texts: exactly as approved (P4, P13b)", () => {
+test("texts: exactly as approved (P4, P13; P13b until photos could be dragged)", () => {
   assert.equal(PHOTOS_VIEW_TEXT.removeQuestion, "Bu şəkil silinsin?");
-  assert.equal(PHOTOS_VIEW_TEXT.orderHint, "Birinci şəkil əsas şəkildir. Sıranı oxlarla dəyişin.");
+  assert.equal(PHOTOS_VIEW_TEXT.orderHint, "Birinci şəkil əsas şəkildir. Sıranı dəyişmək üçün şəkli basıb saxlayın və çəkin.");
   assert.match(read("components/vendor-product-create-form.tsx"), /<VendorFormSection title="Şəkillər" description=\{PHOTOS_VIEW_TEXT\.orderHint\}>/);
 });
 

@@ -111,7 +111,7 @@ test("viewer source: the page always scrolls again; Back closes the photo; no ne
 test("every photo of the uploader and of the colour line opens large", () => {
   const photos = ["/a.jpg", "/b.jpg"], base = { storeId: "s", initialUrls: photos, label: "Qara rəngin şəkilləri", name: null };
   for (const [what, markup] of [["photo cards", renderToStaticMarkup(createElement(VendorImageUploader, base))], ["colour line", renderToStaticMarkup(createElement(VendorImageUploader, { ...base, lineTitle: "Qara" }))]]) {
-    for (const [at, url] of photos.entries()) assert.ok(markup.includes(`data-photo-open="${url}" aria-label="Şəkil ${at + 1} / 2, böyük göstər"`), `${what} ${url}`);
+    for (const [at, url] of photos.entries()) assert.match(markup, new RegExp(`data-photo-open="${url}" (data-photo-slot="" )?aria-label="Şəkil ${at + 1} / 2, böyük göstər"`), `${what} ${url}`);
     assert.ok(markup.includes('aria-label="Qara rəngin şəkilləri"'), `${what}: the group says which photos these are`);
     assert.equal(markup.match(/loading="lazy"/g)?.length, 2, what);
   }

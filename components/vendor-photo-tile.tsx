@@ -13,12 +13,15 @@ function Picture({ src, iconOnly = false, className }: { src: string; iconOnly?:
   return failed
     ? <span data-photo-broken="" className="grid h-full w-full place-content-center justify-items-center gap-1 p-1 text-center text-xs text-fg-muted"><ImageOff aria-hidden="true" size={20}/>{!iconOnly && T.broken}</span>
     // eslint-disable-next-line @next/next/no-img-element -- the uploaded file, also from the CDN, or the file on this device
-    : <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className={cx("h-full w-full object-cover", className)}/>;
+    : <img src={src} alt="" draggable={false} loading="lazy" decoding="async" onError={() => setFailed(true)} className={cx("h-full w-full object-cover", className)}/>;
 }
 
-/** PHOTOS-VIEW-1: a small product photo that opens large. `src`: the same picture from this device, while it is known. */
-export function PhotoButton({ url, src, index, total, onOpen, className, iconOnly }: { url: string; src: string; index: number; total: number; onOpen: () => void; className?: string; iconOnly?: boolean }) {
-  return <button type="button" data-photo-open={url} aria-label={T.open(index + 1, total)} onClick={onOpen} className={cx("cursor-zoom-in overflow-hidden bg-surface-sunken", className)}><Picture key={src} src={src} iconOnly={iconOnly}/></button>;
+/**
+ * PHOTOS-VIEW-1: a small product photo that opens large. `src`: the same picture from this device, while it is known. It can
+ * be dragged to another place (components/use-photo-drag.ts); `slot`: the button itself is what moves (a colour photo).
+ */
+export function PhotoButton({ url, src, index, total, onOpen, className, iconOnly, slot = false }: { url: string; src: string; index: number; total: number; onOpen: () => void; className?: string; iconOnly?: boolean; slot?: boolean }) {
+  return <button type="button" data-photo-open={url} data-photo-slot={slot ? "" : undefined} aria-label={T.open(index + 1, total)} onClick={onOpen} className={cx("cursor-zoom-in select-none overflow-hidden bg-surface-sunken [-webkit-touch-callout:none]", className)}><Picture key={src} src={src} iconOnly={iconOnly}/></button>;
 }
 
 const shape = "grid h-11 min-w-11 place-items-center rounded-full border border-line-strong bg-white px-2 text-sm font-semibold transition-colors disabled:opacity-40";
@@ -43,7 +46,7 @@ export function PhotoTile({ url, src, small = false, index, total, asking, onOpe
     if (asking) keep.current?.focus(); else if (asked.current) remove.current?.focus();
     asked.current = asking;
   }, [asking]);
-  return <li data-photo-tile="" className="grid min-w-0 content-start gap-1.5" onKeyDown={(event) => { if (asking && event.key === "Escape") { event.preventDefault(); onAsk(false); } }}>
+  return <li data-photo-tile="" data-photo-slot="" className="grid min-w-0 content-start gap-1.5" onKeyDown={(event) => { if (asking && event.key === "Escape") { event.preventDefault(); onAsk(false); } }}>
     <div className={cx("relative aspect-square overflow-hidden rounded-control border", index === 0 ? "border-primary ring-1 ring-primary" : "border-line")}>
       <PhotoButton url={url} src={src} index={index} total={total} onOpen={onOpen} className="absolute inset-0 h-full w-full"/>
       {index === 0 && <span className="pointer-events-none absolute left-1.5 top-1.5"><Badge tone="primary" className="shadow-subtle">Əsas şəkil</Badge></span>}

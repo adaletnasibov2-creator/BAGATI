@@ -1,7 +1,9 @@
 "use client";
 
-import { ChangeEvent, useEffect, useState, type ReactNode } from "react";
+import { ChangeEvent, useEffect, useRef, useState, type ReactNode } from "react";
+import PhotoViewer from "@/components/photo-viewer";
 import { ColourPhotoLine } from "@/components/vendor-variant-photos";
+import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 import { ImagePlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SELLER_PANEL_3_TEXT } from "@/lib/seller-panel-3";
@@ -69,11 +71,20 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     const next = [...urls]; [next[index], next[target]] = [next[target], next[index]]; update(next);
   }
 
-  if (lineTitle !== undefined) return <ColourPhotoLine title={lineTitle} label={label} urls={urls} busy={busy} message={message} failed={failed} onFiles={(files) => void uploadFiles(files)} onMakeCover={makeCover} onRemove={(index) => update(urls.filter((_, i) => i !== index))}/>;
+  // PHOTOS-VIEW-1: a tap on a photo opens it large; after closing the focus is on that photo (or on what is there now).
+  const [viewing, setViewing] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  function returnFocus(openedUrl: string, openedIndex: number) {
+    const all = [...(box.current?.querySelectorAll<HTMLElement>("[data-photo-open]") ?? [])];
+    return all.find((item) => item.dataset.photoOpen === openedUrl) ?? all[Math.min(openedIndex, all.length - 1)] ?? box.current?.querySelector<HTMLElement>("input[type=file]") ?? null;
+  }
+  const viewer = viewing !== null && urls.length > 0 && <PhotoViewer photos={urls} start={viewing} label={label} onClose={() => setViewing(null)} returnFocus={returnFocus}/>;
+
+  if (lineTitle !== undefined) return <div ref={box} className="min-w-0"><ColourPhotoLine title={lineTitle} label={label} urls={urls} busy={busy} message={message} failed={failed} onFiles={(files) => void uploadFiles(files)} onMakeCover={makeCover} onRemove={(index) => update(urls.filter((_, i) => i !== index))} onView={setViewing}/>{viewer}</div>;
 
   // Dropzone: the file input covers the whole box (transparent), so a click opens the picker and a dropped file goes
   // through the same onChange upload as before (same limits, same messages).
-  return <section className="grid min-w-0 gap-3">
+  return <section ref={box} className="grid min-w-0 gap-3">
     <div><h3 className="text-sm font-semibold text-fg">{label}</h3><p className="mt-1 text-xs leading-5 text-fg-muted">JPEG, PNG və ya WebP · hər fayl maksimum 5 MB · ən çox 12 şəkil</p></div>
     {name && <input type="hidden" name={name} value={urls.join("\n")}/>}
     <label data-vendor-dropzone="" className={`relative flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-control border-2 border-dashed px-4 py-6 text-center transition-colors focus-within:border-primary focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus ${busy ? "border-brand-200 bg-primary-subtle" : "border-line-strong bg-surface-page hover:border-primary hover:bg-primary-subtle"}`}>
@@ -82,6 +93,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
       <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={upload} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"/>
     </label>
     {message && <p role="status" className="text-sm text-fg-secondary">{message}</p>}
-    {urls.length ? <ul className={`grid gap-3 ${tiles}`}>{urls.map((url, index) => <li key={`${url}-${index}`}><figure className={`relative aspect-square overflow-hidden rounded-control border bg-surface-sunken ${index === 0 ? "border-primary ring-1 ring-primary" : "border-line"}`}><img src={url} alt={`${label}, ${index + 1}-ci şəkil`} className="h-full w-full object-cover"/>{index === 0 && <span className="absolute left-1.5 top-1.5"><Badge tone="primary" className="shadow-subtle">Əsas şəkil</Badge></span>}<figcaption className="sr-only">{index === 0 ? "Əsas şəkil" : `Şəkil ${index + 1}`}</figcaption>{coverAction && index > 0 && <button type="button" onClick={() => makeCover(index)} className="absolute right-1.5 top-1.5 min-h-11 rounded-full bg-white/95 px-3 text-xs font-semibold text-primary shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white">{SELLER_PANEL_3_TEXT.makeCover}</button>}<div className="absolute inset-x-0.5 bottom-1.5 flex flex-wrap-reverse justify-between gap-0.5 sm:inset-x-1.5 sm:gap-1"><span className="flex gap-0.5 sm:gap-1"><button type="button" disabled={index === 0} aria-label="Şəkli sola çək" onClick={() => moveImage(index, -1)} className={`${tileButton} place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40`}>←</button><button type="button" disabled={index === urls.length - 1} aria-label="Şəkli sağa çək" onClick={() => moveImage(index, 1)} className={`${tileButton} place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40`}>→</button></span><button type="button" aria-label="Şəkli sil" onClick={() => update(urls.filter((_, i) => i !== index))} className={`${tileButton} ml-auto place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40 text-danger hover:text-danger`}>Sil</button></div></figure></li>)}</ul> : <p className="text-sm text-fg-muted">Şəkil yoxdur. Məhsulda “Şəkil yoxdur” görünəcək.</p>}
+    {urls.length ? <ul aria-label={label} className={`grid gap-3 ${tiles}`}>{urls.map((url, index) => <li key={`${url}-${index}`}><figure className={`relative aspect-square overflow-hidden rounded-control border bg-surface-sunken ${index === 0 ? "border-primary ring-1 ring-primary" : "border-line"}`}><button type="button" data-photo-open={url} aria-label={PHOTOS_VIEW_TEXT.open(index + 1, urls.length)} onClick={() => setViewing(index)} className="block h-full w-full cursor-zoom-in"><img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover"/></button>{index === 0 && <span className="pointer-events-none absolute left-1.5 top-1.5"><Badge tone="primary" className="shadow-subtle">Əsas şəkil</Badge></span>}<figcaption className="sr-only">{index === 0 ? "Əsas şəkil" : `Şəkil ${index + 1}`}</figcaption>{coverAction && index > 0 && <button type="button" onClick={() => makeCover(index)} className="absolute right-1.5 top-1.5 min-h-11 rounded-full bg-white/95 px-3 text-xs font-semibold text-primary shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white">{SELLER_PANEL_3_TEXT.makeCover}</button>}<div className="absolute inset-x-0.5 bottom-1.5 flex flex-wrap-reverse justify-between gap-0.5 sm:inset-x-1.5 sm:gap-1"><span className="flex gap-0.5 sm:gap-1"><button type="button" disabled={index === 0} aria-label="Şəkli sola çək" onClick={() => moveImage(index, -1)} className={`${tileButton} place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40`}>←</button><button type="button" disabled={index === urls.length - 1} aria-label="Şəkli sağa çək" onClick={() => moveImage(index, 1)} className={`${tileButton} place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40`}>→</button></span><button type="button" aria-label="Şəkli sil" onClick={() => update(urls.filter((_, i) => i !== index))} className={`${tileButton} ml-auto place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40 text-danger hover:text-danger`}>Sil</button></div></figure></li>)}</ul> : <p className="text-sm text-fg-muted">Şəkil yoxdur. Məhsulda “Şəkil yoxdur” görünəcək.</p>}
+    {viewer}
   </section>;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type TouchEvent } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type TouchEvent } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, ImageOff, X } from "lucide-react";
 import { cx, focusRing, focusRingInverse } from "@/components/ui/cx";
@@ -47,6 +47,12 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
   }
   function closeViewer() { viewer.current?.close(); }
   function onViewerClosed() { document.documentElement.style.overflow = ""; zoom.current?.focus(); }
+  // PHOTOS-VIEW-1 F2: a gallery that goes away with its photo still open (the phone's Back button, another page) gets no
+  // close event; without this the next page could not scroll. Only then: a lock of the menu is not this gallery's.
+  useLayoutEffect(() => {
+    const dialog = viewer.current;
+    return () => { if (dialog?.open) document.documentElement.style.overflow = ""; };
+  }, []);
   function onViewerKey(event: KeyboardEvent<HTMLDialogElement>) {
     if (!many || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
     event.preventDefault();

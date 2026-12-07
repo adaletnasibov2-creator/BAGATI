@@ -18,8 +18,9 @@ import { buttonClass } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { orderStatusTone, paymentStatusTone } from "@/lib/vendor-status-tone";
 import { isStoreOrderPaid, storeOrderPaymentStatus } from "@/lib/payments/store-order-paid";
+import { VendorOrderPhoto } from "@/components/vendor-order-photo";
 import { VendorOrderPrintButton } from "@/components/vendor-order-print-button";
-import { customerInitials, formatOrderDateTime, itemThumbnail, orderNumber, orderTimeline, SELLER_CUSTOMER_CARD_TEXT, SELLER_ORDERS_DESIGN_2_TEXT, SELLER_ORDERS_TEXT, storeOrderTotal } from "@/lib/vendor-order-view";
+import { customerInitials, formatOrderDateTime, itemPhotos, itemThumbnail, orderNumber, orderTimeline, SELLER_CUSTOMER_CARD_TEXT, SELLER_ORDERS_DESIGN_2_TEXT, SELLER_ORDERS_TEXT, storeOrderTotal } from "@/lib/vendor-order-view";
 import { buildOnTheWayWhatsAppUrl } from "@/lib/seller-on-the-way";
 import { formatPrice } from "@/lib/price";
 import { orderLineVariantText } from "@/lib/order-line-variant";
@@ -31,7 +32,7 @@ const panel = "min-w-0 rounded-card border border-line bg-white p-5 sm:p-6";
 const panelTitle = "font-display text-h3 text-fg";
 const term = "text-xs font-medium text-fg-muted";
 const textValue = (value: unknown) => typeof value === "string" ? value : "";
-type OrderItemRow = { id: string; productName: string; variantName?: string | null; variantOptions?: unknown; sku?: string | null; quantity: number; unitPrice: unknown; lineTotal: unknown; variant?: { name: string; options: unknown } | null; product?: { images?: string[] | null } | null };
+type OrderItemRow = { id: string; productName: string; variantName?: string | null; variantOptions?: unknown; sku?: string | null; quantity: number; unitPrice: unknown; lineTotal: unknown; variant?: { name: string; options: unknown; images?: string[] | null } | null; product?: { images?: string[] | null } | null };
 
 /**
  * Seller order page (SELLER-ORDERS-DESIGN-1 layout). Same data rules as before: only this store's part of the order
@@ -48,7 +49,8 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
     include: {
       order: { select: { id: true, createdAt: true, addressSnapshot: true, payments: { select: { status: true, storeOrderId: true }, orderBy: { createdAt: "desc" } }, user: { select: { customerProfile: { select: { firstName: true, lastName: true, phone: true } } } } } },
       // Product images come with the items in this one query (no per-line lookup). Only this store's lines (storeId above).
-      items: { include: { variant: { select: { name: true, options: true } }, product: { select: { images: true } } } },
+      // PHOTOS-VIEW-1 F4: the photos of the ordered option too (its colour); the product's own photos when it has none.
+      items: { include: { variant: { select: { name: true, options: true, images: true } }, product: { select: { images: true } } } },
       store: { select: { name: true } },
       cancellationRequests: { where: { status: "REQUESTED" }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true, reason: true, createdAt: true } },
     },
@@ -135,11 +137,9 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
           <section className={panel}>
             <div className="flex items-baseline justify-between gap-3"><h2 className={panelTitle}>Sifariş edilən məhsullar</h2><span className="text-sm text-fg-muted">{order.items.length} mövqe</span></div>
             <ul className="mt-4 divide-y divide-line">{order.items.map((item: OrderItemRow) => {
-              const image = itemThumbnail(item);
+              const photos = itemPhotos(item);
               return <li key={item.id} className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-4 gap-y-1 py-4 first:pt-0 sm:grid-cols-[4rem_minmax(0,1fr)_auto] sm:items-center">
-                <div className="row-span-2 grid aspect-square w-16 place-items-center overflow-hidden rounded-control border border-line bg-surface-page sm:row-span-1">{image ? <>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a 64 px thumbnail; next/image would add ~6 kB of client JS to this page */}
-                  <img src={image} alt={item.productName} width={64} height={64} loading="lazy" className="h-full w-full object-cover"/></> : <ImageOff aria-hidden="true" size={20} strokeWidth={2} className="text-fg-muted"/>}</div>
+                <div className="row-span-2 grid aspect-square w-16 place-items-center overflow-hidden rounded-control border border-line bg-surface-page sm:row-span-1">{photos.length ? <VendorOrderPhoto photos={photos} name={item.productName}/> : <ImageOff aria-hidden="true" size={20} strokeWidth={2} className="text-fg-muted"/>}</div>
                 <div className="min-w-0"><h3 className="break-words font-medium text-fg">{item.productName}</h3><p className="mt-1 break-words text-xs text-fg-muted">{variantLine(item)}</p><p className="mt-1 text-xs tabular-nums text-fg-secondary">{formatPrice(item.unitPrice)} × {item.quantity}</p></div>
                 <b className="col-start-2 text-sm tabular-nums text-fg sm:col-start-auto sm:text-right">{formatPrice(item.lineTotal)}</b>
               </li>;

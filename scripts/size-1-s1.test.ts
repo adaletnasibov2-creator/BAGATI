@@ -85,7 +85,7 @@ test("admin order page, seller order list, admin product table: snapshot helper,
   const list = read("components/vendor-orders.tsx");
   assert.ok(list.includes("${orderLineVariantText(order.items[0]) ? ` · ${orderLineVariantText(order.items[0])}` : \"\"}"));
   assert.ok(!list.includes("order.items[0].variant ? ` · ${order.items[0].variant.name}`"));
-  assert.ok(read("app/api/vendor/[storeId]/[section]/route.ts").includes("items:{select:{id:true,productName:true,quantity:true,variantName:true,variantOptions:true,variant:{select:{name:true,options:true}}"), "the list loads the snapshot");
+  assert.ok(read("app/api/vendor/[storeId]/[section]/route.ts").includes("items:{select:{id:true,productName:true,quantity:true,variantName:true,variantOptions:true,variant:{select:{name:true,options:true,images:true}}"), "the list loads the snapshot (PHOTOS-VIEW-1 F4: and the ordered option's photos)");
   assert.ok(read("app/admin/_sections/product-detail.tsx").includes('{label:"Variant",cell:r=>variantLabel(r.name,r.options)}'));
   // SIZE-2 S7b: the seller order page (and packing slip) now uses the shared helper too.
   assert.match(read("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx"), /const variant = orderLineVariantText\(item\);/);

@@ -146,9 +146,19 @@ export function storeOrderTotal(order: { subtotal: number | string | { toString(
   return Number(order.subtotal) + Number(order.deliveryFee ?? 0);
 }
 
-/** First product image for the item row (the card/cart rule); null shows the existing "no image" box. */
-export function itemThumbnail(item: { product?: { images?: string[] | null } | null }): string | null {
-  return item.product?.images?.find((url) => typeof url === "string" && url.length > 0) ?? null;
+type LinePhotos = { images?: string[] | null } | null;
+/**
+ * PHOTOS-VIEW-1 F4: the photos of the ordered line: the ones of the ordered option (its colour), and the product's own photos
+ * when the option has none (the rule of the cart and of the product page).
+ */
+export function itemPhotos(item: { variant?: LinePhotos; product?: LinePhotos }): string[] {
+  const filled = (source: LinePhotos | undefined) => (source?.images ?? []).filter((url) => typeof url === "string" && url.length > 0);
+  const ordered = filled(item.variant);
+  return ordered.length ? ordered : filled(item.product);
+}
+/** The first of them for the item row; null shows the existing "no image" box. */
+export function itemThumbnail(item: { variant?: LinePhotos; product?: LinePhotos }): string | null {
+  return itemPhotos(item)[0] ?? null;
 }
 
 /** Order needs the seller's answer: highlighted in the list (status text stays the signal, colour only adds to it). */

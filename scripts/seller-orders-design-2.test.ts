@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { buildOnTheWayWhatsAppUrl, canSendOnTheWay, ON_THE_WAY_STATUSES } from "../lib/seller-on-the-way";
-import { itemThumbnail, SELLER_ORDERS_DESIGN_2_TEXT } from "../lib/vendor-order-view";
+import { itemPhotos, itemThumbnail, SELLER_ORDERS_DESIGN_2_TEXT } from "../lib/vendor-order-view";
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
@@ -102,21 +102,38 @@ test("thumbnail: first non-empty image only; deleted/empty product gives the pla
   for (const item of [{ product: { images: [] } }, { product: { images: null } }, { product: null }, {}]) assert.equal(itemThumbnail(item), null);
 });
 
+test("F4: the photo of the ordered colour, not the product's first one; the product's photos when the colour has none", () => {
+  const product = { images: ["/product-1.jpg", "/product-2.jpg"] }, black = { images: ["/black-1.jpg", "/black-2.jpg"] }, white = { images: ["/white-1.jpg"] };
+  assert.equal(itemThumbnail({ product, variant: black }), "/black-1.jpg");
+  assert.equal(itemThumbnail({ product, variant: white }), "/white-1.jpg", "two colours of one product: two different photos");
+  assert.deepEqual(itemPhotos({ product, variant: black }), black.images, "the large view: only this colour");
+  for (const variant of [{ images: [] }, { images: [""] }, { images: null }, null, undefined]) assert.deepEqual(itemPhotos({ product, variant }), product.images, JSON.stringify(variant));
+  assert.deepEqual(itemPhotos({ product: null, variant: null }), []);
+  assert.equal(itemThumbnail({ product: { images: [] }, variant: black }), "/black-1.jpg");
+});
+
 test("detail page: one scoped query loads the images; another store's order is 404", () => {
   const page = read(PAGE);
   assert.match(page, /db\.storeOrder\.findFirst\(\{\n\s+where: \{ id: storeOrderId, storeId: access\.storeId \},/, "store scope");
   assert.match(page, /if \(!order\) notFound\(\);/);
-  assert.match(page, /items: \{ include: \{ variant: \{ select: \{ name: true, options: true \} \}, product: \{ select: \{ images: true \} \} \} \},/);
+  assert.match(page, /items: \{ include: \{ variant: \{ select: \{ name: true, options: true, images: true \} \}, product: \{ select: \{ images: true \} \} \} \},/);
   assert.doesNotMatch(page, /db\.product\.|prisma\.product\./, "no per-line product lookup");
-  assert.match(page, /<img src=\{image\} alt=\{item\.productName\} width=\{64\} height=\{64\} loading="lazy" className="h-full w-full object-cover"\/>/);
+  // PHOTOS-VIEW-1 F4: the same 64 px photo is a button that opens the ordered colour's photos large.
+  assert.match(page, /const photos = itemPhotos\(item\);/);
+  assert.match(page, /\{photos\.length \? <VendorOrderPhoto photos=\{photos\} name=\{item\.productName\}\/> : <ImageOff/);
+  const photo = read("components/vendor-order-photo.tsx");
+  assert.match(photo, /<img src=\{photos\[0\]\} alt=\{name\} width=\{64\} height=\{64\} loading="lazy" className="h-full w-full object-cover"\/>/);
+  assert.match(photo, /aria-label=\{PHOTOS_VIEW_TEXT\.open\(1, photos\.length\)\}/);
+  assert.doesNotMatch(photo, /edit=|edit:/, "view only");
   assert.match(page, /<ImageOff aria-hidden="true"/, "existing placeholder icon");
 });
 
 test("list: images in the same query, only the first URL is sent, 40 px thumbnail with placeholder", () => {
   const route = read(ROUTE);
   // SIZE-1 S1 added the order line's own snapshot (variantName, variantOptions) to the same select.
-  assert.match(route, /const rows=await db\.storeOrder\.findMany\(\{where,include:\{items:\{select:\{id:true,productName:true,quantity:true,variantName:true,variantOptions:true,variant:\{select:\{name:true,options:true\}\},product:\{select:\{images:true\}\}\}\}/);
-  assert.match(route, /items:row\.items\.map\(\(\{product,\.\.\.item\}:\{product:\{images:string\[\]\}\|null;\[key:string\]:unknown\}\)=>\(\{\.\.\.item,image:itemThumbnail\(\{product\}\)\}\)\)/, "full image list never leaves the server");
+  assert.match(route, /const rows=await db\.storeOrder\.findMany\(\{where,include:\{items:\{select:\{id:true,productName:true,quantity:true,variantName:true,variantOptions:true,variant:\{select:\{name:true,options:true,images:true\}\},product:\{select:\{images:true\}\}\}\}/);
+  // PHOTOS-VIEW-1 F4: the ordered option's photo first; its list stays on the server like the product's.
+  assert.match(route, /items:row\.items\.map\(\(\{product,variant,\.\.\.item\}:\{[^=]*\}\)=>\(\{\.\.\.item,variant:variant&&\{name:variant\.name,options:variant\.options\},image:itemThumbnail\(\{variant,product\}\)\}\)\)/, "full image list never leaves the server");
   assert.match(route, /const where=vendorOrderWhere\(storeId,/, "store scope unchanged");
   const list = read(LIST);
   assert.match(list, /<img src=\{first\.image\} alt=\{first\.productName\} width=\{40\} height=\{40\} loading="lazy" className="h-full w-full object-cover"\/>/);

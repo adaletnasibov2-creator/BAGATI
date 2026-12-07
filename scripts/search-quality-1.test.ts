@@ -379,7 +379,9 @@ test("catalog where: the search is one AND part with the folded columns; price /
   assert.doesNotMatch(json, /"(name|description|sku)":\{"contains"/);
   assert.doesNotMatch(json, /"search(Text|Name)":\{"contains":"[^"]*","mode"/);
   assert.equal(where.OR, undefined);
-  assert.equal(JSON.stringify(publicProductCatalogCandidateWhere({})), JSON.stringify(publicProductCatalogCandidateWhere({ query: "" })));
+  // One clock for both: the store filter holds "now", and two calls with their own clock sometimes differed by 1 ms.
+  const now = new Date("2026-12-01T10:00:00.000Z");
+  assert.equal(JSON.stringify(publicProductCatalogCandidateWhere({}, now)), JSON.stringify(publicProductCatalogCandidateWhere({ query: "" }, now)));
 });
 
 // ---------- sorts, links, texts ----------

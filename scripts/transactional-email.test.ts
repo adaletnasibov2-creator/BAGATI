@@ -44,7 +44,16 @@ test("outbox payload encryption round-trips and does not store plaintext", () =>
     const encrypted = encryptEmailSecret(JSON.stringify({ code: secret, name: "Aysel" }));
     assert.equal(encrypted.includes(secret), false);
     assert.deepEqual(JSON.parse(decryptEmailSecret(encrypted)), { code: secret, name: "Aysel" });
-    assert.throws(() => decryptEmailSecret(`${encrypted.slice(0, -2)}xx`));
+    // Damage a real bit of each part. (Writing "xx" over the last two letters changed nothing about 1 time in 1024: they hold
+    // only 10 bits of the random text, so it could already end that way.)
+    encrypted.split(".").forEach((_, damagedPart, parts) => {
+      const damaged = parts.map((part, index) => {
+        const bytes = Buffer.from(part, "base64url");
+        if (index === damagedPart) bytes[bytes.length - 1] ^= 1;
+        return bytes.toString("base64url");
+      });
+      assert.throws(() => decryptEmailSecret(damaged.join(".")), `part ${damagedPart} damaged`);
+    });
   } finally {
     if (previous === undefined) delete process.env.SESSION_SECRET;
     else process.env.SESSION_SECRET = previous;

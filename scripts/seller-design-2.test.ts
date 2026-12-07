@@ -120,11 +120,14 @@ test("image uploader: a dropzone box (same input, limits and messages) and the �
   // PRODUCT-ENTRY-P3 G4b: the product gallery says "Bir məhsula…"; a variant's colour photos keep the variant sentence.
   assert.match(uploader, /if \(urls\.length \+ files\.length > 12\) \{ setMessage\(productPhotos \? PRODUCT_ENTRY_P3_TEXT\.photoLimit : "Bir variant üçün ən çox 12 şəkil əlavə etmək olar\."\); return; \}/);
   assert.match(uploader, /JPEG, PNG və ya WebP · hər fayl maksimum 5 MB · ən çox 12 şəkil/);
-  assert.match(uploader, /\{index === 0 && <span className="absolute left-1\.5 top-1\.5"><Badge tone="primary" className="shadow-subtle">Əsas şəkil<\/Badge><\/span>\}/);
-  for (const label of ["Şəkli sola çək", "Şəkli sağa çək", "Şəkli sil"]) assert.ok(uploader.includes(`aria-label="${label}"`), label);
+  // PHOTOS-VIEW-1: the card is components/vendor-photo-tile.tsx; a tap on the mark opens the photo too; the section is the
+  // place the focus returns to.
+  const tile = read("components/vendor-photo-tile.tsx");
+  assert.match(tile, /\{index === 0 && <span className="pointer-events-none absolute left-1\.5 top-1\.5"><Badge tone="primary" className="shadow-subtle">Əsas şəkil<\/Badge><\/span>\}/);
+  for (const label of ["Şəkli sola çək", "Şəkli sağa çək", "Şəkli sil"]) assert.ok(tile.includes(`aria-label="${label}"`), label);
   // No column span: inside a variant row (one column) a span made a second column and split the row (seen in screenshots).
   assert.doesNotMatch(uploader, /col-span/);
-  assert.match(uploader, /return <section className="grid min-w-0 gap-3">/);
+  assert.match(uploader, /return <section ref=\{box\} className="grid min-w-0 gap-3">/);
 });
 
 test("variants: the 'has options' checkbox is a clear card row; the logic is untouched", () => {

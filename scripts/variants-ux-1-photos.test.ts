@@ -29,12 +29,14 @@ test("colour photos and product photos: every tile button is at least 44 x 44 px
 test("a narrow tile wraps its buttons instead of cutting \"Sil\" off; \"Sil\" stays on the right", () => {
   for (const coverAction of [false, true]) {
     const html = render(coverAction);
-    assert.equal(html.split("flex-wrap-reverse").length - 1, 2);
+    // PHOTOS-VIEW-1: the buttons are under the photo now; they still wrap.
+    assert.equal(html.split('<div class="flex flex-wrap gap-0.5 sm:gap-1">').length - 1, 2);
     for (const names of classOf(html, "Şəkli sil")) assert.ok(names.includes("ml-auto"));
   }
 });
 
 test("colour photos: wide tiles in the half-width card; the product gallery keeps its columns", () => {
-  assert.match(render(false), /<ul class="grid gap-3 grid-cols-2 sm:grid-cols-\[repeat\(auto-fill,minmax\(10rem,1fr\)\)\]">/);
-  assert.match(render(true), /<ul class="grid gap-3 grid-cols-2 min-\[480px\]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">/);
+  // PHOTOS-VIEW-1: the list is named, so "Şəkil 1 / 2" says which photos these are.
+  assert.match(render(false), /<ul aria-label="Qara rəngin şəkilləri" class="grid gap-3 grid-cols-2 sm:grid-cols-\[repeat\(auto-fill,minmax\(10rem,1fr\)\)\]">/);
+  assert.match(render(true), /<ul aria-label="Qara rəngin şəkilləri" class="grid gap-3 grid-cols-2 min-\[480px\]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">/);
 });

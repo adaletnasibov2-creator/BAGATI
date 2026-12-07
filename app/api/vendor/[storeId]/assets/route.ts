@@ -6,6 +6,7 @@ import { readBoundedRequestBytes } from "@/lib/request-body";
 import { activeStoreAssetDriver, exceedsStoreImagePixelLimit, getOwnedStoreAssetKey, getStoreAssetDriverForUrl, getStoreAssetStorage, validateAndNormalizeStoreImage, withStorageSlot } from "@/lib/storage/store-assets";
 import { PRODUCT_ENTRY_P3_TEXT } from "@/lib/product-entry-p3";
 import { isStorefrontAssetReferenced } from "@/lib/storefront-branding-compat";
+import { asksUnusedOnly } from "@/lib/unused-uploads";
 
 export const runtime = "nodejs";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -68,7 +69,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     prisma.product.findFirst({ where: { images: { has: url } }, select: { id: true } }),
     prisma.productVariant.findFirst({ where: { images: { has: url } }, select: { id: true } }),
   ]);
-  if (storeReference || productReference || variantReference) return NextResponse.json({ error: "İstifadə olunan şəkli silməzdən əvvəl onu məhsuldan və mağaza profilindən çıxarın" }, { status: 409 });
+  const referenced = Boolean(storeReference || productReference || variantReference);
+  // The import wizard's clean-up: a photo in use is kept, which is no error there (lib/unused-uploads.ts).
+  if (referenced && asksUnusedOnly(body)) return NextResponse.json({ deleted: false });
+  if (referenced) return NextResponse.json({ error: "İstifadə olunan şəkli silməzdən əvvəl onu məhsuldan və mağaza profilindən çıxarın" }, { status: 409 });
 
   try {
     await getStoreAssetStorage().delete(access.storeId, key);

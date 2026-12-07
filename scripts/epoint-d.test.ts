@@ -155,7 +155,9 @@ test("(1) the real callback: a seller-share success pays store A only and its au
   const fields = { order_id: attemptId("payA"), status: "success", transaction: "te000000001", amount: "93.59", operation_code: "100", code: "000", trace_id: "trace-cb" };
   const good = signed(fields);
   // Bad signature: nothing read, nothing asked.
-  assert.deepEqual(await quiet(() => acceptEpointCallback(good.data, `x${good.signature.slice(1)}`, t.run)), { ok: false, status: 400, code: "EPOINT_SIGNATURE_INVALID" });
+  // The key is random, so 1 signature in 64 starts with "x" already: then the first letter becomes "y" (always a real change).
+  const badSignature = `${good.signature.startsWith("x") ? "y" : "x"}${good.signature.slice(1)}`;
+  assert.deepEqual(await quiet(() => acceptEpointCallback(good.data, badSignature, t.run)), { ok: false, status: 400, code: "EPOINT_SIGNATURE_INVALID" });
   assert.equal(t.calls.length, 0);
   // get-status unreachable: not paid.
   assert.deepEqual(await quiet(() => acceptEpointCallback(good.data, good.signature, t.run)), { ok: false, status: 503, code: "EPOINT_STATUS_UNCONFIRMED" });

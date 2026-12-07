@@ -29,7 +29,8 @@ test("colour photos and product photos: every tile button is at least 44 x 44 px
 test("a narrow tile wraps its buttons instead of cutting \"Sil\" off; \"Sil\" stays on the right", () => {
   for (const coverAction of [false, true]) {
     const html = render(coverAction);
-    assert.equal(html.split("flex-wrap-reverse").length - 1, 2);
+    // PHOTOS-VIEW-1: the buttons are under the photo now; they still wrap.
+    assert.equal(html.split('<div class="flex flex-wrap gap-0.5 sm:gap-1">').length - 1, 2);
     for (const names of classOf(html, "Şəkli sil")) assert.ok(names.includes("ml-auto"));
   }
 });

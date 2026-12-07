@@ -2,14 +2,16 @@
 
 import { ChangeEvent, useEffect, useRef, useState, type ReactNode } from "react";
 import PhotoViewer from "@/components/photo-viewer";
+import { PhotoTile } from "@/components/vendor-photo-tile";
 import { ColourPhotoLine } from "@/components/vendor-variant-photos";
-import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 import { ImagePlus } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { SELLER_PANEL_3_TEXT } from "@/lib/seller-panel-3";
 import { PRODUCT_ENTRY_P3_TEXT, uploadFailureMessage } from "@/lib/product-entry-p3";
 
-// SELLER-PANEL-3: coverAction (product forms only) adds a one-tap "Əsas şəkil et" and 44 px tile buttons.
+// SELLER-PANEL-3: coverAction = the product's own photos (more cards in a row on a computer).
+// PHOTOS-VIEW-1: a tap on a photo opens it large (components/photo-viewer.tsx), with "Əsas şəkil et" (D2: no longer on the
+// card) and "Sil" there. Both and the card buttons only change this list; "Sil" always asks first. While a photo is
+// uploading the list cannot be changed, because the finished upload writes back the list it started with (F1, stage B).
 // ADMIN-PRODUCTS-2: endpointUrl (admin: /api/admin/stores/<id>/assets); without it the seller URL is used exactly as before.
 // PRODUCT-ENTRY-P3: productPhotos (the product's own gallery in the four product forms) uses G4b for the 12 limit; the
 // colour photos of a variant keep the variant sentence. A failed file no longer stops the batch (G4c).
@@ -59,10 +61,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     if (index <= 0 || index >= urls.length) return;
     update([urls[index], ...urls.filter((_, i) => i !== index)]);
   }
-  // VARIANTS-UX-1 commit 3: the colour photos get 44 px buttons too. Their list sits in a half-width card on a computer,
-  // where five columns made 80 px tiles and cut "Sil" off; now a tile is at least 160 px there. In a narrow tile the
-  // buttons wrap (flex-wrap-reverse: "Sil" goes above the arrows), so none is ever cut off.
-  const tileButton = "grid h-11 min-w-11";
+  // VARIANTS-UX-1 commit 3: the photos of an option sit in a half-width card on a computer: a card is at least 160 px there.
   const tiles = coverAction ? "grid-cols-2 min-[480px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5" : "grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]";
 
   function moveImage(index: number, direction: -1 | 1) {
@@ -71,16 +70,29 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
     const next = [...urls]; [next[index], next[target]] = [next[target], next[index]]; update(next);
   }
 
-  // PHOTOS-VIEW-1: a tap on a photo opens it large; after closing the focus is on that photo (or on what is there now).
   const [viewing, setViewing] = useState<number | null>(null);
+  const [asking, setAsking] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  function returnFocus(openedUrl: string, openedIndex: number) {
+  /** The photo itself, else the one in its place, else the upload button. */
+  function photoToFocus(url: string, index: number) {
     const all = [...(box.current?.querySelectorAll<HTMLElement>("[data-photo-open]") ?? [])];
-    return all.find((item) => item.dataset.photoOpen === openedUrl) ?? all[Math.min(openedIndex, all.length - 1)] ?? box.current?.querySelector<HTMLElement>("input[type=file]") ?? null;
+    return all.find((item) => item.dataset.photoOpen === url) ?? all[Math.min(index, all.length - 1)] ?? box.current?.querySelector<HTMLElement>("input[type=file]") ?? null;
   }
-  const viewer = viewing !== null && urls.length > 0 && <PhotoViewer photos={urls} start={viewing} label={label} onClose={() => setViewing(null)} returnFocus={returnFocus}/>;
+  function removePhoto(index: number) {
+    setAsking(null);
+    if (urls.length === 1) setViewing(null);
+    update(urls.filter((_, i) => i !== index));
+  }
+  function removeOnCard(index: number) {
+    removePhoto(index);
+    requestAnimationFrame(() => photoToFocus("", index)?.focus());
+  }
+  const view = (index: number) => { setAsking(null); setViewing(index); };
+  const viewer = viewing !== null && urls.length > 0 && <PhotoViewer photos={urls} start={viewing} label={label} onClose={() => setViewing(null)} returnFocus={photoToFocus} edit={{ busy, makeMainLabel: SELLER_PANEL_3_TEXT.makeCover, onMakeMain: makeCover, onRemove: removePhoto }}/>;
 
-  if (lineTitle !== undefined) return <div ref={box} className="min-w-0"><ColourPhotoLine title={lineTitle} label={label} urls={urls} busy={busy} message={message} failed={failed} onFiles={(files) => void uploadFiles(files)} onMakeCover={makeCover} onRemove={(index) => update(urls.filter((_, i) => i !== index))} onView={setViewing}/>{viewer}</div>;
+  if (lineTitle !== undefined) return <div ref={box} className="min-w-0"><ColourPhotoLine title={lineTitle} label={label} urls={urls} busy={busy} message={message} failed={failed} onFiles={(files) => void uploadFiles(files)} onView={view}/>{viewer}</div>;
+  // A moved photo keeps its card (and the keyboard focus on its button); the same photo twice has two keys.
+  const cardKey = (url: string, index: number) => `${url}#${urls.slice(0, index).filter((other) => other === url).length}`;
 
   // Dropzone: the file input covers the whole box (transparent), so a click opens the picker and a dropped file goes
   // through the same onChange upload as before (same limits, same messages).
@@ -93,7 +105,7 @@ export default function VendorImageUploader({ storeId, initialUrls = [], name = 
       <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={upload} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"/>
     </label>
     {message && <p role="status" className="text-sm text-fg-secondary">{message}</p>}
-    {urls.length ? <ul aria-label={label} className={`grid gap-3 ${tiles}`}>{urls.map((url, index) => <li key={`${url}-${index}`}><figure className={`relative aspect-square overflow-hidden rounded-control border bg-surface-sunken ${index === 0 ? "border-primary ring-1 ring-primary" : "border-line"}`}><button type="button" data-photo-open={url} aria-label={PHOTOS_VIEW_TEXT.open(index + 1, urls.length)} onClick={() => setViewing(index)} className="block h-full w-full cursor-zoom-in"><img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover"/></button>{index === 0 && <span className="pointer-events-none absolute left-1.5 top-1.5"><Badge tone="primary" className="shadow-subtle">Əsas şəkil</Badge></span>}<figcaption className="sr-only">{index === 0 ? "Əsas şəkil" : `Şəkil ${index + 1}`}</figcaption>{coverAction && index > 0 && <button type="button" onClick={() => makeCover(index)} className="absolute right-1.5 top-1.5 min-h-11 rounded-full bg-white/95 px-3 text-xs font-semibold text-primary shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white">{SELLER_PANEL_3_TEXT.makeCover}</button>}<div className="absolute inset-x-0.5 bottom-1.5 flex flex-wrap-reverse justify-between gap-0.5 sm:inset-x-1.5 sm:gap-1"><span className="flex gap-0.5 sm:gap-1"><button type="button" disabled={index === 0} aria-label="Şəkli sola çək" onClick={() => moveImage(index, -1)} className={`${tileButton} place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40`}>←</button><button type="button" disabled={index === urls.length - 1} aria-label="Şəkli sağa çək" onClick={() => moveImage(index, 1)} className={`${tileButton} place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40`}>→</button></span><button type="button" aria-label="Şəkli sil" onClick={() => update(urls.filter((_, i) => i !== index))} className={`${tileButton} ml-auto place-items-center rounded-full bg-white/95 px-2 text-xs font-medium text-fg shadow-subtle ring-1 ring-inset ring-line transition-colors hover:bg-white hover:text-primary disabled:opacity-40 text-danger hover:text-danger`}>Sil</button></div></figure></li>)}</ul> : <p className="text-sm text-fg-muted">Şəkil yoxdur. Məhsulda “Şəkil yoxdur” görünəcək.</p>}
+    {urls.length ? <ul aria-label={label} className={`grid gap-3 ${tiles}`}>{urls.map((url, index) => <PhotoTile key={cardKey(url, index)} url={url} index={index} total={urls.length} busy={busy} asking={asking === index} onOpen={() => view(index)} onMove={(direction) => { setAsking(null); moveImage(index, direction); }} onAsk={(ask) => setAsking(ask ? index : null)} onRemove={() => removeOnCard(index)}/>)}</ul> : <p className="text-sm text-fg-muted">Şəkil yoxdur. Məhsulda “Şəkil yoxdur” görünəcək.</p>}
     {viewer}
   </section>;
 }

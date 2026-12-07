@@ -20,6 +20,7 @@ import { categoryIdRequiresSize } from "@/lib/size-requirement";
 import { focusFirstProblem, OptionSummaryLine, useProductOptions } from "@/components/use-product-options";
 import { allOptionsZero, isCodeMessage, optionErrorField, optionProblems, shownInBlock, type OptionRow } from "@/lib/variant-form-check";
 import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
+import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 
 type Option = { id: string; name: string };
 /**
@@ -154,7 +155,7 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
   return <form ref={formRef} onSubmit={onSubmit} onInput={onEdit} onChange={onEdit} onClick={recompute} className="mt-6 grid gap-5">
     {!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}
     {prefill && <p role="status" className={vendorNotice}>{SELLER_PANEL_3_TEXT.duplicateNotice(prefill.sourceName)}</p>}
-    <VendorFormSection title="Şəkillər" description="Birinci şəkil əsas şəkil kimi göstərilir. Sıralama yükləmə ardıcıllığı ilə müəyyən olunur."><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
+    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction productPhotos onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
     <VendorFormSection eyebrow="Məhsul kartı" title="Ümumi məlumat" bodyClassName="sm:grid-cols-2">
       <label className={`${vendorLabel} sm:col-span-2`}>Məhsul adı<input name="name" required minLength={2} maxLength={160} defaultValue={prefill?.name ?? ""} aria-invalid={errorField === "name" || undefined} className={vendorInput}/>{inlineError("name")}</label>
       <label className={vendorLabel}><span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span><input name="sku" maxLength={80} aria-invalid={errorField === "sku" || undefined} className={vendorInput} placeholder="Boş saxlaya bilərsiniz"/><span className={vendorHint}>Bu kod mağazanızdakı məhsulları ayırmağa kömək edir; barkod deyil. Boş qoysanız sistem avtomatik yaradacaq.</span>{inlineError("sku")}</label>

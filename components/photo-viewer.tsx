@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, ImageOff, Minus, Plus, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { cx, focusRingInverse } from "@/components/ui/cx";
 import { FIT, fittedSize, clampView, insidePhoto, neighbours, STEP_SCALE, swipeStep, TAP_MOVE, toggleZoom, wrapIndex, zoomAt, type Point, type Size, type View } from "@/lib/photo-viewer";
 import { PHOTOS_VIEW_TEXT as T } from "@/lib/photos-view-text";
@@ -15,9 +16,13 @@ type Props = {
   onClose: () => void;
   /** Where the keyboard focus goes after closing: the opened photo, or what is there instead of it. */
   returnFocus: (openedUrl: string, openedIndex: number) => HTMLElement | null;
+  /** In a form: make the open photo the main one, or remove it (asked first). Both change only the list of the form. */
+  edit?: { busy: boolean; makeMainLabel: string; onMakeMain: (index: number) => void; onRemove: (index: number) => void };
 };
 
 const round = cx("grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-white ring-1 ring-inset ring-white/25 transition-colors hover:bg-white/25 aria-disabled:opacity-40", focusRingInverse);
+const wide = cx("inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-5 text-sm font-semibold transition-colors disabled:opacity-40", focusRingInverse);
+const plain = cx(wide, "bg-white/15 text-white ring-1 ring-inset ring-white/25 hover:bg-white/25"), danger = cx(wide, "bg-white text-danger hover:bg-danger-subtle");
 const arrow = cx("absolute top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white ring-1 ring-inset ring-white/50 transition-colors hover:bg-black/80", focusRingInverse);
 
 /**
@@ -28,7 +33,7 @@ const arrow = cx("absolute top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-it
  *   for the same page, so Back removes that entry (the photo) and never the page with its unsaved form.
  * - Whatever removes it (also a re-rendered form), the page scrolls again and the extra history entry is gone.
  */
-export default function PhotoViewer({ photos, start, label, onClose, returnFocus }: Props) {
+export default function PhotoViewer({ photos, start, label, onClose, returnFocus, edit }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), stage = useRef<HTMLDivElement>(null), closeButton = useRef<HTMLButtonElement>(null);
   const [chosen, setChosen] = useState(start);
   const index = Math.min(chosen, Math.max(0, photos.length - 1)), url = photos[index], many = photos.length > 1;
@@ -67,6 +72,14 @@ export default function PhotoViewer({ photos, start, label, onClose, returnFocus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // "Bu şəkil silinsin?" in the bottom bar: the focus goes to "Ləğv et", and back to "Sil" when it is taken back.
+  const [asking, setAsking] = useState(false);
+  const keepButton = useRef<HTMLButtonElement>(null), removeButton = useRef<HTMLButtonElement>(null);
+  const ask = () => { setAsking(true); requestAnimationFrame(() => keepButton.current?.focus()); };
+  const keep = () => { setAsking(false); requestAnimationFrame(() => removeButton.current?.focus()); };
+  const makeMain = () => { edit?.onMakeMain(index); setView(FIT); setChosen(0); closeButton.current?.focus(); };
+  const remove = () => { setAsking(false); setView(FIT); closeButton.current?.focus(); edit?.onRemove(index); };
+
   // Every photo starts whole. "Yüklənir…" only when it takes long.
   useEffect(() => {
     setView(FIT); setSwipe(0); setSlow(false);
@@ -87,7 +100,8 @@ export default function PhotoViewer({ photos, start, label, onClose, returnFocus
     return { x: event.clientX - box.left - box.width / 2, y: event.clientY - box.top - box.height / 2 };
   };
   const fitted = () => fittedSize(latest.current.natural, room());
-  const go = (step: number) => { if (many && step) { setView(FIT); setChosen(wrapIndex(index + step, photos.length)); } };
+  // The question belongs to the open photo: another photo takes it back.
+  const go = (step: number) => { if (many && step) { setAsking(false); setView(FIT); setChosen(wrapIndex(index + step, photos.length)); } };
   const zoomBy = (factor: number) => setView((current) => zoomAt(current, current.scale * factor, { x: 0, y: 0 }, fitted(), room()));
 
   // React listens to the wheel passively; stopping the page's own zoom (Ctrl + wheel, touchpad) needs an active listener.
@@ -186,7 +200,7 @@ export default function PhotoViewer({ photos, start, label, onClose, returnFocus
     ref={dialog}
     data-photo-viewer=""
     aria-label={label}
-    onCancel={(event) => { event.preventDefault(); onClose(); }}
+    onCancel={(event) => { event.preventDefault(); if (asking) keep(); else onClose(); }}
     onClose={() => { if (dialog.current && !dialog.current.open) onClose(); }}
     onKeyDown={onKeyDown}
     // The viewer sits inside the product form: its clicks are not edits of the form.
@@ -232,6 +246,16 @@ export default function PhotoViewer({ photos, start, label, onClose, returnFocus
           <button type="button" aria-label="Növbəti şəkil" onClick={() => go(1)} className={cx(arrow, "right-2 sm:right-4")}><ChevronRight aria-hidden="true" size={24}/></button>
         </>}
       </div>
+      {edit && <div data-photo-actions="" className="flex min-h-[60px] shrink-0 flex-wrap items-center justify-center gap-2 p-2 sm:p-3">
+        {asking ? <>
+          <p role="alert" className="px-2 text-sm font-semibold">{T.removeQuestion}</p>
+          <button ref={keepButton} type="button" onClick={keep} className={plain}>Ləğv et</button>
+          <button type="button" aria-label="Şəkli sil" disabled={edit.busy} onClick={remove} className={danger}>Sil</button>
+        </> : <>
+          {index === 0 ? <Badge tone="primary" size="md">Əsas şəkil</Badge> : <button type="button" disabled={edit.busy} onClick={makeMain} className={plain}>{edit.makeMainLabel}</button>}
+          <button ref={removeButton} type="button" aria-label="Şəkli sil" disabled={edit.busy} onClick={ask} className={danger}>Sil</button>
+        </>}
+      </div>}
     </div>
   </dialog>;
 }

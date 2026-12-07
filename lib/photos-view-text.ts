@@ -11,6 +11,10 @@ export const PHOTOS_VIEW_TEXT = {
   /** P3 (screen reader) */
   zoomIn: "Böyüt",
   zoomOut: "Kiçilt",
+  /** P4 */
+  removeQuestion: "Bu şəkil silinsin?",
   /** P5 */
   broken: "Şəkil açılmadı",
+  /** P13b: create form; P13 replaces it when photos can be dragged (D7). */
+  orderHint: "Birinci şəkil əsas şəkildir. Sıranı oxlarla dəyişin.",
 } as const;

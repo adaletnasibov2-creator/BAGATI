@@ -142,7 +142,9 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
   assert.match(read("app/vendor/[storeId]/products/new/page.tsx"), /const copyFrom=typeof copy==="string"&&\/\^\[A-Za-z0-9_-\]\{1,64\}\$\/\.test\(copy\)\?copy:null;/);
   // "Əsas şəkil et" only in the product forms; the store-profile uploader is unchanged.
   assert.doesNotMatch(read("components/vendor-store-profile-editor.tsx"), /coverAction/);
-  assert.match(read("components/vendor-image-uploader.tsx"), /coverAction && index > 0 && <button type="button" onClick=\{\(\) => makeCover\(index\)\}/);
+  // PHOTOS-VIEW-1 D2: the button is in the large view now (components/photo-viewer.tsx), with the same words and action.
+  assert.match(read("components/vendor-image-uploader.tsx"), /edit=\{\{ busy, makeMainLabel: SELLER_PANEL_3_TEXT\.makeCover, onMakeMain: makeCover, onRemove: removePhoto \}\}/);
+  assert.match(read("components/photo-viewer.tsx"), /\{index === 0 \? <Badge tone="primary" size="md">Əsas şəkil<\/Badge> : <button type="button" disabled=\{edit\.busy\} onClick=\{makeMain\}/);
   assert.match(read("components/use-unsaved-guard.ts"), /addEventListener\("beforeunload"/);
 });
 

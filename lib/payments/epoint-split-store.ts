@@ -7,6 +7,8 @@
  * row (FOR UPDATE) and works in one transaction, so a repeated or racing callback applies its effect once.
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { queuePaymentPaidNotices, type PaidPush } from "@/lib/payment-paid-notices";
+import { schedulePaymentPaidPush } from "@/lib/seller-push-runtime";
 import { SPLIT_AUDIT, type SplitAttemptRecord, type SplitSettlementOps, type SplitSettlementPayment, type SplitSettlementStore, type SplitStartStore, type SplitStartView } from "@/lib/payments/epoint-split";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -68,18 +70,31 @@ async function lockedPayment(tx: Db, paymentId: string): Promise<SplitSettlement
   return { id: row.id, orderId: row.orderId, storeOrderId: row.storeOrderId, status: row.status, amount: row.amount.toFixed(2), currency: row.currency, providerReference: row.providerReference, storeOrderStatus: row.storeOrder.status, orderStatus: row.order.status, sellerAmount: row.sellerAmount === null ? null : row.sellerAmount.toFixed(2) };
 }
 
-export function prismaSplitSettlementStore(db: PrismaClient): SplitSettlementStore {
+/** EPOINT-FIX-1 (G7, G4): the "payment received" notices; replaceable in tests. */
+export type PaidNoticeDeps = { queue: typeof queuePaymentPaidNotices; schedulePush: (push: PaidPush) => void };
+const defaultPaidNotices: PaidNoticeDeps = { queue: queuePaymentPaidNotices, schedulePush: schedulePaymentPaidPush };
+
+export function prismaSplitSettlementStore(db: PrismaClient, paidNotices: PaidNoticeDeps = defaultPaidNotices): SplitSettlementStore {
   return {
-    withLockedPayment(paymentId, work) {
-      return db.$transaction(async (tx) => {
+    async withLockedPayment(paymentId, work) {
+      // EPOINT-FIX-1: the seller's push goes out only after the PAID transaction has committed.
+      const after: { push: PaidPush | null } = { push: null };
+      const result = await db.$transaction(async (tx) => {
         const payment = await lockedPayment(tx, paymentId);
         const ops: SplitSettlementOps = {
-          async setStatus(to, transaction) { await tx.payment.update({ where: { id: paymentId }, data: { status: to, provider: "epoint", providerReference: transaction } }); },
+          async setStatus(to, transaction) {
+            await tx.payment.update({ where: { id: paymentId }, data: { status: to, provider: "epoint", providerReference: transaction } });
+            // EPOINT-FIX-1 (G7, G4): this is the one write that makes a split payment PAID (the row is locked and a
+            // repeated result never gets here), so the customer and the seller are told exactly once. Never throws.
+            if (to === "PAID") after.push = (await paidNotices.queue(tx, { paymentId, storeOrderId: payment?.storeOrderId ?? null, transaction, paidAt: new Date() })).push;
+          },
           async clearReference() { await tx.payment.update({ where: { id: paymentId }, data: { providerReference: null } }); },
           async audit(action, entity, metadata) { await tx.auditLog.create({ data: { actorId: null, action, entityType: entity.type, entityId: entity.id, metadata } }); },
         };
         return work(payment, ops);
       });
+      if (after.push) paidNotices.schedulePush(after.push);
+      return result;
     },
   };
 }

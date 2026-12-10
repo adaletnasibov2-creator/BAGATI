@@ -18,6 +18,8 @@ export const VENDOR_NOTIFICATION_TITLES = {
   cancellationRequestWithdrawn: "Ləğv müraciəti geri götürüldü",
   // ORDER-NOTIFY-1: the customer pressed "Təhvil aldım" (owner's wording; also used by lib/order-notify-text.ts).
   customerConfirmedReceipt: "Alıcı təhvil aldığını təsdiqlədi",
+  // EPOINT-FIX-1 (G4): the store order's Epoint payment arrived (owner's wording).
+  orderPaid: "Sifariş ödənildi",
 } as const;
 
 /** Seller notification for an administrator's store review decision (audit action from lib/store-review). */
@@ -55,6 +57,7 @@ const routes: [title: string, section: string][] = [
   [VENDOR_NOTIFICATION_TITLES.cancellationRequest, "orders"],
   [VENDOR_NOTIFICATION_TITLES.cancellationRequestWithdrawn, "orders"],
   [VENDOR_NOTIFICATION_TITLES.customerConfirmedReceipt, "orders"],
+  [VENDOR_NOTIFICATION_TITLES.orderPaid, "orders"],
 ];
 
 /** Seller page for a notification, or null when the title is not a known seller event. */

@@ -8,7 +8,7 @@ import { decryptEmailSecret, encryptEmailSecret } from "@/lib/email-outbox";
 import { messageEmailEventKey } from "@/lib/messaging";
 import { sellerPushConfig } from "@/lib/push-config";
 import {
-  scheduleSellerPush, sellerMessagePushMessage, sellerOrderPushMessage, sendSellerPush,
+  scheduleSellerPush, sellerMessagePushMessage, sellerOrderPaidPushMessage, sellerOrderPushMessage, sendSellerPush,
   type PushRepo, type PushSender, type SellerPushDeps,
 } from "@/lib/seller-push";
 
@@ -64,6 +64,15 @@ export function scheduleNewOrderPushes(order: { storeOrders?: readonly { id: str
     for (const storeOrder of order.storeOrders ?? []) {
       scheduleSellerPush(() => sendSellerPush(deps, storeOrder.storeId, sellerOrderPushMessage(storeOrder.storeId, storeOrder.id)));
     }
+  } catch { /* best effort */ }
+}
+
+/** EPOINT-FIX-1 (G4): after the transaction that made one store order's payment PAID commits ("Sifariş ödənildi"). */
+export function schedulePaymentPaidPush(push: { storeId: string; paymentId: string; body: string }): void {
+  try {
+    const deps = runtimeDeps();
+    if (!deps) return;
+    scheduleSellerPush(() => sendSellerPush(deps, push.storeId, sellerOrderPaidPushMessage(push.storeId, push.paymentId, push.body)));
   } catch { /* best effort */ }
 }
 

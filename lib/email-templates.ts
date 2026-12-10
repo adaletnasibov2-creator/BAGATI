@@ -1,5 +1,6 @@
 import type { SendMailOptions } from "nodemailer";
 import { ORDER_NOTIFY_TEXT as NOTIFY } from "@/lib/order-notify-text";
+import { PAYMENT_PAID_TEXT } from "@/lib/payment-paid-text";
 
 export const EMAIL_TEMPLATES = [
   "EMAIL_VERIFICATION",
@@ -28,6 +29,9 @@ export const EMAIL_TEMPLATES = [
   "STORE_NOTIFICATION_EMAIL_VERIFY",
   "CUSTOMER_ORDER_PROGRESS",
   "SELLER_CUSTOMER_CONFIRMED",
+  // EPOINT-FIX-1 (G7, G4): one store order's Epoint payment became PAID (lib/payment-paid-notices.ts).
+  "CUSTOMER_PAYMENT_RECEIVED",
+  "SELLER_ORDER_PAID",
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 export type EmailPayload = Record<string, string | number | boolean | null>;
@@ -180,6 +184,22 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
       if (panelUrl) actionLink = { url: panelUrl, label: NOTIFY.sellerLink };
       break;
     }
+    // EPOINT-FIX-1 (G7): the customer's proof of one store order's Epoint payment (owner's wording, nothing added).
+    case "CUSTOMER_PAYMENT_RECEIVED":
+      subject = PAYMENT_PAID_TEXT.customerSubject;
+      lines = PAYMENT_PAID_TEXT.customerLines({
+        orderRef: shortOrderRef(value(payload, "orderRef")),
+        storeName: value(payload, "storeName", "Mağaza"),
+        amount: azn(payload, "amount"),
+        date: value(payload, "paidAt"),
+        transaction: value(payload, "transaction"),
+      });
+      break;
+    // EPOINT-FIX-1 (G4): the seller's "payment arrived" e-mail (subject = the notification title).
+    case "SELLER_ORDER_PAID":
+      subject = PAYMENT_PAID_TEXT.sellerTitle;
+      lines = [PAYMENT_PAID_TEXT.sellerBody(value(payload, "storeName", "Mağaza"), shortOrderRef(value(payload, "orderRef")))];
+      break;
     case "STORE_NOTIFICATION_EMAIL_VERIFY": {
       // SELLER-ALERTS part B: confirms the store's extra notification address. Single-use link, 24 hours.
       const verifyUrl = safeLink(value(payload, "verifyUrl"));

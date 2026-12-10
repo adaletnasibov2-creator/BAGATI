@@ -353,7 +353,12 @@ test("(6) provider.ts is gone; the initiate route refuses {orderId} with STORE_O
   // Callback and reconcile still serve older whole-order payments (their routes are untouched).
   const before = old("app/api/payments/epoint/callback/route.ts"), beforeReconcile = old("app/api/payments/epoint/reconcile/route.ts");
   if (before) assert.equal(read("app/api/payments/epoint/callback/route.ts"), before);
-  if (beforeReconcile) assert.equal(read("app/api/payments/epoint/reconcile/route.ts"), beforeReconcile);
+  // EPOINT-FIX-1 (G3) adds exactly one read-only answer field (`processing`) to reconcile; nothing else in it changes.
+  const withoutFix1 = (text: string) => text
+    .replace('import { orderHasOpenBankTry } from "@/lib/payments/open-bank-try";\n', "")
+    .replace(/ {2}\/\/ EPOINT-FIX-1 \(G3\)[^\n]*\n {2}const processing = [^\n]*\n/, "")
+    .replace("message, ...(processing ? { processing: true } : {}) }", "message }");
+  if (beforeReconcile) assert.equal(withoutFix1(read("app/api/payments/epoint/reconcile/route.ts")), beforeReconcile);
 });
 
 // ------------------------------------------------------------------------------------------------ (7) code -> text

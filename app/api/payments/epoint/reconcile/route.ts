@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { reconcileOwnedOrder } from "@/lib/payments/epoint-checkout";
 import { paymentStatusLabel } from "@/lib/order-status";
+import { orderHasOpenBankTry } from "@/lib/payments/open-bank-try";
 
 // EPOINT-B3: storeOrderId (optional) checks only that store order's payment of the order.
 const schema = z.object({ orderId: z.string().min(1).max(80), storeOrderId: z.string().min(1).max(80).optional() });
@@ -29,5 +30,7 @@ export async function POST(request: NextRequest) {
   const result = await reconcileOwnedOrder(user.id, parsed.data.orderId, undefined, parsed.data.storeOrderId);
   if (!result.ok) return NextResponse.json({ error: "Ödəniş yoxlanılmadı", code: result.code }, { status: result.code === "ORDER_NOT_FOUND" || result.code === "STORE_ORDER_NOT_FOUND" ? 404 : 422, headers: { "Cache-Control": "no-store" } });
   const message = result.status === "PENDING" ? "Ödəniş tamamlanmayıb" : paymentStatusLabel(result.status);
-  return NextResponse.json({ status: result.status, message }, { headers: { "Cache-Control": "no-store" } });
+  // EPOINT-FIX-1 (G3): a started bank try is still open; the return page asks again before it shows a message.
+  const processing = result.status === "PENDING" && await orderHasOpenBankTry(user.id, parsed.data.orderId, parsed.data.storeOrderId);
+  return NextResponse.json({ status: result.status, message, ...(processing ? { processing: true } : {}) }, { headers: { "Cache-Control": "no-store" } });
 }

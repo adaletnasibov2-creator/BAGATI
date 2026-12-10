@@ -297,7 +297,11 @@ test("(g) return check: a store order id from the return link is passed on only 
   const check = read("components/epoint-return-check.tsx");
   assert.match(check, /body: JSON\.stringify\(storeOrderId \? \{ orderId, storeOrderId \} : \{ orderId \}\)/);
   const old = execOld("components/epoint-return-check.tsx");
-  if (old) assert.equal(check, old.replace(/\r\n/g, "\n"));
+  // EPOINT-FIX-1 (G3) later adds the re-checks to this component, so C2's "unchanged" is judged on the file as it was
+  // right before EPOINT-FIX-1 (main 8e5a7ae); the current file must still send the same request body (above).
+  let beforeFix1: string | null = null;
+  try { beforeFix1 = execFileSync("git", ["show", "8e5a7ae:components/epoint-return-check.tsx"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { beforeFix1 = null; }
+  if (old && beforeFix1) assert.equal(beforeFix1.replace(/\r\n/g, "\n"), old.replace(/\r\n/g, "\n"));
 });
 
 // ------------------------------------------------------------------------------------------------ (h) audit labels

@@ -6,10 +6,12 @@
  * (G5) a one-store checkout puts the order page in place of the checkout in history before the bank.
  * (N) customer e-mails write the same short order number as the order page.
  * (G7/G4) payment received: customer e-mail, seller e-mail + notification + push, once per payment.
+ * (G8) the order page's "Onlayn ödənilən · Kuryerə" line per store section, only while Epoint is on.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { Prisma } from "@prisma/client";
 import { orderPageLoginPath, orderPageNextPath } from "../lib/order-page-login";
 import { safeOAuthNextPath } from "../lib/google-oauth";
 import { RECHECK_DELAYS_MS, returnCheckStep, STILL_PROCESSING_TEXT } from "../lib/payment-return-check";
@@ -22,6 +24,7 @@ import { prismaSplitSettlementStore, type PaidNoticeDeps } from "../lib/payments
 import { settleSplitResult } from "../lib/payments/epoint-split";
 import { VENDOR_NOTIFICATION_TITLES, vendorNotificationHref } from "../lib/vendor-notifications";
 import { sellerOrderPaidPushMessage } from "../lib/seller-push";
+import { onlineSplitLine, onlineSplitText } from "../lib/order-online-split";
 
 const FROM = "BAGATI <no-reply@example.test>";
 const mailText = (template: EmailTemplate, payload: Record<string, string | number | boolean | null>) => String(buildTransactionalEmail(template, payload, FROM, "buyer@example.test", "<m1@example.test>").text);
@@ -301,4 +304,22 @@ test("(G7/G4) wiring: the hook is in the store's PAID write only; the Epoint cor
   assert.match(store, /if \(after\.push\) paidNotices\.schedulePush\(after\.push\);\s+return result;/);
   assert.doesNotMatch(read("lib/payments/epoint-split.ts"), /paid-notices|PaidNotice|queuePaymentPaidNotices/);
   assert.doesNotMatch(read("lib/payment-paid-notices.ts"), /process\.env|console\.info/);
+});
+
+// ------------------------------------------------------------------------------------------------ (G8) the split line
+
+test("(G8) the owner's line: goods paid online, delivery to the courier", () => {
+  assert.equal(onlineSplitText("20.00", "4.00"), "Onlayn ödənilən: 20.00 ₼ · Kuryerə: 4.00 ₼");
+  assert.equal(onlineSplitText(new Prisma.Decimal("1.5"), 0), "Onlayn ödənilən: 1.50 ₼ · Kuryerə: 0.00 ₼", "free delivery");
+  const payments = [{ amount: "20.00", storeOrderId: "soA" }, { amount: "7.00", storeOrderId: "soB" }];
+  assert.equal(onlineSplitLine(true, payments, { id: "soA", deliveryFee: "4.00" }), "Onlayn ödənilən: 20.00 ₼ · Kuryerə: 4.00 ₼");
+  assert.equal(onlineSplitLine(true, payments, { id: "soB", deliveryFee: null }), "Onlayn ödənilən: 7.00 ₼ · Kuryerə: 0.00 ₼");
+  assert.equal(onlineSplitLine(false, payments, { id: "soA", deliveryFee: "4.00" }), null, "Epoint off: no line");
+  assert.equal(onlineSplitLine(true, [{ amount: "24.00", storeOrderId: null }], { id: "soA", deliveryFee: "4.00" }), null, "an older whole-order payment: no line");
+});
+
+test("(G8) the order page renders the line under each store's amounts, decided on the server", () => {
+  const page = read("app/(customer)/orders/[orderId]/page.tsx");
+  assert.match(page, /const epointEnabled=Boolean\(readEpointConfig\(\)\);/);
+  assert.match(page, /Mağaza cəmi: \{formatPrice\(Number\(group\.subtotal\)\+Number\(group\.deliveryFee \?\? 0\)\)\}<\/p>\{\/\* EPOINT-FIX-1 \(G8\)[^}]*\*\/\}\{onlineSplitLine\(epointEnabled,order\.payments,group\)&&<p data-order-online-split="" className="mt-1">\{onlineSplitLine\(epointEnabled,order\.payments,group\)\}<\/p>\}/);
 });

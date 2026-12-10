@@ -40,6 +40,16 @@ export function escapeHtml(value: unknown): string {
 }
 
 const value = (payload: EmailPayload, key: string, fallback = "") => String(payload[key] ?? fallback);
+
+/**
+ * EPOINT-FIX-1: the order number as the customer sees it on the site ("AB12CD34": the last 8 characters, upper case,
+ * the same as the order page). A full order id is cut to it, so rows already queued with the full id are shown short
+ * too; a value that is already short is kept. Used where a customer e-mail writes "Sifariş #<number>".
+ */
+export function shortOrderRef(raw: string): string {
+  const text = raw.trim().replace(/^#/, "");
+  return /^[A-Za-z0-9]{9,}$/.test(text) ? text.slice(-8).toUpperCase() : text;
+}
 const azn = (payload: EmailPayload, key: string) => {
   const amount = Number(payload[key]);
   return Number.isFinite(amount) ? `${amount.toFixed(2)} AZN` : "—";
@@ -186,15 +196,15 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
     // SIZE-2 S7b-2 (E1, E2): the ordered products with their size / colour, no line prices (D7). Rows queued before this
     // change have no itemLines and keep the old wording.
     case "CUSTOMER_ORDER_CONFIRMED": subject = "Sifarişiniz BAGATI-da qeydə alındı"; lines = [
-      `Sifariş #${value(payload, "orderRef")} yaradıldı.`,
+      `Sifariş #${shortOrderRef(value(payload, "orderRef"))} yaradıldı.`,
       ...(payload.itemLines === undefined ? [] : ["Məhsullar:", ...value(payload, "itemLines").split("\n").filter(Boolean).map((line) => `• ${line}`)]),
       `Məbləğ: ${azn(payload, "total")}`,
       "Sifarişinizin statusu dəyişdikdə sizə məlumat göndəriləcək.",
     ]; break;
-    case "ORDER_STATUS": subject = "Sifariş statusu yeniləndi"; lines = [`Sifariş #${value(payload, "orderRef")} — ${value(payload, "storeName", "Mağaza")}.`, `Yeni status: ${orderStatus(value(payload, "status"))}.`, ...(value(payload, "reason") === ORDER_EXPIRED_UNPAID_REASON ? ["Ödəniş vaxtında tamamlanmadığı üçün sifariş avtomatik ləğv edildi."] : [])]; break;
+    case "ORDER_STATUS": subject = "Sifariş statusu yeniləndi"; lines = [`Sifariş #${shortOrderRef(value(payload, "orderRef"))} — ${value(payload, "storeName", "Mağaza")}.`, `Yeni status: ${orderStatus(value(payload, "status"))}.`, ...(value(payload, "reason") === ORDER_EXPIRED_UNPAID_REASON ? ["Ödəniş vaxtında tamamlanmadığı üçün sifariş avtomatik ləğv edildi."] : [])]; break;
     case "SHIPMENT_UPDATE":
       subject = "Sifarişinizin çatdırılma məlumatı yeniləndi";
-      lines = [`Sifariş #${value(payload, "orderRef")} — ${value(payload, "storeName", "Mağaza")}.`, `Göndəriş statusu: ${value(payload, "statusLabel", "Yenilənib")}.`, ...(value(payload, "carrier") ? [`Daşıyıcı: ${value(payload, "carrier")}`] : []), ...(value(payload, "trackingCode") ? [`İzləmə kodu: ${value(payload, "trackingCode")}`] : [])];
+      lines = [`Sifariş #${shortOrderRef(value(payload, "orderRef"))} — ${value(payload, "storeName", "Mağaza")}.`, `Göndəriş statusu: ${value(payload, "statusLabel", "Yenilənib")}.`, ...(value(payload, "carrier") ? [`Daşıyıcı: ${value(payload, "carrier")}`] : []), ...(value(payload, "trackingCode") ? [`İzləmə kodu: ${value(payload, "trackingCode")}`] : [])];
       trackingUrl = value(payload, "trackingUrl") || undefined;
       if (trackingUrl && !/^https:\/\//i.test(trackingUrl)) trackingUrl = undefined;
       break;
@@ -208,7 +218,7 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
       const approved = value(payload, "decision") === "APPROVED";
       subject = approved ? "Ləğv müraciətiniz təsdiqləndi" : "Ləğv müraciətiniz rədd edildi";
       lines = [
-        `Sifariş #${value(payload, "orderRef")} — ${value(payload, "storeName", "Mağaza")}.`,
+        `Sifariş #${shortOrderRef(value(payload, "orderRef"))} — ${value(payload, "storeName", "Mağaza")}.`,
         approved ? "Mağaza sifarişin ləğvini təsdiqlədi." : "Mağaza sifarişin ləğvini rədd etdi; sifariş davam edir.",
         ...(value(payload, "response") ? [`Mağazanın cavabı: ${value(payload, "response")}`] : []),
         ...(approved && value(payload, "paid") === "true" ? ["Ödənilmiş məbləğin geri qaytarılması əl ilə həyata keçirilir."] : []),

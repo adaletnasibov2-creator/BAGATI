@@ -4,6 +4,7 @@
  * (G2) the order page's login link keeps that order and its payment-return check, never an open redirect.
  * (G3) the return check asks again while a bank try is open, then shows the approved sentence.
  * (G5) a one-store checkout puts the order page in place of the checkout in history before the bank.
+ * (N) customer e-mails write the same short order number as the order page.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,6 +13,11 @@ import { orderPageLoginPath, orderPageNextPath } from "../lib/order-page-login";
 import { safeOAuthNextPath } from "../lib/google-oauth";
 import { RECHECK_DELAYS_MS, returnCheckStep, STILL_PROCESSING_TEXT } from "../lib/payment-return-check";
 import { hasOpenBankTry } from "../lib/payments/open-bank-try";
+import { buildTransactionalEmail, shortOrderRef, type EmailTemplate } from "../lib/email-templates";
+import { orderNumber } from "../lib/vendor-order-view";
+
+const FROM = "BAGATI <no-reply@example.test>";
+const mailText = (template: EmailTemplate, payload: Record<string, string | number | boolean | null>) => String(buildTransactionalEmail(template, payload, FROM, "buyer@example.test", "<m1@example.test>").text);
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -109,4 +115,31 @@ test("(G5) one store: the history entry becomes the order page after the order e
   assert.equal((form.match(/history\.replaceState/g) ?? []).length, 1);
   // A page restored from the back/forward cache with the order address reloads (shows the order, not the checkout).
   assert.match(form, /useEffect\(\(\)=>\{const onShow=\(event:PageTransitionEvent\)=>\{if\(event\.persisted&&window\.location\.pathname\.startsWith\("\/orders\/"\)\)window\.location\.reload\(\)\};window\.addEventListener\("pageshow",onShow\);return\(\)=>window\.removeEventListener\("pageshow",onShow\)\},\[\]\);/);
+});
+
+test("(N) shortOrderRef: a full id becomes the order page's number; a short one is kept", () => {
+  const id = "cmz4k2abc0001xyzqrs7t8uvw";
+  assert.equal(shortOrderRef(id), "RS7T8UVW");
+  assert.equal(`#${shortOrderRef(id)}`, orderNumber(id), "same as the order page title (#AB12CD34 form)");
+  assert.equal(shortOrderRef("#AB12CD34"), "AB12CD34");
+  assert.equal(shortOrderRef("AB12CD34"), "AB12CD34");
+  assert.equal(shortOrderRef(""), "");
+  assert.equal(shortOrderRef("odd-value_1"), "odd-value_1", "anything that is not a plain id is left alone");
+});
+
+test("(N) every customer e-mail that writes \"Sifariş #...\" shows the short number, also for rows queued with the full id", () => {
+  const id = "cmz4k2abc0001xyzqrs7t8uvw", short = orderNumber(id); // "#RS7T8UVW"
+  const cases: Array<[EmailTemplate, Record<string, string | number | boolean | null>]> = [
+    ["CUSTOMER_ORDER_CONFIRMED", { orderRef: id, total: 24 }],
+    ["ORDER_STATUS", { orderRef: id, storeName: "Mağaza A", status: "CANCELLED" }],
+    ["SHIPMENT_UPDATE", { orderRef: id, storeName: "Mağaza A", statusLabel: "Yoldadır" }],
+    ["CANCELLATION_REQUEST_DECISION", { orderRef: id, storeName: "Mağaza A", decision: "APPROVED", response: "", paid: "false" }],
+  ];
+  for (const [template, payload] of cases) {
+    const text = mailText(template, payload);
+    assert.ok(text.includes(`Sifariş ${short}`), `${template}: ${text.split("\n")[0]}`);
+    assert.ok(!text.includes(id), `${template} must not show the full id`);
+  }
+  // The progress e-mail already sent "#AB12CD34": unchanged.
+  assert.ok(mailText("CUSTOMER_ORDER_PROGRESS", { event: "CONFIRMED", orderRef: short, storeName: "Mağaza A", orderUrl: "" }).includes(`Sifariş ${short} — Mağaza A.`));
 });

@@ -23,12 +23,14 @@ import { orderPaymentLines } from "@/lib/payments/store-order-paid";
 import { payableStoreOrderIds } from "@/lib/payments/store-order-pay";
 import { readEpointConfig } from "@/lib/payments/epoint-config";
 import { OrderPaymentLines } from "@/components/order-payment-lines";
+import { orderPageLoginPath } from "@/lib/order-page-login";
 export const dynamic="force-dynamic";
 type OrderDetail={id:string;status:string;total:unknown;createdAt:Date;addressSnapshot:unknown;storeOrders:{id:string;subtotal:unknown;deliveryFee?:unknown;status:string;deliveryMethod:string|null;deliveryNote:string|null;deliveryCarrier:string|null;deliveryTrackingCode:string|null;shipmentStatus:ShipmentStatusValue|null;trackingUrl:string|null;shippedAt:Date|null;outForDeliveryAt:Date|null;deliveredAt:Date|null;customerConfirmedAt?:Date|null;store:{id:string;name:string};cancellationRequests:{id:string;status:string;storeResponse:string|null}[];items:{id:string;productName:string;quantity:number;unitPrice:unknown;lineTotal:unknown;variantName:string|null;variantOptions:unknown;variant?:{name:string;options?:unknown}|null}[]}[];payments:{id:string;status:string;amount:unknown;currency:string;createdAt:Date;storeOrderId:string|null}[]};
 export default async function OrderDetailPage({params,searchParams}:{params:Promise<{orderId:string}>;searchParams:Promise<{payment?:string;store?:string}>}){
-  const user=await currentUser();if(!user||user.role!=="CUSTOMER")redirect(`/login?next=${encodeURIComponent("/orders")}`);
   const {orderId}=await params;
   const query=await searchParams;
+  // EPOINT-FIX-1 (G2): after login, back to THIS order (and its payment-return check), never only to the order list.
+  const user=await currentUser();if(!user||user.role!=="CUSTOMER")redirect(orderPageLoginPath(orderId,query));
   const order=await (prisma as any).order.findFirst({where:{id:orderId,userId:user.id},include:{storeOrders:{include:{store:{select:{id:true,name:true}},cancellationRequests:{orderBy:{createdAt:"desc"},take:1,select:{id:true,status:true,storeResponse:true}},items:{include:{variant:true}}}},payments:{select:{id:true,status:true,amount:true,currency:true,createdAt:true,storeOrderId:true}}}}) as OrderDetail|null;
   if(!order)notFound();
   // EPOINT-C2: which store orders get the "Ödəniş et" button. Decided here on the server (Epoint enabled, this customer's

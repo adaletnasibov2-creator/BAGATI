@@ -270,8 +270,9 @@ test("(f) checkout with Epoint ON: one store starts its payment at once, several
   const full = { id: "o1", total: "24.00", addressSnapshot: { phone: "+994551234567" }, storeOrders: [{ id: "so1", store: { vendor: { user: { email: "seller@example.test" } } } }] };
   assert.equal(JSON.stringify(orderCreateResponse(full, { epointEnabled: true })), '{"order":{"id":"o1","payStoreOrderId":"so1"}}');
   const form = read(FORM);
+  // EPOINT-FIX-1 (G5) adds one line before the bank: the checkout's history entry becomes the order page.
   const flow = form.slice(form.indexOf("const payStoreOrderId="), form.indexOf("}catch(reason){setError(reason instanceof Error?reason.message:\"Sifariş yaradılmadı.\")}"));
-  assert.match(flow, /^const payStoreOrderId=typeof data\.order\.payStoreOrderId==="string"\?data\.order\.payStoreOrderId:null;\n if\(!payStoreOrderId\)\{router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);return\}\n setPaymentState\("Epoint səhifəsinə yönləndirilir"\);\n const started=await startStoreOrderPayment\(payStoreOrderId\);\n if\(started\.ok\)\{window\.location\.assign\(started\.redirectUrl\);return\}\n setPaymentState\(STORE_ORDER_PAY_TEXT\.notStarted\);\n router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);\n $/);
+  assert.match(flow, /^const payStoreOrderId=typeof data\.order\.payStoreOrderId==="string"\?data\.order\.payStoreOrderId:null;\n if\(!payStoreOrderId\)\{router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);return\}\n window\.history\.replaceState\(null,"","\/orders\/"\+data\.order\.id\);\n setPaymentState\("Epoint səhifəsinə yönləndirilir"\);\n const started=await startStoreOrderPayment\(payStoreOrderId\);\n if\(started\.ok\)\{window\.location\.assign\(started\.redirectUrl\);return\}\n setPaymentState\(STORE_ORDER_PAY_TEXT\.notStarted\);\n router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);\n $/);
   // The old whole-order start is gone from the checkout. EPOINT-D removed it from the route too: {orderId} is refused.
   assert.doesNotMatch(form, /body:JSON\.stringify\(\{orderId:data\.order\.id\}\)|ALREADY_STARTED|payments\/epoint\/initiate/);
   assert.doesNotMatch(read("app/api/payments/epoint/initiate/route.ts"), /startEpointCheckout\(/);
@@ -297,7 +298,11 @@ test("(g) return check: a store order id from the return link is passed on only 
   const check = read("components/epoint-return-check.tsx");
   assert.match(check, /body: JSON\.stringify\(storeOrderId \? \{ orderId, storeOrderId \} : \{ orderId \}\)/);
   const old = execOld("components/epoint-return-check.tsx");
-  if (old) assert.equal(check, old.replace(/\r\n/g, "\n"));
+  // EPOINT-FIX-1 (G3) later adds the re-checks to this component, so C2's "unchanged" is judged on the file as it was
+  // right before EPOINT-FIX-1 (main 8e5a7ae); the current file must still send the same request body (above).
+  let beforeFix1: string | null = null;
+  try { beforeFix1 = execFileSync("git", ["show", "8e5a7ae:components/epoint-return-check.tsx"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { beforeFix1 = null; }
+  if (old && beforeFix1) assert.equal(beforeFix1.replace(/\r\n/g, "\n"), old.replace(/\r\n/g, "\n"));
 });
 
 // ------------------------------------------------------------------------------------------------ (h) audit labels

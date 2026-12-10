@@ -353,7 +353,12 @@ test("(6) provider.ts is gone; the initiate route refuses {orderId} with STORE_O
   // Callback and reconcile still serve older whole-order payments (their routes are untouched).
   const before = old("app/api/payments/epoint/callback/route.ts"), beforeReconcile = old("app/api/payments/epoint/reconcile/route.ts");
   if (before) assert.equal(read("app/api/payments/epoint/callback/route.ts"), before);
-  if (beforeReconcile) assert.equal(read("app/api/payments/epoint/reconcile/route.ts"), beforeReconcile);
+  // EPOINT-FIX-1 (G3) adds exactly one read-only answer field (`processing`) to reconcile; nothing else in it changes.
+  const withoutFix1 = (text: string) => text
+    .replace('import { orderHasOpenBankTry } from "@/lib/payments/open-bank-try";\n', "")
+    .replace(/ {2}\/\/ EPOINT-FIX-1 \(G3\)[^\n]*\n {2}const processing = [^\n]*\n/, "")
+    .replace("message, ...(processing ? { processing: true } : {}) }", "message }");
+  if (beforeReconcile) assert.equal(withoutFix1(read("app/api/payments/epoint/reconcile/route.ts")), beforeReconcile);
 });
 
 // ------------------------------------------------------------------------------------------------ (7) code -> text
@@ -376,7 +381,12 @@ export function withoutSize1S1(source: string): string {
   return source
     .replace("import { orderLineVariantText } from \"@/lib/order-line-variant\";\n", "")
     .replace("variantName?:string|null;variantOptions?:unknown;", "")
-    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", "");
+    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", "")
+    // EPOINT-FIX-1 (G5, a later task): the history step before the bank and the back/forward-cache reload, undone too.
+    .replace("import { FormEvent, useEffect, useState } from \"react\";", "import { FormEvent, useState } from \"react\";")
+    .replace(/ \/\/ EPOINT-FIX-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
+    .replace(/ useEffect\(\(\)=>\{const onShow=[^\n]*\n/, "")
+    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", "");
 }
 function renderCheckout(epointEnabled: boolean) {
   const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled };

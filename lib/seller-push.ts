@@ -185,6 +185,14 @@ export function sellerMessagePushMessage(storeId: string, conversationId: string
   return { title: SELLER_PUSH_TEXT.messageTitle, body: SELLER_PUSH_TEXT.messageBody, url: `/vendor/${segment(storeId)}/messages/${segment(conversationId)}`, tag: eventKey };
 }
 
+/**
+ * EPOINT-FIX-1 (G4): a store order's payment arrived. Title "Sifariş ödənildi", body = the in-app notification's body
+ * (store name and order number only); one tag per payment, so a repeat could only replace the shown notification.
+ */
+export function sellerOrderPaidPushMessage(storeId: string, paymentId: string, body: string): SellerPushMessage {
+  return { title: VENDOR_NOTIFICATION_TITLES.orderPaid, body: body.slice(0, 300), url: `/vendor/${segment(storeId)}/orders`, tag: `seller-order-paid:${paymentId}` };
+}
+
 /** The exact bytes sent (encrypted by web-push): only these four fields. */
 export function sellerPushPayload(message: SellerPushMessage): string {
   return JSON.stringify({ title: message.title, body: message.body, url: message.url, tag: message.tag });

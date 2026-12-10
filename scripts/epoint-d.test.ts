@@ -381,7 +381,12 @@ export function withoutSize1S1(source: string): string {
   return source
     .replace("import { orderLineVariantText } from \"@/lib/order-line-variant\";\n", "")
     .replace("variantName?:string|null;variantOptions?:unknown;", "")
-    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", "");
+    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", "")
+    // EPOINT-FIX-1 (G5, a later task): the history step before the bank and the back/forward-cache reload, undone too.
+    .replace("import { FormEvent, useEffect, useState } from \"react\";", "import { FormEvent, useState } from \"react\";")
+    .replace(/ \/\/ EPOINT-FIX-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
+    .replace(/ useEffect\(\(\)=>\{const onShow=[^\n]*\n/, "")
+    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", "");
 }
 function renderCheckout(epointEnabled: boolean) {
   const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled };

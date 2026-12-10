@@ -504,7 +504,12 @@ test("(10) checkout: ON shows \"Ödəniş\" and \"Ödəniş seçilib\"; OFF is b
   const now = read("components/checkout-form.tsx")
     .replace("import { orderLineVariantText } from \"@/lib/order-line-variant\";\n", "")
     .replace("variantName?:string|null;variantOptions?:unknown;", "")
-    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", ""), before = old("components/checkout-form.tsx");
+    .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", "")
+    // EPOINT-FIX-1 (G5, a later task): the history step before the bank and the back/forward-cache reload, undone too.
+    .replace("import { FormEvent, useEffect, useState } from \"react\";", "import { FormEvent, useState } from \"react\";")
+    .replace(/ \/\/ EPOINT-FIX-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
+    .replace(/ useEffect\(\(\)=>\{const onShow=[^\n]*\n/, "")
+    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", ""), before = old("components/checkout-form.tsx");
   if (before) {
     const restored = now
       .replace("useState(epointEnabled?CHECKOUT_EPOINT_TEXT.selected:", "useState(epointEnabled?\"Epoint seçilib\":")
@@ -535,7 +540,8 @@ test("migration: one additive index, IF NOT EXISTS, nothing else; content pinned
 
 test("scope: EPOINT-F commits touch only the listed files; no payment start/settlement change", (t) => {
   let commits: string[];
-  try { commits = execFileSync("git", ["log", "--format=%H", "--grep=^EPOINT-F", `${BASE_COMMIT}..HEAD`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean); } catch { t.skip("no git history here"); return; }
+  // "^EPOINT-F " with the space: EPOINT-F's own subjects ("EPOINT-F tests: ..."), not later "EPOINT-FIX-1 ..." commits.
+  try { commits = execFileSync("git", ["log", "--format=%H", "--grep=^EPOINT-F ", `${BASE_COMMIT}..HEAD`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean); } catch { t.skip("no git history here"); return; }
   if (commits.length === 0) { t.skip("EPOINT-F not committed yet"); return; }
   const allowed = new Set([
     "prisma/schema.prisma", MIGRATION, LIB, TEXTS, PAGE, ACTIONS, CHECK_ROUTE, MARK_ROUTE,

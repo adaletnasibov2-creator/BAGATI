@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CartSummary } from "@/components/cart-summary";
 import { ErrorState } from "@/components/state-panel";
@@ -36,6 +36,9 @@ export function CheckoutForm({addresses:initialAddresses,cities,stores,subtotal,
  // SIGNUP-EASY-1 R4: city = default address's city, else Bakı, else the first city; phone from the profile.
  const [cityId,setCityId]=useState(()=>defaultCheckoutCityId(initialAddresses,cities)),[recipientName,setRecipientName]=useState(customerName),[phone,setPhone]=useState(customerPhone),[line1,setLine1]=useState(""),[line2,setLine2]=useState(""),[postalCode,setPostalCode]=useState("");
  const initialAddress=initialAddresses.find(a=>a.id===selected);const initialLocation=initialAddress?normalizeDeliveryCoordinates(initialAddress.latitude,initialAddress.longitude):null;const [location,setLocation]=useState<MapPoint|null>(initialLocation);const router=useRouter();
+ // EPOINT-FIX-1 (G5): a browser that restores this page from its back/forward cache after the bank (the address is
+ // already the order page, see placeOrder) loads that order page instead of showing the old checkout.
+ useEffect(()=>{const onShow=(event:PageTransitionEvent)=>{if(event.persisted&&window.location.pathname.startsWith("/orders/"))window.location.reload()};window.addEventListener("pageshow",onShow);return()=>window.removeEventListener("pageshow",onShow)},[]);
  // PHONE-REQUIRED-1: the phone must be an Azerbaijani mobile number (POST /api/orders and the address API check it too).
  // fixingId = a saved address whose phone is not valid: the same form edits that address (PATCH) instead of adding one.
  const [fixingId,setFixingId]=useState(""),[phoneError,setPhoneError]=useState("");
@@ -55,8 +58,11 @@ export function CheckoutForm({addresses:initialAddresses,cities,stores,subtotal,
  // EPOINT-C2 (Epoint enabled only): the customer pays each store separately. An order from ONE store starts that store
  // order's payment at once (the server names it in `payStoreOrderId`) and goes to the bank page; an order from several
  // stores, or a start that did not work, goes to the order page, where each store order has its own "Ödəniş et" button.
+ // EPOINT-FIX-1 (G5): before going to the bank, this history entry becomes the new order's page (the cart is empty now),
+ // so Back from the bank opens the order with its "Ödəniş et" button, never an empty checkout.
  const payStoreOrderId=typeof data.order.payStoreOrderId==="string"?data.order.payStoreOrderId:null;
  if(!payStoreOrderId){router.push("/orders/"+data.order.id);router.refresh();return}
+ window.history.replaceState(null,"","/orders/"+data.order.id);
  setPaymentState("Epoint səhifəsinə yönləndirilir");
  const started=await startStoreOrderPayment(payStoreOrderId);
  if(started.ok){window.location.assign(started.redirectUrl);return}

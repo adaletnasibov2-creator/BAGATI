@@ -3,6 +3,7 @@
  * No network and no database (fakes only).
  * (G2) the order page's login link keeps that order and its payment-return check, never an open redirect.
  * (G3) the return check asks again while a bank try is open, then shows the approved sentence.
+ * (G5) a one-store checkout puts the order page in place of the checkout in history before the bank.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -92,4 +93,20 @@ test("(G3) the route adds `processing` only for PENDING; the component uses the 
   assert.match(component, /clearTimeout\(timer\)/);
   assert.equal((component.match(/router\.refresh\(\)/g) ?? []).length, 1);
   assert.doesNotMatch(component, /bankdan təsdiqlənməyib/, "the new sentence lives in lib/payment-return-check.ts only");
+});
+
+test("(G5) one store: the history entry becomes the order page after the order exists and before the bank", () => {
+  const form = read("components/checkout-form.tsx").replace(/\r\n/g, "\n");
+  const at = (text: string) => { const index = form.indexOf(text); assert.ok(index >= 0, text); return index; };
+  const replace = at('window.history.replaceState(null,"","/orders/"+data.order.id);');
+  // After the order answer, after the several-stores branch, before the start and the bank.
+  assert.ok(at("const data=await response.json();") < replace);
+  assert.ok(at('if(!payStoreOrderId){router.push("/orders/"+data.order.id);router.refresh();return}') < replace);
+  assert.ok(replace < at("const started=await startStoreOrderPayment(payStoreOrderId);"));
+  assert.ok(replace < at("window.location.assign(started.redirectUrl)"));
+  // Epoint off never reaches it (it returns earlier).
+  assert.ok(at('if(!epointEnabled){router.push("/orders/"+data.order.id);router.refresh();return}') < replace);
+  assert.equal((form.match(/history\.replaceState/g) ?? []).length, 1);
+  // A page restored from the back/forward cache with the order address reloads (shows the order, not the checkout).
+  assert.match(form, /useEffect\(\(\)=>\{const onShow=\(event:PageTransitionEvent\)=>\{if\(event\.persisted&&window\.location\.pathname\.startsWith\("\/orders\/"\)\)window\.location\.reload\(\)\};window\.addEventListener\("pageshow",onShow\);return\(\)=>window\.removeEventListener\("pageshow",onShow\)\},\[\]\);/);
 });

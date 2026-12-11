@@ -37,6 +37,7 @@ import { renderSupportDetail } from "./support-detail";
 import { renderImports } from "./imports";
 import { renderNotifications } from "./notifications";
 import { renderReports } from "./reports";
+import { renderSellerApi } from "./seller-api";
 
 export type AdminSection = { match: (where: { route: string; parts: string[] }) => boolean; render: (ctx: SectionContext) => Promise<ReactNode> };
 
@@ -76,4 +77,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { match: ({ route }) => route==="imports", render: renderImports },
   { match: ({ route }) => route==="notifications", render: renderNotifications },
   { match: ({ route }) => route==="reports", render: renderReports },
+  // SELLER-API-1: "Satıcı API" (every store's keys, the global switch).
+  { match: ({ route }) => route==="seller-api", render: renderSellerApi },
 ];

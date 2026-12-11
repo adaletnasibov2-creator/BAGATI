@@ -937,6 +937,7 @@ const STAGE_B_INTEGRATION: Record<string, RegExp> = {
   "components/vendor-navigation.tsx": /import \{ SELLER_API_TEXT \} from "@\/lib\/seller-api-text";/,
   "lib/audit-action-labels.ts": /import \{ SELLER_API_AUDIT, SELLER_API_TEXT \} from "@\/lib\/seller-api-text";/,
   "lib/email-templates.ts": /import \{ SELLER_API_TEXT \} from "@\/lib\/seller-api-text";/,
+  "lib/admin-nav.ts": /import \{ SELLER_API_TEXT \} from "@\/lib\/seller-api-text";/,
 };
 
 test("hard rule: nothing outside the seller API imports its modules or touches its new columns and tables", () => {
@@ -1114,6 +1115,29 @@ test("audit labels: T15 and A8", async () => {
     ["API açarı yaradıldı", "API açarı ləğv edildi (satıcı)", "API açarı ləğv edildi (admin)", "Satıcı API söndürüldü", "Satıcı API açıldı"]);
 });
 
+test("admin: switch is serialized, a no-op when already set, written with an audit row and the reason", async () => {
+  const { setSellerApiEnabled, adminReason } = await import("../lib/seller-api-admin");
+  const log: string[] = [];
+  let stored: { value: unknown; version: number } | null = null;
+  const tx = {
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { log.push(`${strings.join("?")} [${values.join(",")}]`); return []; },
+    siteSetting: {
+      findUnique: async () => stored,
+      upsert: async ({ create, update }: { create: { value: unknown }; update: { value: unknown } }) => { log.push(`upsert ${JSON.stringify(stored ? update.value : create.value)}`); stored = { value: stored ? update.value : create.value, version: (stored?.version ?? 0) + 1 }; },
+    },
+    auditLog: { create: async ({ data }: { data: { action: string; metadata: { reason: string } } }) => { log.push(`audit ${data.action} ${data.metadata.reason}`); } },
+  };
+  assert.equal(await setSellerApiEnabled(tx as never, { enabled: false, adminId: "a1", reason: "Gecə yoxlaması" }), false, "no row = already OFF");
+  assert.equal(await setSellerApiEnabled(tx as never, { enabled: true, adminId: "a1", reason: "Pilot mağaza üçün" }), true);
+  assert.equal(await setSellerApiEnabled(tx as never, { enabled: false, adminId: "a1", reason: "Təcili dayandırma" }), true);
+  assert.deepEqual(log.filter((line) => !line.startsWith("SELECT")), ["upsert true", "audit ADMIN_SELLER_API_ENABLED Pilot mağaza üçün", "upsert false", "audit ADMIN_SELLER_API_DISABLED Təcili dayandırma"]);
+  assert.match(log[0], /pg_advisory_xact_lock\(hashtext\(\?\)\) \[sellerApi\.enabled\]/);
+  assert.equal(adminReason("  qısa "), null);
+  assert.equal(adminReason("səbəb yazdım"), "səbəb yazdım");
+  assert.equal(adminReason("x".repeat(501)), null);
+  assert.equal(adminReason(5), null);
+});
+
 test("routes: seller create re-checks the password before bcrypt-limit; admin routes need ADMIN + same origin + reason", () => {
   const create = read("app/api/vendor/[storeId]/api-keys/route.ts");
   assert.match(create, /requireStoreAccess\(storeId\)/);
@@ -1122,6 +1146,12 @@ test("routes: seller create re-checks the password before bcrypt-limit; admin ro
   assert.doesNotMatch(create, /console\./, "nothing is logged");
   const revoke = read("app/api/vendor/[storeId]/api-keys/[keyId]/revoke/route.ts");
   assert.match(revoke, /revokeSellerApiKey\(tx, \{ storeId: access\.storeId, keyId, actorUserId: access\.user\.id, by: "SELLER" \}\)/);
+  for (const file of ["app/api/admin/seller-api/switch/route.ts", "app/api/admin/seller-api/keys/[keyId]/revoke/route.ts"]) {
+    const source = read(file);
+    assert.match(source, /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\)/, file);
+    assert.match(source, /const crossSite = csrfRejection\(request\);\s*if \(crossSite\) return crossSite;/, file);
+    assert.match(source, /adminReason\(/, file);
+  }
 });
 
 test("visibility (hard rule): menu item, page and notice N1 appear only with the switch on / a key / a live key", () => {

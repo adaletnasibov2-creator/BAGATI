@@ -7,10 +7,11 @@
  * Sistem vəziyyəti, Aktiv sessiyalar → Sistem). "Bannerlər" and "Ana səhifə" are one page (/admin/homepage).
  */
 import {
-  Activity, BadgeCheck, BadgePercent, Bell, FileText, ChartNoAxesCombined, ClipboardCheck, CreditCard, FileClock, Images, LayoutDashboard,
+  Activity, BadgeCheck, BadgePercent, Bell, FileText, ChartNoAxesCombined, ClipboardCheck, CreditCard, FileClock, Images, KeyRound, LayoutDashboard,
   LifeBuoy, MailCheck, Map, MessageSquareWarning, MonitorSmartphone, Package, Percent, RotateCcw, Send, Settings, ShieldCheck, ShoppingBag,
   Star, Store, Tags, Upload, UserRound, Users, Wallet, type LucideIcon,
 } from "lucide-react";
+import { SELLER_API_TEXT } from "@/lib/seller-api-text";
 
 /** Customer-store messaging reports (phase 8). Hidden from the menu while messaging is OFF. */
 export const ADMIN_MESSAGING_NAV_HREF = "/admin/messages/reports";
@@ -46,6 +47,8 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       ["/admin/voen", "VÖEN yoxlaması", BadgeCheck],
       ["/admin/subscriptions", "Abunəliklər", CreditCard],
       ["/admin/commissions", "Komissiyalar", Percent],
+      // SELLER-API-1 (A1): every store's API keys and the global switch.
+      ["/admin/seller-api", SELLER_API_TEXT.admin.title, KeyRound],
       ["/admin/cities", "Şəhərlər", Map],
     ],
   },

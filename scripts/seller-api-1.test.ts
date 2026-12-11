@@ -104,3 +104,78 @@ test("schema: the three new models match the migration's tables", () => {
   assert.match(model("SellerApiKey"), /prefix\s+String\s+@unique/);
   assert.match(model("SellerApiRequest"), /@@unique\(\[keyId, idempotencyKey\]\)/);
 });
+
+// ---- Commit 2: key text, hash, parsing -------------------------------------------------------------------------------
+const PEPPER = "test-pepper-".repeat(3);
+
+test("key: generated keys have the fixed start, a 10-character prefix and a 32-character secret, all base62", async () => {
+  const { generateSellerApiKey, parseSellerApiKey } = await import("../lib/seller-api-key");
+  const seen = new Set<string>();
+  for (let index = 0; index < 200; index += 1) {
+    const { key, prefix, secret } = generateSellerApiKey();
+    assert.match(key, /^bgt_live_[0-9A-Za-z]{10}_[0-9A-Za-z]{32}$/);
+    assert.deepEqual(parseSellerApiKey(key), { prefix, secret });
+    seen.add(prefix);
+  }
+  assert.equal(seen.size, 200, "prefixes do not repeat");
+});
+
+test("key: base62 sampling skips bytes >= 248 so every character is equally likely", async () => {
+  const { randomBase62 } = await import("../lib/seller-api-key");
+  const bytes = [255, 248, 0, 61, 62, 247];
+  const random = (size: number) => Buffer.from(Array.from({ length: size }, (_, index) => bytes[index % bytes.length]));
+  assert.equal(randomBase62(4, random), "0z0z"); // 255 and 248 skipped; 62 -> "0"; 247 % 62 = 61 -> "z"
+});
+
+test("key: parse refuses anything that is not exactly the key format", async () => {
+  const { parseSellerApiKey } = await import("../lib/seller-api-key");
+  const good = `bgt_live_${"a".repeat(10)}_${"B".repeat(32)}`;
+  assert.ok(parseSellerApiKey(good));
+  for (const bad of [undefined, null, 42, "", good.toUpperCase(), ` ${good}`, `${good} `, good.slice(0, -1), `${good}x`,
+    good.replace("bgt_live_", "bgt_test_"), good.replace("_B", "-B"), `bgt_live_${"a".repeat(10)}_${"B".repeat(31)}+`]) {
+    assert.equal(parseSellerApiKey(bad), null, String(bad));
+  }
+});
+
+test("key: only the HMAC of the secret is stored; verify is exact and needs the same pepper", async () => {
+  const { hashSellerApiSecret, verifySellerApiSecret } = await import("../lib/seller-api-key");
+  const secret = "S".repeat(32);
+  const hash = hashSellerApiSecret(secret, PEPPER);
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  assert.equal(hash.includes(secret), false);
+  assert.equal(verifySellerApiSecret(secret, hash, PEPPER), true);
+  assert.equal(verifySellerApiSecret(`${"S".repeat(31)}T`, hash, PEPPER), false);
+  assert.equal(verifySellerApiSecret(secret, hash, `${PEPPER}x`), false);
+  assert.equal(verifySellerApiSecret(secret, "not-a-hash", PEPPER), false);
+  assert.equal(verifySellerApiSecret(secret, hash.toUpperCase(), PEPPER), false);
+});
+
+test("key: no pepper (or a short one) = API off", async () => {
+  const { sellerApiPepper } = await import("../lib/seller-api-key");
+  assert.equal(sellerApiPepper({}), null);
+  assert.equal(sellerApiPepper({ BAGATI_SELLER_API_KEY_PEPPER: "x".repeat(31) }), null);
+  assert.equal(sellerApiPepper({ BAGATI_SELLER_API_KEY_PEPPER: PEPPER }), PEPPER);
+});
+
+test("key: only the Bearer header carries the key; a key-like value in the address is refused", async () => {
+  const { bearerToken, keyInUrl } = await import("../lib/seller-api-key");
+  assert.equal(bearerToken("Bearer abc"), "abc");
+  assert.equal(bearerToken("bearer  abc "), "abc");
+  for (const bad of [null, undefined, "", "Bearer", "Bearer a b", "Basic abc", "abc"]) assert.equal(bearerToken(bad), null);
+  assert.equal(keyInUrl(new URLSearchParams("cursor=abc&limit=50")), false);
+  for (const bad of ["key=x", "api_key=x", "apiKey=x", "TOKEN=x", "access_token=x", "q=bgt_live_abc"]) assert.equal(keyInUrl(new URLSearchParams(bad)), true, bad);
+});
+
+test("key: scopes, expiry options 3/6/12 months (no open end), label and stock-history reason (T12)", async () => {
+  const key = await import("../lib/seller-api-key");
+  assert.deepEqual([...key.SELLER_API_SCOPES], ["catalog:read", "stock:write", "price:write", "orders:read"]);
+  assert.equal(key.isSellerApiScope("products:write"), false, "phase-2 scopes are not accepted yet");
+  assert.deepEqual([...key.SELLER_API_EXPIRY_MONTHS], [3, 6, 12]);
+  assert.equal(key.SELLER_API_DEFAULT_EXPIRY_MONTHS, 12);
+  assert.equal(key.sellerApiKeyExpiry(new Date("2026-12-11T10:00:00Z"), 12).toISOString(), "2027-12-11T10:00:00.000Z");
+  assert.equal(key.sellerApiKeyExpiry(new Date("2026-12-11T10:00:00Z"), 3).toISOString(), "2027-03-11T10:00:00.000Z");
+  assert.throws(() => key.sellerApiKeyExpiry(new Date(), 0), /SELLER_API_EXPIRY_INVALID/);
+  assert.throws(() => key.sellerApiKeyExpiry(new Date(), 24), /SELLER_API_EXPIRY_INVALID/);
+  assert.equal(key.sellerApiKeyLabel("k7Qp2xR9aZ"), "bgt_live_k7Qp2xR9aZ_…");
+  assert.equal(key.sellerApiStockReason("k7Qp2xR9aZ"), "Satıcı API (açar k7Qp2xR9aZ)");
+});

@@ -16,6 +16,7 @@
     "app/api/auth/reset-password/route.ts passwordHash": { "count": 2, "reason": "Hash of the new password; never returned." },
     "app/api/auth/vendor-login/route.ts passwordHash": { "count": 1, "reason": "Server-side bcrypt compare; never returned." },
     "app/api/orders/route.ts email:true": { "count": 3, "reason": "Customer e-mail (order confirmation) and seller account e-mail (seller new-order e-mail), queued server-side; the response is orderCreateResponse = { order: { id } } (lib/order-create-response.ts)." },
+    "app/api/vendor/[storeId]/api-keys/route.ts passwordHash": { "count": 2, "reason": "SELLER-API-1: server-side bcrypt compare of the seller's own current password before a new API key is created; never returned (the response is only the new key, its prefix and expiry)." },
     "app/api/vendor/[storeId]/returns/route.ts email:true": { "count": 1, "reason": "Customer e-mail, recipient of the return-status e-mail; the response is an explicit select without it." },
     "app/api/vendor/[storeId]/[section]/route.ts email:true": { "count": 2, "reason": "(1) The seller's OWN account e-mail in its own profile section; (2) the customer e-mail as recipient of the order-status / shipment e-mails, never returned." },
     "app/api/vendor/[storeId]/[section]/route.ts contactEmail:true": { "count": 1, "reason": "The seller's own store contact e-mail in its own profile section." },

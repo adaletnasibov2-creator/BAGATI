@@ -123,6 +123,7 @@ test("every seller-panel page uses the shared header, and no seller page draws i
   const pages = panelPages();
   assert.deepEqual(pages.sort(), [
     "app/vendor/[storeId]/[section]/page.tsx", "app/vendor/[storeId]/inquiries/page.tsx", "app/vendor/[storeId]/messages/[conversationId]/page.tsx",
+    "app/vendor/[storeId]/api/page.tsx", // SELLER-API-1 "API açarları"
     "app/vendor/[storeId]/messages/page.tsx", "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "app/vendor/[storeId]/page.tsx",
     "app/vendor/[storeId]/products/[productId]/page.tsx", "app/vendor/[storeId]/products/new/page.tsx", "app/vendor/page.tsx",
     "app/vendor/security/page.tsx", "app/vendor/stores/new/page.tsx", "app/vendor/subscription/page.tsx",

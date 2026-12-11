@@ -928,8 +928,19 @@ test("orders route: orders:read, validated filters and cursor, details read stor
 });
 
 // ---- Hard rule (owner): existing flows unchanged when no key exists -----------------------------------------------------
+/**
+ * Stage B integration points: the only existing files that may name the seller API, and what each may use (texts,
+ * audit codes, the menu visibility). Every other file of app/, lib/, components/ and middleware.ts must not.
+ */
+const STAGE_B_INTEGRATION: Record<string, RegExp> = {
+  "app/vendor/[storeId]/layout.tsx": /import \{ sellerApiNavVisible \} from "@\/lib\/seller-api-panel";/,
+  "components/vendor-navigation.tsx": /import \{ SELLER_API_TEXT \} from "@\/lib\/seller-api-text";/,
+  "lib/audit-action-labels.ts": /import \{ SELLER_API_AUDIT, SELLER_API_TEXT \} from "@\/lib\/seller-api-text";/,
+  "lib/email-templates.ts": /import \{ SELLER_API_TEXT \} from "@\/lib\/seller-api-text";/,
+};
+
 test("hard rule: nothing outside the seller API imports its modules or touches its new columns and tables", () => {
-  const own = (path: string) => /^(lib\/seller-api-|app\/api\/seller\/v1\/)/.test(path);
+  const own = (path: string) => /^(lib\/seller-api-|app\/api\/seller\/v1\/|app\/api\/vendor\/\[storeId\]\/api-keys\/|app\/vendor\/\[storeId\]\/api\/|app\/api\/admin\/seller-api\/|app\/admin\/_sections\/seller-api\.tsx$|components\/(vendor-api-keys|seller-api-notice|admin-seller-api)\.tsx$)/.test(path);
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(join(root, dir))) {
@@ -943,7 +954,8 @@ test("hard rule: nothing outside the seller API imports its modules or touches i
   for (const dir of ["app", "lib", "components", "middleware.ts"].filter((entry) => existsSync(join(root, entry)))) {
     if (dir.endsWith(".ts")) { if (/seller-api/.test(read(dir))) offenders.push(dir); } else walk(dir);
   }
-  assert.deepEqual(offenders, [], "Excel/CSV import, product forms, stock pages, checkout, orders and admin never see the API");
+  assert.deepEqual(offenders.sort(), Object.keys(STAGE_B_INTEGRATION).sort(), "Excel/CSV import, product forms, stock pages, checkout and orders never see the API; only the listed integration points name it");
+  for (const [file, use] of Object.entries(STAGE_B_INTEGRATION)) assert.match(read(file), use, file);
 });
 
 test("hard rule: the only shared files touched are the CSRF exempt check and the no-store list (one line each)", () => {
@@ -952,6 +964,179 @@ test("hard rule: the only shared files touched are the CSRF exempt check and the
   assert.match(csrf, /\|\| pathname\.startsWith\(SELLER_API_PREFIX\);/);
   assert.match(read("lib/personal-api-cache.ts"), /\["\/api\/cart", "\/api\/orders", "\/api\/account", "\/api\/vendor", "\/api\/seller"\]/);
   assert.doesNotMatch(read("lib/auth-rate-limit.ts"), /seller-api|sellerApi/i);
+});
+
+// ---- Stage B: texts, panel, admin -----------------------------------------------------------------------------------
+test("texts: every visible word is the owner-approved text (T1-T19 with T7 = 3/6/12 ay, J1-J7, N1, A1-A10)", async () => {
+  const { SELLER_API_TEXT: T, SELLER_API_EXISTING_TEXT: E } = await import("../lib/seller-api-text");
+  assert.equal(T.title, "API açarları");
+  assert.equal(T.intro, "Öz anbar və ya mühasibat proqramınızı (məsələn 1C) BAGATI-yə qoşun: stok və qiymətlər avtomatik yenilənsin, sifarişlər proqramınıza gəlsin.");
+  assert.equal(T.create, "Yeni açar yarat");
+  assert.equal(T.nameLabel, "Açarın adı (məsələn: 1C anbar)");
+  assert.deepEqual([T.scopesLabel, ...Object.values(T.scopes)], ["İcazələr", "Məhsul siyahısını oxumaq", "Stoku yeniləmək", "Qiyməti yeniləmək", "Sifarişləri oxumaq"]);
+  assert.deepEqual([T.stockModeLabel, ...Object.values(T.stockModes)], ["Stok necə göndərilir", "Rəfdəki say (sayt açıq sifarişləri özü çıxır)", "Satışa hazır say (proqramım sifarişləri artıq çıxır)"]);
+  assert.deepEqual([T.expiryLabel, ...[3, 6, 12].map(T.expiryOption)], ["Bitmə tarixi", "3 ay", "6 ay", "12 ay"]);
+  assert.equal(T.shownOnce, "Açar yalnız indi göstərilir. Kopyalayın və təhlükəsiz yerdə saxlayın. Sonra onu yenidən görmək mümkün olmayacaq.");
+  assert.deepEqual([T.copy, T.revoke, T.revokeConfirm], ["Kopyala", "Ləğv et", "Bu açar dərhal işləməyəcək. Davam edilsin?"]);
+  assert.deepEqual(Object.values(T.columns), ["Ad", "Açarın başlanğıcı", "İcazələr", "Yaradılıb", "Son istifadə", "Bitir", "Vəziyyət"]);
+  assert.deepEqual(Object.values(T.states), ["Aktiv", "Ləğv edilib", "Müddəti bitib", "Dayandırılıb"]);
+  assert.deepEqual([T.docsLink, T.adminCardTitle, T.adminRevokeReason], ["API təlimatı", "Satıcı API açarları", "Ləğv səbəbi"]);
+  assert.deepEqual(Object.values(T.audit), ["API açarı yaradıldı", "API açarı ləğv edildi (satıcı)", "API açarı ləğv edildi (admin)"]);
+  assert.deepEqual([T.emailCreatedSubject, T.emailRevokedSubject], ["BAGATI: mağazanız üçün yeni API açarı yaradıldı", "BAGATI: API açarı ləğv edildi"]);
+  assert.equal(T.emailAdvice, "Əgər bunu siz etməmisinizsə, dərhal panelə daxil olub açarı ləğv edin və şifrənizi dəyişin.");
+  assert.equal(T.expiryWarning("1C anbar", "11.12.2027"), "API açarınızın (1C anbar) müddəti 11.12.2027 tarixində bitir. Yeni açar yaradıb proqramınıza daxil edin.");
+  assert.deepEqual([T.docsTitle, T.docsSubtitle], ["Satıcı API", "Mağazanızın stok, qiymət və sifarişlərini öz proqramınızla idarə edin"]);
+  assert.deepEqual([T.journalTitle, T.journalIntro, T.journalLastSync("x"), T.journalEmpty], ["Sinxronizasiya jurnalı", "Proqramınızın bu mağaza üçün göndərdiyi son 50 sorğu. Açar və göndərilən məlumatlar burada göstərilmir.", "Son sinxronizasiya: x", "Hələ sorğu olmayıb."]);
+  assert.deepEqual(Object.values(T.journalColumns), ["Vaxt", "Açar", "Əməliyyat", "Nəticə", "Dəyişdi", "Rədd edildi", "Xəta kodları"]);
+  assert.deepEqual(Object.values(T.journalOperations), ["Yoxlama", "Məhsul siyahısı", "Stok və qiymət", "Sifarişlər"]);
+  assert.deepEqual(Object.values(T.journalResults), ["Uğurlu", "Rədd edildi", "Xəta"]);
+  assert.equal(T.manualChangeNotice, "Bu mağazanın aktiv API açarı var. Burada etdiyiniz stok və qiymət dəyişikliklərini proqramınızın növbəti sinxronizasiyası yenidən yaza bilər.");
+  assert.equal(T.admin.title, "Satıcı API");
+  assert.deepEqual(Object.values(T.admin.columns), ["Mağaza", "Açar", "Paket", "Son istifadə", "Sorğular (24 saat)", "Xətalar (24 saat)", "Vəziyyət"]);
+  assert.deepEqual([T.admin.switchTitle, T.admin.switchOn, T.admin.switchOff, T.admin.turnOff, T.admin.turnOn], ["Satıcı API-nin ümumi açarı", "Açıqdır — mağazaların proqramları işləyir", "Söndürülüb — bütün API sorğuları dayandırılıb", "API-ni söndür", "API-ni aç"]);
+  assert.deepEqual([T.admin.confirmOff, T.admin.confirmOn, T.admin.reason, T.admin.auditOff, T.admin.auditOn, T.admin.pepperMissing, T.admin.empty], ["Bütün mağazaların API sorğuları dərhal dayanacaq. Davam edilsin?", "Mağazaların proqramları yenidən işləyəcək. Davam edilsin?", "Səbəb (məcburi)", "Satıcı API söndürüldü", "Satıcı API açıldı", "Server açarı qurulmayıb: ümumi açar açıq olsa da API işləməyəcək.", "Hələ API açarı yaradılmayıb."]);
+  // Existing words, really existing elsewhere (not new text).
+  assert.match(read("components/password-change-form.tsx"), new RegExp(`label="${E.currentPassword}"`));
+  assert.match(read("app/api/account/security/password/route.ts"), new RegExp(`"${E.wrongPassword}"`));
+  assert.match(read("components/admin-complimentary-manager.tsx"), /Səbəb yazın \(ən azı 8 simvol\)\./);
+  for (const file of ["lib/seller-api-text.ts", "components/vendor-api-keys.tsx", "app/vendor/[storeId]/api/page.tsx"]) assert.doesNotMatch(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), /Müddətsiz/, `${file}: owner removed "Müddətsiz"`);
+});
+
+test("panel rules: key state order, journal results, 14-day warning, create-form parsing", async () => {
+  const panel = await import("../lib/seller-api-panel");
+  const now = new Date("2026-12-12T10:00:00Z");
+  const later = new Date("2027-12-12T10:00:00Z");
+  assert.equal(panel.sellerApiKeyState({ revokedAt: now, expiresAt: new Date(0) }, true, now), "revoked", "revoked wins");
+  assert.equal(panel.sellerApiKeyState({ revokedAt: null, expiresAt: now }, true, now), "expired");
+  assert.equal(panel.sellerApiKeyState({ revokedAt: null, expiresAt: later }, false, now), "paused");
+  assert.equal(panel.sellerApiKeyState({ revokedAt: null, expiresAt: later }, true, now), "active");
+  assert.deepEqual([200, 304, 400, 403, 429, 500, 503].map(panel.journalResult), ["ok", "ok", "refused", "refused", "refused", "error", "error"]);
+  assert.equal(panel.expiresSoon({ revokedAt: null, expiresAt: new Date(now.getTime() + 13 * 86_400_000) }, now), true);
+  assert.equal(panel.expiresSoon({ revokedAt: null, expiresAt: new Date(now.getTime() + 15 * 86_400_000) }, now), false);
+  assert.equal(panel.expiresSoon({ revokedAt: now, expiresAt: new Date(now.getTime() + 86_400_000) }, now), false);
+  assert.deepEqual(panel.parseCreateKeyInput({ name: " 1C anbar ", scopes: ["stock:write", "stock:write", "catalog:read"], stockMode: "ON_HAND", months: 12 }), { name: "1C anbar", scopes: ["stock:write", "catalog:read"], stockMode: "ON_HAND", months: 12 });
+  for (const bad of [null, {}, { name: "", scopes: ["stock:write"], stockMode: "ON_HAND", months: 12 }, { name: "x".repeat(61), scopes: ["stock:write"], stockMode: "ON_HAND", months: 12 },
+    { name: "a", scopes: [], stockMode: "ON_HAND", months: 12 }, { name: "a", scopes: ["products:write"], stockMode: "ON_HAND", months: 12 }, { name: "a", scopes: ["stock:write"], stockMode: "X", months: 12 },
+    { name: "a", scopes: ["stock:write"], stockMode: "ON_HAND", months: 0 }, { name: "a", scopes: ["stock:write"], stockMode: "ON_HAND", months: "12" }]) {
+    assert.equal(panel.parseCreateKeyInput(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("panel rules: the admin's free PRO grant counts as a plan; no plan on an ACTIVE store pauses the key; DRAFT is fine", async () => {
+  const { storeApiAccess } = await import("../lib/seller-api-panel");
+  const now = new Date("2026-12-12T10:00:00Z");
+  const store = (extra: Record<string, unknown>) => ({ status: "ACTIVE", isActive: true, adminManaged: false, city: { isActive: true }, vendor: { userId: "u", user: { isActive: true, email: "s@x.invalid" } }, subscription: null, complimentaryEntitlements: [], ...extra });
+  assert.deepEqual(storeApiAccess(store({ complimentaryEntitlements: [{ tier: "PRO", endsAt: null }] }) as never, now), { allowed: true, plan: "PRO" });
+  assert.deepEqual(storeApiAccess(store({}) as never, now), { allowed: false, plan: null });
+  assert.deepEqual(storeApiAccess(store({ status: "DRAFT", isActive: false }) as never, now).allowed, true);
+  assert.deepEqual(storeApiAccess(store({ status: "SUSPENDED", complimentaryEntitlements: [{ tier: "PRO", endsAt: null }] }) as never, now).allowed, false);
+});
+
+function fakePanelTx(state: { liveKeys: number; keyRevoked?: boolean }) {
+  const log: string[] = [];
+  const tx = {
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { log.push(`${strings.join("?").replace(/\s+/g, " ").trim()} [${values.join(",")}]`); return []; },
+    store: { findUnique: async () => ({ name: "Mağaza", vendor: { user: { email: "seller@x.invalid" } } }) },
+    sellerApiKey: {
+      count: async () => { log.push("count live keys"); return state.liveKeys; },
+      create: async ({ data }: { data: Record<string, unknown> }) => { log.push(`create ${JSON.stringify(data)}`); return { id: "key-9", prefix: data.prefix, expiresAt: data.expiresAt }; },
+      findFirst: async ({ where }: { where: Record<string, unknown> }) => { log.push(`find ${JSON.stringify(where)}`); return where.id === "key-9" ? { id: "key-9", name: "1C", prefix: "abcdefghij", storeId: "store-1", store: { name: "Mağaza", vendor: { user: { email: "seller@x.invalid" } } } } : null; },
+      updateMany: async ({ where }: { where: Record<string, unknown> }) => { log.push(`revoke ${JSON.stringify(where)}`); return { count: state.keyRevoked ? 0 : 1 }; },
+    },
+    auditLog: { create: async ({ data }: { data: Record<string, unknown> }) => { log.push(`audit ${data.action}`); } },
+    emailOutbox: { upsert: async ({ create }: { create: Record<string, unknown> }) => { log.push(`email ${create.template} to ${create.recipient}`); return { id: "e" }; } },
+  };
+  return { tx, log };
+}
+
+test("panel: create locks the store, keeps the 5-key limit, stores only the hash, audits and e-mails; the key is returned once", async () => {
+  const previous = process.env.EMAIL_ENCRYPTION_KEY;
+  process.env.EMAIL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
+  try {
+    const { createSellerApiKey, SellerApiPanelError } = await import("../lib/seller-api-panel");
+    const { hashSellerApiSecret, parseSellerApiKey } = await import("../lib/seller-api-key");
+    const { tx, log } = fakePanelTx({ liveKeys: 4 });
+    const created = await createSellerApiKey(tx as never, { name: "1C", scopes: ["stock:write"], stockMode: "ON_HAND", months: 6, storeId: "store-1", actorUserId: "seller-1", pepper: PEPPER, now: NOW });
+    const parsed = parseSellerApiKey(created.key)!;
+    assert.match(log[0], /^SELECT "id" FROM "Store" WHERE "id" = \? FOR UPDATE \[store-1\]$/, "store lock first");
+    assert.equal(log[1], "count live keys");
+    const stored = JSON.parse(log[2].slice("create ".length));
+    assert.equal(stored.secretHash, hashSellerApiSecret(parsed.secret, PEPPER));
+    assert.equal(JSON.stringify(stored).includes(parsed.secret), false, "the secret is never stored");
+    assert.equal(stored.expiresAt, "2027-06-11T10:00:00.000Z");
+    assert.deepEqual(log.slice(3), ["audit SELLER_API_KEY_CREATED", "email SELLER_API_KEY_CREATED to seller@x.invalid"]);
+    const full = fakePanelTx({ liveKeys: 5 });
+    await assert.rejects(createSellerApiKey(full.tx as never, { name: "1C", scopes: ["stock:write"], stockMode: "ON_HAND", months: 6, storeId: "store-1", actorUserId: "seller-1", pepper: PEPPER, now: NOW }), (error) => error instanceof SellerApiPanelError && error.code === "LIMIT");
+    assert.equal(full.log.some((line) => line.startsWith("create")), false);
+  } finally {
+    if (previous === undefined) delete process.env.EMAIL_ENCRYPTION_KEY; else process.env.EMAIL_ENCRYPTION_KEY = previous;
+  }
+});
+
+test("panel: revoke is scoped to the store, compare-and-set, audited and e-mailed once; a second revoke writes nothing", async () => {
+  const previous = process.env.EMAIL_ENCRYPTION_KEY;
+  process.env.EMAIL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
+  try {
+    const { revokeSellerApiKey, SellerApiPanelError } = await import("../lib/seller-api-panel");
+    const first = fakePanelTx({ liveKeys: 1 });
+    assert.equal(await revokeSellerApiKey(first.tx as never, { storeId: "store-1", keyId: "key-9", actorUserId: "seller-1", by: "SELLER" }), true);
+    assert.match(first.log[0], /^find \{"id":"key-9","storeId":"store-1"\}$/);
+    assert.match(first.log[1], /^revoke \{"id":"key-9","revokedAt":null\}$/);
+    assert.deepEqual(first.log.slice(2), ["audit SELLER_API_KEY_REVOKED", "email SELLER_API_KEY_REVOKED to seller@x.invalid"]);
+    const admin = fakePanelTx({ liveKeys: 1 });
+    await revokeSellerApiKey(admin.tx as never, { keyId: "key-9", actorUserId: "admin-1", by: "ADMIN", reason: "Satıcı xahiş etdi" });
+    assert.equal(admin.log[2], "audit ADMIN_SELLER_API_KEY_REVOKED");
+    const again = fakePanelTx({ liveKeys: 0, keyRevoked: true });
+    assert.equal(await revokeSellerApiKey(again.tx as never, { storeId: "store-1", keyId: "key-9", actorUserId: "seller-1", by: "SELLER" }), false);
+    assert.equal(again.log.some((line) => line.startsWith("audit") || line.startsWith("email")), false);
+    const other = fakePanelTx({ liveKeys: 1 });
+    await assert.rejects(revokeSellerApiKey(other.tx as never, { storeId: "store-1", keyId: "key-of-another-store", actorUserId: "seller-1", by: "SELLER" }), (error) => error instanceof SellerApiPanelError && error.code === "NOT_FOUND");
+  } finally {
+    if (previous === undefined) delete process.env.EMAIL_ENCRYPTION_KEY; else process.env.EMAIL_ENCRYPTION_KEY = previous;
+  }
+});
+
+test("e-mails: T16 subject, data line and T17 advice; never the key itself", async () => {
+  const { buildTransactionalEmail, EMAIL_TEMPLATES } = await import("../lib/email-templates");
+  assert.ok((EMAIL_TEMPLATES as readonly string[]).includes("SELLER_API_KEY_CREATED") && (EMAIL_TEMPLATES as readonly string[]).includes("SELLER_API_KEY_REVOKED"));
+  const created = buildTransactionalEmail("SELLER_API_KEY_CREATED", { storeName: "Mağaza", keyName: "1C anbar", keyLabel: "bgt_live_abcdefghij_…" }, "from@example.test", "to@example.test", "id");
+  assert.equal(created.subject, "BAGATI: mağazanız üçün yeni API açarı yaradıldı");
+  assert.equal(created.text, "Mağaza · 1C anbar · bgt_live_abcdefghij_…\n\nƏgər bunu siz etməmisinizsə, dərhal panelə daxil olub açarı ləğv edin və şifrənizi dəyişin.");
+  const revoked = buildTransactionalEmail("SELLER_API_KEY_REVOKED", { storeName: "Mağaza\r\nBcc: x", keyName: "1C", keyLabel: "bgt_live_abcdefghij_…" }, "from@example.test", "to@example.test", "id");
+  assert.equal(revoked.subject, "BAGATI: API açarı ləğv edildi");
+  assert.doesNotMatch(String(revoked.text), /\r|\nBcc/, "no header injection through the store name");
+  assert.doesNotMatch(read("lib/seller-api-panel.ts"), /payload: \{[^}]*key: /, "the payload never carries the key");
+});
+
+test("audit labels: T15 and A8", async () => {
+  const { auditActionLabel } = await import("../lib/audit-action-labels");
+  assert.deepEqual(["SELLER_API_KEY_CREATED", "SELLER_API_KEY_REVOKED", "ADMIN_SELLER_API_KEY_REVOKED", "ADMIN_SELLER_API_DISABLED", "ADMIN_SELLER_API_ENABLED"].map(auditActionLabel),
+    ["API açarı yaradıldı", "API açarı ləğv edildi (satıcı)", "API açarı ləğv edildi (admin)", "Satıcı API söndürüldü", "Satıcı API açıldı"]);
+});
+
+test("routes: seller create re-checks the password before bcrypt-limit; admin routes need ADMIN + same origin + reason", () => {
+  const create = read("app/api/vendor/[storeId]/api-keys/route.ts");
+  assert.match(create, /requireStoreAccess\(storeId\)/);
+  assert.match(create, /if \(account\.passwordAuthEnabled\) \{[\s\S]*checkCurrentPassword\(\{\s*consumeAttempt: \(\) => consumeAuthRateLimit\(sellerApiRateLimitKey\(`password-check:\$\{access\.user\.id\}`\)/);
+  assert.match(create, /createSellerApiKey\(tx, \{ \.\.\.input, storeId: access\.storeId, actorUserId: access\.user\.id, pepper \}\)/, "the store comes from the session check, never from the body");
+  assert.doesNotMatch(create, /console\./, "nothing is logged");
+  const revoke = read("app/api/vendor/[storeId]/api-keys/[keyId]/revoke/route.ts");
+  assert.match(revoke, /revokeSellerApiKey\(tx, \{ storeId: access\.storeId, keyId, actorUserId: access\.user\.id, by: "SELLER" \}\)/);
+});
+
+test("visibility (hard rule): menu item, page and notice N1 appear only with the switch on / a key / a live key", () => {
+  const nav = read("components/vendor-navigation.tsx");
+  assert.match(nav, /sellerApi = false \}/, "hidden by default");
+  assert.match(nav, /&& \(path !== "api" \|\| sellerApi\)\)/);
+  assert.match(read("app/vendor/[storeId]/layout.tsx"), /const sellerApiNav = await sellerApiNavVisible\(prisma, access\.storeId\);[\s\S]*sellerApi=\{sellerApiNav\} conversations=\{conversations\}\/>/);
+  const panel = read("lib/seller-api-panel.ts");
+  assert.match(panel, /if \(await readSellerApiEnabled\(db\)\) return true;\s*return \(await db\.sellerApiKey\.count\(\{ where: \{ storeId \} \}\)\) > 0;/);
+  assert.match(read("app/vendor/[storeId]/api/page.tsx"), /if \(!\(await sellerApiNavVisible\(prisma, access\.storeId\)\)\) notFound\(\);/);
+  const notice = read("components/seller-api-notice.tsx");
+  assert.match(notice, /if \(!live\) return null;/);
+  assert.match(notice, /SELLER_API_NOTICE_SECTIONS = \["inventory", "products", "imports"\] as const;/);
+  assert.match(read("app/vendor/[storeId]/[section]/page.tsx"), /if\(\(SELLER_API_NOTICE_SECTIONS as readonly string\[\]\)\.includes\(section\)\)return <><SellerApiManualChangeNotice storeId=\{storeId\}\/><VendorSection/);
+  assert.match(read("app/vendor/[storeId]/products/[productId]/page.tsx"), /<SellerApiManualChangeNotice storeId=\{storeId\}\/><VendorProductEditor/);
 });
 
 test("routes: the seller API never reads the session (no cookies, no currentUser, no requireStoreAccess)", () => {

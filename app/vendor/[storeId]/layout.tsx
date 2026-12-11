@@ -19,6 +19,7 @@ import { sellerPushConfig } from "@/lib/push-config";
 import { Badge } from "@/components/ui/badge";
 import { focusRing } from "@/components/ui/cx";
 import { subscriptionStatusTone } from "@/lib/vendor-status-tone";
+import { sellerApiNavVisible } from "@/lib/seller-api-panel";
 
 export const dynamic = "force-dynamic";
 const db: any = prisma;
@@ -43,6 +44,8 @@ export default async function VendorLayout({ children, params }: Readonly<{ chil
   // Below sm the logo shows only the mark (wordmark hidden): the extra 44 px button had squeezed the store switcher
   // to a sliver on 390 px phones (the link keeps its aria-label).
   const pushPublicKey = sellerPushConfig()?.publicKey ?? null;
+  // SELLER-API-1: "API açarları" only while the API is switched on or the store has a key (never throws: false).
+  const sellerApiNav = await sellerApiNavVisible(prisma, access.storeId);
   const subscriptionText = store.subscription ? `${store.subscription.plan.name} · ${subscriptionStatusLabels[store.subscription.status] ?? "Status məlum deyil"}` : "Abunəlik məlumatı yoxdur";
   return <VendorTheme><div className="min-h-screen bg-surface-page text-fg-body">
     <header data-vendor-chrome="" className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
@@ -60,7 +63,7 @@ export default async function VendorLayout({ children, params }: Readonly<{ chil
         </div>
       </div>
     </header>
-    <VendorNavigation storeId={storeId} canUseBulkImport={hasFeature(entitlement, "BULK_IMPORT")} unread={unread} newInquiries={newInquiries} conversations={conversations}/>
+    <VendorNavigation storeId={storeId} canUseBulkImport={hasFeature(entitlement, "BULK_IMPORT")} unread={unread} newInquiries={newInquiries} sellerApi={sellerApiNav} conversations={conversations}/>
     <main className="mx-auto min-h-[calc(100vh-72px)] max-w-[1600px] p-4 sm:p-7 lg:ml-[248px] lg:p-9 xl:p-10">{!sellerTermsAccepted && <div className="mb-6"><SellerTermsCard/></div>}{children}</main>
   </div></VendorTheme>;
 }

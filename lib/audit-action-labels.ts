@@ -5,6 +5,7 @@
 import { adminStatusLabel, type AdminStatusKind } from "@/lib/admin-labels";
 import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { SELLER_PRODUCT_VARIANTS_OFF, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
+import { SELLER_API_AUDIT, SELLER_API_TEXT } from "@/lib/seller-api-text";
 
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // Admin sign-in and account security
@@ -125,6 +126,12 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // EPOINT-F (owner's wording, 2026-12-01): the two admin actions of /admin/payments
   ADMIN_PAYMENT_MARKED_REFUNDED: "Ödəniş geri ödənilib kimi qeyd edildi",
   ADMIN_PAYMENT_STATUS_CHECKED: "Admin ödənişi Epoint-də yoxladı",
+  // SELLER-API-1 (owner-approved T15 and A8, lib/seller-api-text.ts)
+  [SELLER_API_AUDIT.created]: SELLER_API_TEXT.audit.created,
+  [SELLER_API_AUDIT.revokedBySeller]: SELLER_API_TEXT.audit.revokedBySeller,
+  [SELLER_API_AUDIT.revokedByAdmin]: SELLER_API_TEXT.audit.revokedByAdmin,
+  [SELLER_API_AUDIT.switchedOff]: SELLER_API_TEXT.admin.auditOff,
+  [SELLER_API_AUDIT.switchedOn]: SELLER_API_TEXT.admin.auditOn,
   // Generic
   CREATE: "Yaradıldı",
   UPDATE: "Dəyişdirildi",

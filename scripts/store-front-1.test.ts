@@ -177,3 +177,73 @@ test("store page: Store and BreadcrumbList scripts, built from the page's own va
   assert.equal(renderToStaticMarkup(h(JsonLdScript, { data: null })), "");
   assert.equal(renderToStaticMarkup(h(JsonLdScript, { data: { a: "</script>" } })), '<script type="application/ld+json">{"a":"\\u003c/script\\u003e"}</script>');
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Action bar, brand icon, share, contact card
+
+const loadContact = async () => (await import("../components/storefront-contact")).default;
+const headerBase = { id: "s1", name: "Aysel Zərgərlik", logoUrl: null, bannerUrl: null, theme: "forest", cityName: "Bakı", sellerVerified: false, hasAbout: false, productCount: 3 };
+
+test("WhatsApp mark: local inline SVG in brand green #25D366, decorative, no external file", async () => {
+  const { WhatsAppMark, WHATSAPP_GREEN } = await import("../components/brand-icons");
+  assert.equal(WHATSAPP_GREEN, "#25D366");
+  const svg = renderToStaticMarkup(h(WhatsAppMark, {}));
+  assert.match(svg, /^<svg data-brand-icon="whatsapp" aria-hidden="true" focusable="false"/);
+  assert.match(svg, /fill="#25D366"/);
+  assert.doesNotMatch(read("components/brand-icons.tsx"), /https?:\/\/|<img|<script|xlink:href/);
+  for (const path of ["components/storefront-branding.tsx", "components/storefront-contact.tsx", "components/product-variant-purchase.tsx", "app/(customer)/stores/[storeId]/page.tsx"]) {
+    assert.match(read(path), /<WhatsAppMark size=\{\d+\}\/>/, `${path}: same icon`);
+  }
+  assert.doesNotMatch(read("components/product-variant-purchase.tsx"), /MessageCircle/);
+});
+
+test("action bar: every button only when the store has it; 44 px icon buttons with aria labels", async () => {
+  const StorefrontBranding = await loadBranding();
+  const full = renderToStaticMarkup(h(StorefrontBranding, { store: { ...headerBase, whatsappUrl: "https://wa.me/994557614332?text=x", telHref: "tel:+994557614332", mapLink: "https://maps.google.com/?q=1", shareUrl: "https://shopbagati.com/stores/s1" } }));
+  assert.match(full, /data-brand-icon="whatsapp"[\s\S]*WhatsApp ilə yaz/);
+  assert.match(full, /<a href="tel:\+994557614332" data-store-call="" aria-label="Zəng et" title="Zəng et" class="grid h-11 w-11 /);
+  assert.match(full, /<a href="https:\/\/maps\.google\.com\/\?q=1" target="_blank" rel="noopener noreferrer" data-store-map="" aria-label="Xəritədə aç"/);
+  assert.match(full, /<button type="button" data-store-share="" aria-label="Paylaş" title="Paylaş" class="grid h-11 w-11 /);
+  const bare = renderToStaticMarkup(h(StorefrontBranding, { store: { ...headerBase, whatsappUrl: null } }));
+  assert.doesNotMatch(bare, /data-store-call|data-store-map|data-brand-icon/);
+  assert.match(bare, /data-store-share=""/, "sharing needs no store data");
+  assert.match(bare, /Mesaj yaz/);
+});
+
+test("cover fallback: theme gradient with the store initial, no 'BAGATI MAĞAZASI' label", async () => {
+  const StorefrontBranding = await loadBranding();
+  const html = renderToStaticMarkup(h(StorefrontBranding, { store: { ...headerBase, whatsappUrl: null } }));
+  assert.match(html, /<div aria-hidden="true" data-store-cover-fallback="" class="absolute inset-0 overflow-hidden" style="background-image:linear-gradient\(135deg, #244f45 0%/);
+  assert.match(html, /font-display text-\[7rem\][^"]*">A<\/span>/);
+  assert.doesNotMatch(read("components/storefront-branding.tsx"), /BAGATI MAĞAZASI/);
+});
+
+test("share button: system sheet when available, else copy then 'Link kopyalandı'; canonical URL from the server", async () => {
+  const { StoreShareButton } = await import("../components/store-share-button");
+  const html = renderToStaticMarkup(h(StoreShareButton, { name: "A", url: "https://shopbagati.com/stores/s1" }));
+  assert.match(html, /<span role="status" aria-live="polite" class="sr-only"><\/span>/);
+  assert.doesNotMatch(html, /Link kopyalandı/, "nothing copied yet");
+  const source = read("components/store-share-button.tsx");
+  assert.match(source, /typeof navigator\.share === "function"/);
+  assert.match(source, /error\.name === "AbortError"\) return;/);
+  assert.match(source, /if \(await copyText\(target\)\) setCopied\(true\);/);
+  assert.doesNotMatch(source, /fetch\(|gtag|fbq|analytics|sendBeacon|localStorage/);
+  assert.match(read("app/(customer)/stores/[storeId]/page.tsx"), /shareUrl: absoluteSiteUrl\(`\/stores\/\$\{store\.id\}`\),/);
+  // The product page button uses the same, unchanged copy helper.
+  assert.match(read("components/product-share-button.tsx"), /import \{ copyText \} from "@\/lib\/copy-text";/);
+  assert.doesNotMatch(read("components/product-share-button.tsx"), /async function copyText/);
+});
+
+test("contact card: the number once, WhatsApp and 'Zəng et' as two buttons; landline gets only 'Zəng et'", async () => {
+  const StorefrontContact = await loadContact();
+  const info = { storeId: "s1", storeName: "A", description: null, whatsappUrl: "https://wa.me/994557614332?text=x", phoneDisplay: "+994 55 761 43 32", telHref: "tel:+994557614332", address: null, mapLink: null, coordinates: null };
+  const html = renderToStaticMarkup(h(StorefrontContact, { info }));
+  assert.equal(html.split("+994 55 761 43 32").length - 1, 1, "the number appears once");
+  assert.match(html, /data-store-contact-whatsapp=""[^>]*>[\s\S]*?WhatsApp ilə yaz<\/a>/);
+  assert.match(html, /<a href="tel:\+994557614332" data-store-contact-call=""[^>]*>[\s\S]*?Zəng et<\/a>/);
+  const landline = renderToStaticMarkup(h(StorefrontContact, { info: { ...info, whatsappUrl: null, phoneDisplay: "+994 12 555 12 34", telHref: "tel:+994125551234" } }));
+  assert.doesNotMatch(landline, /WhatsApp/);
+  assert.match(landline, /Zəng et/);
+  const none = renderToStaticMarkup(h(StorefrontContact, { info: { ...info, whatsappUrl: null, phoneDisplay: null, telHref: null } }));
+  assert.doesNotMatch(none, /data-store-contact-(phone|whatsapp|call)|Zəng et|wa\.me|tel:/, "no phone row (the message form keeps its own phone field)");
+});

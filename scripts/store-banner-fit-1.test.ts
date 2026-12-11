@@ -268,7 +268,9 @@ test("(e) no other new visible text: changed files add only reused words; new fi
   // The card / panel / page: no visible string removed; added only the seller's existing 5 MB text in the admin pick()
   // (it already existed in the admin upload()) and class lists.
   for (const path of [SELLER, ADMIN, PAGE]) {
-    const diff = multisetDiff(visibleStrings(atBase(path)), visibleStrings(read(path)));
+    // STORE-FRONT-1 redesigns the public header (PAGE) on purpose: read it as this task merged it (2bb8984).
+    const now = path === PAGE ? git("show", `2bb8984:${PAGE}`).replace(/\r\n/g, "\n") : read(path);
+    const diff = multisetDiff(visibleStrings(atBase(path)), visibleStrings(now));
     const added = diff.added.filter((text) => !isClassList(text) && text !== "Şəkil faylı 5 MB-dan böyük olmamalıdır.");
     const removed = diff.removed.filter((text) => !isClassList(text));
     assert.deepEqual({ path, added, removed }, { path, added: [], removed: [] });

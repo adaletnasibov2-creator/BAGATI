@@ -255,11 +255,14 @@ test("hidden coordinates produce no Waze/WhatsApp location links: the menu is bu
 test("store page: 'WhatsApp ilə yaz' from the shown store phone (tel: link kept); no new numbers exposed", () => {
   const page = read("app/(customer)/stores/[storeId]/page.tsx");
   assert.match(page, /const whatsappUrl = buildWhatsAppUrl\(store\.contactPhone, store\.name\);/);
-  assert.match(page, /telHref: buildTelHref\(store\.contactPhone\)/);
+  // STORE-FRONT-1: one tel: value for the header action bar and the contact card; the card shows the number once,
+  // then "WhatsApp ilə yaz" (V15 constant) and "Zəng et" buttons.
+  assert.match(page, /const telHref = buildTelHref\(store\.contactPhone\);/);
   const contact = read("components/storefront-contact.tsx");
-  assert.match(contact, />WhatsApp ilə yaz\{info\.phoneDisplay/);
+  assert.match(contact, /\{info\.phoneDisplay\}<\/p>/);
+  assert.match(contact, /\{STOREFRONT_TEXT\.whatsapp\}<\/a>\}/);
   assert.match(contact, /<a href=\{info\.telHref\}/, "tel: link kept");
-  assert.match(read("components/storefront-branding.tsx"), /\/>WhatsApp ilə yaz<\/a>/);
+  assert.match(read("components/storefront-branding.tsx"), /\{STOREFRONT_TEXT\.whatsapp\}<\/a>\}/);
   // PILOT-READY-1 (owner task item 4): the product page now builds a "WhatsApp-da yaz" link on the server from the same
   // public store number, with the store page's rule (mobile only). The number itself is never passed to the browser
   // or shown as text; only the wa.me link is (as on the store page).
@@ -284,5 +287,6 @@ test("seller order page: the customer's phone (already shown) is a tel: link plu
 test("store header buttons never break their label (they wrap as whole buttons on narrow screens)", () => {
   const branding = read("components/storefront-branding.tsx");
   assert.equal(branding.match(/inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 whitespace-nowrap text-sm font-semibold/g)?.length, 2);
-  assert.match(branding, /<div className="flex flex-wrap gap-2 sm:shrink-0 sm:pt-4">/);
+  // STORE-FRONT-1: the same wrapping row, now the action bar (+ a data marker and centred icon buttons).
+  assert.match(branding, /<div data-store-actions="" className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:pt-4">/);
 });

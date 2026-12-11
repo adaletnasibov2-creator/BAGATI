@@ -30,6 +30,8 @@ import { storeBreadcrumbs, storeDeliveryLine, storeReturnsHref, storeSinceLine, 
 import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
 import { JsonLdScript } from "@/components/json-ld-script";
+import { WhatsAppMark } from "@/components/brand-icons";
+import { absoluteSiteUrl } from "@/lib/category-seo";
 import { messageEntryForViewer } from "@/lib/messaging-pages";
 import { buildTelHref, buildWhatsAppUrl, normalizeAzPhone } from "@/lib/az-phone";
 import { formatStoreAddress, openStreetMapUrl, safePublicMapUrl } from "@/lib/store-public-contact";
@@ -186,6 +188,9 @@ export default async function StorefrontPage({
   const siteSettings = await getSiteSettings();
   const description = store.description?.trim() || null;
   const coordinates = store.latitude !== null && store.longitude !== null ? { latitude: store.latitude, longitude: store.longitude } : null;
+  // STORE-FRONT-1: one value each for the header action bar and the contact card.
+  const telHref = buildTelHref(store.contactPhone);
+  const mapLink = safePublicMapUrl(store.mapUrl) ?? openStreetMapUrl(store.latitude, store.longitude);
 
   const rawQuery = firstParam(search.q)?.trim() ?? "";
   const queryTooLong = rawQuery.length > MAX_STOREFRONT_SEARCH_LENGTH;
@@ -309,6 +314,9 @@ export default async function StorefrontPage({
       productCount: storeProductCount,
       messageHref,
       since: storeSinceLine(store.createdAt),
+      telHref,
+      mapLink,
+      shareUrl: absoluteSiteUrl(`/stores/${store.id}`),
       description,
       address: formatStoreAddress(store.address, store.city.name),
       hours: storeHoursOf(store),
@@ -328,7 +336,7 @@ export default async function StorefrontPage({
           title="Mağaza hələ məhsul yayımlamayıb"
           description="Satıcı məhsullarını hazırlayır. Axtardığınız məhsul barədə soruşmaq istəyirsinizsə, satıcıya birbaşa yazın."
           action={<div className="flex flex-col justify-center gap-2 sm:flex-row">
-            {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ size: "sm" })}>WhatsApp ilə yaz</a>}
+            {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ size: "sm" })}><span className="grid h-6 w-6 place-items-center rounded-full bg-white"><WhatsAppMark size={18}/></span>WhatsApp ilə yaz</a>}
             <a href={messageHref ?? "#store-message"} className={buttonClass({ variant: "secondary", size: "sm" })}>{messageHref ? "Mağazaya yaz" : "Mesaj yaz"}</a>
             <Link href="/stores" className={buttonClass({ variant: "ghost", size: "sm" })}>Digər mağazalara bax</Link>
           </div>}
@@ -417,9 +425,9 @@ export default async function StorefrontPage({
       description,
       whatsappUrl,
       phoneDisplay: phone?.display ?? null,
-      telHref: buildTelHref(store.contactPhone),
+      telHref,
       address: formatStoreAddress(store.address, store.city.name),
-      mapLink: safePublicMapUrl(store.mapUrl) ?? openStreetMapUrl(store.latitude, store.longitude),
+      mapLink,
       coordinates,
       messageHref,
     }}/>

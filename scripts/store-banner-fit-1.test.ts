@@ -205,9 +205,10 @@ test("(d) public cover: 3:1 on phones, 4:1 from 640 px, no fixed lg height; stil
   assert.match(page, /<div className="relative isolate aspect-\[3\/1\] w-full overflow-hidden sm:aspect-\[4\/1\]" style=\{\{ backgroundColor: colors\.accentSoft \}\}>/);
   assert.doesNotMatch(page, /lg:h-72|aspect-\[16\/7\]/);
   assert.match(page, /className="absolute inset-0 h-full w-full object-cover" fill/);
-  // Nothing else in the header changed (only the frame classes and their comment).
+  // Nothing else in the header changed (only the frame classes and their comment). STORE-FRONT-1 redesigns the header
+  // on purpose, so this scope check reads the file as this task merged it (2bb8984), not the working tree.
   const strip = (source: string) => source.replace(/ {4}\{\/\* Fixed aspect ratio:[\s\S]*?\*\/\}\n {4}<div className="relative isolate [^"]*"/, "FRAME");
-  assert.equal(strip(page), strip(atBase(PAGE)));
+  assert.equal(strip(git("show", `2bb8984:${PAGE}`).replace(/\r\n/g, "\n")), strip(atBase(PAGE)));
 });
 
 // ---------------------------------------------------------------- (e) texts
@@ -267,7 +268,9 @@ test("(e) no other new visible text: changed files add only reused words; new fi
   // The card / panel / page: no visible string removed; added only the seller's existing 5 MB text in the admin pick()
   // (it already existed in the admin upload()) and class lists.
   for (const path of [SELLER, ADMIN, PAGE]) {
-    const diff = multisetDiff(visibleStrings(atBase(path)), visibleStrings(read(path)));
+    // STORE-FRONT-1 redesigns the public header (PAGE) on purpose: read it as this task merged it (2bb8984).
+    const now = path === PAGE ? git("show", `2bb8984:${PAGE}`).replace(/\r\n/g, "\n") : read(path);
+    const diff = multisetDiff(visibleStrings(atBase(path)), visibleStrings(now));
     const added = diff.added.filter((text) => !isClassList(text) && text !== "Şəkil faylı 5 MB-dan böyük olmamalıdır.");
     const removed = diff.removed.filter((text) => !isClassList(text));
     assert.deepEqual({ path, added, removed }, { path, added: [], removed: [] });

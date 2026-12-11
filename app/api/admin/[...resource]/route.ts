@@ -24,6 +24,8 @@ import { categoryAdminFailure } from "@/lib/admin-category-route";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { invalidateActiveCitiesCache } from "@/lib/active-cities";
 import { CANCELLATION_REQUEST_OPEN_MESSAGE } from "@/lib/order-cancellation-guard";
+import { normalizeStoreMapUrl } from "@/lib/store-social-links";
+import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 
 const db: any = prisma;
 const storeStatuses = ["DRAFT", "PENDING_REVIEW", "ACTIVE", "SUSPENDED", "REJECTED"] as const;
@@ -151,6 +153,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (cityId && !await db.city.findFirst({ where: { id: cityId, isActive: true }, select: { id: true } })) return NextResponse.json({ error: "Aktiv şəhər tapılmadı" }, { status: 422 });
       if (vendorId && !await db.vendorProfile.findFirst({ where: { id: vendorId, user: { isActive: true } }, select: { id: true } })) return NextResponse.json({ error: "Aktiv satıcı profili tapılmadı" }, { status: 422 });
       if (values.mapUrl && !values.mapUrl.startsWith("https://")) return NextResponse.json({ error: "Xəritə linki HTTPS ilə başlamalıdır" }, { status: 422 });
+      // STORE-FRONT-1: map links only from the allowed map services (V13), the same rule as the seller panel.
+      if (values.mapUrl && !normalizeStoreMapUrl(values.mapUrl).ok) return NextResponse.json({ error: STOREFRONT_TEXT.mapWrongHost }, { status: 422 });
       const item = await db.$transaction(async (tx: any) => { const updated = await tx.store.update({ where: { id: storeId, vendorId: currentStore.vendorId, cityId: currentStore.cityId }, data: { ...values, ...(cityId ? { cityId } : {}), ...(vendorId ? { vendorId, legalInfoApproved: false } : {}) }, select: { id: true, name: true, status: true, isActive: true, legalInfoApproved: true } }); await tx.auditLog.create({ data: { actorId: admin.id, action: vendorId ? "STORE_OWNER_CHANGE" : "UPDATE", entityType: "Store", entityId: updated.id, ...(vendorId ? { metadata: { vendorId, previousVendorId: currentStore.vendorId, legalReviewRequired: true } } : cityId ? { metadata: { cityId, previousCityId: currentStore.cityId } } : {}) } }); return updated; }); return NextResponse.json({ item });
     }
     if (section === "commissions") {

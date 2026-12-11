@@ -93,7 +93,7 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
         <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-1">
           <FooterColumn title="Yardım və dəstək" links={[
             ["/help", "Kömək mərkəzi"],
-            ["/delivery-returns", "Çatdırılma və qaytarılma"],
+            ["/delivery-returns", "Çatdırılma"],
             ["/support", "Dəstəyə yaz"],
             ["/about", "Haqqımızda"],
             ["/contact", "Əlaqə"],

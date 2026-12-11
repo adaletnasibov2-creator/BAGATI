@@ -1,6 +1,8 @@
 import { ExternalLink, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { InteractiveMap } from "@/components/interactive-map";
 import StoreInquiryForm from "@/components/store-inquiry-form";
+import { WhatsAppMark } from "@/components/brand-icons";
+import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 
 /**
  * About + structured contact card + message form for the public store page.
@@ -20,7 +22,8 @@ export type StorefrontContactInfo = {
   messageHref?: string | null;
 };
 
-const rowLink = "inline-flex min-h-11 items-center gap-1 font-medium text-primary hover:underline focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const pillButton = "inline-flex min-h-11 items-center gap-2 rounded-full border border-line-strong bg-white px-4 text-sm font-semibold text-fg transition-colors hover:border-primary hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const rowLink ="inline-flex min-h-11 items-center gap-1 font-medium text-primary hover:underline focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 function Row({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return <li className="flex gap-3 py-3">
@@ -59,11 +62,13 @@ export default function StorefrontContact({ info }: { info: StorefrontContactInf
       <p className="text-kicker uppercase text-gold-700">Əlaqə</p>
       <h2 id="store-contact-title" className="mt-1 font-display text-h3 text-fg">Mağaza ilə əlaqə</h2>
       <ul className="mt-3 divide-y divide-line">
-        {info.whatsappUrl && <Row icon={<MessageCircle size={17}/>} label="WhatsApp">
-          <a href={info.whatsappUrl} target="_blank" rel="noopener noreferrer" className={rowLink}>WhatsApp ilə yaz{info.phoneDisplay ? ` · ${info.phoneDisplay}` : ""}</a>
-        </Row>}
-        {info.telHref && info.phoneDisplay && <Row icon={<Phone size={17}/>} label="Telefon">
-          <a href={info.telHref} className="inline-flex min-h-11 items-center rounded-sm text-fg hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{info.phoneDisplay}</a>
+        {/* STORE-FRONT-1: the number once, then two buttons (WhatsApp only for a mobile number, "Zəng et" for any). */}
+        {info.phoneDisplay && (info.whatsappUrl || info.telHref) && <Row icon={<Phone size={17}/>} label="Telefon">
+          <p data-store-contact-phone="" className="py-1 font-medium">{info.phoneDisplay}</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {info.whatsappUrl && <a href={info.whatsappUrl} target="_blank" rel="noopener noreferrer" data-store-contact-whatsapp="" className={pillButton}><WhatsAppMark size={18}/>{STOREFRONT_TEXT.whatsapp}</a>}
+            {info.telHref && <a href={info.telHref} data-store-contact-call="" className={pillButton}><Phone size={16} aria-hidden="true"/>{STOREFRONT_TEXT.call}</a>}
+          </div>
         </Row>}
         <Row icon={<Mail size={17}/>} label="Mesaj">
           <a href={info.messageHref ?? "#store-message"} className={rowLink}>{info.messageHref ? "Mağazaya yaz" : "Mesaj formasını aç"}</a>

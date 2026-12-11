@@ -588,7 +588,8 @@ test("texts: no other new visible Azerbaijani text (scan of every changed applic
     const added = [...fragments(read(path))].filter(fragment => !before.has(fragment));
     for (const fragment of added) {
       let rest = fragment;
-      for (const text of [T1_START.trim(), T1_END, T2, T3, T4, ...REUSED]) rest = rest.split(text).join("");
+      // STORE-FRONT-1 (owner-approved product page labels, 2026-12-12): "Çatdırılma şərtləri", "Çatdırılma məlumatı".
+      for (const text of [T1_START.trim(), T1_END, T2, T3, T4, ...REUSED, "Çatdırılma şərtləri", "Çatdırılma məlumatı"]) rest = rest.split(text).join("");
       assert.doesNotMatch(rest, AZ, `${path}: new Azerbaijani text: ${fragment}`);
     }
   }

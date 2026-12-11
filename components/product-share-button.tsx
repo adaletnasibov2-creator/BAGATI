@@ -5,24 +5,12 @@ import { Check, Link2, MessageCircle, Send, Share2 } from "lucide-react";
 import { cx, focusRing } from "@/components/ui/cx";
 import { PILOT_READY_TEXT } from "@/lib/pilot-ready-text";
 import { cleanShareUrl, productShareLinks, shareProductName } from "@/lib/product-share";
+// STORE-FRONT-1: the copy helper moved to lib/copy-text.ts (shared with the store page share button), unchanged.
+import { copyText } from "@/lib/copy-text";
 
 const T = PILOT_READY_TEXT;
 const COPIED_MS = 2000;
 
-/** Copies text; falls back to a hidden textarea where the async clipboard is missing (plain-HTTP LAN pages). */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
-  } catch { /* fall through */ }
-  try {
-    const area = document.createElement("textarea");
-    area.value = text; area.setAttribute("readonly", ""); area.style.position = "fixed"; area.style.opacity = "0";
-    document.body.appendChild(area); area.select();
-    const done = document.execCommand("copy");
-    area.remove();
-    return done;
-  } catch { return false; }
-}
 
 /**
  * PILOT-READY-1 item 2: "Paylaş" next to the favourite button on the product page. A 44 px icon button like the

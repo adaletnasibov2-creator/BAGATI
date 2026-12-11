@@ -432,7 +432,9 @@ test("(h) generic store PATCH: logoUrl is no longer in the schema (zod drops it)
   // A default zod object (not .strict() / .passthrough()): an old tab that still sends logoUrl has the key dropped.
   assert.doesNotMatch(schema, /\.strict\(\)|\.passthrough\(\)/);
   const strip = (source: string) => source.replace(/logoUrl: z\.string\(\)\.url\(\)\.max\(1000\)\.nullable\(\)\.optional\(\)\.refine\(\(value\) => !value \|\| value\.startsWith\("https:\/\/"\)\), /, "")
-    .replace(/ {6}\/\/ ADMIN-STORE-BRANDING-1: no logoUrl here any more[^\n]*\n[^\n]*\n/, "");
+    .replace(/ {6}\/\/ ADMIN-STORE-BRANDING-1: no logoUrl here any more[^\n]*\n[^\n]*\n/, "")
+    // STORE-FRONT-1 (owner-approved map allow-list): its comment and one check line, nothing else.
+    .replace(/ {6}\/\/ STORE-FRONT-1: map links only from the allowed map services[^\n]*\n {6}if \(values\.mapUrl && !normalizeStoreMapUrl\(values\.mapUrl\)\.ok\) return NextResponse\.json\(\{ error: STOREFRONT_TEXT\.mapWrongHost \}, \{ status: 422 \}\);\n/, "");
   assert.equal(strip(now), strip(before));
   assert.deepEqual(multisetDiff(visibleStrings(atBase(RESOURCE_ROUTE)), visibleStrings(read(RESOURCE_ROUTE))), { removed: [], added: [] });
 });

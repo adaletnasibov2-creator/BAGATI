@@ -53,7 +53,8 @@ function literals(source: string): Set<string> {
 }
 
 test("texts: the changed source files add no literal except code and the approved V1 / V2", () => {
-  const approved = new Set(["Bütün variantlarda eyni parametrlər olmalıdır.", "${price} ₼-dan"]);
+  // STORE-FRONT-1 (owner-approved product page labels, 2026-12-12): + "Çatdırılma şərtləri", "Çatdırılma məlumatı".
+  const approved = new Set(["Bütün variantlarda eyni parametrlər olmalıdır.", "${price} ₼-dan", "Çatdırılma şərtləri", "Çatdırılma məlumatı"]);
   const isCode = (text: string) => /^[a-z0-9_\-:[\]/().%,#&>=*!@$?{}\\ ]+$/i.test(text) && !/[ƏəÖöÜüĞğŞşÇçİı]/.test(text);
   for (const path of ["app/(customer)/products/[productId]/page.tsx", "components/product-variant-purchase.tsx", "lib/product-variant-display.ts", "lib/product-variants.ts", "lib/product-import.ts", "lib/admin-store-product-publishing.ts"]) {
     const before = literals(atBase(path));

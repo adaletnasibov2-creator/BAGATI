@@ -27,7 +27,8 @@ test("texts: one constants place with exactly the proposed wording", () => {
     shareTelegram: "Telegram",
     copyLink: "Linki kopyala",
     linkCopied: "Link kopyalandı",
-    contactWhatsApp: "WhatsApp-da yaz",
+    // STORE-FRONT-1 V15 (owner-approved): the store page's wording; was "WhatsApp-da yaz".
+    contactWhatsApp: "WhatsApp ilə yaz",
     contactWhatsAppGreeting: "Salam! Bu məhsulla maraqlanıram:",
     moreFromStore: "Mağazanın digər məhsulları",
     ordersCsv: "Sifarişləri CSV kimi yüklə",

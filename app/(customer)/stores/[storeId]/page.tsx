@@ -25,6 +25,16 @@ import { productCardScalarSelect, productCardStockSelect, productCardStoreSelect
 import StorefrontBranding, { type StorefrontBrand } from "@/components/storefront-branding";
 import { isSellerVoenVerified } from "@/lib/voen-verification";
 import StorefrontContact from "@/components/storefront-contact";
+import StorefrontTrust from "@/components/storefront-trust";
+import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { storeBreadcrumbs, storeDeliveryLine, storeSortChip, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
+import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
+import { JsonLdScript } from "@/components/json-ld-script";
+import { publicStoreSocialLinks } from "@/lib/store-social-links";
+import StorefrontPolicies from "@/components/storefront-policies";
+import { publicStorePolicyText } from "@/lib/store-policy";
+import { WhatsAppMark } from "@/components/brand-icons";
+import { absoluteSiteUrl } from "@/lib/category-seo";
 import { messageEntryForViewer } from "@/lib/messaging-pages";
 import { buildTelHref, buildWhatsAppUrl, normalizeAzPhone } from "@/lib/az-phone";
 import { formatStoreAddress, openStreetMapUrl, safePublicMapUrl } from "@/lib/store-public-contact";
@@ -64,6 +74,18 @@ const storeSelect = {
   // STORE-HOURS: information only (line + dot in the header).
   openingTime: true,
   closingTime: true,
+  // STORE-FRONT-1: trust strip delivery card (same rule as checkout) and the "since" line in the header.
+  deliveryFee: true,
+  freeDeliveryThreshold: true,
+  createdAt: true,
+  // STORE-FRONT-1 commit 7: optional social links (icons in the header action bar, re-checked on display).
+  instagramUrl: true,
+  facebookUrl: true,
+  tiktokUrl: true,
+  websiteUrl: true,
+  // STORE-FRONT-1 commit 9: the seller's own conditions, plain text at the very bottom of the page.
+  returnPolicy: true,
+  deliveryNote: true,
   // contactEmail is intentionally NOT selected: the store's email must never reach the public page or the browser.
   city: { select: { name: true, isActive: true } },
   vendor: {
@@ -176,6 +198,9 @@ export default async function StorefrontPage({
   const sellerVerified = await isSellerVoenVerified(prisma, { userId: store.vendor.user.id, voen: store.vendor.voen });
   const description = store.description?.trim() || null;
   const coordinates = store.latitude !== null && store.longitude !== null ? { latitude: store.latitude, longitude: store.longitude } : null;
+  // STORE-FRONT-1: one value each for the header action bar and the contact card.
+  const telHref = buildTelHref(store.contactPhone);
+  const mapLink = safePublicMapUrl(store.mapUrl) ?? openStreetMapUrl(store.latitude, store.longitude);
 
   const rawQuery = firstParam(search.q)?.trim() ?? "";
   const queryTooLong = rawQuery.length > MAX_STOREFRONT_SEARCH_LENGTH;
@@ -267,10 +292,27 @@ export default async function StorefrontPage({
     return campaign ? { ...product, ...campaign, storeId: store.id } : { ...product, storeId: store.id };
   });
   const hasNonDefaultSort = sort !== "newest";
+  // STORE-FRONT-1: a chip for the price sorts too, from the select's own option texts.
+  const priceSortLabel = sort === "price_asc" ? CATALOG_FILTER_TEXTS.sortPriceAsc : sort === "price_desc" ? CATALOG_FILTER_TEXTS.sortPriceDesc : null;
   const hasCatalogSelection = hasFilters || hasNonDefaultSort;
   const filterParams = { q: query, category, sort };
+  // STORE-FRONT-1: Store + BreadcrumbList JSON-LD from what this page shows (serializeJsonLd escapes "<").
+  const storeData = storeJsonLd({
+    id: store.id,
+    name: store.name,
+    description,
+    images: [publicLogo, publicBanner],
+    address: formatStoreAddress(store.address, store.city.name),
+    cityName: store.city.name,
+    coordinates,
+    telephone: phone?.e164 ?? null,
+    hours: storeHoursOf(store),
+  });
+  const breadcrumbData = breadcrumbJsonLd(storeBreadcrumbs(store.name));
 
   return <div className="container py-6 sm:py-9">
+    <JsonLdScript data={storeData}/>
+    <JsonLdScript data={breadcrumbData}/>
     <StorefrontBranding store={{
       id: store.id,
       name: store.name,
@@ -283,10 +325,19 @@ export default async function StorefrontPage({
       hasAbout: Boolean(description),
       productCount: storeProductCount,
       messageHref,
+      since: storeSinceLine(store.createdAt),
+      telHref,
+      mapLink,
+      shareUrl: absoluteSiteUrl(`/stores/${store.id}`),
+      social: publicStoreSocialLinks(store),
       description,
       address: formatStoreAddress(store.address, store.city.name),
       hours: storeHoursOf(store),
     } satisfies StorefrontBrand}/>
+    <StorefrontTrust info={{
+      delivery: storeDeliveryLine(store.deliveryFee, store.freeDeliveryThreshold),
+      verifiedSeller: verifiedSellerLine(sellerVerified, store.vendor.legalName),
+    }}/>
 
     {storeProductCount === 0
       ? <section id="store-products" className="mt-6 scroll-mt-6">
@@ -296,7 +347,7 @@ export default async function StorefrontPage({
           title="Mağaza hələ məhsul yayımlamayıb"
           description="Satıcı məhsullarını hazırlayır. Axtardığınız məhsul barədə soruşmaq istəyirsinizsə, satıcıya birbaşa yazın."
           action={<div className="flex flex-col justify-center gap-2 sm:flex-row">
-            {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ size: "sm" })}>WhatsApp ilə yaz</a>}
+            {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className={buttonClass({ size: "sm" })}><span className="grid h-6 w-6 place-items-center rounded-full bg-white"><WhatsAppMark size={18}/></span>WhatsApp ilə yaz</a>}
             <a href={messageHref ?? "#store-message"} className={buttonClass({ variant: "secondary", size: "sm" })}>{messageHref ? "Mağazaya yaz" : "Mesaj yaz"}</a>
             <Link href="/stores" className={buttonClass({ variant: "ghost", size: "sm" })}>Digər mağazalara bax</Link>
           </div>}
@@ -345,13 +396,14 @@ export default async function StorefrontPage({
             {query && <input type="hidden" name="q" value={query}/>}
             {category && <input type="hidden" name="category" value={category}/>}
             <label htmlFor="store-product-sort" className="sr-only">Məhsulları çeşidlə</label>
-            <select id="store-product-sort" name="sort" defaultValue={sort} className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-full border border-line-strong bg-white px-4 text-sm text-fg transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:w-48 sm:flex-none">
+            {/* STORE-FRONT-1: applies on change; the button is for browsers without JavaScript only. */}
+            <AutoSubmitSelect id="store-product-sort" name="sort" defaultValue={sort} className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-full border border-line-strong bg-white px-4 text-sm text-fg transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:w-48 sm:flex-none">
               <option value="newest">Ən yenilər</option>
               <option value="name">Ada görə</option>
               <option value="price_asc">{CATALOG_FILTER_TEXTS.sortPriceAsc}</option>
               <option value="price_desc">{CATALOG_FILTER_TEXTS.sortPriceDesc}</option>
-            </select>
-            <button className={buttonClass({ variant: "secondary", size: "sm" })}>Tətbiq et</button>
+            </AutoSubmitSelect>
+            <noscript><button className={buttonClass({ variant: "secondary", size: "sm" })}>Tətbiq et</button></noscript>
           </form>
         </div>
       </div>
@@ -360,6 +412,7 @@ export default async function StorefrontPage({
         {query && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Axtarış: “{query}”</span>}
         {category && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Kateqoriya: {availableCategories.find((item) => item.slug === category)?.name ?? category}</span>}
         {sort === "name" && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Çeşidləmə: ada görə</span>}
+        {priceSortLabel && <span data-store-price-sort-chip="" className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">{storeSortChip(priceSortLabel)}</span>}
         <Link href={`/stores/${store.id}#store-products`} className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Seçimləri sıfırla</Link>
       </div>}
       <div className="mt-5">
@@ -385,12 +438,13 @@ export default async function StorefrontPage({
       description,
       whatsappUrl,
       phoneDisplay: phone?.display ?? null,
-      telHref: buildTelHref(store.contactPhone),
+      telHref,
       address: formatStoreAddress(store.address, store.city.name),
-      mapLink: safePublicMapUrl(store.mapUrl) ?? openStreetMapUrl(store.latitude, store.longitude),
+      mapLink,
       coordinates,
       messageHref,
     }}/>
+    <StorefrontPolicies info={{ returnPolicy: publicStorePolicyText(store.returnPolicy), deliveryNote: publicStorePolicyText(store.deliveryNote) }}/>
     <div className="mt-8 text-right"><a href="#top" className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-fg-secondary hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Səhifənin əvvəlinə ↑</a></div>
   </div>;
 }

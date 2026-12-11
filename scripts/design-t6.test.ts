@@ -145,7 +145,8 @@ test("product page: description readable, store card, delivery/returns from exis
   const page = read("app/(customer)/products/[productId]/page.tsx");
   assert.match(page, /max-w-\[68ch\] whitespace-pre-wrap break-words text-body-lg leading-8/);
   assert.match(page, /siteSettings\.deliveryInfo/);
-  assert.match(page, /siteSettings\.returnsInfo/);
+  // STORE-FRONT-1 (owner rule: the site has no return flow): the returns card is gone from the product page.
+  assert.doesNotMatch(page, /siteSettings\.returnsInfo|Qaytarılma/);
   assert.equal(page.match(/prisma\.\w+\.(findFirst|findMany|findUnique|count)\(/g)?.length, 1, "still one product query");
   assert.doesNotMatch(page, /Mağazaya keç/, "no new wording");
 });

@@ -169,8 +169,13 @@ test("queries: the two columns ride in the existing selects (no extra query)", (
   assert.match(read("app/(customer)/stores/[storeId]/page.tsx"), /openingTime: true,\s+closingTime: true,/);
 });
 
-test("not in sitemap or JSON-LD (no openingHours yet)", () => {
-  for (const file of ["lib/sitemap.ts", "lib/structured-data.ts", "app/sitemap.ts"]) assert.doesNotMatch(read(file), /openingTime|openingHours|store-hours/, file);
+test("not in sitemap; in JSON-LD only through the STORE-FRONT-1 Store block", () => {
+  for (const file of ["lib/sitemap.ts", "app/sitemap.ts"]) assert.doesNotMatch(read(file), /openingTime|openingHours|store-hours/, file);
+  // STORE-FRONT-1 (owner-approved §3.2 item 6): storeJsonLd gives the store's valid daily hours as openingHours.
+  const structured = read("lib/structured-data.ts");
+  assert.equal(structured.match(/openingHours/g)?.length, 1, "one place");
+  assert.match(structured, /\.\.\.\(input\.hours \? \{ openingHours: `Mo-Su \$\{input\.hours\.openingTime\}-\$\{input\.hours\.closingTime\}` \} : \{\}\),/);
+  assert.doesNotMatch(structured, /store-hours/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

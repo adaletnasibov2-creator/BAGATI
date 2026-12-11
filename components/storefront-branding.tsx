@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { BadgeCheck, Clock, Mail, MapPin, MessageCircle, Store } from "lucide-react";
+import { BadgeCheck, CalendarDays, Clock, Globe, Mail, MapPin, MapPinned, Phone } from "lucide-react";
+import { FacebookMark, InstagramMark, TikTokMark, WhatsAppMark } from "@/components/brand-icons";
+import { StoreShareButton } from "@/components/store-share-button";
+import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 import StorefrontImage from "@/components/storefront-image";
 import { getStorefrontTheme } from "@/lib/storefront-themes";
 import { StoreHoursDot } from "@/components/store-hours-dot";
@@ -30,10 +33,30 @@ export type StorefrontBrand = {
   address?: string | null;
   /** STORE-HOURS: the store's own valid hours (lib/store-hours storeHoursOf), else null: then no line and no dot. */
   hours?: StoreHours | null;
+  /** STORE-FRONT-1 V3: "BAGATI-da: {ay il}" (lib/storefront-facts storeSinceLine), else null: no line. */
+  since?: string | null;
+  /** STORE-FRONT-1 action bar: tel: link of the public number (buildTelHref), else null: no "Zəng et" button. */
+  telHref?: string | null;
+  /** STORE-FRONT-1 action bar: the same map link as the contact card, else null: no map button. */
+  mapLink?: string | null;
+  /** STORE-FRONT-1 action bar: canonical store URL for "Paylaş" (null: the browser's own address is shared). */
+  shareUrl?: string | null;
+  /** STORE-FRONT-1 commit 7: the store's own social links (lib/store-social-links publicStoreSocialLinks); each icon
+   *  only when its link is filled and allowed. */
+  social?: { instagram: string | null; facebook: string | null; tiktok: string | null; website: string | null } | null;
 };
+
+const SOCIAL_ICONS = [
+  ["instagram", InstagramMark],
+  ["facebook", FacebookMark],
+  ["tiktok", TikTokMark],
+  ["website", ({ size }: { size?: number }) => <Globe size={size} aria-hidden="true"/>],
+] as const;
 
 // Green focus ring of the public design system (DESIGN-T7; gold on white was 2.57:1).
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+// STORE-FRONT-1: 44 px round icon buttons of the action bar (same look as the product page share and heart buttons).
+const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-white text-icon shadow-subtle transition-colors hover:border-brand-300 hover:bg-brand-50";
 
 export default function StorefrontBranding({ store }: { store: StorefrontBrand }) {
   const colors = getStorefrontTheme(store.theme);
@@ -47,8 +70,8 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
         (exactly the 2000 x 500 banner the crop tool makes) and 3:1 on phones (the middle 75 % of it). */}
     <div className="relative isolate aspect-[3/1] w-full overflow-hidden sm:aspect-[4/1]" style={{ backgroundColor: colors.accentSoft }}>
       {store.bannerUrl
-        ? <StorefrontImage src={store.bannerUrl} alt={`${store.name} mağazasının örtük şəkli`} className="absolute inset-0 h-full w-full object-cover" fill sizes="(max-width: 1280px) 100vw, 1280px" priority fallback={<CoverFallback accent={colors.accent} highlight={colors.highlight}/>}/>
-        : <CoverFallback accent={colors.accent} highlight={colors.highlight}/>}
+        ? <StorefrontImage src={store.bannerUrl} alt={`${store.name} mağazasının örtük şəkli`} className="absolute inset-0 h-full w-full object-cover" fill sizes="(max-width: 1280px) 100vw, 1280px" priority fallback={<CoverFallback accent={colors.accent} highlight={colors.highlight} initial={initial}/>}/>
+        : <CoverFallback accent={colors.accent} highlight={colors.highlight} initial={initial}/>}
       {store.bannerUrl && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#122E2E]/30 via-transparent to-transparent"/>}
     </div>
 
@@ -82,14 +105,29 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
               <span aria-hidden="true" className="text-line">•</span>
               <span data-store-hours-line="" className="inline-flex items-center gap-1.5"><Clock size={15} aria-hidden="true"/>{storeHoursLine(store.hours)}</span>
             </>}
+            {store.since && <>
+              <span aria-hidden="true" className="text-line">•</span>
+              <span data-store-since="" className="inline-flex items-center gap-1.5"><CalendarDays size={15} aria-hidden="true"/>{store.since}</span>
+            </>}
           </p>
           {store.description && <p data-store-short-description="" className="mt-2 line-clamp-2 max-w-2xl break-words text-sm leading-6 text-fg-secondary">{store.description}</p>}
         </div>
-        <div className="flex flex-wrap gap-2 sm:shrink-0 sm:pt-4">
-          {store.whatsappUrl && <a href={store.whatsappUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 whitespace-nowrap text-sm font-semibold text-white shadow-sm sm:flex-none ${focusRing}`} style={{ backgroundColor: colors.accent }}><MessageCircle size={16} aria-hidden="true"/>WhatsApp ilə yaz</a>}
+        {/* STORE-FRONT-1 action bar: WhatsApp (local brand mark) and the message button, then 44 px icon buttons for
+            the phone, the map and sharing; each only when the store has it. The icon group wraps as one row. */}
+        <div data-store-actions="" className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:pt-4">
+          {store.whatsappUrl && <a href={store.whatsappUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 whitespace-nowrap text-sm font-semibold text-white shadow-sm sm:flex-none ${focusRing}`} style={{ backgroundColor: colors.accent }}><span className="grid h-6 w-6 place-items-center rounded-full bg-white"><WhatsAppMark size={18}/></span>{STOREFRONT_TEXT.whatsapp}</a>}
           {store.messageHref
             ? <a href={store.messageHref} className={messageButtonClass} style={messageButtonStyle}><Mail size={16} aria-hidden="true"/>Mağazaya yaz</a>
             : <a href="#store-message" className={messageButtonClass} style={messageButtonStyle}><Mail size={16} aria-hidden="true"/>Mesaj yaz</a>}
+          <div className="flex flex-wrap gap-2">
+            {store.telHref &&<a href={store.telHref} data-store-call="" aria-label={STOREFRONT_TEXT.call} title={STOREFRONT_TEXT.call} className={`${iconButton} ${focusRing}`}><Phone size={18} aria-hidden="true"/></a>}
+            {store.mapLink && <a href={store.mapLink} target="_blank" rel="noopener noreferrer" data-store-map="" aria-label="Xəritədə aç" title="Xəritədə aç" className={`${iconButton} ${focusRing}`}><MapPinned size={18} aria-hidden="true"/></a>}
+            {SOCIAL_ICONS.map(([platform, Icon]) => {
+              const href = store.social?.[platform];
+              return href ? <a key={platform} href={href} target="_blank" rel="noopener noreferrer nofollow" data-store-social={platform} aria-label={STOREFRONT_TEXT.social[platform]} title={STOREFRONT_TEXT.social[platform]} className={`${iconButton} ${focusRing}`}><Icon size={18}/></a> : null;
+            })}
+            <StoreShareButton name={store.name} url={store.shareUrl ?? null} className={iconButton}/>
+          </div>
         </div>
       </div>
 
@@ -103,10 +141,10 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
   </header>;
 }
 
-function CoverFallback({ accent, highlight }: { accent: string; highlight: string }) {
-  return <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-gradient-to-br from-[#dce8df] via-[#eef1e8] to-[#f2ead8]">
-    <div className="absolute -right-10 -top-24 h-64 w-64 rounded-full border-[36px] opacity-30" style={{ borderColor: highlight }}/>
-    <div className="absolute -bottom-24 left-[30%] h-48 w-48 rounded-full opacity-20" style={{ backgroundColor: accent }}/>
-    <div className="absolute right-4 top-4 flex items-center gap-2 text-[11px] font-semibold tracking-[.18em] sm:right-8 sm:top-6" style={{ color: accent }}><Store size={14}/> BAGATI MAĞAZASI</div>
+/** STORE-FRONT-1: no banner: a gradient in the store's theme colour with the store's initial (decorative, no text label). */
+function CoverFallback({ accent, highlight, initial }: { accent: string; highlight: string; initial: string }) {
+  return <div aria-hidden="true" data-store-cover-fallback="" className="absolute inset-0 overflow-hidden" style={{ backgroundImage: `linear-gradient(135deg, ${accent} 0%, ${accent} 45%, ${highlight} 140%)` }}>
+    <div className="absolute -right-10 -top-24 h-64 w-64 rounded-full border-[36px] opacity-20" style={{ borderColor: highlight }}/>
+    <span className="absolute bottom-0 right-6 translate-y-[18%] select-none font-display text-[7rem] font-semibold leading-none text-white opacity-[.15] sm:right-12 sm:text-[11rem]">{initial}</span>
   </div>;
 }

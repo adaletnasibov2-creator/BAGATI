@@ -3,7 +3,7 @@
  * and the Prisma schema matches it.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -413,4 +413,77 @@ test("http: error answers, ISO times, cursors and query numbers", async () => {
   assert.equal(http.queryInteger(null, 50, 1, 100), 50);
   assert.equal(http.queryInteger("100", 50, 1, 100), 100);
   for (const bad of ["0", "101", "-1", "1.5", "abc"]) assert.equal(http.queryInteger(bad, 50, 1, 100), null, bad);
+});
+
+// ---- Commit 4: CSRF exemption for the API prefix only; no-store; maintenance still blocks --------------------------
+/** Every API route folder of the app as a URL path ([param] -> x), without the new seller API. */
+function existingApiPaths(): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(join(root, dir))) {
+      const path = `${dir}/${name}`;
+      if (statSync(join(root, path)).isDirectory()) walk(path);
+      else if (name === "route.ts") out.push(dir.replace(/^app/, "").replace(/\[\.\.\.[^\]]+\]/g, "x/y").replace(/\[[^\]]+\]/g, "x"));
+    }
+  };
+  walk("app/api");
+  return out.filter((path) => !path.startsWith("/api/seller/")).sort();
+}
+
+test("csrf: only /api/seller/v1/* is newly exempt; every existing API route keeps its old rule", async () => {
+  const { isCsrfExemptApiPath } = await import("../lib/csrf");
+  for (const path of ["/api/seller/v1/ping", "/api/seller/v1/catalog", "/api/seller/v1/stock-price", "/api/seller/v1/orders"]) assert.equal(isCsrfExemptApiPath(path), true, path);
+  for (const path of ["/api/seller/v1", "/api/seller/v2/ping", "/api/seller", "/api/seller-terms", "/api/sellerx/v1/ping", "/api/vendor/s1/inventory", "/api/vendor/s1/products", "/api/orders"]) assert.equal(isCsrfExemptApiPath(path), false, path);
+  const before = (path: string) => path === "/api/payments/epoint/callback" || ["/api/security/ingest/", "/api/health"].some((prefix) => path === prefix || path.startsWith(prefix));
+  const paths = existingApiPaths();
+  assert.ok(paths.length > 100, `found ${paths.length} existing API routes`);
+  for (const path of paths) assert.equal(isCsrfExemptApiPath(path), before(path), path);
+});
+
+test("cache + maintenance: the seller API is private no-store and is NOT open during maintenance", async () => {
+  const { isPersonalApiPath } = await import("../lib/personal-api-cache");
+  const { isMaintenanceExempt } = await import("../lib/maintenance");
+  assert.equal(isPersonalApiPath("/api/seller/v1/orders"), true);
+  assert.equal(isPersonalApiPath("/api/sellerx"), false);
+  for (const path of ["/api/seller/v1/ping", "/api/seller/v1/stock-price"]) assert.equal(isMaintenanceExempt(path), false, path);
+});
+
+test("middleware: a keyed POST without Origin reaches the API; the seller panel API is still refused; maintenance answers 503", async () => {
+  const { NextRequest } = await import("next/server");
+  const { middleware } = await import("../middleware");
+  const { resetMaintenanceStateCache } = await import("../lib/maintenance-state");
+  const post = (path: string, headers: Record<string, string> = {}) => new NextRequest(`http://localhost:3000${path}`, {
+    method: "POST", body: "{}", headers: { host: "localhost:3000", "content-type": "application/json", authorization: "Bearer x", ...headers },
+  });
+  const realFetch = globalThis.fetch;
+  let maintenance = false;
+  globalThis.fetch = (async () => Response.json({ enabled: maintenance, message: "Texniki iş" })) as typeof fetch;
+  try {
+    resetMaintenanceStateCache();
+    let response = await middleware(post("/api/seller/v1/stock-price"));
+    assert.equal(response.status, 200, "passes on to the route");
+    assert.equal(response.headers.get("x-middleware-next"), "1");
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    response = await middleware(post("/api/vendor/s1/inventory"));
+    assert.equal(response.status, 403, "the cookie-based seller panel API keeps its CSRF check");
+    assert.equal((await response.json()).code, "CROSS_SITE_REQUEST");
+    response = await middleware(post("/api/seller/v1/stock-price", { origin: "https://evil.example", "sec-fetch-site": "cross-site" }));
+    assert.equal(response.status, 200, "no cookie is used, so a foreign origin gains nothing; the key decides");
+    maintenance = true;
+    resetMaintenanceStateCache();
+    response = await middleware(post("/api/seller/v1/stock-price"));
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "MAINTENANCE");
+  } finally {
+    globalThis.fetch = realFetch;
+    resetMaintenanceStateCache();
+  }
+});
+
+test("routes: the seller API never reads the session (no cookies, no currentUser, no requireStoreAccess)", () => {
+  const files = ["lib/seller-api-auth.ts", "lib/seller-api-route.ts", "lib/seller-api-http.ts", "lib/seller-api-key.ts"];
+  if (existsSync(join(root, "app/api/seller/v1"))) {
+    for (const name of readdirSync(join(root, "app/api/seller/v1"))) files.push(`app/api/seller/v1/${name}/route.ts`);
+  }
+  for (const file of files) assert.doesNotMatch(read(file), /cookies\(|currentUser|requireStoreAccess|requireRole|bagati_session|getSession/, file);
 });

@@ -39,6 +39,12 @@ export function storeReturnsHref(returnsInfo: string | null | undefined): string
   return returnsInfo?.trim() ? STORE_RETURNS_PAGE : null;
 }
 
+/** /stores card texts, reused word for word from the store page (header badge and product count line). */
+export const STORE_CARD_TEXT = {
+  verified: "Təsdiqlənmiş satıcı",
+  productCount: (count: number) => `${count} yayımlanmış məhsul`,
+} as const;
+
 /** Store page sort chip for the price sorts, in the style of the existing "Çeşidləmə: ada görə" chip. */
 export function storeSortChip(optionLabel: string): string {
   return `Çeşidləmə: ${optionLabel.toLocaleLowerCase("az-AZ")}`;

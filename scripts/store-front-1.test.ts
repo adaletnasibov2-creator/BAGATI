@@ -273,3 +273,74 @@ test("price sort chip: from the option texts, styled like the name chip; none fo
   assert.match(page, /const priceSortLabel = sort === "price_asc" \? CATALOG_FILTER_TEXTS\.sortPriceAsc : sort === "price_desc" \? CATALOG_FILTER_TEXTS\.sortPriceDesc : null;/);
   assert.match(page, /\{priceSortLabel && <span data-store-price-sort-chip="" className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">\{storeSortChip\(priceSortLabel\)\}<\/span>\}/);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// /stores list
+
+test("store card: verified badge only when verified, product count only when known; no 'Aktiv mağaza'", async () => {
+  const { StoreCard } = await import("../components/store-card");
+  const { STORE_CARD_TEXT } = await import("../lib/storefront-facts");
+  assert.deepEqual([STORE_CARD_TEXT.verified, STORE_CARD_TEXT.productCount(12)], ["Təsdiqlənmiş satıcı", "12 yayımlanmış məhsul"], "existing store page texts");
+  const full = renderToStaticMarkup(h(StoreCard, { id: "s1", name: "Aysel", city: "Bakı", productCount: 12, verified: true }));
+  assert.match(full, /data-store-card-verified=""[\s\S]*Təsdiqlənmiş satıcı/);
+  assert.match(full, /data-store-card-count=""[\s\S]*12 yayımlanmış məhsul/);
+  const zero = renderToStaticMarkup(h(StoreCard, { id: "s1", name: "Aysel", city: "Bakı", productCount: 0 }));
+  assert.match(zero, /0 yayımlanmış məhsul/);
+  const bare = renderToStaticMarkup(h(StoreCard, { id: "s1", name: "Aysel", city: "Bakı" }));
+  assert.doesNotMatch(bare, /Təsdiqlənmiş|yayımlanmış|data-store-card-|Aktiv mağaza/);
+  assert.match(bare, /Bakı/);
+});
+
+type FakeCall = { model: string; args: unknown };
+function fakeDb(options: { counts?: { storeId: string; _count: { _all: number } }[] | Error; owners?: { id: string; vendor: { voen: string | null; user: { id: string } } }[] | Error; verifiedUsers?: string[] | Error }) {
+  const calls: FakeCall[] = [];
+  const answer = <T,>(value: T | Error | undefined, fallback: T) => value instanceof Error ? Promise.reject(value) : Promise.resolve(value ?? fallback);
+  return {
+    calls,
+    db: {
+      product: { groupBy: (args: unknown) => { calls.push({ model: "product.groupBy", args }); return answer(options.counts, []); } },
+      store: { findMany: (args: unknown) => { calls.push({ model: "store.findMany", args }); return answer(options.owners, []); } },
+      sellerVoenVerification: { findMany: (args: unknown) => { calls.push({ model: "sellerVoenVerification.findMany", args }); return answer(options.verifiedUsers instanceof Error ? options.verifiedUsers : (options.verifiedUsers ?? []).map((userId) => ({ userId })), []); } },
+    } as never,
+  };
+}
+
+test("card facts: one count query and one owner query for the page; verified from active verifications only", async () => {
+  const { loadStoreCardFacts } = await import("../lib/store-card-facts");
+  const { db, calls } = fakeDb({
+    counts: [{ storeId: "a", _count: { _all: 5 } }],
+    owners: [{ id: "a", vendor: { voen: "1234567891", user: { id: "u1" } } }, { id: "b", vendor: { voen: "1234567892", user: { id: "u2" } } }],
+    verifiedUsers: ["u2"],
+  });
+  const facts = await loadStoreCardFacts(db, ["a", "b"], new Date("2026-12-12T10:00:00Z"));
+  assert.deepEqual(Object.fromEntries(facts), { a: { productCount: 5, verified: false }, b: { productCount: 0, verified: true } });
+  assert.deepEqual(calls.map((call) => call.model), ["product.groupBy", "store.findMany", "sellerVoenVerification.findMany"]);
+  const groupBy = calls[0].args as { by: string[]; where: { status: string } };
+  assert.deepEqual(groupBy.by, ["storeId"]);
+  assert.equal(groupBy.where.status, "ACTIVE", "published products only (store page rule)");
+  assert.match(JSON.stringify(calls[2].args), /"revokedAt":null/);
+  assert.deepEqual(Object.fromEntries(await loadStoreCardFacts(db, [])), {}, "no stores: no query");
+});
+
+test("card facts: fail closed: errors hide the count and never mark a store verified", async () => {
+  const { loadStoreCardFacts } = await import("../lib/store-card-facts");
+  const broken = fakeDb({ counts: new Error("db"), owners: new Error("db") });
+  assert.deepEqual(Object.fromEntries(await loadStoreCardFacts(broken.db, ["a"])), { a: { productCount: null, verified: false } });
+  const badVerify = fakeDb({ counts: [], owners: [{ id: "a", vendor: { voen: "1234567891", user: { id: "u1" } } }], verifiedUsers: new Error("db") });
+  assert.deepEqual(Object.fromEntries(await loadStoreCardFacts(badVerify.db, ["a"])), { a: { productCount: 0, verified: false } });
+});
+
+test("/stores page: tokens, shared control and buttons with focus ring, new empty state, same texts and data path", () => {
+  const page = read("app/(customer)/stores/page.tsx");
+  assert.doesNotMatch(page, /text-emerald|text-ink|bg-ink|text-muted|outline-none|focus:border-emerald|components\/state-panel/);
+  assert.match(page, /<p className="text-kicker uppercase text-gold-700">Yerli mağazalar<\/p><h1 className="mt-2 font-display text-h1 text-fg">Mağazaları kəşf et<\/h1>/);
+  assert.match(page, /className=\{cx\(controlClass\(\), "min-w-0 flex-1"\)\}/);
+  assert.match(page, /<button className=\{buttonClass\(\)\}>Axtar<\/button>/);
+  assert.match(page, /import \{ EmptyState \} from "@\/components\/ui\/empty-state";/);
+  assert.match(page, /<EmptyState className="border-dashed" icon=\{<Store size=\{26\}\/>\} title=\{q \|\| city \? "Uyğun mağaza tapılmadı" : "Hazırda ictimai mağaza yoxdur"\} description=\{/);
+  assert.match(page, /grid grid-cols-\[minmax\(0,1fr\)\] gap-4 sm:grid-cols-2 lg:grid-cols-3/, "no overflow at 375 px");
+  assert.match(page, /const facts = await loadStoreCardFacts\(prisma, stores\.map\(\(store\) => store\.id\)\);/);
+  for (const text of ["Mağaza axtar", "Xəritədə bax", "{stores.length} mağaza", "← Əvvəlki mağazalar", "Daha çox mağaza →", "Bütün uyğun mağazalar göstərildi", "Axtarış sözünü və ya şəhəri dəyişərək yenidən yoxlayın."]) {
+    assert.ok(page.includes(text), text);
+  }
+});

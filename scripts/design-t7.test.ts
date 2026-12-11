@@ -103,7 +103,9 @@ test("stores list card: aligned with the store header (initial fallback, tokens,
   const withLogo = renderToStaticMarkup(h(StoreCard, { id: "s1", name: "Aysel Zərgərlik", city: "Bakı", description: "Əl işi", logoUrl: "/logo.png", hasLocation: true }));
   assert.match(withLogo, /rounded-card border border-line/);
   assert.match(withLogo, /focus-visible:outline-focus/);
-  assert.match(withLogo, />Aktiv mağaza</);
+  // STORE-FRONT-1 (owner-approved §3.2): the static "Aktiv mağaza" became real facts (verified badge, product count).
+  assert.doesNotMatch(withLogo, /Aktiv mağaza/);
+  assert.match(renderToStaticMarkup(h(StoreCard, { id: "s1", name: "A", city: "Bakı", productCount: 3, verified: true })), /Təsdiqlənmiş satıcı[\s\S]*3 yayımlanmış məhsul/);
   const noLogo = renderToStaticMarkup(h(StoreCard, { id: "s1", name: "aysel", city: "Bakı" }));
   assert.match(noLogo, /<span aria-hidden="true" class="font-display text-xl font-semibold text-primary">A<\/span>/);
 });

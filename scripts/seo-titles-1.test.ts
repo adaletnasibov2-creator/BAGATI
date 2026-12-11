@@ -94,7 +94,8 @@ test("private pages stay noindex; robots.txt, legal pages and /admin handling un
 
 test("no visible text changed: the pages only gained metadata lines", () => {
   for (const path of [...PAGES.map((page) => page.path), "/help", "/categories"]) {
-    const diff = execFileSync("git", ["diff", BASE, "--", `app/(customer)${path}/page.tsx`], { cwd: root, encoding: "utf8" });
+    // STORE-FRONT-1 restyles /stores on purpose: like the scope check above, compare BASE with this task's own commit.
+    const diff = execFileSync("git", ["diff", BASE, TASK, "--", `app/(customer)${path}/page.tsx`], { cwd: root, encoding: "utf8" });
     const removed = diff.split("\n").filter((line) => /^-[^-]/.test(line));
     for (const line of removed) assert.match(line, /^-import |^-\s*if \(!slug\) return \{ title: "Kateqoriyalar"/, `${path}: only imports / the categories metadata line changed: ${line}`);
     const added = diff.split("\n").filter((line) => /^\+[^+]/.test(line) && !/^\+\s*\/\//.test(line)); // code comments aside

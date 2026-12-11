@@ -138,6 +138,16 @@ test("badge: the only renderer is gated on sellerVerified, computed from the adm
   const renderers = ["app", "components"].flatMap(walk).filter((file) => /\/>Təsdiqlənmiş satıcı<|>Təsdiqlənmiş satıcı<\/span>/.test(read(file)));
   assert.deepEqual(renderers, ["components/storefront-branding.tsx"], "one place renders the badge");
   assert.match(read("components/storefront-branding.tsx"), /\{store\.sellerVerified && <>\n\s*<span data-seller-verified/);
+  // STORE-FRONT-1: the /stores card shows the same words (STORE_CARD_TEXT.verified) only under `verified`, which comes
+  // from verifiedVoenUserIds in lib/store-card-facts.ts (fails closed: no badge on any error).
+  const card = read("components/store-card.tsx");
+  assert.equal(card.match(/STORE_CARD_TEXT\.verified/g)?.length, 1);
+  assert.match(card, /\{verified && <span data-store-card-verified=""[^>]*><BadgeCheck aria-hidden="true" size=\{13\}\/>\{STORE_CARD_TEXT\.verified\}<\/span>\}/);
+  assert.match(card, /verified = false \}: StoreCardProps/, "default: no claim");
+  const facts = read("lib/store-card-facts.ts");
+  assert.match(facts, /const verifiedUsers = await verifiedVoenUserIds\(db, owners\.map/);
+  assert.match(facts, /\.catch\(\(\) => new Set<string>\(\)\)/);
+  assert.match(read("app/(customer)/stores/page.tsx"), /verified=\{facts\.get\(store\.id\)\?\.verified \?\? false\}/);
   const page = read("app/(customer)/stores/[storeId]/page.tsx");
   assert.match(page, /const sellerVerified = await isSellerVoenVerified\(prisma, \{ userId: store\.vendor\.user\.id, voen: store\.vendor\.voen \}\);/);
   assert.match(page, /      sellerVerified,\n/);

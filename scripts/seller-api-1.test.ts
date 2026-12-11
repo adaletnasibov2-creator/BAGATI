@@ -179,3 +179,238 @@ test("key: scopes, expiry options 3/6/12 months (no open end), label and stock-h
   assert.equal(key.sellerApiKeyLabel("k7Qp2xR9aZ"), "bgt_live_k7Qp2xR9aZ_…");
   assert.equal(key.sellerApiStockReason("k7Qp2xR9aZ"), "Satıcı API (açar k7Qp2xR9aZ)");
 });
+
+// ---- Commit 3: authentication, limits, journal -----------------------------------------------------------------------
+async function authFixture(overrides: Record<string, unknown> = {}) {
+  const { generateSellerApiKey, hashSellerApiSecret } = await import("../lib/seller-api-key");
+  const generated = generateSellerApiKey();
+  const now = new Date("2026-12-11T10:00:00Z");
+  const keyRow = {
+    id: "key-1", prefix: generated.prefix, secretHash: hashSellerApiSecret(generated.secret, PEPPER), scopes: ["catalog:read", "stock:write"],
+    stockMode: "ON_HAND", expiresAt: new Date("2027-12-11T10:00:00Z"), revokedAt: null as Date | null, createdByUserId: "seller-1",
+    store: { id: "store-1", name: "Mağaza", status: "ACTIVE", vendor: { userId: "seller-1", user: { isActive: true } } },
+    ...overrides,
+  };
+  const consumed: string[] = [];
+  const touched: string[] = [];
+  const events: string[] = [];
+  const state = { enabled: true, pepper: PEPPER as string | null, allow: new Set<string>(), entitlement: { eligible: true, plan: "BASIC" as string | null } };
+  const deps = {
+    now: () => now,
+    pepper: () => state.pepper,
+    enabled: async () => state.enabled,
+    findKey: async (prefix: string) => (prefix === keyRow.prefix ? keyRow : null),
+    entitlements: async () => state.entitlement,
+    consume: async (identity: string) => { consumed.push(identity); return !state.allow.has(identity.split(":")[0]) ? true : false; },
+    touch: async (keyId: string) => { touched.push(keyId); },
+    securityEvent: (_request: Request, path: string) => { events.push(path); },
+  };
+  const request = (headers: Record<string, string> = { authorization: `Bearer ${generated.key}` }, path = "/api/seller/v1/catalog") =>
+    new Request(`https://shopbagati.com${path}`, { headers });
+  return { generated, keyRow, deps, state, consumed, touched, events, request };
+}
+
+test("auth: a valid key with the right scope passes and carries the store, actor and stock mode", async () => {
+  const { authenticateSellerApi } = await import("../lib/seller-api-auth");
+  const f = await authFixture();
+  const result = await authenticateSellerApi(f.request(), { endpoint: "catalog", scopes: ["catalog:read"], requestId: "r1" }, f.deps);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.context.storeId, "store-1");
+  assert.equal(result.context.actorUserId, "seller-1");
+  assert.equal(result.context.stockMode, "ON_HAND");
+  assert.deepEqual(result.context.scopes, ["catalog:read", "stock:write"]);
+  assert.deepEqual(f.touched, ["key-1"]);
+  assert.deepEqual(f.consumed, ["key:key-1:all", "store:store-1"]);
+});
+
+test("auth: OFF by default: no pepper or the switch not exactly true -> 503 API_DISABLED before anything else", async () => {
+  const { authenticateSellerApi, readSellerApiEnabled } = await import("../lib/seller-api-auth");
+  const f = await authFixture();
+  f.state.enabled = false;
+  let result = await authenticateSellerApi(f.request({}), { endpoint: "ping", scopes: [], requestId: "r" }, f.deps);
+  assert.equal(result.ok ? null : result.code, "API_DISABLED");
+  assert.equal(result.ok ? 0 : result.response.status, 503);
+  f.state.enabled = true; f.state.pepper = null;
+  result = await authenticateSellerApi(f.request(), { endpoint: "ping", scopes: [], requestId: "r" }, f.deps);
+  assert.equal(result.ok ? null : result.code, "API_DISABLED");
+  assert.deepEqual(f.consumed, [], "no limiter row written while the API is off");
+  const db = (value: unknown, fails = false) => ({ siteSetting: { findUnique: async () => { if (fails) throw new Error("db down"); return value === undefined ? null : { value }; } } });
+  assert.equal(await readSellerApiEnabled(db(undefined)), false, "no row = OFF");
+  assert.equal(await readSellerApiEnabled(db(null)), false);
+  assert.equal(await readSellerApiEnabled(db("true")), false, "only the JSON value true");
+  assert.equal(await readSellerApiEnabled(db(1)), false);
+  assert.equal(await readSellerApiEnabled(db(true, true)), false, "a read error = OFF");
+  assert.equal(await readSellerApiEnabled(db(true)), true);
+});
+
+test("auth: every bad key is the same 401; revoked, expired and previous-owner keys too", async () => {
+  const { authenticateSellerApi } = await import("../lib/seller-api-auth");
+  const cases: Array<[Record<string, unknown>, ((key: string) => Record<string, string>) | null]> = [
+    [{}, () => ({})],
+    [{}, (key) => ({ authorization: `Basic ${key}` })],
+    [{}, (key) => ({ authorization: `Bearer ${key.slice(0, -1)}${key.endsWith("x") ? "y" : "x"}` })],
+    [{}, () => ({ authorization: `Bearer bgt_live_${"Z".repeat(10)}_${"Z".repeat(32)}` })],
+    [{ revokedAt: new Date("2026-12-01T00:00:00Z") }, null],
+    [{ expiresAt: new Date("2026-12-11T10:00:00Z") }, null],
+    [{ createdByUserId: "old-owner" }, null],
+  ];
+  for (const [overrides, headers] of cases) {
+    const f = await authFixture(overrides);
+    const result = await authenticateSellerApi(f.request(headers ? headers(f.generated.key) : undefined), { endpoint: "catalog", scopes: [], requestId: "r" }, f.deps);
+    assert.equal(result.ok ? null : result.code, "UNAUTHORIZED", JSON.stringify(overrides));
+    assert.equal(result.ok ? 0 : result.response.status, 401);
+    assert.equal(result.ok ? undefined : result.known, undefined, "a bad key never reaches a store journal");
+    const body = result.ok ? null : await result.response.json();
+    assert.deepEqual(body.error, { code: "UNAUTHORIZED", message: "Missing, invalid, revoked or expired API key." });
+    assert.equal(result.ok ? null : result.response.headers.get("cache-control"), "no-store");
+  }
+});
+
+test("auth: failed keys are counted per trusted IP; over the limit -> 429 and a security event", async () => {
+  const { authenticateSellerApi } = await import("../lib/seller-api-auth");
+  const previous = process.env.BAGATI_TRUST_CLOUDFLARE_IP;
+  process.env.BAGATI_TRUST_CLOUDFLARE_IP = "true";
+  try {
+    const f = await authFixture();
+    let result = await authenticateSellerApi(f.request({ "cf-connecting-ip": "203.0.113.7" }), { endpoint: "catalog", scopes: [], requestId: "r" }, f.deps);
+    assert.equal(result.ok ? null : result.code, "UNAUTHORIZED");
+    assert.deepEqual(f.consumed, ["auth-fail-ip:203.0.113.7"]);
+    f.state.allow.add("auth-fail-ip");
+    result = await authenticateSellerApi(f.request({ "cf-connecting-ip": "203.0.113.7" }), { endpoint: "catalog", scopes: [], requestId: "r" }, f.deps);
+    assert.equal(result.ok ? null : result.code, "RATE_LIMITED");
+    assert.equal(result.ok ? null : result.response.headers.get("retry-after"), "600");
+    assert.deepEqual(f.events, ["/api/seller/v1/catalog"]);
+  } finally {
+    if (previous === undefined) delete process.env.BAGATI_TRUST_CLOUDFLARE_IP; else process.env.BAGATI_TRUST_CLOUDFLARE_IP = previous;
+  }
+});
+
+test("auth: a key in the address is refused before the key is even read", async () => {
+  const { authenticateSellerApi } = await import("../lib/seller-api-auth");
+  const f = await authFixture();
+  const result = await authenticateSellerApi(f.request(undefined, `/api/seller/v1/catalog?api_key=${f.generated.key}`), { endpoint: "catalog", scopes: [], requestId: "r" }, f.deps);
+  assert.equal(result.ok ? null : result.code, "KEY_IN_URL");
+  assert.equal(result.ok ? 0 : result.response.status, 400);
+});
+
+test("auth: store rules: suspended/rejected or inactive seller -> 403; an ACTIVE store needs BASIC or PRO; ping still answers", async () => {
+  const { authenticateSellerApi } = await import("../lib/seller-api-auth");
+  const store = (status: string, isActive = true) => ({ store: { id: "store-1", name: "M", status, vendor: { userId: "seller-1", user: { isActive } } } });
+  for (const [overrides, entitlement, allowed] of [
+    [store("ACTIVE"), { eligible: true, plan: "BASIC" }, true],
+    [store("ACTIVE"), { eligible: true, plan: "PRO" }, true],
+    [store("ACTIVE"), { eligible: false, plan: null }, false],
+    [store("DRAFT"), { eligible: false, plan: null }, true],
+    [store("PENDING_REVIEW"), { eligible: false, plan: null }, true],
+    [store("SUSPENDED"), { eligible: false, plan: null }, false],
+    [store("REJECTED"), { eligible: false, plan: null }, false],
+    [store("ACTIVE", false), { eligible: false, plan: null }, false],
+  ] as const) {
+    const f = await authFixture(overrides);
+    f.state.entitlement = { ...entitlement };
+    const result = await authenticateSellerApi(f.request(), { endpoint: "catalog", scopes: [], requestId: "r" }, f.deps);
+    assert.equal(result.ok, allowed, JSON.stringify([overrides, entitlement]));
+    if (!result.ok) {
+      assert.equal(result.code, "STORE_NOT_ALLOWED");
+      assert.deepEqual(result.known, { keyId: "key-1", storeId: "store-1" });
+      const ping = await authenticateSellerApi(f.request(), { endpoint: "ping", scopes: [], requestId: "r", allowBlockedStore: true }, f.deps);
+      assert.equal(ping.ok && ping.context.storeAllowed, false);
+    }
+  }
+});
+
+test("auth: missing scope -> 403 SCOPE_MISSING; limits per key (stock-price has its own) and per store -> 429", async () => {
+  const { authenticateSellerApi } = await import("../lib/seller-api-auth");
+  let f = await authFixture();
+  let result = await authenticateSellerApi(f.request(), { endpoint: "orders", scopes: ["orders:read"], requestId: "r" }, f.deps);
+  assert.equal(result.ok ? null : result.code, "SCOPE_MISSING");
+  assert.equal(result.ok ? 0 : result.response.status, 403);
+  f = await authFixture();
+  result = await authenticateSellerApi(f.request(), { endpoint: "stock-price", scopes: ["stock:write"], requestId: "r" }, f.deps);
+  assert.deepEqual(f.consumed, ["key:key-1:stock-price", "store:store-1"]);
+  f.state.allow.add("store");
+  result = await authenticateSellerApi(f.request(), { endpoint: "catalog", scopes: [], requestId: "r" }, f.deps);
+  assert.equal(result.ok ? null : result.code, "RATE_LIMITED");
+  assert.equal(result.ok ? null : result.response.headers.get("retry-after"), "60");
+});
+
+test("route: one journal row per request with a valid key; bad keys and floods write nothing; errors never leak", async () => {
+  const { runSellerApiRoute, journalErrorCodes } = await import("../lib/seller-api-route");
+  const { sellerApiJson } = await import("../lib/seller-api-http");
+  const f = await authFixture();
+  const rows: Array<Record<string, unknown>> = [];
+  let tick = 1000;
+  const deps = { auth: f.deps, writeLog: async (entry: Record<string, unknown>) => { rows.push(entry); }, cleanup: async () => undefined, random: () => 0.5, clock: () => (tick += 7) };
+  let response = await runSellerApiRoute(f.request(), { endpoint: "catalog", scopes: ["catalog:read"] }, async (context) => ({ response: sellerApiJson({ ok: true }, context.requestId), itemsReceived: 3, itemsChanged: 2, itemsRefused: 1, errorCodes: ["NOT_FOUND"] }), deps);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("x-request-id") ?? "", /^[0-9a-f-]{36}$/);
+  assert.equal(rows.length, 1);
+  assert.deepEqual({ ...rows[0], requestId: "-" }, { storeId: "store-1", keyId: "key-1", requestId: "-", method: "GET", endpoint: "catalog", httpStatus: 200, itemsReceived: 3, itemsChanged: 2, itemsRefused: 1, errorCodes: ["NOT_FOUND"], durationMs: 7 });
+  response = await runSellerApiRoute(f.request({}), { endpoint: "catalog", scopes: [] }, async () => assert.fail("not reached"), deps);
+  assert.equal(response.status, 401);
+  assert.equal(rows.length, 1, "no journal row without a valid key");
+  response = await runSellerApiRoute(f.request(), { endpoint: "orders", scopes: ["orders:read"] }, async () => assert.fail("not reached"), deps);
+  assert.equal(response.status, 403);
+  assert.deepEqual(rows[1].errorCodes, ["SCOPE_MISSING"], "a refusal of a valid key is in the store's journal");
+  const logged: string[] = [];
+  const originalError = console.error;
+  console.error = (line: string) => { logged.push(line); };
+  try {
+    response = await runSellerApiRoute(f.request(), { endpoint: "catalog", scopes: [] }, async () => { throw new Error("SELECT secret FROM x"); }, deps);
+  } finally { console.error = originalError; }
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.equal(body.error.code, "INTERNAL");
+  assert.equal(JSON.stringify(body).includes("SELECT"), false);
+  assert.equal(logged.join("").includes("SELECT"), false, "the log line has the error name only");
+  assert.deepEqual(rows[2].errorCodes, ["INTERNAL"]);
+  f.state.allow.add("key");
+  response = await runSellerApiRoute(f.request(), { endpoint: "catalog", scopes: [] }, async () => assert.fail("not reached"), deps);
+  assert.equal(response.status, 429);
+  assert.equal(rows.length, 3, "rate-limited refusals are not journaled");
+  assert.deepEqual(journalErrorCodes(["A", "A", "", "B".repeat(50)]), ["A", "B".repeat(40)]);
+});
+
+test("route: a failed journal write never changes the answer; cleanup runs only sometimes and never awaits", async () => {
+  const { runSellerApiRoute } = await import("../lib/seller-api-route");
+  const { sellerApiJson } = await import("../lib/seller-api-http");
+  const f = await authFixture();
+  let cleanups = 0;
+  const originalError = console.error;
+  console.error = () => undefined;
+  try {
+    const deps = { auth: f.deps, writeLog: async () => { throw new Error("db down"); }, cleanup: async () => { cleanups += 1; }, random: () => 0, clock: () => 0 };
+    const response = await runSellerApiRoute(f.request(), { endpoint: "catalog", scopes: [] }, async (context) => ({ response: sellerApiJson({ ok: true }, context.requestId) }), deps);
+    assert.equal(response.status, 200);
+    assert.equal(cleanups, 1);
+  } finally { console.error = originalError; }
+});
+
+test("auth: limiter keys are HMAC hashes under their own label; the shared key function is untouched", async () => {
+  const { sellerApiRateLimitKey } = await import("../lib/seller-api-auth");
+  const secret = "s".repeat(32);
+  const a = sellerApiRateLimitKey("store:store-1", secret);
+  assert.match(a, /^[0-9a-f]{64}$/);
+  assert.equal(a.includes("store-1"), false);
+  assert.notEqual(a, sellerApiRateLimitKey("store:store-2", secret));
+  assert.throws(() => sellerApiRateLimitKey("x", "short"), /SESSION_SECRET/);
+  assert.doesNotMatch(read("lib/auth-rate-limit.ts"), /seller-api/);
+});
+
+test("http: error answers, ISO times, cursors and query numbers", async () => {
+  const http = await import("../lib/seller-api-http");
+  const response = http.sellerApiError("BATCH_TOO_LARGE", "rid");
+  assert.equal(response.status, 422);
+  assert.deepEqual(await response.json(), { error: { code: "BATCH_TOO_LARGE", message: "Too many items in one request." }, requestId: "rid" });
+  for (const code of Object.keys(http.SELLER_API_ERROR_MESSAGES)) assert.ok(http.SELLER_API_ERROR_STATUS[code as keyof typeof http.SELLER_API_ERROR_STATUS] >= 400, code);
+  assert.equal(http.parseIsoTime("2026-12-11T08:59:30Z")?.toISOString(), "2026-12-11T08:59:30.000Z");
+  assert.equal(http.parseIsoTime("2026-12-11T12:59:30+04:00")?.toISOString(), "2026-12-11T08:59:30.000Z");
+  for (const bad of ["2026-12-11", "2026-12-11T08:59:30", "yesterday", 1733900000, "2026-13-45T99:99:99Z"]) assert.equal(http.parseIsoTime(bad), null, String(bad));
+  const cursor = http.encodeCursor({ at: "2026-12-11T08:59:30.000Z", id: "abc" });
+  assert.deepEqual(http.decodeCursor(cursor, ["at", "id"]), { at: "2026-12-11T08:59:30.000Z", id: "abc" });
+  for (const bad of [null, "", "!!", http.encodeCursor({ at: "x" }), http.encodeCursor({ at: "x", id: "y", z: "1" }), Buffer.from("[1]").toString("base64url")]) assert.equal(http.decodeCursor(bad, ["at", "id"]), null);
+  assert.equal(http.queryInteger(null, 50, 1, 100), 50);
+  assert.equal(http.queryInteger("100", 50, 1, 100), 100);
+  for (const bad of ["0", "101", "-1", "1.5", "abc"]) assert.equal(http.queryInteger(bad, 50, 1, 100), null, bad);
+});

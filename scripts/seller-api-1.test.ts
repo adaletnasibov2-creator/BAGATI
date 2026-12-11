@@ -941,7 +941,7 @@ const STAGE_B_INTEGRATION: Record<string, RegExp> = {
 };
 
 test("hard rule: nothing outside the seller API imports its modules or touches its new columns and tables", () => {
-  const own = (path: string) => /^(lib\/seller-api-|app\/api\/seller\/v1\/|app\/api\/vendor\/\[storeId\]\/api-keys\/|app\/vendor\/\[storeId\]\/api\/|app\/api\/admin\/seller-api\/|app\/admin\/_sections\/seller-api\.tsx$|components\/(vendor-api-keys|seller-api-notice|admin-seller-api)\.tsx$)/.test(path);
+  const own = (path: string) => /^(lib\/seller-api-|app\/api\/seller\/v1\/|app\/api\/vendor\/\[storeId\]\/api-keys\/|app\/vendor\/\[storeId\]\/api\/|app\/api\/admin\/seller-api\/|app\/admin\/_sections\/seller-api\.tsx$|app\/\(customer\)\/seller-api\/|components\/(vendor-api-keys|seller-api-notice|admin-seller-api)\.tsx$)/.test(path);
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(join(root, dir))) {
@@ -1001,6 +1001,50 @@ test("texts: every visible word is the owner-approved text (T1-T19 with T7 = 3/6
   assert.match(read("app/api/account/security/password/route.ts"), new RegExp(`"${E.wrongPassword}"`));
   assert.match(read("components/admin-complimentary-manager.tsx"), /Səbəb yazın \(ən azı 8 simvol\)\./);
   for (const file of ["lib/seller-api-text.ts", "components/vendor-api-keys.tsx", "app/vendor/[storeId]/api/page.tsx"]) assert.doesNotMatch(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), /Müddətsiz/, `${file}: owner removed "Müddətsiz"`);
+});
+
+test("docs page (commit 11): D1-D12 word for word, noindex, examples and error tables from the API's own messages", async () => {
+  const { SELLER_API_DOCS_TEXT: D, SELLER_API_TEXT: T } = await import("../lib/seller-api-text");
+  assert.deepEqual(Object.values(D.sections), ["Başlamaq", "Ünvan və başlıqlar", "Məhsul kodları", "Stok rejimləri", "Ən son dəyişiklik qalib gəlir", "Təkrar sorğular", "Limitlər", "Son nöqtələr", "Nümunələr", "Xəta kodları", "Təhlükəsizlik"]);
+  assert.equal(D.start, "Açarı satıcı panelində «API açarları» bölməsində yaradın. Açarı yalnız serverinizdə saxlayın; brauzerdə və ya mobil tətbiqdə istifadə etməyin.");
+  assert.equal(D.address, "Bütün sorğular https://shopbagati.com/api/seller/v1/ ünvanına göndərilir (www olmadan). Açar yalnız «Authorization: Bearer …» başlığında göndərilir. Vaxtlar ISO-8601 formatında, saat qurşağı ilə yazılır.");
+  assert.equal(D.codes, "Kodlarda böyük-kiçik hərf (yalnız A–Z) və kənar boşluqlar nəzərə alınmır; kod ən çox 80 simvoldur. Kodlarınızı uyğunlaşdırmaq üçün əvvəlcə GET /catalog çağırın. Eyni kod həm məhsulda, həm variantda varsa, variantId və ya productId göndərin.");
+  assert.equal(D.stockModes, "Rəfdəki say: sayt hələ kuryerə verilməmiş sifarişləri özü çıxır. Satışa hazır say: göndərdiyiniz rəqəm olduğu kimi saxlanılır.");
+  assert.equal(D.latest, "Hər məhsul üçün asOf (saymağın vaxtı) göndərin. Saytda sonradan edilmiş dəyişiklikdən və ya API-nin son dəyərindən köhnə olan dəyər tətbiq edilmir (STALE_UPDATE).");
+  assert.equal(D.repeat, "POST /stock-price üçün Idempotency-Key başlığı məcburidir. Eyni açar və eyni məzmun təkrar göndərilsə, ilk cavab qaytarılır və heç nə iki dəfə yazılmır.");
+  assert.equal(D.limits, "Hər açar üçün dəqiqədə 60 sorğu (stok və qiymət üçün 30), mağaza üçün dəqiqədə 120 sorğu, bir sorğuda ən çox 500 məhsul, saatda ən çox 20 000 məhsul.");
+  assert.equal(D.endpoints, "GET /ping — açarı və mağazanın vəziyyətini yoxlayır. GET /catalog — məhsulları, variantları, qiymət və stokları qaytarır. POST /stock-price — stok və qiymətləri yeniləyir. GET /orders — sifarişləri alıcının əlaqə məlumatları olmadan qaytarır.");
+  assert.equal(D.errors, "429, 503 və BUSY_RETRY: Retry-After qədər gözləyib eyni Idempotency-Key ilə təkrarlayın. Digər 4xx cavablar: sorğunu düzəldin.");
+  assert.equal(D.security, "Açar sızıbsa, dərhal ləğv edin və yenisini yaradın. Açarları ən azı ildə bir dəfə yeniləyin.");
+  assert.equal(D.audience, "Bu səhifə satıcıların proqramçıları üçündür.");
+  // The limits sentence states the real limits.
+  const { SELLER_API_LIMITS } = await import("../lib/seller-api-auth");
+  const { SELLER_API_BATCH_MAX_ITEMS, SELLER_API_STORE_ITEMS_PER_HOUR } = await import("../lib/seller-api-stock-price");
+  assert.deepEqual([SELLER_API_LIMITS.keyPerMinute.limit, SELLER_API_LIMITS.stockPricePerMinute.limit, SELLER_API_LIMITS.storePerMinute.limit, SELLER_API_BATCH_MAX_ITEMS, SELLER_API_STORE_ITEMS_PER_HOUR], [60, 30, 120, 500, 20_000]);
+
+  const page = await import("../app/(customer)/seller-api/page");
+  assert.deepEqual(page.metadata.robots, { index: false, follow: false }, "noindex until launch");
+  assert.equal(page.metadata.title, T.docsTitle);
+  const React = await import("react");
+  (globalThis as unknown as { React?: unknown }).React = React;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const markup = renderToStaticMarkup(page.default());
+  const decoded = markup.replace(/<[^>]+>/g, " ").replace(/&quot;/g, "\"").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  for (const text of [T.docsTitle, T.docsSubtitle, D.audience, D.start, D.address, D.codes, D.stockModes, D.latest, D.repeat, D.limits, D.errors, D.security, ...Object.values(D.sections)]) assert.ok(decoded.includes(text), text);
+  const items = [...markup.matchAll(/<li>([^<]+)<\/li>/g)].map((match) => match[1].replace(/&gt;/g, ">"));
+  assert.equal(items.length, 4);
+  assert.equal(items.join(" "), D.endpoints, "D9 shown as four list items, same words");
+  const { SELLER_API_ERROR_MESSAGES } = await import("../lib/seller-api-http");
+  const { SELLER_API_ITEM_MESSAGES } = await import("../lib/seller-api-stock-price");
+  for (const [code, message] of [...Object.entries(SELLER_API_ERROR_MESSAGES), ...Object.entries(SELLER_API_ITEM_MESSAGES)]) {
+    assert.ok(markup.includes(`>${code}<`), code);
+    assert.ok(decoded.includes(message), message);
+  }
+  assert.doesNotMatch(markup, /bgt_live_[A-Za-z0-9]{10}_/, "no key-looking text in the examples");
+  assert.match(markup, /\$BAGATI_KEY/);
+  assert.match(markup, /process\.env\.BAGATI_KEY/);
+  assert.doesNotMatch(read("app/(customer)/seller-api/page.tsx"), /prisma|cookies\(|currentUser/, "static page");
+  assert.match(read("app/vendor/[storeId]/api/page.tsx"), /<ButtonLink href="\/seller-api"[^>]*>\{T\.docsLink\}<\/ButtonLink>/, "T13 link from the seller page");
 });
 
 test("panel rules: key state order, journal results, 14-day warning, create-form parsing", async () => {

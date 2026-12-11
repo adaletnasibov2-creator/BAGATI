@@ -90,6 +90,49 @@ export const SELLER_API_TEXT = {
   },
 } as const;
 
+/**
+ * The public docs page /seller-api (commit 11): owner-approved D1-D12 (Stage B report), word for word. D9 is one
+ * approved text; the page shows its four sentences as four list items (same words, same order).
+ */
+export const SELLER_API_DOCS_TEXT = {
+  /** D1 */
+  sections: {
+    start: "Başlamaq",
+    address: "Ünvan və başlıqlar",
+    codes: "Məhsul kodları",
+    stockModes: "Stok rejimləri",
+    latest: "Ən son dəyişiklik qalib gəlir",
+    repeat: "Təkrar sorğular",
+    limits: "Limitlər",
+    endpoints: "Son nöqtələr",
+    examples: "Nümunələr",
+    errors: "Xəta kodları",
+    security: "Təhlükəsizlik",
+  },
+  /** D2 */
+  start: "Açarı satıcı panelində «API açarları» bölməsində yaradın. Açarı yalnız serverinizdə saxlayın; brauzerdə və ya mobil tətbiqdə istifadə etməyin.",
+  /** D3 */
+  address: "Bütün sorğular https://shopbagati.com/api/seller/v1/ ünvanına göndərilir (www olmadan). Açar yalnız «Authorization: Bearer …» başlığında göndərilir. Vaxtlar ISO-8601 formatında, saat qurşağı ilə yazılır.",
+  /** D4 */
+  codes: "Kodlarda böyük-kiçik hərf (yalnız A–Z) və kənar boşluqlar nəzərə alınmır; kod ən çox 80 simvoldur. Kodlarınızı uyğunlaşdırmaq üçün əvvəlcə GET /catalog çağırın. Eyni kod həm məhsulda, həm variantda varsa, variantId və ya productId göndərin.",
+  /** D5 */
+  stockModes: "Rəfdəki say: sayt hələ kuryerə verilməmiş sifarişləri özü çıxır. Satışa hazır say: göndərdiyiniz rəqəm olduğu kimi saxlanılır.",
+  /** D6 */
+  latest: "Hər məhsul üçün asOf (saymağın vaxtı) göndərin. Saytda sonradan edilmiş dəyişiklikdən və ya API-nin son dəyərindən köhnə olan dəyər tətbiq edilmir (STALE_UPDATE).",
+  /** D7 */
+  repeat: "POST /stock-price üçün Idempotency-Key başlığı məcburidir. Eyni açar və eyni məzmun təkrar göndərilsə, ilk cavab qaytarılır və heç nə iki dəfə yazılmır.",
+  /** D8 */
+  limits: "Hər açar üçün dəqiqədə 60 sorğu (stok və qiymət üçün 30), mağaza üçün dəqiqədə 120 sorğu, bir sorğuda ən çox 500 məhsul, saatda ən çox 20 000 məhsul.",
+  /** D9 */
+  endpoints: "GET /ping — açarı və mağazanın vəziyyətini yoxlayır. GET /catalog — məhsulları, variantları, qiymət və stokları qaytarır. POST /stock-price — stok və qiymətləri yeniləyir. GET /orders — sifarişləri alıcının əlaqə məlumatları olmadan qaytarır.",
+  /** D10 */
+  errors: "429, 503 və BUSY_RETRY: Retry-After qədər gözləyib eyni Idempotency-Key ilə təkrarlayın. Digər 4xx cavablar: sorğunu düzəldin.",
+  /** D11 */
+  security: "Açar sızıbsa, dərhal ləğv edin və yenisini yaradın. Açarları ən azı ildə bir dəfə yeniləyin.",
+  /** D12 */
+  audience: "Bu səhifə satıcıların proqramçıları üçündür.",
+} as const;
+
 /** Existing words reused by the seller API screens (not new text). */
 export const SELLER_API_EXISTING_TEXT = {
   currentPassword: "Cari şifrə",

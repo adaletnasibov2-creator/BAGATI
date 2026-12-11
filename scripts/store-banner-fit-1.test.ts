@@ -205,9 +205,10 @@ test("(d) public cover: 3:1 on phones, 4:1 from 640 px, no fixed lg height; stil
   assert.match(page, /<div className="relative isolate aspect-\[3\/1\] w-full overflow-hidden sm:aspect-\[4\/1\]" style=\{\{ backgroundColor: colors\.accentSoft \}\}>/);
   assert.doesNotMatch(page, /lg:h-72|aspect-\[16\/7\]/);
   assert.match(page, /className="absolute inset-0 h-full w-full object-cover" fill/);
-  // Nothing else in the header changed (only the frame classes and their comment).
+  // Nothing else in the header changed (only the frame classes and their comment). STORE-FRONT-1 redesigns the header
+  // on purpose, so this scope check reads the file as this task merged it (2bb8984), not the working tree.
   const strip = (source: string) => source.replace(/ {4}\{\/\* Fixed aspect ratio:[\s\S]*?\*\/\}\n {4}<div className="relative isolate [^"]*"/, "FRAME");
-  assert.equal(strip(page), strip(atBase(PAGE)));
+  assert.equal(strip(git("show", `2bb8984:${PAGE}`).replace(/\r\n/g, "\n")), strip(atBase(PAGE)));
 });
 
 // ---------------------------------------------------------------- (e) texts

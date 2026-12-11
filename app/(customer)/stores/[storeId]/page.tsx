@@ -25,6 +25,9 @@ import { productCardScalarSelect, productCardStockSelect, productCardStoreSelect
 import StorefrontBranding, { type StorefrontBrand } from "@/components/storefront-branding";
 import { isSellerVoenVerified } from "@/lib/voen-verification";
 import StorefrontContact from "@/components/storefront-contact";
+import StorefrontTrust from "@/components/storefront-trust";
+import { storeDeliveryLine, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
+import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 import { messageEntryForViewer } from "@/lib/messaging-pages";
 import { buildTelHref, buildWhatsAppUrl, normalizeAzPhone } from "@/lib/az-phone";
 import { formatStoreAddress, openStreetMapUrl, safePublicMapUrl } from "@/lib/store-public-contact";
@@ -64,6 +67,10 @@ const storeSelect = {
   // STORE-HOURS: information only (line + dot in the header).
   openingTime: true,
   closingTime: true,
+  // STORE-FRONT-1: trust strip delivery card (same rule as checkout) and the "since" line in the header.
+  deliveryFee: true,
+  freeDeliveryThreshold: true,
+  createdAt: true,
   // contactEmail is intentionally NOT selected: the store's email must never reach the public page or the browser.
   city: { select: { name: true, isActive: true } },
   vendor: {
@@ -174,6 +181,7 @@ export default async function StorefrontPage({
   const whatsappUrl = buildWhatsAppUrl(store.contactPhone, store.name);
   // "Təsdiqlənmiş satıcı" only when an admin verified the seller's current VÖEN (fails closed).
   const sellerVerified = await isSellerVoenVerified(prisma, { userId: store.vendor.user.id, voen: store.vendor.voen });
+  const siteSettings = await getSiteSettings();
   const description = store.description?.trim() || null;
   const coordinates = store.latitude !== null && store.longitude !== null ? { latitude: store.latitude, longitude: store.longitude } : null;
 
@@ -283,10 +291,17 @@ export default async function StorefrontPage({
       hasAbout: Boolean(description),
       productCount: storeProductCount,
       messageHref,
+      since: storeSinceLine(store.createdAt),
       description,
       address: formatStoreAddress(store.address, store.city.name),
       hours: storeHoursOf(store),
     } satisfies StorefrontBrand}/>
+    <StorefrontTrust info={{
+      delivery: storeDeliveryLine(store.deliveryFee, store.freeDeliveryThreshold),
+      returnsHref: storeReturnsHref(siteSettings.returnsInfo),
+      returnsLabel: STOREFRONT_TEXT.returnsAndPayment,
+      verifiedSeller: verifiedSellerLine(sellerVerified, store.vendor.legalName),
+    }}/>
 
     {storeProductCount === 0
       ? <section id="store-products" className="mt-6 scroll-mt-6">

@@ -214,7 +214,8 @@ test("L9: every login route runs the dummy compare for a missing, inactive or pa
 test("L10: the product page map link goes through safePublicMapUrl like the store page", () => {
   const page = read("app/(customer)/products/[productId]/page.tsx");
   assert.match(page, /const storeMapUrl = safePublicMapUrl\(product\.store\.mapUrl\);/);
-  assert.match(page, /\{storeMapUrl && <a href=\{storeMapUrl\} target="_blank" rel="noreferrer"/);
+  // STORE-FRONT-1 (owner request): + noopener on the map link.
+  assert.match(page, /\{storeMapUrl && <a href=\{storeMapUrl\} target="_blank" rel="noopener noreferrer"/);
   assert.doesNotMatch(page, /href=\{product\.store\.mapUrl\}/);
   assert.equal(safePublicMapUrl("javascript:alert(1)"), null);
   assert.equal(safePublicMapUrl("https://maps.example.test/x"), "https://maps.example.test/x");

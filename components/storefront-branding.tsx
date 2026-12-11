@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, Clock, Mail, MapPin, MessageCircle, Store } from "lucide-react";
+import { BadgeCheck, CalendarDays, Clock, Mail, MapPin, MessageCircle, Store } from "lucide-react";
 import StorefrontImage from "@/components/storefront-image";
 import { getStorefrontTheme } from "@/lib/storefront-themes";
 import { StoreHoursDot } from "@/components/store-hours-dot";
@@ -30,6 +30,8 @@ export type StorefrontBrand = {
   address?: string | null;
   /** STORE-HOURS: the store's own valid hours (lib/store-hours storeHoursOf), else null: then no line and no dot. */
   hours?: StoreHours | null;
+  /** STORE-FRONT-1 V3: "BAGATI-da {ay il}-dən" (lib/storefront-facts storeSinceLine), else null: no line. */
+  since?: string | null;
 };
 
 // Green focus ring of the public design system (DESIGN-T7; gold on white was 2.57:1).
@@ -81,6 +83,10 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
             {store.hours && <>
               <span aria-hidden="true" className="text-line">•</span>
               <span data-store-hours-line="" className="inline-flex items-center gap-1.5"><Clock size={15} aria-hidden="true"/>{storeHoursLine(store.hours)}</span>
+            </>}
+            {store.since && <>
+              <span aria-hidden="true" className="text-line">•</span>
+              <span data-store-since="" className="inline-flex items-center gap-1.5"><CalendarDays size={15} aria-hidden="true"/>{store.since}</span>
             </>}
           </p>
           {store.description && <p data-store-short-description="" className="mt-2 line-clamp-2 max-w-2xl break-words text-sm leading-6 text-fg-secondary">{store.description}</p>}

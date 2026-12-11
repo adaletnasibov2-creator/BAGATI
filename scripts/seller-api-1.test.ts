@@ -868,6 +868,86 @@ test("route: stock-price needs a write scope, an Idempotency-Key, at most 500 it
   assert.match(route, /releaseIdempotency\(prisma, claim\.rowId\)/);
 });
 
+// ---- Commit 8: GET /orders ---------------------------------------------------------------------------------------------
+test("orders: page query is store-scoped first, change-time ordered, every time bound converted to UTC wall-clock", async () => {
+  const { orderPageQuery } = await import("../lib/seller-api-orders");
+  const at = new Date("2026-12-11T08:00:00Z");
+  const query = orderPageQuery("store-1", { status: "NEW", createdFrom: at, createdTo: at, updatedSince: at, after: { at, id: "so-9" }, limit: 50 });
+  assert.match(query.text, /WHERE storeOrder\."storeId" = \$1 AND/);
+  assert.equal(query.values[0], "store-1");
+  assert.equal((query.text.match(/::timestamptz AT TIME ZONE 'UTC'/g) ?? []).length, 4, "createdFrom, createdTo, updatedSince, cursor");
+  assert.match(query.text, /ORDER BY COALESCE\(storeOrder\."updatedAt", storeOrder\."createdAt"\) ASC, storeOrder\."id" ASC\s+LIMIT \$\d+/);
+  assert.equal(query.values[query.values.length - 1], 51, "one extra row for the next page");
+  const plain = orderPageQuery("store-1", { limit: 10 });
+  assert.match(plain.text, /WHERE storeOrder\."storeId" = \$1\s+ORDER BY/);
+  // Same expression as the migration's index, so the index serves the list.
+  assert.match(read(MIGRATION), /"StoreOrder"\("storeId", \(COALESCE\("updatedAt", "createdAt"\)\), "id"\)/);
+});
+
+test("orders: never buyer contact data, never another store's part, never payment amounts", async () => {
+  const { orderDetailArgs, orderView } = await import("../lib/seller-api-orders");
+  const { Prisma } = await import("@prisma/client");
+  const args = orderDetailArgs("store-1", ["so-1"]);
+  assert.deepEqual(args.where, { storeId: "store-1", id: { in: ["so-1"] } });
+  assert.deepEqual(Object.keys(args.select.order.select), ["payments"]);
+  assert.deepEqual(Object.keys(args.select.order.select.payments.select).sort(), ["status", "storeOrderId"]);
+  for (const file of ["lib/seller-api-orders.ts", "app/api/seller/v1/orders/route.ts"]) {
+    const code = read(file).replace(/\/\*\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(code, /addressSnapshot|customerProfile|user:|email|phone|deliveryNote|latitude|amount|splitUser|commission/i, file);
+  }
+  const d = (value: string) => new Prisma.Decimal(value);
+  const at = new Date("2026-12-11T08:00:00Z");
+  const view = orderView({
+    id: "so-1", orderId: "cmorder0000abcd1234", status: "NEW", createdAt: at, updatedAt: null, subtotal: d("30"), deliveryFee: d("3.5"), deliveryMethod: "COURIER",
+    deliveryCarrier: null, deliveryTrackingCode: null, shipmentStatus: null, shippedAt: null, outForDeliveryAt: null, deliveredAt: null,
+    items: [{ id: "oi-1", productId: "p1", variantId: "v1", sku: "kupa-01-red", productName: "Kupa", variantName: "Qırmızı", variantOptions: { Rəng: "Qırmızı" }, quantity: 2, unitPrice: d("15"), lineTotal: d("30") }],
+    order: { payments: [{ status: "PENDING", storeOrderId: "so-1" }, { status: "PAID", storeOrderId: "so-OTHER-STORE" }] },
+  });
+  assert.equal(view.orderNumber, "#ABCD1234", "the same short number as the panel and e-mails");
+  assert.equal(view.paymentStatus, "PENDING", "only this store order's own payment counts");
+  assert.equal(view.total, "33.50");
+  assert.equal(view.changedAt, at.toISOString(), "old rows: createdAt");
+  assert.deepEqual(Object.keys(view).sort(), ["changedAt", "createdAt", "currency", "deliveredAt", "deliveryCarrier", "deliveryFee", "deliveryMethod", "deliveryTrackingCode", "items", "orderNumber", "outForDeliveryAt", "paymentStatus", "shipmentStatus", "shippedAt", "status", "storeOrderId", "subtotal", "total"]);
+  assert.deepEqual(Object.keys(view.items[0]).sort(), ["lineId", "lineTotal", "productId", "productName", "quantity", "sku", "unitPrice", "variantId", "variantName", "variantOptions"]);
+});
+
+test("orders route: orders:read, validated filters and cursor, details read store-scoped, kept in page order", () => {
+  const route = read("app/api/seller/v1/orders/route.ts");
+  assert.match(route, /endpoint: "orders", scopes: \["orders:read"\]/);
+  assert.match(route, /orderPageQuery\(context\.storeId,/);
+  assert.match(route, /orderDetailArgs\(context\.storeId, ids\)/);
+  assert.match(route, /SELLER_API_ORDER_STATUSES/);
+  assert.match(route, /sellerApiError\("INVALID_CURSOR"/);
+  assert.match(route, /sellerApiError\("INVALID_DATE"/);
+});
+
+// ---- Hard rule (owner): existing flows unchanged when no key exists -----------------------------------------------------
+test("hard rule: nothing outside the seller API imports its modules or touches its new columns and tables", () => {
+  const own = (path: string) => /^(lib\/seller-api-|app\/api\/seller\/v1\/)/.test(path);
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(join(root, dir))) {
+      const path = `${dir}/${name}`;
+      if (statSync(join(root, path)).isDirectory()) { walk(path); continue; }
+      if (!/\.(ts|tsx)$/.test(name) || own(path)) continue;
+      const text = read(path);
+      if (/@\/lib\/seller-api-|apiPriceAt|apiPriceAsOf|apiStockAsOf|sellerApiKeyId|sellerApiKey\b|sellerApiRequest|sellerApiLog|SellerApi(Key|Request|Log)\b|sellerApi\.enabled/.test(text)) offenders.push(path);
+    }
+  };
+  for (const dir of ["app", "lib", "components", "middleware.ts"].filter((entry) => existsSync(join(root, entry)))) {
+    if (dir.endsWith(".ts")) { if (/seller-api/.test(read(dir))) offenders.push(dir); } else walk(dir);
+  }
+  assert.deepEqual(offenders, [], "Excel/CSV import, product forms, stock pages, checkout, orders and admin never see the API");
+});
+
+test("hard rule: the only shared files touched are the CSRF exempt check and the no-store list (one line each)", () => {
+  const csrf = read("lib/csrf.ts");
+  assert.match(csrf, /const EXEMPT_API_PREFIXES = \["\/api\/security\/ingest\/", "\/api\/health"\];/, "existing exemptions unchanged");
+  assert.match(csrf, /\|\| pathname\.startsWith\(SELLER_API_PREFIX\);/);
+  assert.match(read("lib/personal-api-cache.ts"), /\["\/api\/cart", "\/api\/orders", "\/api\/account", "\/api\/vendor", "\/api\/seller"\]/);
+  assert.doesNotMatch(read("lib/auth-rate-limit.ts"), /seller-api|sellerApi/i);
+});
+
 test("routes: the seller API never reads the session (no cookies, no currentUser, no requireStoreAccess)", () => {
   const files = ["lib/seller-api-auth.ts", "lib/seller-api-route.ts", "lib/seller-api-http.ts", "lib/seller-api-key.ts"];
   if (existsSync(join(root, "app/api/seller/v1"))) {

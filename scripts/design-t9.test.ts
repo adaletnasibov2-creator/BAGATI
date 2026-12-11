@@ -99,7 +99,9 @@ test("help (editable content) uses the same layout; the admin preview keeps its 
 
 test("delivery-returns and support: tokens, Fraunces headings, shared form pieces and empty state; same texts", () => {
   const delivery = read("app/(customer)/delivery-returns/page.tsx");
-  for (const text of ["Çatdırılma şərtləri sifariş və mağazaya görə göstərilir.", "Qaytarılma barədə məlumat mövcud deyil.", '<h1 className="font-display text-h2 text-fg">Çatdırılma</h1>', '<h2 className="font-display text-h2 text-fg">Qaytarılma</h2>']) assert.ok(delivery.includes(text), text);
+  // STORE-FRONT-1 (owner decision): the "Qaytarılma" card shows only with an admin returns text; no "mövcud deyil" fallback.
+  for (const text of ["Çatdırılma şərtləri sifariş və mağazaya görə göstərilir.", '<h1 className="font-display text-h2 text-fg">Çatdırılma</h1>', '<h2 className="font-display text-h2 text-fg">Qaytarılma</h2>']) assert.ok(delivery.includes(text), text);
+  assert.ok(!delivery.includes("Qaytarılma barədə məlumat mövcud deyil."));
   const support = read("app/(customer)/support/page.tsx");
   assert.match(support, /<EmptyState className="mt-4" icon=\{<Inbox size=\{24\}\/>\} title="Müraciət yoxdur" description="Göndərdiyiniz müraciətlər burada görünəcək\."\/>/);
   for (const text of ["BAGATI dəstək", "Sizə necə kömək edə bilərik?", "Müraciətinizi göndərin. Müraciəti izləmək üçün hesabınıza daxil olun.", "Yeni müraciət", "Müraciətlərim", "daxil olun"]) assert.ok(support.includes(text), text);

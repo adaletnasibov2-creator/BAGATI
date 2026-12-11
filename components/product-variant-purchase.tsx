@@ -215,7 +215,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
       {storeWhatsAppUrl && <a href={storeWhatsAppUrl} target="_blank" rel="noopener noreferrer" data-store-whatsapp="" className={cx(buttonClass({ variant: "secondary", size: "md", fullWidth: true }), "mt-3")}><WhatsAppMark size={20}/>{PILOT_READY_TEXT.contactWhatsApp}</a>}
       <div className="mt-4 grid gap-3 text-sm text-fg-secondary">
         <div className="flex items-start gap-3"><Truck aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-primary"/><p>Çatdırılma haqqı <strong className="font-semibold text-fg">{store.deliveryFee} ₼</strong>; mağaza sifarişlərində <strong className="font-semibold text-fg">{store.freeDeliveryThreshold} ₼</strong>-dan etibarən pulsuzdur.</p></div>
-        <Link href="/delivery-returns" className={cx("flex min-h-11 items-center gap-3 rounded-control font-medium text-primary hover:text-primary-hover", focusRing)}><PackageCheck aria-hidden="true" size={18} className="shrink-0"/><span>Çatdırılma və qaytarılma şərtləri</span></Link>
+        <Link href="/delivery-returns" className={cx("flex min-h-11 items-center gap-3 rounded-control font-medium text-primary hover:text-primary-hover", focusRing)}><PackageCheck aria-hidden="true" size={18} className="shrink-0"/><span>Çatdırılma şərtləri</span></Link>
       </div>
     </section>
     {slot && createPortal(<div data-product-buy-bar="" className="flex items-center gap-3">

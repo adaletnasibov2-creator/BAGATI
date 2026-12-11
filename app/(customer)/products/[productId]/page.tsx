@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cache, Fragment } from "react";
 import { categoryHref, type Crumb } from "@/lib/category-tree";
 import { notFound } from "next/navigation";
-import { ChevronRight, MapPin, MessageCircle, RotateCcw, Store, Truck } from "lucide-react";
+import { ChevronRight, MapPin, MessageCircle, Store, Truck } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import { Prisma } from "@prisma/client";
 import ProductVariantPurchase, { PRODUCT_BUY_BAR_SLOT_ID } from "@/components/product-variant-purchase";
@@ -277,15 +277,11 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
         </section>
       </div>
 
-      <section className="mt-5 grid gap-5 md:grid-cols-2" aria-label="Çatdırılma və qaytarılma məlumatı">
+      {/* STORE-FRONT-1 (owner rule: the site has no return flow): delivery only; the returns card was removed. */}
+      <section className="mt-5 grid gap-5" aria-label="Çatdırılma məlumatı">
         <article className="rounded-card border border-line bg-surface-page p-5 sm:p-6">
           <h2 className="flex items-center gap-2 text-base font-semibold text-fg"><Truck aria-hidden="true" size={18} className="text-primary"/>Çatdırılma məlumatı</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-fg-secondary">{siteSettings.deliveryInfo || "Çatdırılma şərtləri sifariş və mağazaya görə göstərilir."}</p>
-          <Link href="/delivery-returns" className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus mt-2">Ətraflı məlumat →</Link>
-        </article>
-        <article className="rounded-card border border-line bg-surface-page p-5 sm:p-6">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-fg"><RotateCcw aria-hidden="true" size={18} className="text-primary"/>Qaytarılma məlumatı</h2>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-fg-secondary">{siteSettings.returnsInfo || "Qaytarılma barədə məlumat mövcud deyil."}</p>
           <Link href="/delivery-returns" className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus mt-2">Ətraflı məlumat →</Link>
         </article>
       </section>

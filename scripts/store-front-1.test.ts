@@ -585,6 +585,29 @@ test("nothing else changes: only the store page, the seller profile and the admi
   assert.match(read("prisma/schema.prisma"), /  returnPolicy +String\? +@db\.VarChar\(1000\)\n  deliveryNote +String\? +@db\.VarChar\(1000\)/);
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// Product page and /delivery-returns: no return flow on the site (owner decision)
+
+test("product page: no returns card; owner-approved labels 'Çatdırılma məlumatı' and 'Çatdırılma şərtləri'", () => {
+  const page = read("app/(customer)/products/[productId]/page.tsx");
+  assert.match(page, /<section className="mt-5 grid gap-5" aria-label="Çatdırılma məlumatı">/);
+  assert.doesNotMatch(page, /Qaytarılma|qaytarılma|returnsInfo|RotateCcw/);
+  assert.match(page, /<section className="mt-5 grid gap-5" aria-label="Çatdırılma məlumatı">\n\s*<article [^>]*>\n\s*<h2[^>]*><Truck[^>]*\/>Çatdırılma məlumatı<\/h2>/, "the delivery card stays");
+  assert.match(page, /Çatdırılma məlumatı<\/h2>[\s\S]*?<\/article>\n\s*<\/section>/, "and it is the only card of the section");
+  const purchase = read("components/product-variant-purchase.tsx");
+  assert.match(purchase, /<span>Çatdırılma şərtləri<\/span><\/Link>/);
+  assert.doesNotMatch(purchase, /qaytarılma|Qaytarılma/);
+});
+
+test("/delivery-returns: the 'Qaytarılma' card only with an admin returns text; no 'mövcud deyil' fallback", () => {
+  const page = read("app/(customer)/delivery-returns/page.tsx");
+  assert.match(page, /const returnsInfo = settings\.returnsInfo\?\.trim\(\) \? settings\.returnsInfo : null;/);
+  assert.match(page, /\{returnsInfo && <section className=\{card\}>\n\s*<h2 className="font-display text-h2 text-fg">Qaytarılma<\/h2>\n\s*<p className=\{text\}>\{returnsInfo\}<\/p>/);
+  assert.match(page, /\$\{returnsInfo \? "lg:grid-cols-2" : "max-w-3xl"\}/, "one column when the card is hidden");
+  assert.doesNotMatch(page, /mövcud deyil/);
+  assert.match(page, /\{settings\.deliveryInfo \|\| "Çatdırılma şərtləri sifariş və mağazaya görə göstərilir\."\}/, "delivery unchanged");
+});
+
 test("migration: four additive nullable VARCHAR(300) columns, IF NOT EXISTS, nothing else", () => {
   const sql = read("prisma/migrations/20261212120000_store_social_links/migration.sql");
   const statements = sql.split("\n").filter((line) => line.trim() && !line.startsWith("--"));

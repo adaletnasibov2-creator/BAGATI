@@ -1214,6 +1214,15 @@ test("visibility (hard rule): menu item, page and notice N1 appear only with the
   assert.match(read("app/vendor/[storeId]/products/[productId]/page.tsx"), /<SellerApiManualChangeNotice storeId=\{storeId\}\/><VendorProductEditor/);
 });
 
+test("layout at 375 px (Stage B browser run): page grids shrink, the key table's box contains its sr-only label", () => {
+  const keys = read("components/vendor-api-keys.tsx");
+  assert.match(keys, /className="relative overflow-x-auto rounded-card border border-line bg-white" data-seller-api-key-list/, "the absolutely positioned sr-only header label stays inside the scroll box");
+  assert.match(keys, /<span className="sr-only">\{T\.revoke\}<\/span>/);
+  assert.match(keys, /className="grid min-w-0 grid-cols-\[minmax\(0,1fr\)\] gap-5" data-seller-api-keys/);
+  assert.match(keys, /<td className="whitespace-nowrap px-3 py-3 text-right">/, "the revoke button never wraps");
+  assert.match(read("app/vendor/[storeId]/api/page.tsx"), /className="mx-auto grid max-w-5xl grid-cols-\[minmax\(0,1fr\)\] gap-6" data-seller-api-page/);
+});
+
 test("routes: the seller API never reads the session (no cookies, no currentUser, no requireStoreAccess)", () => {
   const files = ["lib/seller-api-auth.ts", "lib/seller-api-route.ts", "lib/seller-api-http.ts", "lib/seller-api-key.ts"];
   if (existsSync(join(root, "app/api/seller/v1"))) {

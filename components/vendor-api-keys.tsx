@@ -102,7 +102,9 @@ export function VendorApiKeys({ storeId, keys, canCreate, needsPassword }: { sto
       <Button type="submit" loading={busy === "create"} loadingLabel={EXISTING.busy} disabled={!scopes.length} pill={false} className="w-full sm:w-fit">{T.create}</Button>
     </form>}
 
-    {keys.length > 0 && <div className="overflow-x-auto rounded-card border border-line bg-white" data-seller-api-key-list>
+    {/* relative: the header's sr-only label is absolutely positioned; without it, it escaped this scroll box and widened
+        the whole page to 725 px at 375 px (Stage B browser run). */}
+    {keys.length > 0 && <div className="relative overflow-x-auto rounded-card border border-line bg-white" data-seller-api-key-list>
       <table className="w-full min-w-[720px] text-left text-sm">
         <thead className="border-b border-line bg-surface-sunken text-xs font-semibold text-fg-secondary">
           <tr>{[T.columns.name, T.columns.prefix, T.columns.scopes, T.columns.created, T.columns.lastUsed, T.columns.expires, T.columns.state].map((label) => <th key={label} scope="col" className="px-3 py-2.5">{label}</th>)}<th scope="col" className="px-3 py-2.5"><span className="sr-only">{T.revoke}</span></th></tr>
@@ -116,7 +118,7 @@ export function VendorApiKeys({ storeId, keys, canCreate, needsPassword }: { sto
             <td className="px-3 py-3 text-xs text-fg-secondary">{row.lastUsed ?? "—"}</td>
             <td className="px-3 py-3 text-xs text-fg-secondary">{row.expires}</td>
             <td className="px-3 py-3"><Badge tone={STATE_TONE[row.state]}>{T.states[row.state]}</Badge></td>
-            <td className="px-3 py-3 text-right">{row.state !== "revoked" && <Button variant="danger" size="sm" pill={false} loading={busy === row.id} loadingLabel={EXISTING.busy} onClick={() => void revoke(row)}>{T.revoke}</Button>}</td>
+            <td className="whitespace-nowrap px-3 py-3 text-right">{row.state !== "revoked" && <Button variant="danger" size="sm" pill={false} loading={busy === row.id} loadingLabel={EXISTING.busy} onClick={() => void revoke(row)}>{T.revoke}</Button>}</td>
           </tr>)}
         </tbody>
       </table>

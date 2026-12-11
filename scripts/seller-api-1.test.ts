@@ -480,6 +480,80 @@ test("middleware: a keyed POST without Origin reaches the API; the seller panel 
   }
 });
 
+// ---- Commit 5: GET /ping, GET /catalog ---------------------------------------------------------------------------------
+test("catalog: every page is scoped to the key's store, ordered by id, one extra row to detect the next page", async () => {
+  const { catalogFindArgs } = await import("../lib/seller-api-catalog");
+  const args = catalogFindArgs("store-1", { limit: 100 });
+  assert.deepEqual(args.where, { storeId: "store-1" });
+  assert.deepEqual(args.orderBy, { id: "asc" });
+  assert.equal(args.take, 101);
+  const since = new Date("2026-12-11T00:00:00Z");
+  const later = catalogFindArgs("store-1", { limit: 10, afterId: "p9", since });
+  assert.equal(later.where.storeId, "store-1");
+  assert.deepEqual(later.where.id, { gt: "p9" });
+  assert.deepEqual(later.where.OR, [
+    { updatedAt: { gte: since } },
+    { variants: { some: { updatedAt: { gte: since } } } },
+    { inventory: { some: { updatedAt: { gte: since } } } },
+  ]);
+  assert.deepEqual(args.select.inventory.where, { variantId: null }, "the product's own stock row only");
+});
+
+test("catalog: open units = this store's lines in orders not yet handed over; legacy lines without their variant are skipped", async () => {
+  const { loadOpenUnits, openUnitKey, SELLER_API_OPEN_ORDER_STATUSES } = await import("../lib/seller-api-catalog");
+  assert.deepEqual([...SELLER_API_OPEN_ORDER_STATUSES], ["PENDING", "NEW", "CONFIRMED", "PREPARING", "PROCESSING", "READY"]);
+  const queries: Array<{ text: string; values: unknown[] }> = [];
+  const db = { $queryRaw: async (query: { text: string; values: unknown[] }) => { queries.push(query); return [{ productId: "p1", variantId: null, units: 2 }, { productId: "p1", variantId: "v1", units: 3 }]; } };
+  assert.equal((await loadOpenUnits(db as never, "store-1", [])).size, 0, "no query without products");
+  assert.equal(queries.length, 0);
+  const units = await loadOpenUnits(db as never, "store-1", ["p1", "p1", "p2"]);
+  assert.equal(units.get(openUnitKey("p1", null)), 2);
+  assert.equal(units.get(openUnitKey("p1", "v1")), 3);
+  assert.equal(units.get(openUnitKey("p2", null)), undefined);
+  const { text, values } = queries[0];
+  assert.match(text, /storeOrder\."storeId" = \$1/);
+  assert.match(text, /NOT \(item\."variantId" IS NULL AND item\."variantName" IS NOT NULL\)/);
+  assert.deepEqual(values, ["store-1", ...SELLER_API_OPEN_ORDER_STATUSES, ["p1", "p2"]]);
+  for (const status of ["HANDED_TO_COURIER", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"]) assert.equal(values.includes(status), false, status);
+});
+
+test("catalog: item view: prices as 2-decimal strings, stock with open units, stockTarget follows the buyer rule", async () => {
+  const { catalogProductView, openUnitKey } = await import("../lib/seller-api-catalog");
+  const { Prisma } = await import("@prisma/client");
+  const at = new Date("2026-12-11T09:00:00Z");
+  const row = (quantity: number) => ({ quantity, reserved: 0, apiStockAsOf: null, updatedAt: at });
+  const product = {
+    id: "p1", sku: "kupa-01", name: "Kupa", status: "ACTIVE", price: new Prisma.Decimal("15"), discountPrice: new Prisma.Decimal("12.5"), updatedAt: at,
+    inventory: [row(4)],
+    variants: [
+      { id: "v1", sku: "kupa-01-red", name: "Qırmızı", options: { Rəng: "Qırmızı" }, isActive: true, price: null, discountPrice: null, updatedAt: at, inventory: [row(7)] },
+      { id: "v2", sku: null, name: "Mavi", options: { Rəng: "Mavi" }, isActive: false, price: new Prisma.Decimal("16.9"), discountPrice: null, updatedAt: at, inventory: [] },
+    ],
+  };
+  const view = catalogProductView(product, new Map([[openUnitKey("p1", "v1"), 2]]));
+  assert.equal(view.price, "15.00");
+  assert.equal(view.discountPrice, "12.50");
+  assert.equal(view.stockTarget, "variants");
+  assert.deepEqual(view.variants[0].stock, { quantity: 7, openUnits: 2, available: 7, apiStockAsOf: null, updatedAt: at.toISOString() });
+  assert.equal(view.variants[1].price, "16.90");
+  assert.equal(view.variants[1].stock, null);
+  assert.equal(view.variants[1].active, false);
+  const plain = catalogProductView({ ...product, variants: [{ ...product.variants[1] }] }, new Map());
+  assert.equal(plain.stockTarget, "product", "only switched-off variants: stock goes to the product");
+  assert.equal(plain.stock?.openUnits, 0);
+});
+
+test("routes: ping answers any valid key (also a blocked store); catalog needs catalog:read; both through the route frame", () => {
+  const ping = read("app/api/seller/v1/ping/route.ts");
+  assert.match(ping, /endpoint: "ping", scopes: \[\], allowBlockedStore: true/);
+  assert.doesNotMatch(ping, /prisma/);
+  const catalog = read("app/api/seller/v1/catalog/route.ts");
+  assert.match(catalog, /endpoint: "catalog", scopes: \["catalog:read"\]/);
+  assert.match(catalog, /catalogFindArgs\(context\.storeId,/);
+  assert.match(catalog, /loadOpenUnits\(prisma, context\.storeId,/);
+  for (const file of [ping, catalog]) assert.match(file, /export const dynamic = "force-dynamic";/);
+});
+
 test("routes: the seller API never reads the session (no cookies, no currentUser, no requireStoreAccess)", () => {
   const files = ["lib/seller-api-auth.ts", "lib/seller-api-route.ts", "lib/seller-api-http.ts", "lib/seller-api-key.ts"];
   if (existsSync(join(root, "app/api/seller/v1"))) {

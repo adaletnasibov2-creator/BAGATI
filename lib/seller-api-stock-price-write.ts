@@ -127,9 +127,12 @@ export async function writeChunk(tx: Prisma.TransactionClient, context: WriteCon
   }
   const stockItems = items.filter((item) => item.stock !== null);
   if (stockItems.length) {
+    // "productId" = ANY(...) first: served by Inventory_productId_idx (the pair condition alone cannot use an index
+    // because of COALESCE; the 5433 rehearsal showed a full scan of every stock row of the marketplace).
     await tx.$queryRaw(Prisma.sql`
       SELECT "id" FROM "Inventory"
-      WHERE ("productId", COALESCE("variantId", '')) IN (
+      WHERE "productId" = ANY(${[...new Set(stockItems.map((item) => item.productId))]}::text[])
+        AND ("productId", COALESCE("variantId", '')) IN (
         SELECT * FROM UNNEST(${stockItems.map((item) => item.productId)}::text[], ${stockItems.map((item) => item.variantId ?? "")}::text[])
       )
       ORDER BY "id" FOR UPDATE`);

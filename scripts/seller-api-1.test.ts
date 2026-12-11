@@ -846,6 +846,12 @@ test("writer: items are all or nothing; variants-only stock, archived products a
   assert.deepEqual(writes, [], "stock of item 4 was fine but its price was not: nothing of it is written");
 });
 
+test("writer: the stock-row lock filters by productId first (index), then the exact rows, in id order", () => {
+  const source = read("lib/seller-api-stock-price-write.ts");
+  assert.match(source, /SELECT "id" FROM "Inventory"\s+WHERE "productId" = ANY\(\$\{[^}]+\}::text\[\]\)\s+AND \("productId", COALESCE\("variantId", ''\)\) IN \(/);
+  assert.match(source, /ORDER BY "id" FOR UPDATE`\);/);
+});
+
 test("writer: the manual-change query skips API rows and the three order reasons; busy errors are recognised", async () => {
   const source = read("lib/seller-api-stock-price-write.ts");
   assert.match(source, /"sellerApiKeyId" IS NULL\s+AND "reason" <> \$\{ORDER_DRIVEN_STOCK_REASONS\.checkout\}\s+AND "reason" NOT LIKE \$\{ORDER_DRIVEN_STOCK_REASONS\.cancelLike\}\s+AND "reason" NOT LIKE \$\{ORDER_DRIVEN_STOCK_REASONS\.returnLike\}/);

@@ -5,7 +5,7 @@
  * Header only: the body and status of every response are unchanged. Public catalog APIs (/api/products, /api/stores,
  * /api/categories, ...) are not in this list.
  */
-export const PERSONAL_API_PREFIXES = ["/api/cart", "/api/orders", "/api/account", "/api/vendor"] as const;
+export const PERSONAL_API_PREFIXES = ["/api/cart", "/api/orders", "/api/account", "/api/vendor", "/api/seller"] as const;
 export const PERSONAL_API_CACHE_CONTROL = "private, no-store";
 
 export function isPersonalApiPath(pathname: string): boolean {

@@ -49,7 +49,9 @@ test("no page disappeared from the menu: every former menu item is still listed 
   assert.equal(navItems.find((item) => item.href === "/admin/payments")?.group, "sales");
   // Phase C1 added Səhifələr (content pages); the seller VÖEN work added VÖEN yoxlaması (Mağazalar group); messaging
   // phase 8 added Mesaj şikayətləri (Məzmun group, shown only while messaging is ON).
-  assert.deepEqual([...listed].filter((href) => !former.includes(href)).sort(), ["/admin/messages/reports", "/admin/pages", "/admin/voen"], "only the known additions");
+  // SELLER-API-1 added Satıcı API (Mağazalar group).
+  assert.deepEqual([...listed].filter((href) => !former.includes(href)).sort(), ["/admin/messages/reports", "/admin/pages", "/admin/seller-api", "/admin/voen"], "only the known additions");
+  assert.equal(navItems.find((item) => item.href === "/admin/seller-api")?.group, "stores");
   assert.equal(navItems.find((item) => item.href === "/admin/voen")?.group, "stores");
   assert.equal(navItems.find((item) => item.href === "/admin/messages/reports")?.group, "content");
 });
@@ -100,7 +102,7 @@ test("section split: thin router, typed sections, no admin file keeps the remove
   assert.doesNotMatch(router, /prisma|db:any|function (Header|Table|Pager|StatusForm|Filters)\b/);
   const sectionFiles = readdirSync(join(root, "app/admin/_sections")).filter((name) => name.endsWith(".tsx"));
   // + ADMIN-PRODUCTS-3: store-product-new.tsx ("Yeni məhsul" for a store).
-  assert.equal(sectionFiles.length, 34, "29 sections + Phase C1 pages and page-editor + category-move + shared.tsx + store-product-new");
+  assert.equal(sectionFiles.length, 35, "29 sections + Phase C1 pages and page-editor + category-move + shared.tsx + store-product-new + SELLER-API-1 seller-api");
   const adminFiles = [...readdirSync(join(root, "app/admin"), { recursive: true }).map(String)].filter((name) => name.endsWith(".tsx")).map((name) => `app/admin/${name.replace(/\\/g, "/")}`);
   for (const file of adminFiles) {
     const source = read(file);

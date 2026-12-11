@@ -26,6 +26,12 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 const EXEMPT_API_PREFIXES = ["/api/security/ingest/", "/api/health"];
 /** Epoint's server callback has no browser origin. The route still requires the documented signature. */
 const EPOINT_CALLBACK_PATH = "/api/payments/epoint/callback";
+/**
+ * SELLER-API-1: a store's own system (no browser, no Origin) calls these with `Authorization: Bearer <key>`. Safe to
+ * exempt only because these routes never read the session cookie (lib/seller-api-auth.ts): a cross-site page cannot
+ * make a browser send the key, so there is nothing for CSRF to abuse. Nothing outside this prefix changes.
+ */
+const SELLER_API_PREFIX = "/api/seller/v1/";
 
 export type CsrfRequestLike = { method: string; headers: Headers; url: string };
 export type CsrfEnvironment = { production: boolean; appBaseUrl: string | undefined };
@@ -149,7 +155,8 @@ function logCrossSiteRejection(request: CsrfRequestLike, reason: string, env: Cs
 }
 
 export function isCsrfExemptApiPath(pathname: string) {
-  return pathname === EPOINT_CALLBACK_PATH || EXEMPT_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+  return pathname === EPOINT_CALLBACK_PATH || EXEMPT_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix))
+    || pathname.startsWith(SELLER_API_PREFIX);
 }
 
 /** JSON 403 for cross-site requests, or null when the request may proceed. */

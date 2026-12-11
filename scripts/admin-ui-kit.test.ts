@@ -119,7 +119,10 @@ test("no admin component uses window.confirm any more; each uses the dialog and 
     "admin-complimentary-manager.tsx", "admin-content-page-editor.tsx", "admin-mutation-form.tsx",
     // EPOINT-F: "Geri ödənilib kimi qeyd et" asks first (owner-approved confirm text).
     "admin-payment-actions.tsx",
-    "admin-promotion-manager.tsx", "admin-sessions-list.tsx",
+    "admin-promotion-manager.tsx",
+    // SELLER-API-1: the global switch and the key revoke ask first (owner-approved A6 / T10).
+    "admin-seller-api.tsx",
+    "admin-sessions-list.tsx",
     // ADMIN-3-SAFETY-1: the shipment status control asks before saving (owner-approved text).
     "admin-shipment-status-control.tsx",
     "admin-store-activation-action.tsx",

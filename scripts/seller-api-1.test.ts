@@ -674,6 +674,200 @@ test("rules: the three order-driven stock reasons match the code that writes the
   assert.deepEqual(found.filter((path) => !path.startsWith("lib/seller-api")).sort(), [...writers].sort(), "a new stock writer must be classified here");
 });
 
+// ---- Commit 7: POST /stock-price (idempotency, resolution, chunk writer) ---------------------------------------------
+function fakeIdempotencyDb() {
+  const rows = new Map<string, { id: string; keyId: string; idempotencyKey: string; requestHash: string; state: string; responseStatus: number | null; responseBody: unknown; createdAt: Date; expiresAt: Date }>();
+  const k = (keyId: string, idempotencyKey: string) => `${keyId}/${idempotencyKey}`;
+  const matches = (row: { id: string; createdAt: Date; state: string }, where: Record<string, unknown>) =>
+    row.id === where.id && (where.createdAt === undefined || (where.createdAt as Date).getTime() === row.createdAt.getTime()) && (where.state === undefined || where.state === row.state);
+  return {
+    rows,
+    sellerApiRequest: {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        const key = k(String(data.keyId), String(data.idempotencyKey));
+        if (rows.has(key)) throw Object.assign(new Error("unique"), { code: "P2002" });
+        rows.set(key, { responseStatus: null, responseBody: null, ...(data as { id: string; keyId: string; idempotencyKey: string; requestHash: string; state: string; createdAt: Date; expiresAt: Date }) });
+      },
+      findUnique: async ({ where }: { where: { keyId_idempotencyKey: { keyId: string; idempotencyKey: string } } }) => rows.get(k(where.keyId_idempotencyKey.keyId, where.keyId_idempotencyKey.idempotencyKey)) ?? null,
+      updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        let count = 0;
+        for (const row of rows.values()) if (matches(row, where)) { Object.assign(row, data); count += 1; }
+        return { count };
+      },
+      deleteMany: async ({ where }: { where: Record<string, unknown> }) => {
+        let count = 0;
+        for (const [key, row] of rows) if (matches(row, where)) { rows.delete(key); count += 1; }
+        return { count };
+      },
+    },
+  };
+}
+
+test("idempotency: first run, replay of the same body, another body refused, in-progress, takeover after 5 minutes, release", async () => {
+  const idem = await import("../lib/seller-api-idempotency");
+  const db = fakeIdempotencyDb();
+  const t0 = new Date("2026-12-11T10:00:00Z");
+  const at = (ms: number) => new Date(t0.getTime() + ms);
+  const claim = (hash: string, now: Date, key = "batch-1") => idem.claimIdempotency(db as never, { keyId: "key-1", idempotencyKey: key, endpoint: "stock-price", hash, now });
+  const first = await claim("h1", t0);
+  assert.equal(first.kind, "RUN");
+  assert.deepEqual(await claim("h1", at(1000)), { kind: "IN_PROGRESS" });
+  if (first.kind === "RUN") await idem.finishIdempotency(db as never, first.rowId, 200, { summary: { received: 1 } });
+  assert.deepEqual(await claim("h1", at(2000)), { kind: "REPLAY", status: 200, body: { summary: { received: 1 } } });
+  assert.deepEqual(await claim("h2", at(2000)), { kind: "REUSED" });
+  const second = await claim("h3", t0, "batch-2");
+  assert.equal(second.kind, "RUN");
+  assert.deepEqual(await claim("h3", at(5 * 60_000), "batch-2"), { kind: "IN_PROGRESS" }, "not yet 5 minutes");
+  assert.equal((await claim("h3", at(5 * 60_000 + 1), "batch-2")).kind, "RUN", "a crashed run is taken over");
+  assert.deepEqual(await claim("h3", at(5 * 60_000 + 2), "batch-2"), { kind: "IN_PROGRESS" }, "only one takes it over");
+  assert.equal((await claim("h9", at(24 * 3_600_000))).kind, "RUN", "an expired row is reused, even with another body");
+  const third = await claim("h4", t0, "batch-3");
+  if (third.kind === "RUN") await idem.releaseIdempotency(db as never, third.rowId);
+  assert.equal((await claim("h4", at(1), "batch-3")).kind, "RUN", "a failed run can be retried with the same key");
+  const headers = (value?: string) => new Headers(value === undefined ? {} : { "idempotency-key": value });
+  assert.equal(idem.readIdempotencyKey(headers("sync-2026-12-11T10_00")), "sync-2026-12-11T10_00");
+  for (const bad of [undefined, "", "a b", "x".repeat(81), "naïve"]) assert.equal(idem.readIdempotencyKey(headers(bad)), null, String(bad));
+  assert.equal(idem.requestHash({ items: [{ a: 1, b: 2 }] }), idem.requestHash({ items: [{ b: 2, a: 1 }] }), "key order does not matter");
+  assert.notEqual(idem.requestHash({ items: [1, 2] }), idem.requestHash({ items: [2, 1] }));
+});
+
+test("resolve: codes only inside the store; ambiguous codes and repeated rows are refused", async () => {
+  const { resolveItems, findStoreVariantSkuMatches } = await import("../lib/seller-api-stock-price-write");
+  const queries: Array<{ text: string; values: unknown[] }> = [];
+  const db = {
+    $queryRaw: async (query: { text: string; values: unknown[] }) => {
+      queries.push(query);
+      if (query.text.includes('FROM "Product" AS product') || query.text.includes("JOIN \"Product\" AS product\n      ON product.\"storeId\"")) return [{ id: "p-both", sku: "both", incomingSku: "both", status: "ACTIVE" }, { id: "p-kupa", sku: "kupa", incomingSku: "kupa", status: "ACTIVE" }];
+      return [{ id: "v-both", productId: "p-x", incomingSku: "both" }, { id: "v-red", productId: "p-shirt", incomingSku: "red" }];
+    },
+    productVariant: { findMany: async (args: { where: { id: { in: string[] }; product: { storeId: string } } }) => { assert.deepEqual(args.where.product, { storeId: "store-1" }); return args.where.id.in.includes("v-own") ? [{ id: "v-own", productId: "p-own" }] : []; } },
+    product: {},
+  };
+  const item = (index: number, target: Record<string, string>) => ({ index, target: target as never, stock: 1, price: null, discountPrice: undefined, asOf: null });
+  const results = await resolveItems(db as never, "store-1", [
+    item(0, { kind: "sku", sku: "kupa" }), item(1, { kind: "sku", sku: "red" }), item(2, { kind: "sku", sku: "both" }),
+    item(3, { kind: "sku", sku: "nope" }), item(4, { kind: "variantId", id: "v-own" }), item(5, { kind: "variantId", id: "v-other-store" }),
+    item(6, { kind: "productId", id: "p-own" }), item(7, { kind: "productId", id: "p-own" }),
+  ]);
+  const view = results.map((result) => ("status" in result ? result.code : `${result.productId}/${result.variantId}`));
+  assert.deepEqual(view, ["p-kupa/null", "p-shirt/v-red", "SKU_AMBIGUOUS", "NOT_FOUND", "p-own/v-own", "NOT_FOUND", "DUPLICATE_TARGET", "DUPLICATE_TARGET"]);
+  assert.ok(queries.every((query) => query.values.includes("store-1")), "both code lookups carry the store");
+  queries.length = 0;
+  await findStoreVariantSkuMatches(db as never, "store-1", [" RED ", "red"]);
+  assert.match(queries[0].text, /JOIN "Product" AS product ON product\."id" = variant\."productId" AND product\."storeId" = \$\d+/);
+  assert.match(queries[0].text, /WHERE variant\."sku" IS NOT NULL\s+AND btrim\(normalize\(variant\."sku", NFKC\)/, "the canonical index condition");
+  assert.deepEqual(queries[0].values.filter((value) => value === "red"), ["red"], "normalised and de-duplicated");
+});
+
+/** A transaction that records every statement and serves fixed rows. */
+function fakeChunkTx(state: { products: unknown[]; openUnits?: unknown[]; outside?: unknown[] }) {
+  const log: string[] = [];
+  const writes: Array<[string, unknown]> = [];
+  const tx = {
+    $executeRawUnsafe: async (sql: string) => { log.push(sql); },
+    $queryRaw: async (first: unknown, ...values: unknown[]) => {
+      if (Array.isArray(first)) { log.push(`${(first as string[]).join("?").replace(/\s+/g, " ").trim()} [${values.join(",")}]`); return []; }
+      const query = first as { text: string };
+      if (query.text.includes('FROM "OrderItem"')) { log.push("openUnits"); return state.openUnits ?? []; }
+      if (query.text.includes('FROM "InventoryAdjustment"')) { log.push("outside"); return state.outside ?? []; }
+      log.push(query.text.includes('FROM "Inventory"') ? "lock inventory" : "other");
+      return [];
+    },
+    product: { findMany: async () => { log.push("read products"); return state.products; }, update: async (args: unknown) => { writes.push(["product", args]); } },
+    productVariant: { update: async (args: unknown) => { writes.push(["variant", args]); } },
+    inventory: { update: async (args: unknown) => { writes.push(["inventory", args]); } },
+    inventoryAdjustment: { create: async (args: unknown) => { writes.push(["adjustment", args]); } },
+  };
+  return { tx, log, writes };
+}
+
+test("writer: locks in checkout order (products by id, FOR UPDATE only for price), then stock rows; reads after the locks", async () => {
+  const { writeChunk } = await import("../lib/seller-api-stock-price-write");
+  const { Prisma } = await import("@prisma/client");
+  const at = new Date("2026-12-11T09:00:00Z");
+  const product = (id: string) => ({ id, status: "ACTIVE", price: new Prisma.Decimal("20"), discountPrice: null, updatedAt: at, apiPriceAt: null, apiPriceAsOf: null, inventory: [{ id: `i-${id}`, variantId: null, quantity: 5, reserved: 0, apiStockAsOf: null }], variants: [], promotionProducts: [] });
+  const { tx, log } = fakeChunkTx({ products: [product("p-b"), product("p-a")] });
+  const context = { storeId: "store-1", keyId: "key-1", prefix: "k7Qp2xR9aZ", actorUserId: "seller-1", stockMode: "ON_HAND" as const };
+  const item = (index: number, productId: string, extra: Record<string, unknown>) => ({ index, target: { kind: "productId" as const, id: productId }, productId, variantId: null, stock: null, price: null, discountPrice: undefined, asOf: null, ...extra });
+  await writeChunk(tx as never, context, [item(0, "p-b", { stock: 7 }), item(1, "p-a", { price: new Prisma.Decimal("19") })], new Date("2026-12-11T10:00:00Z"));
+  assert.equal(log[0], "SET LOCAL lock_timeout = '5s'");
+  assert.match(log[1], /^SELECT "id" FROM "Product" WHERE "id" = \? AND "storeId" = \? FOR UPDATE \[p-a,store-1\]$/);
+  assert.match(log[2], /^SELECT "id" FROM "Product" WHERE "id" = \? AND "storeId" = \? FOR SHARE \[p-b,store-1\]$/);
+  assert.equal(log[3], "lock inventory");
+  assert.equal(log[4], "read products", "values are read only after every lock is held");
+});
+
+test("writer: ON_HAND stock write, history row with the key; price write stamps apiPriceAt = updatedAt; campaign warning", async () => {
+  const { writeChunk } = await import("../lib/seller-api-stock-price-write");
+  const { Prisma } = await import("@prisma/client");
+  const at = new Date("2026-12-11T09:00:00Z");
+  const now = new Date("2026-12-11T10:00:00Z");
+  const products = [{ id: "p1", status: "ACTIVE", price: new Prisma.Decimal("20"), discountPrice: null, updatedAt: at, apiPriceAt: null, apiPriceAsOf: null,
+    inventory: [{ id: "i1", variantId: null, quantity: 8, reserved: 0, apiStockAsOf: null }], variants: [], promotionProducts: [{ id: "pp1" }] }];
+  const { tx, writes } = fakeChunkTx({ products, openUnits: [{ productId: "p1", variantId: null, units: 2 }] });
+  const context = { storeId: "store-1", keyId: "key-1", prefix: "k7Qp2xR9aZ", actorUserId: "seller-1", stockMode: "ON_HAND" as const };
+  const asOf = new Date("2026-12-11T09:59:00Z");
+  const [result] = await writeChunk(tx as never, context, [{ index: 0, target: { kind: "sku", sku: "kupa" }, productId: "p1", variantId: null, stock: 14, price: new Prisma.Decimal("18.5"), discountPrice: undefined, asOf }], now);
+  assert.deepEqual(result, { index: 0, status: "UPDATED", productId: "p1", variantId: null, stock: { sent: 14, openUnits: 2, quantity: 12, previous: 8 }, price: { price: "18.50", discountPrice: null }, warnings: ["CAMPAIGN_ACTIVE"] });
+  assert.deepEqual(writes[0], ["inventory", { where: { id: "i1" }, data: { quantity: 12, apiStockAsOf: asOf } }]);
+  assert.deepEqual(writes[1], ["adjustment", { data: { inventoryId: "i1", actorUserId: "seller-1", delta: 4, previousQuantity: 8, newQuantity: 12, reason: "Satıcı API (açar k7Qp2xR9aZ)", sellerApiKeyId: "key-1" } }]);
+  const [kind, args] = writes[2] as [string, { where: unknown; data: Record<string, unknown> }];
+  assert.equal(kind, "product");
+  assert.deepEqual(args.where, { id: "p1" });
+  assert.equal(String(args.data.price), "18.5");
+  assert.equal(args.data.apiPriceAt, now);
+  assert.equal(args.data.updatedAt, now, "same instant: a later updatedAt means a change outside the API");
+  assert.equal(args.data.apiPriceAsOf, asOf);
+  assert.deepEqual(Object.keys(args.data).sort(), ["apiPriceAsOf", "apiPriceAt", "discountPrice", "price", "updatedAt"], "nothing else of the product is written");
+});
+
+test("writer: items are all or nothing; variants-only stock, archived products and newer site changes are refused without writes", async () => {
+  const { writeChunk } = await import("../lib/seller-api-stock-price-write");
+  const { Prisma } = await import("@prisma/client");
+  const at = new Date("2026-12-11T09:00:00Z");
+  const base = { price: new Prisma.Decimal("20"), discountPrice: null, updatedAt: at, apiPriceAt: null, apiPriceAsOf: null, promotionProducts: [] };
+  const products = [
+    { id: "p-var", status: "ACTIVE", ...base, inventory: [{ id: "i-var", variantId: null, quantity: 0, reserved: 0, apiStockAsOf: null }, { id: "i-v1", variantId: "v1", quantity: 3, reserved: 0, apiStockAsOf: null }],
+      variants: [{ id: "v1", isActive: true, price: null, discountPrice: null, updatedAt: at, apiPriceAt: null, apiPriceAsOf: null }] },
+    { id: "p-arch", status: "ARCHIVED", ...base, inventory: [{ id: "i-arch", variantId: null, quantity: 1, reserved: 0, apiStockAsOf: null }], variants: [] },
+    { id: "p-man", status: "ACTIVE", ...base, inventory: [{ id: "i-man", variantId: null, quantity: 4, reserved: 0, apiStockAsOf: null }], variants: [] },
+  ];
+  const { tx, writes } = fakeChunkTx({ products, outside: [{ inventoryId: "i-man", at: new Date("2026-12-11T09:30:00Z") }] });
+  const context = { storeId: "store-1", keyId: "key-1", prefix: "abc", actorUserId: "seller-1", stockMode: "ON_HAND" as const };
+  const item = (index: number, productId: string, extra: Record<string, unknown>) => ({ index, target: { kind: "productId" as const, id: productId }, productId, variantId: null, stock: null, price: null, discountPrice: undefined, asOf: null, ...extra });
+  const results = await writeChunk(tx as never, context, [
+    item(0, "p-var", { stock: 5 }),
+    item(1, "p-arch", { stock: 5 }),
+    item(2, "p-man", { stock: 9, asOf: new Date("2026-12-11T09:15:00Z") }),
+    item(3, "p-man-missing", { stock: 1 }),
+    item(4, "p-var", { stock: 9, price: new Prisma.Decimal("10"), discountPrice: new Prisma.Decimal("12"), variantId: "v1" }),
+  ], new Date("2026-12-11T10:00:00Z"));
+  assert.deepEqual(results.map((result) => ("code" in result ? result.code : result.status)), ["PRODUCT_HAS_VARIANTS", "PRODUCT_ARCHIVED", "STALE_UPDATE", "NOT_FOUND", "INVALID_DISCOUNT"]);
+  assert.deepEqual(writes, [], "stock of item 4 was fine but its price was not: nothing of it is written");
+});
+
+test("writer: the manual-change query skips API rows and the three order reasons; busy errors are recognised", async () => {
+  const source = read("lib/seller-api-stock-price-write.ts");
+  assert.match(source, /"sellerApiKeyId" IS NULL\s+AND "reason" <> \$\{ORDER_DRIVEN_STOCK_REASONS\.checkout\}\s+AND "reason" NOT LIKE \$\{ORDER_DRIVEN_STOCK_REASONS\.cancelLike\}\s+AND "reason" NOT LIKE \$\{ORDER_DRIVEN_STOCK_REASONS\.returnLike\}/);
+  const { isBusyError } = await import("../lib/seller-api-stock-price-write");
+  assert.equal(isBusyError({ code: "P2010", meta: { code: "55P03", message: "canceling statement due to lock timeout" } }), true);
+  assert.equal(isBusyError({ code: "P2034" }), true);
+  assert.equal(isBusyError(new Error("deadlock detected")), true);
+  assert.equal(isBusyError(new Error("relation does not exist")), false);
+});
+
+test("route: stock-price needs a write scope, an Idempotency-Key, at most 500 items and 20 000 an hour; chunks of 100", () => {
+  const route = read("app/api/seller/v1/stock-price/route.ts");
+  assert.match(route, /endpoint: "stock-price", scopes: \[\]/);
+  assert.match(route, /!context\.scopes\.includes\("stock:write"\) && !context\.scopes\.includes\("price:write"\)/);
+  assert.match(route, /readIdempotencyKey\(request\.headers\)/);
+  assert.match(route, /readJsonCapped\(request, JSON_BODY_LIMITS\.large\)/);
+  assert.match(route, /rawItems\.length > SELLER_API_BATCH_MAX_ITEMS/);
+  assert.match(route, /SELLER_API_STORE_ITEMS_PER_HOUR/);
+  assert.match(route, /isolationLevel: "ReadCommitted"/);
+  assert.match(route, /releaseIdempotency\(prisma, claim\.rowId\)/);
+});
+
 test("routes: the seller API never reads the session (no cookies, no currentUser, no requireStoreAccess)", () => {
   const files = ["lib/seller-api-auth.ts", "lib/seller-api-route.ts", "lib/seller-api-http.ts", "lib/seller-api-key.ts"];
   if (existsSync(join(root, "app/api/seller/v1"))) {

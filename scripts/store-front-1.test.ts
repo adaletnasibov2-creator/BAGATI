@@ -599,6 +599,12 @@ test("product page: no returns card; owner-approved labels 'Çatdırılma məlum
   assert.doesNotMatch(purchase, /qaytarılma|Qaytarılma/);
 });
 
+test("site-wide footer: the /delivery-returns link reads 'Çatdırılma' (owner decision, no returns wording)", () => {
+  const footer = read("components/customer-footer.tsx");
+  assert.match(footer, /\["\/delivery-returns", "Çatdırılma"\],/);
+  assert.doesNotMatch(footer, /qaytarılma/i);
+});
+
 test("/delivery-returns: the 'Qaytarılma' card only with an admin returns text; no 'mövcud deyil' fallback", () => {
   const page = read("app/(customer)/delivery-returns/page.tsx");
   assert.match(page, /const returnsInfo = settings\.returnsInfo\?\.trim\(\) \? settings\.returnsInfo : null;/);

@@ -31,6 +31,8 @@ import { storeBreadcrumbs, storeDeliveryLine, storeSortChip, storeSinceLine, ver
 import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
 import { JsonLdScript } from "@/components/json-ld-script";
 import { publicStoreSocialLinks } from "@/lib/store-social-links";
+import StorefrontPolicies from "@/components/storefront-policies";
+import { publicStorePolicyText } from "@/lib/store-policy";
 import { WhatsAppMark } from "@/components/brand-icons";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { messageEntryForViewer } from "@/lib/messaging-pages";
@@ -81,6 +83,9 @@ const storeSelect = {
   facebookUrl: true,
   tiktokUrl: true,
   websiteUrl: true,
+  // STORE-FRONT-1 commit 9: the seller's own conditions, plain text at the very bottom of the page.
+  returnPolicy: true,
+  deliveryNote: true,
   // contactEmail is intentionally NOT selected: the store's email must never reach the public page or the browser.
   city: { select: { name: true, isActive: true } },
   vendor: {
@@ -439,6 +444,7 @@ export default async function StorefrontPage({
       coordinates,
       messageHref,
     }}/>
+    <StorefrontPolicies info={{ returnPolicy: publicStorePolicyText(store.returnPolicy), deliveryNote: publicStorePolicyText(store.deliveryNote) }}/>
     <div className="mt-8 text-right"><a href="#top" className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-fg-secondary hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Səhifənin əvvəlinə ↑</a></div>
   </div>;
 }

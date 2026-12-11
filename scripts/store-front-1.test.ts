@@ -3,6 +3,7 @@
  * live in lib/storefront-text.ts only; every block shows nothing when the store has no data for it.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -438,7 +439,7 @@ test("seller editor: four optional fields (V10), one hint (V11), V12 under a fie
   assert.doesNotMatch(html, /role="alert"/, "no error before the seller types");
   const editor = read("components/vendor-store-profile-editor.tsx");
   assert.equal(editor.match(/<VendorStoreSocialFields store=\{store\}\/>/g)?.length, 1);
-  assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,\n\s*city:\{select:\{id:true,name:true\}\},/, "the editor gets the saved values");
+  assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,\n\s*returnPolicy:true,deliveryNote:true,\n\s*city:\{select:\{id:true,name:true\}\},/, "the editor gets the saved values");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -468,6 +469,120 @@ test("QR card: title and download button V14; shown only for an active store; no
   assert.match(html, /<button type="button" disabled=""[^>]*>[\s\S]*QR kodu yüklə<\/button>/);
   assert.match(html, /<div data-store-qr-image="" aria-hidden="true" class="[^"]*"><\/div>/, "the QR box is empty until the page has loaded");
   assert.match(read("components/vendor-store-profile-editor.tsx"), /\{store\.status==="ACTIVE"&&store\.isActive&&<VendorStoreQrCard storeId=\{store\.id\} slug=\{store\.slug\}\/>\}/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Commit 9: the store's own conditions ("Mağaza şərtləri")
+
+const ch = (...codes: number[]) => String.fromCharCode(...codes);
+
+test("policy texts: exactly the owner-approved wording", async () => {
+  const { STORE_POLICY_TEXT: P } = await import("../lib/store-policy");
+  assert.deepEqual({ ...P, counter: P.counter(37) }, {
+    sectionTitle: "Mağaza şərtləri",
+    returnPolicyTitle: "Qaytarılma və dəyişdirilmə",
+    deliveryNoteTitle: "Çatdırılma",
+    note: "Bu şərtləri mağaza özü müəyyən edir.",
+    returnPolicyLabel: "Qaytarılma və dəyişdirilmə şərtləri",
+    returnPolicyHint: "Alıcılar bunu mağaza səhifəsinin aşağısında görəcək. Məsələn: məhsulu qəbzlə birlikdə mağazaya gətirin.",
+    deliveryNoteLabel: "Çatdırılma haqqında qeyd",
+    deliveryNoteHint: "Məsələn: Bakı daxilində çatdırılma 1-2 gün çəkir.",
+    counter: "37 / 1000",
+    tooLong: "Mətn 1000 simvoldan uzun ola bilməz.",
+  });
+});
+
+test("policy text: trimmed, control characters removed, line breaks kept, 1000 characters as PostgreSQL counts", async () => {
+  const { normalizeStorePolicyText: n, cleanStorePolicyText, STORE_POLICY_MAX } = await import("../lib/store-policy");
+  assert.equal(STORE_POLICY_MAX, 1000);
+  assert.deepEqual(n("  Qəbzlə gətirin.\r\n\r\n14 gün.  "), { ok: true, value: "Qəbzlə gətirin.\n\n14 gün." });
+  assert.equal(cleanStorePolicyText(`a${ch(0)}b${ch(7)}c${ch(27)}d${ch(127)}e${ch(0x85)}f${ch(0x2028)}g${ch(0x2029)}h`), "abcdefgh");
+  assert.equal(cleanStorePolicyText(`x\ty  ${ch(0xa0)}\nz\r`), "x y\nz", "tab -> space, line-end spaces dropped, \\r -> \\n");
+  for (const empty of ["", "   ", `\n\t${ch(0)}`, null, undefined]) assert.deepEqual(n(empty), { ok: true, value: null }, JSON.stringify(empty));
+  const tooLong = { ok: false, error: "Mətn 1000 simvoldan uzun ola bilməz." };
+  assert.deepEqual(n("a".repeat(1000)), { ok: true, value: "a".repeat(1000) });
+  assert.deepEqual(n("a".repeat(1001)), tooLong);
+  assert.deepEqual(n(`  ${"a".repeat(1000)}  `), { ok: true, value: "a".repeat(1000) }, "counted after trimming");
+  const emoji = ch(0xd83d, 0xde00);
+  assert.equal(n(emoji.repeat(1000)).ok, true, "an emoji is one character (VARCHAR counts code points)");
+  assert.deepEqual(n(emoji.repeat(1001)), tooLong);
+  assert.deepEqual(n(42), tooLong);
+});
+
+test("public board: at the very bottom, plain text escaped, line breaks kept, hidden when both are empty", async () => {
+  const StorefrontPolicies = (await import("../components/storefront-policies")).default;
+  const both = renderToStaticMarkup(h(StorefrontPolicies, { info: { returnPolicy: "Qəbzlə <b>gətirin</b>\nhttps://evil.az", deliveryNote: "1-2 gün" } }));
+  assert.match(both, /<h2 id="store-policies-title" class="font-display text-h3 text-fg">Mağaza şərtləri<\/h2>/);
+  assert.match(both, /<h3[^>]*>Qaytarılma və dəyişdirilmə<\/h3><p class="[^"]*whitespace-pre-line[^"]*">Qəbzlə &lt;b&gt;gətirin&lt;\/b&gt;\nhttps:\/\/evil\.az<\/p>/);
+  assert.match(both, /<h3[^>]*>Çatdırılma<\/h3><p[^>]*>1-2 gün<\/p>/);
+  assert.match(both, /Bu şərtləri mağaza özü müəyyən edir\.<\/p><\/section>$/);
+  assert.doesNotMatch(both, /<a |href=|<b>/, "no HTML, no clickable link");
+  assert.match(both, /md:grid-cols-2/);
+  const one = renderToStaticMarkup(h(StorefrontPolicies, { info: { returnPolicy: null, deliveryNote: "1-2 gün" } }));
+  assert.doesNotMatch(one, /Qaytarılma|md:grid-cols-2/);
+  assert.match(one, /data-store-policy="deliveryNote"/);
+  assert.equal(renderToStaticMarkup(h(StorefrontPolicies, { info: { returnPolicy: null, deliveryNote: null } })), "", "no placeholder");
+  assert.match(both, /\[overflow-wrap:anywhere\]/, "a long word wraps");
+  const page = read("app/(customer)/stores/[storeId]/page.tsx");
+  assert.match(page, /<StorefrontPolicies info=\{\{ returnPolicy: publicStorePolicyText\(store\.returnPolicy\), deliveryNote: publicStorePolicyText\(store\.deliveryNote\) \}\}\/>\n\s*<div className="mt-8 text-right"><a href="#top"/);
+  assert.ok(page.indexOf("<StorefrontPolicies") > page.indexOf("<StorefrontContact"), "after products and the about/contact part");
+});
+
+test("seller editor: two optional fields with the approved labels, hints, counter and too-long error", async () => {
+  const { VendorStorePolicyFields } = await import("../components/vendor-store-policy-fields");
+  const html = renderToStaticMarkup(h(VendorStorePolicyFields, { store: { returnPolicy: "Qəbzlə gətirin.", deliveryNote: null } }));
+  assert.match(html, /Qaytarılma və dəyişdirilmə şərtləri <span[^>]*>\(istəyə bağlı\)<\/span>/);
+  assert.match(html, /Çatdırılma haqqında qeyd <span/);
+  assert.match(html, /<textarea name="returnPolicy"[^>]*>Qəbzlə gətirin\.<\/textarea>/);
+  assert.match(html, /<textarea name="deliveryNote"/);
+  assert.doesNotMatch(html, /maxLength|maxlength/, "a long paste is not cut silently");
+  assert.match(html, />15 \/ 1000<\/span>/);
+  assert.match(html, />0 \/ 1000<\/span>/);
+  assert.ok(html.includes("Alıcılar bunu mağaza səhifəsinin aşağısında görəcək. Məsələn: məhsulu qəbzlə birlikdə mağazaya gətirin."));
+  assert.ok(html.includes("Məsələn: Bakı daxilində çatdırılma 1-2 gün çəkir."));
+  assert.doesNotMatch(html, /role="alert"/);
+  const long = renderToStaticMarkup(h(VendorStorePolicyFields, { store: { returnPolicy: "a".repeat(1001) } }));
+  assert.match(long, /aria-invalid="true"/);
+  assert.match(long, /role="alert"[^>]*>Mətn 1000 simvoldan uzun ola bilməz\.<\/span>/);
+  assert.match(long, />1001 \/ 1000<\/span>/);
+  assert.equal(read("components/vendor-store-profile-editor.tsx").match(/className=\{vendorTextarea\}\/><\/label><VendorStorePolicyFields store=\{store\}\/>/g)?.length, 1, "right after the description");
+});
+
+test("saving and the admin view: same path and audit as the description; admin sees both read-only", async () => {
+  const route = read("app/api/vendor/[storeId]/[section]/route.ts");
+  assert.match(route, /for\(const field of STORE_POLICY_FIELDS\)\{\n\s*if\(b\?\.\[field\]===undefined\)continue;\n\s*const policy=normalizeStorePolicyText\(b\[field\]\);\n\s*if\(!policy\.ok\)return NextResponse\.json\(\{error:policy\.error,field\},\{status:422\}\);/);
+  assert.match(route, /\.\.\.policyPatch,/);
+  assert.match(route, /\.\.\.\(Object\.entries\(policyPatch\)\.filter\(/, "changed fields go into SELLER_STOREFRONT_UPDATE like the description");
+  const { AdminStorePolicies } = await import("../components/admin-store-policies");
+  const admin = renderToStaticMarkup(h(AdminStorePolicies, { returnPolicy: "Qəbzlə\ngətirin <i>", deliveryNote: null }));
+  assert.match(admin, /Mağaza şərtləri/);
+  assert.match(admin, /<dt[^>]*>Qaytarılma və dəyişdirilmə şərtləri<\/dt><dd[^>]*>Qəbzlə\ngətirin &lt;i&gt;<\/dd>/);
+  assert.match(admin, /<dt[^>]*>Çatdırılma haqqında qeyd<\/dt><dd[^>]*>—<\/dd>/);
+  assert.doesNotMatch(admin, /<textarea|<input|<form|<button/, "read-only");
+  const detail = read("app/admin/_sections/store-detail.tsx");
+  assert.match(detail, /const policies=await prisma\.store\.findUnique\(\{where:\{id:store\.id\},select:\{returnPolicy:true,deliveryNote:true\}\}\);/);
+  assert.match(detail, /logoIsExternal=\{logoIsExternal\}\/><AdminStorePolicies returnPolicy=\{policies\?\.returnPolicy\?\?null\} deliveryNote=\{policies\?\.deliveryNote\?\?null\}\/>/);
+});
+
+test("nothing else changes: only the store page, the seller profile and the admin view use the two columns", () => {
+  const list = (args: string[]) => execFileSync("git", args, { encoding: "utf8" }).split(/\r?\n/).filter(Boolean).sort();
+  // "deliveryNote" is also the ORDER's own delivery note (older code): those files must be untouched on this branch.
+  const changedOnBranch = new Set([...list(["diff", "--name-only", "3326c17", "--", "app", "components", "lib"]), ...list(["ls-files", "--others", "--exclude-standard", "--", "app", "components", "lib"])]);
+  const files = list(["grep", "--untracked", "-l", "-E", "returnPolicy|deliveryNote", "--", "app", "components", "lib"]).filter((file) => changedOnBranch.has(file));
+  assert.deepEqual(list(["grep", "--untracked", "-l", "returnPolicy", "--", "app", "components", "lib"]), [
+    "app/(customer)/stores/[storeId]/page.tsx", "app/admin/_sections/store-detail.tsx", "app/api/vendor/[storeId]/[section]/route.ts",
+    "components/admin-store-policies.tsx", "components/storefront-policies.tsx", "components/vendor-store-policy-fields.tsx",
+    "components/vendor-store-profile-editor.tsx", "lib/store-policy.ts",
+  ]);
+  assert.deepEqual(files, [
+    "app/(customer)/stores/[storeId]/page.tsx", "app/admin/_sections/store-detail.tsx", "app/api/vendor/[storeId]/[section]/route.ts",
+    "components/admin-store-policies.tsx", "components/storefront-policies.tsx", "components/vendor-store-policy-fields.tsx",
+    "components/vendor-store-profile-editor.tsx", "lib/store-policy.ts",
+  ]);
+  const sql = read("prisma/migrations/20261212130000_store_policy_texts/migration.sql").split("\n").filter((line) => line.trim() && !line.startsWith("--"));
+  assert.deepEqual(sql, ['ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "returnPolicy" VARCHAR(1000);', 'ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "deliveryNote" VARCHAR(1000);']);
+  assert.doesNotMatch(readFileSync(resolve(process.cwd(), "prisma/migrations/20261212130000_store_policy_texts/migration.sql"), "utf8"), /\r/);
+  assert.match(read("prisma/schema.prisma"), /  returnPolicy +String\? +@db\.VarChar\(1000\)\n  deliveryNote +String\? +@db\.VarChar\(1000\)/);
 });
 
 test("migration: four additive nullable VARCHAR(300) columns, IF NOT EXISTS, nothing else", () => {

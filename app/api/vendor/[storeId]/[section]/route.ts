@@ -26,6 +26,7 @@ import { CANCELLATION_REQUEST_OPEN_MESSAGE, hasOpenCancellationRequest, isDispat
 import { vendorLegacyImportBodySchema } from "@/lib/vendor-legacy-import";
 import { isStorefrontTheme } from "@/lib/storefront-themes";
 import { normalizeStoreMapUrl, normalizeStoreSocialUrl, STORE_SOCIAL_FIELDS, STORE_SOCIAL_PLATFORMS } from "@/lib/store-social-links";
+import { normalizeStorePolicyText, STORE_POLICY_FIELDS } from "@/lib/store-policy";
 import { getStorefrontBrandingCompatibility } from "@/lib/storefront-branding-compat";
 import { contactPhoneIssue, optionalAzPhoneSchema } from "@/lib/az-phone";
 import { checkStoreSubmission } from "@/lib/store-submission";
@@ -85,6 +86,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
      contactPhone:true,contactEmail:true,freeDeliveryThreshold:true,deliveryFee:true,status:true,isActive:true,
      legalInfoApproved:true,reviewNote:true,openingTime:true,closingTime:true,
      instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,
+     returnPolicy:true,deliveryNote:true,
      city:{select:{id:true,name:true}},
      subscription:{select:{status:true,plan:{select:{name:true,monthlyPrice:true}}}},
      vendor:{select:{displayName:true,phone:true,sellerType:true,legalName:true,voen:true,legalAddress:true,user:{select:{email:true,isActive:true}}}},
@@ -395,6 +397,15 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
     if(!social.ok)return NextResponse.json({error:social.error,field},{status:422});
     socialPatch[field]=social.value;
    }
+   // STORE-FRONT-1 commit 9: the seller's own conditions, read from the body the same way; cleaned (trim, control
+   // characters; line breaks kept), refused over 1000 characters, audited with the storefront changes like the description.
+   const policyPatch:Partial<Record<"returnPolicy"|"deliveryNote",string|null>>={};
+   for(const field of STORE_POLICY_FIELDS){
+    if(b?.[field]===undefined)continue;
+    const policy=normalizeStorePolicyText(b[field]);
+    if(!policy.ok)return NextResponse.json({error:policy.error,field},{status:422});
+    policyPatch[field]=policy.value;
+   }
    if(d.logoUrl&&!isOwnedStoreAssetUrl(storeId,d.logoUrl))return NextResponse.json({error:"Yalnız bu mağaza üçün yüklənmiş loqodan istifadə edin"},{status:422});
    if(d.bannerUrl&&!isOwnedStoreAssetUrl(storeId,d.bannerUrl))return NextResponse.json({error:"Yalnız bu mağaza üçün yüklənmiş örtük şəklindən istifadə edin"},{status:422});
    const city=await db.city.findFirst({where:{id:d.cityId,isActive:true},select:{id:true}});
@@ -403,7 +414,7 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
     where:{id:storeId,vendor:{userId:access.user.id}},
     select:{
       id:true,status:true,vendorId:true,name:true,slug:true,description:true,logoUrl:true,openingTime:true,closingTime:true,
-      instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,
+      instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,returnPolicy:true,deliveryNote:true,
      vendor:{select:{sellerType:true,legalName:true,voen:true,legalAddress:true}},
     },
    });
@@ -443,6 +454,7 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
     ...(branding.available&&theme!==undefined&&theme!==branding.theme?["theme"]:[]),
     ...(hoursPatch&&(hoursPatch.openingTime!==owned.openingTime||hoursPatch.closingTime!==owned.closingTime)?["businessHours"]:[]),
     ...(Object.entries(socialPatch).filter(([field,value])=>value!==owned[field as keyof typeof socialPatch]).map(([field])=>field)),
+    ...(Object.entries(policyPatch).filter(([field,value])=>value!==owned[field as keyof typeof policyPatch]).map(([field])=>field)),
    ];
     try{
     const store=await db.$transaction(async(tx:any)=>{
@@ -459,6 +471,7 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
       ...(branding.available&&theme!==undefined?{theme}:{}),
       ...(hoursPatch?{openingTime:hoursPatch.openingTime,closingTime:hoursPatch.closingTime}:{}),
       ...socialPatch,
+      ...policyPatch,
       ...(mapCheck.value!==undefined&&d.mapUrl!==undefined?{mapUrl:mapCheck.value}:{}),
       ...(["DRAFT","REJECTED"].includes(owned.status)?{status:"DRAFT",isActive:false}:{}),
      },

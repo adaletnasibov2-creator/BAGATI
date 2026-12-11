@@ -624,6 +624,11 @@ model Store {
   facebookUrl                 String?                         @db.VarChar(300)
   tiktokUrl                   String?                         @db.VarChar(300)
   websiteUrl                  String?                         @db.VarChar(300)
+  /// STORE-FRONT-1 commit 9: the seller's own plain-text conditions ("Mağaza şərtləri" at the bottom of the public store
+  /// page): returns/exchange in the store, and a delivery note. Trimmed, control characters removed, max 1000 each.
+  /// Information only: never read by order/cart/checkout/payment/refund/delivery code.
+  returnPolicy                String?                         @db.VarChar(1000)
+  deliveryNote                String?                         @db.VarChar(1000)
   createdAt                   DateTime                        @default(now())
   updatedAt                   DateTime                        @updatedAt
   vendor                      VendorProfile                   @relation(fields: [vendorId], references: [id])

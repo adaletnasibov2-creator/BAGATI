@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import type { SellerApiScope, SellerApiStockMode } from "../lib/seller-api-key";
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -552,6 +553,125 @@ test("routes: ping answers any valid key (also a blocked store); catalog needs c
   assert.match(catalog, /catalogFindArgs\(context\.storeId,/);
   assert.match(catalog, /loadOpenUnits\(prisma, context\.storeId,/);
   for (const file of [ping, catalog]) assert.match(file, /export const dynamic = "force-dynamic";/);
+});
+
+// ---- Commit 6: stock and price rules (pure) ------------------------------------------------------------------------------
+const NOW = new Date("2026-12-11T10:00:00Z");
+const ALL_SCOPES = ["catalog:read", "stock:write", "price:write", "orders:read"] as const;
+
+test("rules: item targets: exactly one of sku / variantId / productId; codes are normalised like everywhere else", async () => {
+  const { parseStockPriceItem, isItemFailure } = await import("../lib/seller-api-stock-price");
+  const key = { scopes: ALL_SCOPES, stockMode: "ON_HAND" as const };
+  const ok = parseStockPriceItem({ sku: "  KUPA-01 ", onHand: 3 }, 0, key, NOW);
+  assert.ok(!isItemFailure(ok));
+  if (!isItemFailure(ok)) assert.deepEqual(ok.target, { kind: "sku", sku: "kupa-01" });
+  const byId = parseStockPriceItem({ variantId: "cmv123", onHand: 1 }, 1, key, NOW);
+  assert.ok(!isItemFailure(byId) && byId.target.kind === "variantId");
+  for (const bad of [null, [], "x", { onHand: 1 }, { sku: "a", productId: "p", onHand: 1 }, { sku: "   ", onHand: 1 }, { sku: "x".repeat(81), onHand: 1 }, { productId: "p 1", onHand: 1 }, { variantId: 5, onHand: 1 }]) {
+    const result = parseStockPriceItem(bad, 2, key, NOW);
+    assert.ok(isItemFailure(result), JSON.stringify(bad));
+    assert.match(result.code, /^INVALID_(ITEM|TARGET)$/);
+  }
+});
+
+test("rules: stock field must match the key's mode; whole numbers 0..1 000 000; field scopes", async () => {
+  const { parseStockPriceItem, isItemFailure } = await import("../lib/seller-api-stock-price");
+  const onHand = { scopes: ALL_SCOPES, stockMode: "ON_HAND" as const };
+  const available = { scopes: ALL_SCOPES, stockMode: "AVAILABLE" as const };
+  const code = (raw: unknown, key: { scopes: readonly SellerApiScope[]; stockMode: SellerApiStockMode }) => { const result = parseStockPriceItem(raw, 0, key, NOW); return isItemFailure(result) ? result.code : "OK"; };
+  assert.equal(code({ sku: "a", onHand: 0 }, onHand), "OK");
+  assert.equal(code({ sku: "a", onHand: 1_000_000 }, onHand), "OK");
+  assert.equal(code({ sku: "a", available: 5 }, available), "OK");
+  assert.equal(code({ sku: "a", available: 5 }, onHand), "STOCK_FIELD_MODE");
+  assert.equal(code({ sku: "a", onHand: 5 }, available), "STOCK_FIELD_MODE");
+  for (const bad of [-1, 1.5, 1_000_001, "", "abc", null, true]) assert.equal(code({ sku: "a", onHand: bad }, onHand), "INVALID_STOCK", String(bad));
+  assert.equal(code({ sku: "a" }, onHand), "NOTHING_TO_CHANGE");
+  assert.equal(code({ sku: "a", onHand: 1 }, { scopes: ["price:write"], stockMode: "ON_HAND" }), "SCOPE_MISSING_FIELD");
+  assert.equal(code({ sku: "a", price: 1 }, { scopes: ["stock:write"], stockMode: "ON_HAND" }), "SCOPE_MISSING_FIELD");
+  assert.equal(code({ sku: "a", discountPrice: null }, { scopes: ["stock:write"], stockMode: "ON_HAND" }), "SCOPE_MISSING_FIELD");
+});
+
+test("rules: prices: > 0, at most 2 decimals and 9 999 999 999.99; discount below price; null removes; AZN only; asOf", async () => {
+  const { parseApiPrice, parseStockPriceItem, isItemFailure } = await import("../lib/seller-api-stock-price");
+  for (const [value, text] of [[15, "15"], [12.5, "12.5"], ["42.90", "42.9"], [" 0.01 ", "0.01"], ["9999999999.99", "9999999999.99"]] as const) assert.equal(parseApiPrice(value)?.toString(), text, String(value));
+  for (const bad of [0, "0", -1, "1.999", 0.001, "1,50", "1e3", 1e21, "10000000000", "9999999999.999", Infinity, NaN, null, "", " "]) assert.equal(parseApiPrice(bad), null, String(bad));
+  const key = { scopes: ALL_SCOPES, stockMode: "ON_HAND" as const };
+  const parse = (raw: Record<string, unknown>) => parseStockPriceItem({ sku: "a", ...raw }, 0, key, NOW);
+  const removed = parse({ discountPrice: null });
+  assert.ok(!isItemFailure(removed) && removed.discountPrice === null);
+  const kept = parse({ price: "10" });
+  assert.ok(!isItemFailure(kept) && kept.discountPrice === undefined);
+  const code = (raw: Record<string, unknown>) => { const result = parse(raw); return isItemFailure(result) ? result.code : "OK"; };
+  assert.equal(code({ price: 10, discountPrice: 10 }), "INVALID_DISCOUNT");
+  assert.equal(code({ price: 10, discountPrice: 9.99 }), "OK");
+  assert.equal(code({ price: 10, currency: "AZN" }), "OK");
+  assert.equal(code({ price: 10, currency: "USD" }), "CURRENCY_NOT_SUPPORTED");
+  assert.equal(code({ price: 10, asOf: "2026-12-11T10:04:59Z" }), "OK");
+  assert.equal(code({ price: 10, asOf: "2026-12-11T10:05:01Z" }), "INVALID_AS_OF", "not more than 5 minutes ahead");
+  assert.equal(code({ price: 10, asOf: "11.12.2026" }), "INVALID_AS_OF");
+});
+
+test("rules: ON_HAND subtracts open units (never below 0); AVAILABLE saves as sent; same number = no write", async () => {
+  const { decideStock } = await import("../lib/seller-api-stock-price");
+  const base = { asOf: null, lastApiAsOf: null, lastOutsideChangeAt: null };
+  // The audit example: shelf 10, 2 sold and not shipped -> the site keeps 8.
+  assert.deepEqual(decideStock({ ...base, mode: "ON_HAND", sent: 10, openUnits: 2, current: { quantity: 8, reserved: 0 } }), { kind: "UNCHANGED", quantity: 8 });
+  assert.deepEqual(decideStock({ ...base, mode: "ON_HAND", sent: 14, openUnits: 2, current: { quantity: 8, reserved: 0 } }), { kind: "SET", quantity: 12, previous: 8, delta: 4 });
+  assert.deepEqual(decideStock({ ...base, mode: "ON_HAND", sent: 1, openUnits: 3, current: { quantity: 2, reserved: 0 } }), { kind: "SET", quantity: 0, previous: 2, delta: -2 });
+  assert.deepEqual(decideStock({ ...base, mode: "AVAILABLE", sent: 10, openUnits: 2, current: { quantity: 8, reserved: 0 } }), { kind: "SET", quantity: 10, previous: 8, delta: 2 });
+  assert.deepEqual(decideStock({ ...base, mode: "AVAILABLE", sent: 1, openUnits: 0, current: { quantity: 5, reserved: 2 } }), { kind: "FAILED", code: "STOCK_BELOW_RESERVED" });
+});
+
+test("rules: latest change wins: an older asOf loses to the last API count and to a later change made on the site", async () => {
+  const { decideStock, isStale, outsidePriceChangeAt } = await import("../lib/seller-api-stock-price");
+  const t = (minute: number) => new Date(Date.UTC(2026, 11, 11, 9, minute));
+  assert.equal(isStale(null, t(30), t(40)), false, "no asOf = now = newest");
+  assert.equal(isStale(t(29), t(30), null), true);
+  assert.equal(isStale(t(30), t(30), null), false, "the same count sent again is not stale");
+  assert.equal(isStale(t(35), t(30), t(40)), true, "the seller changed it on the site after the count");
+  assert.equal(isStale(t(45), t(30), t(40)), false);
+  const current = { quantity: 5, reserved: 0 };
+  assert.deepEqual(decideStock({ mode: "ON_HAND", sent: 9, openUnits: 0, current, asOf: t(35), lastApiAsOf: t(30), lastOutsideChangeAt: t(40) }), { kind: "FAILED", code: "STALE_UPDATE" });
+  assert.equal(outsidePriceChangeAt({ updatedAt: t(10), apiPriceAt: null })?.getTime(), t(10).getTime(), "never written by the API: its last edit counts");
+  assert.equal(outsidePriceChangeAt({ updatedAt: t(10), apiPriceAt: t(10) }), null, "the last write was the API's own");
+  assert.equal(outsidePriceChangeAt({ updatedAt: t(20), apiPriceAt: t(10) })?.getTime(), t(20).getTime(), "edited on the site after the API");
+});
+
+test("rules: price decisions follow the product editor (discount below price, variants that use the product price)", async () => {
+  const { decidePrice } = await import("../lib/seller-api-stock-price");
+  const { Prisma } = await import("@prisma/client");
+  const d = (value: string) => new Prisma.Decimal(value);
+  const base = { asOf: null, lastApiAsOf: null, lastOutsideChangeAt: null };
+  const product = { target: "product" as const, current: { price: d("20"), discountPrice: d("15") }, productPrice: d("20"), ...base };
+  assert.deepEqual(decidePrice({ ...product, sentPrice: d("20"), sentDiscount: undefined }), { kind: "UNCHANGED" });
+  assert.deepEqual(decidePrice({ ...product, sentPrice: d("14"), sentDiscount: undefined }), { kind: "FAILED", code: "INVALID_DISCOUNT" }, "the kept discount must stay below");
+  const lower = decidePrice({ ...product, sentPrice: d("14"), sentDiscount: null });
+  assert.equal(lower.kind, "SET");
+  if (lower.kind === "SET") { assert.equal(lower.price?.toString(), "14"); assert.equal(lower.discountPrice, null); }
+  assert.deepEqual(decidePrice({ ...product, sentPrice: d("12"), sentDiscount: null, inheritingVariantDiscounts: [d("12")] }), { kind: "FAILED", code: "VARIANT_DISCOUNT_CONFLICT" });
+  const variant = { target: "variant" as const, current: { price: null, discountPrice: null }, productPrice: d("20"), ...base };
+  assert.deepEqual(decidePrice({ ...variant, sentPrice: null, sentDiscount: d("20") }), { kind: "FAILED", code: "INVALID_DISCOUNT" }, "no own price: below the product price");
+  const own = decidePrice({ ...variant, sentPrice: d("25"), sentDiscount: d("21") });
+  assert.equal(own.kind, "SET");
+  assert.deepEqual(decidePrice({ ...variant, sentPrice: null, sentDiscount: null }), { kind: "UNCHANGED" });
+  assert.deepEqual(decidePrice({ ...product, sentPrice: d("30"), sentDiscount: undefined, asOf: new Date(1), lastOutsideChangeAt: new Date(2) }), { kind: "FAILED", code: "STALE_UPDATE" });
+});
+
+test("rules: the three order-driven stock reasons match the code that writes them (manual changes are everything else)", async () => {
+  const { isOrderDrivenStockReason, ORDER_DRIVEN_STOCK_REASONS } = await import("../lib/seller-api-stock-price");
+  assert.match(read("app/api/orders/route.ts"), new RegExp(`reason:"${ORDER_DRIVEN_STOCK_REASONS.checkout}"`));
+  assert.match(read("lib/order-fulfillment.ts"), /reason: `Sifariş \$\{storeOrderId\} ləğv edildiyi üçün stok bərpa edildi`/);
+  assert.match(read("app/api/vendor/[storeId]/returns/route.ts"), /reason: `Qaytarılan sifariş məhsulu qəbul edildi \(\$\{current\.id\}\)`/);
+  assert.equal(isOrderDrivenStockReason("Customer order stock deduction"), true);
+  assert.equal(isOrderDrivenStockReason("Sifariş cmo123 ləğv edildiyi üçün stok bərpa edildi"), true);
+  assert.equal(isOrderDrivenStockReason("Qaytarılan sifariş məhsulu qəbul edildi (ret1)"), true);
+  for (const manual of ["Toplu idxalla stok yeniləndi", "Anbar sayımı", "Satıcı API (açar abc)", "Customer order stock deduction (x)"]) assert.equal(isOrderDrivenStockReason(manual), false, manual);
+  // Every stock-history writer in the app is either one of those three or a person / import (counted as a manual change).
+  const writers = ["app/api/orders/route.ts", "lib/order-fulfillment.ts", "app/api/vendor/[storeId]/returns/route.ts", "lib/catalog-import-persistence.ts", "lib/store-product-create.ts", "lib/vendor-product-patch.ts", "lib/vendor-stock-update.ts", "app/api/admin/stores/[storeId]/imports/route.ts", "app/api/vendor/[storeId]/[section]/route.ts"];
+  const found: string[] = [];
+  const walk = (dir: string) => { for (const name of readdirSync(join(root, dir))) { const path = `${dir}/${name}`; if (statSync(join(root, path)).isDirectory()) walk(path); else if (/\.tsx?$/.test(name) && /inventoryAdjustment\.(create|createMany)\(/.test(read(path))) found.push(path); } };
+  walk("app"); walk("lib");
+  assert.deepEqual(found.filter((path) => !path.startsWith("lib/seller-api")).sort(), [...writers].sort(), "a new stock writer must be classified here");
 });
 
 test("routes: the seller API never reads the session (no cookies, no currentUser, no requireStoreAccess)", () => {

@@ -39,6 +39,11 @@ export function storeReturnsHref(returnsInfo: string | null | undefined): string
   return returnsInfo?.trim() ? STORE_RETURNS_PAGE : null;
 }
 
+/** Store page sort chip for the price sorts, in the style of the existing "Çeşidləmə: ada görə" chip. */
+export function storeSortChip(optionLabel: string): string {
+  return `Çeşidləmə: ${optionLabel.toLocaleLowerCase("az-AZ")}`;
+}
+
 /** BreadcrumbList crumbs for a store page (existing site names: the home crumb and the header's "Mağazalar"). */
 export function storeBreadcrumbs(storeName: string): { name: string; href: string | null }[] {
   return [{ name: "Ana səhifə", href: "/" }, { name: "Mağazalar", href: "/stores" }, { name: storeName, href: null }];

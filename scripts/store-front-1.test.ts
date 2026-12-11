@@ -247,3 +247,29 @@ test("contact card: the number once, WhatsApp and 'Zəng et' as two buttons; lan
   const none = renderToStaticMarkup(h(StorefrontContact, { info: { ...info, whatsappUrl: null, phoneDisplay: null, telHref: null } }));
   assert.doesNotMatch(none, /data-store-contact-(phone|whatsapp|call)|Zəng et|wa\.me|tel:/, "no phone row (the message form keeps its own phone field)");
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sort on change + chips
+
+test("sort: applies on change; the existing button only inside <noscript>; same options and form", async () => {
+  const { AutoSubmitSelect } = await import("../components/auto-submit-select");
+  const html = renderToStaticMarkup(h(AutoSubmitSelect, { id: "x", name: "sort", defaultValue: "name" }, h("option", { value: "newest" }, "Ən yenilər"), h("option", { value: "name" }, "Ada görə")));
+  assert.match(html, /<select id="x" name="sort"><option value="newest">Ən yenilər<\/option><option value="name" selected="">Ada görə<\/option><\/select>/);
+  assert.match(read("components/auto-submit-select.tsx"), /onChange=\{\(event\) => event\.currentTarget\.form\?\.requestSubmit\(\)\}/);
+  const page = read("app/(customer)/stores/[storeId]/page.tsx");
+  assert.match(page, /<AutoSubmitSelect id="store-product-sort" name="sort" defaultValue=\{sort\}/);
+  assert.match(page, /<noscript><button className=\{buttonClass\(\{ variant: "secondary", size: "sm" \}\)\}>Tətbiq et<\/button><\/noscript>/);
+  for (const option of ['<option value="newest">Ən yenilər</option>', '<option value="name">Ada görə</option>', '<option value="price_asc">{CATALOG_FILTER_TEXTS.sortPriceAsc}</option>', '<option value="price_desc">{CATALOG_FILTER_TEXTS.sortPriceDesc}</option>']) {
+    assert.ok(page.includes(option), option);
+  }
+});
+
+test("price sort chip: from the option texts, styled like the name chip; none for newest or name", async () => {
+  const { storeSortChip } = await import("../lib/storefront-facts");
+  const { CATALOG_FILTER_TEXTS } = await import("../lib/catalog-filters");
+  assert.equal(storeSortChip(CATALOG_FILTER_TEXTS.sortPriceAsc), "Çeşidləmə: ucuzdan bahaya");
+  assert.equal(storeSortChip(CATALOG_FILTER_TEXTS.sortPriceDesc), "Çeşidləmə: bahadan ucuza");
+  const page = read("app/(customer)/stores/[storeId]/page.tsx");
+  assert.match(page, /const priceSortLabel = sort === "price_asc" \? CATALOG_FILTER_TEXTS\.sortPriceAsc : sort === "price_desc" \? CATALOG_FILTER_TEXTS\.sortPriceDesc : null;/);
+  assert.match(page, /\{priceSortLabel && <span data-store-price-sort-chip="" className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">\{storeSortChip\(priceSortLabel\)\}<\/span>\}/);
+});

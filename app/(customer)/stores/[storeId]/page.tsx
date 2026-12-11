@@ -26,7 +26,8 @@ import StorefrontBranding, { type StorefrontBrand } from "@/components/storefron
 import { isSellerVoenVerified } from "@/lib/voen-verification";
 import StorefrontContact from "@/components/storefront-contact";
 import StorefrontTrust from "@/components/storefront-trust";
-import { storeBreadcrumbs, storeDeliveryLine, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
+import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { storeBreadcrumbs, storeDeliveryLine, storeSortChip, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
 import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
 import { JsonLdScript } from "@/components/json-ld-script";
@@ -282,6 +283,8 @@ export default async function StorefrontPage({
     return campaign ? { ...product, ...campaign, storeId: store.id } : { ...product, storeId: store.id };
   });
   const hasNonDefaultSort = sort !== "newest";
+  // STORE-FRONT-1: a chip for the price sorts too, from the select's own option texts.
+  const priceSortLabel = sort === "price_asc" ? CATALOG_FILTER_TEXTS.sortPriceAsc : sort === "price_desc" ? CATALOG_FILTER_TEXTS.sortPriceDesc : null;
   const hasCatalogSelection = hasFilters || hasNonDefaultSort;
   const filterParams = { q: query, category, sort };
   // STORE-FRONT-1: Store + BreadcrumbList JSON-LD from what this page shows (serializeJsonLd escapes "<").
@@ -385,13 +388,14 @@ export default async function StorefrontPage({
             {query && <input type="hidden" name="q" value={query}/>}
             {category && <input type="hidden" name="category" value={category}/>}
             <label htmlFor="store-product-sort" className="sr-only">Məhsulları çeşidlə</label>
-            <select id="store-product-sort" name="sort" defaultValue={sort} className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-full border border-line-strong bg-white px-4 text-sm text-fg transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:w-48 sm:flex-none">
+            {/* STORE-FRONT-1: applies on change; the button is for browsers without JavaScript only. */}
+            <AutoSubmitSelect id="store-product-sort" name="sort" defaultValue={sort} className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-full border border-line-strong bg-white px-4 text-sm text-fg transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:w-48 sm:flex-none">
               <option value="newest">Ən yenilər</option>
               <option value="name">Ada görə</option>
               <option value="price_asc">{CATALOG_FILTER_TEXTS.sortPriceAsc}</option>
               <option value="price_desc">{CATALOG_FILTER_TEXTS.sortPriceDesc}</option>
-            </select>
-            <button className={buttonClass({ variant: "secondary", size: "sm" })}>Tətbiq et</button>
+            </AutoSubmitSelect>
+            <noscript><button className={buttonClass({ variant: "secondary", size: "sm" })}>Tətbiq et</button></noscript>
           </form>
         </div>
       </div>
@@ -400,6 +404,7 @@ export default async function StorefrontPage({
         {query && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Axtarış: “{query}”</span>}
         {category && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Kateqoriya: {availableCategories.find((item) => item.slug === category)?.name ?? category}</span>}
         {sort === "name" && <span className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">Çeşidləmə: ada görə</span>}
+        {priceSortLabel && <span data-store-price-sort-chip="" className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">{storeSortChip(priceSortLabel)}</span>}
         <Link href={`/stores/${store.id}#store-products`} className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Seçimləri sıfırla</Link>
       </div>}
       <div className="mt-5">

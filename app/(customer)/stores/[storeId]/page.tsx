@@ -30,6 +30,7 @@ import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { storeBreadcrumbs, storeDeliveryLine, storeSortChip, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
 import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
 import { JsonLdScript } from "@/components/json-ld-script";
+import { publicStoreSocialLinks } from "@/lib/store-social-links";
 import { WhatsAppMark } from "@/components/brand-icons";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { messageEntryForViewer } from "@/lib/messaging-pages";
@@ -75,6 +76,11 @@ const storeSelect = {
   deliveryFee: true,
   freeDeliveryThreshold: true,
   createdAt: true,
+  // STORE-FRONT-1 commit 7: optional social links (icons in the header action bar, re-checked on display).
+  instagramUrl: true,
+  facebookUrl: true,
+  tiktokUrl: true,
+  websiteUrl: true,
   // contactEmail is intentionally NOT selected: the store's email must never reach the public page or the browser.
   city: { select: { name: true, isActive: true } },
   vendor: {
@@ -318,6 +324,7 @@ export default async function StorefrontPage({
       telHref,
       mapLink,
       shareUrl: absoluteSiteUrl(`/stores/${store.id}`),
+      social: publicStoreSocialLinks(store),
       description,
       address: formatStoreAddress(store.address, store.city.name),
       hours: storeHoursOf(store),

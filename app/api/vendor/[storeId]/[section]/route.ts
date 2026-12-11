@@ -25,6 +25,7 @@ import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { CANCELLATION_REQUEST_OPEN_MESSAGE, hasOpenCancellationRequest, isDispatchShipmentStatus } from "@/lib/order-cancellation-guard";
 import { vendorLegacyImportBodySchema } from "@/lib/vendor-legacy-import";
 import { isStorefrontTheme } from "@/lib/storefront-themes";
+import { normalizeStoreMapUrl, normalizeStoreSocialUrl, STORE_SOCIAL_FIELDS, STORE_SOCIAL_PLATFORMS } from "@/lib/store-social-links";
 import { getStorefrontBrandingCompatibility } from "@/lib/storefront-branding-compat";
 import { contactPhoneIssue, optionalAzPhoneSchema } from "@/lib/az-phone";
 import { checkStoreSubmission } from "@/lib/store-submission";
@@ -83,6 +84,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
      id:true,name:true,slug:true,description:true,logoUrl:true,cityId:true,address:true,latitude:true,longitude:true,mapUrl:true,
      contactPhone:true,contactEmail:true,freeDeliveryThreshold:true,deliveryFee:true,status:true,isActive:true,
      legalInfoApproved:true,reviewNote:true,openingTime:true,closingTime:true,
+     instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,
      city:{select:{id:true,name:true}},
      subscription:{select:{status:true,plan:{select:{name:true,monthlyPrice:true}}}},
      vendor:{select:{displayName:true,phone:true,sellerType:true,legalName:true,voen:true,legalAddress:true,user:{select:{email:true,isActive:true}}}},
@@ -380,6 +382,19 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
    const hours=hoursSent?normalizeStoreHoursInput({openingTime:b?.openingTime,closingTime:b?.closingTime}):null;
    if(hours&&!hours.ok)return NextResponse.json({error:STORE_HOURS_TEXTS.error,field:"storeHours"},{status:422});
    if(d.mapUrl&&!/^https:\/\//i.test(d.mapUrl))return NextResponse.json({error:"Xəritə linki HTTPS olmalıdır"},{status:422});
+   // STORE-FRONT-1: map links only from the allowed map services (V13), the same rule the public page uses.
+   const mapCheck=normalizeStoreMapUrl(d.mapUrl);
+   if(!mapCheck.ok)return NextResponse.json({error:mapCheck.error,field:"mapUrl"},{status:422});
+   // STORE-FRONT-1: social links, read straight from the body like the hours (never spread through `d`). Only the
+   // fields sent are changed; each is normalised (https, the platform's own host) or refused with V12.
+   const socialPatch:Partial<Record<"instagramUrl"|"facebookUrl"|"tiktokUrl"|"websiteUrl",string|null>>={};
+   for(const platform of STORE_SOCIAL_PLATFORMS){
+    const field=STORE_SOCIAL_FIELDS[platform];
+    if(b?.[field]===undefined)continue;
+    const social=normalizeStoreSocialUrl(platform,b[field]);
+    if(!social.ok)return NextResponse.json({error:social.error,field},{status:422});
+    socialPatch[field]=social.value;
+   }
    if(d.logoUrl&&!isOwnedStoreAssetUrl(storeId,d.logoUrl))return NextResponse.json({error:"Yalnız bu mağaza üçün yüklənmiş loqodan istifadə edin"},{status:422});
    if(d.bannerUrl&&!isOwnedStoreAssetUrl(storeId,d.bannerUrl))return NextResponse.json({error:"Yalnız bu mağaza üçün yüklənmiş örtük şəklindən istifadə edin"},{status:422});
    const city=await db.city.findFirst({where:{id:d.cityId,isActive:true},select:{id:true}});
@@ -388,6 +403,7 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
     where:{id:storeId,vendor:{userId:access.user.id}},
     select:{
       id:true,status:true,vendorId:true,name:true,slug:true,description:true,logoUrl:true,openingTime:true,closingTime:true,
+      instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,
      vendor:{select:{sellerType:true,legalName:true,voen:true,legalAddress:true}},
     },
    });
@@ -426,6 +442,7 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
     ...(branding.available&&(bannerUrl||null)!==branding.bannerUrl?["bannerUrl"]:[]),
     ...(branding.available&&theme!==undefined&&theme!==branding.theme?["theme"]:[]),
     ...(hoursPatch&&(hoursPatch.openingTime!==owned.openingTime||hoursPatch.closingTime!==owned.closingTime)?["businessHours"]:[]),
+    ...(Object.entries(socialPatch).filter(([field,value])=>value!==owned[field as keyof typeof socialPatch]).map(([field])=>field)),
    ];
     try{
     const store=await db.$transaction(async(tx:any)=>{
@@ -441,6 +458,8 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
       ...(branding.available&&bannerUrl!==undefined?{bannerUrl:bannerUrl||null}:{}),
       ...(branding.available&&theme!==undefined?{theme}:{}),
       ...(hoursPatch?{openingTime:hoursPatch.openingTime,closingTime:hoursPatch.closingTime}:{}),
+      ...socialPatch,
+      ...(mapCheck.value!==undefined&&d.mapUrl!==undefined?{mapUrl:mapCheck.value}:{}),
       ...(["DRAFT","REJECTED"].includes(owned.status)?{status:"DRAFT",isActive:false}:{}),
      },
       select:{id:true,name:true,slug:true},

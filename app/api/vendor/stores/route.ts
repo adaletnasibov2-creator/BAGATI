@@ -5,6 +5,7 @@ import { contactPhoneIssue, optionalAzPhoneSchema } from "@/lib/az-phone";
 import { currentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sellerTermsGate } from "@/lib/legal-gates";
+import { normalizeStoreMapUrl } from "@/lib/store-social-links";
 
 export const dynamic = "force-dynamic";
 const db: any = prisma;
@@ -50,6 +51,9 @@ export async function POST(request: NextRequest) {
   const data = parsed.data;
   if ((data.latitude == null) !== (data.longitude == null)) return NextResponse.json({ error: "Xəritə üçün enlik və uzunluq birlikdə daxil edilməlidir" }, { status: 422 });
   if (data.mapUrl && !/^https:\/\//i.test(data.mapUrl)) return NextResponse.json({ error: "Xəritə linki HTTPS olmalıdır" }, { status: 422 });
+  // STORE-FRONT-1: map links only from the allowed map services (V13), the same rule as the profile and the public page.
+  const mapCheck = normalizeStoreMapUrl(data.mapUrl);
+  if (!mapCheck.ok) return NextResponse.json({ error: mapCheck.error, field: "mapUrl" }, { status: 422 });
 
   const [profile, city, plan] = await Promise.all([
     prisma.vendorProfile.findUnique({ where: { userId: user.id }, select: { id: true } }),
@@ -78,7 +82,7 @@ export async function POST(request: NextRequest) {
           address: data.address || null,
           latitude: data.latitude ?? null,
           longitude: data.longitude ?? null,
-          mapUrl: data.mapUrl || null,
+          mapUrl: mapCheck.value,
           contactPhone: data.contactPhone || null,
           contactEmail: data.contactEmail ? data.contactEmail.toLowerCase() : null,
           status: "DRAFT",

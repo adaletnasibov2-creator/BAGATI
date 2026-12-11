@@ -2,6 +2,7 @@
  * Display helpers for the public store page. Pure functions, unit-tested.
  * The store's email address is deliberately not part of anything here.
  */
+import { isAllowedMapUrl } from "@/lib/store-social-links";
 
 const key = (part: string) => part.toLocaleLowerCase("az-AZ").replace(/[\s.]+/g, " ").trim();
 
@@ -23,13 +24,16 @@ export function formatStoreAddress(address: string | null | undefined, cityName:
   return unique.length ? unique.join(", ") : null;
 }
 
-/** Only absolute http(s) links without credentials may be rendered as a public map link. */
+/**
+ * Only an allow-listed map link may be rendered as a public map link. STORE-FRONT-1 (owner decision): https and a known
+ * map service only (lib/store-social-links isAllowedMapUrl: Google incl. maps.app.goo.gl / goo.gl/maps / g.page, Yandex,
+ * Apple, OpenStreetMap), the same rule as on save; any other stored link is hidden (the store page then falls back to
+ * the OpenStreetMap link built from its coordinates).
+ */
 export function safePublicMapUrl(value: string | null | undefined): string | null {
-  if (!value) return null;
+  if (!value || !isAllowedMapUrl(value)) return null;
   try {
-    const url = new URL(value.trim());
-    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) return null;
-    return url.toString();
+    return new URL(value.trim()).toString();
   } catch {
     return null;
   }

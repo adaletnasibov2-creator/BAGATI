@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { BadgeCheck, CalendarDays, Clock, Mail, MapPin, MapPinned, Phone } from "lucide-react";
-import { WhatsAppMark } from "@/components/brand-icons";
+import { BadgeCheck, CalendarDays, Clock, Globe, Mail, MapPin, MapPinned, Phone } from "lucide-react";
+import { FacebookMark, InstagramMark, TikTokMark, WhatsAppMark } from "@/components/brand-icons";
 import { StoreShareButton } from "@/components/store-share-button";
 import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 import StorefrontImage from "@/components/storefront-image";
@@ -41,7 +41,17 @@ export type StorefrontBrand = {
   mapLink?: string | null;
   /** STORE-FRONT-1 action bar: canonical store URL for "Paylaş" (null: the browser's own address is shared). */
   shareUrl?: string | null;
+  /** STORE-FRONT-1 commit 7: the store's own social links (lib/store-social-links publicStoreSocialLinks); each icon
+   *  only when its link is filled and allowed. */
+  social?: { instagram: string | null; facebook: string | null; tiktok: string | null; website: string | null } | null;
 };
+
+const SOCIAL_ICONS = [
+  ["instagram", InstagramMark],
+  ["facebook", FacebookMark],
+  ["tiktok", TikTokMark],
+  ["website", ({ size }: { size?: number }) => <Globe size={size} aria-hidden="true"/>],
+] as const;
 
 // Green focus ring of the public design system (DESIGN-T7; gold on white was 2.57:1).
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -109,9 +119,13 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
           {store.messageHref
             ? <a href={store.messageHref} className={messageButtonClass} style={messageButtonStyle}><Mail size={16} aria-hidden="true"/>Mağazaya yaz</a>
             : <a href="#store-message" className={messageButtonClass} style={messageButtonStyle}><Mail size={16} aria-hidden="true"/>Mesaj yaz</a>}
-          <div className="flex gap-2">
-            {store.telHref && <a href={store.telHref} data-store-call="" aria-label={STOREFRONT_TEXT.call} title={STOREFRONT_TEXT.call} className={`${iconButton} ${focusRing}`}><Phone size={18} aria-hidden="true"/></a>}
+          <div className="flex flex-wrap gap-2">
+            {store.telHref &&<a href={store.telHref} data-store-call="" aria-label={STOREFRONT_TEXT.call} title={STOREFRONT_TEXT.call} className={`${iconButton} ${focusRing}`}><Phone size={18} aria-hidden="true"/></a>}
             {store.mapLink && <a href={store.mapLink} target="_blank" rel="noopener noreferrer" data-store-map="" aria-label="Xəritədə aç" title="Xəritədə aç" className={`${iconButton} ${focusRing}`}><MapPinned size={18} aria-hidden="true"/></a>}
+            {SOCIAL_ICONS.map(([platform, Icon]) => {
+              const href = store.social?.[platform];
+              return href ? <a key={platform} href={href} target="_blank" rel="noopener noreferrer nofollow" data-store-social={platform} aria-label={STOREFRONT_TEXT.social[platform]} title={STOREFRONT_TEXT.social[platform]} className={`${iconButton} ${focusRing}`}><Icon size={18}/></a> : null;
+            })}
             <StoreShareButton name={store.name} url={store.shareUrl ?? null} className={iconButton}/>
           </div>
         </div>

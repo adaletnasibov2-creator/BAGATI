@@ -618,6 +618,12 @@ model Store {
   epointSplitUser             String?                         @db.VarChar(32)
   epointSplitUserSetAt        DateTime?
   epointSplitUserSetById      String?
+  /// STORE-FRONT-1: optional social links shown as icons on the public store page (only when filled). Normalised by
+  /// the app before saving: https only, the platform's own host (any https host for the website), max 300 characters.
+  instagramUrl                String?                         @db.VarChar(300)
+  facebookUrl                 String?                         @db.VarChar(300)
+  tiktokUrl                   String?                         @db.VarChar(300)
+  websiteUrl                  String?                         @db.VarChar(300)
   createdAt                   DateTime                        @default(now())
   updatedAt                   DateTime                        @updatedAt
   vendor                      VendorProfile                   @relation(fields: [vendorId], references: [id])

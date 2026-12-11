@@ -344,3 +344,108 @@ test("/stores page: tokens, shared control and buttons with focus ring, new empt
     assert.ok(page.includes(text), text);
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Commit 7: social links and the map allow-list
+
+test("social links: @name or a full link becomes an https link on the platform's own host", async () => {
+  const { normalizeStoreSocialUrl: n } = await import("../lib/store-social-links");
+  assert.deepEqual(n("instagram", "@aysel.zergerlik"), { ok: true, value: "https://www.instagram.com/aysel.zergerlik" });
+  assert.deepEqual(n("tiktok", "@aysel_az"), { ok: true, value: "https://www.tiktok.com/@aysel_az" });
+  assert.deepEqual(n("facebook", "@ayselshop"), { ok: true, value: "https://www.facebook.com/ayselshop" });
+  assert.deepEqual(n("instagram", "https://instagram.com/magazaniz"), { ok: true, value: "https://instagram.com/magazaniz" });
+  assert.deepEqual(n("instagram", "instagram.com/magazaniz/"), { ok: true, value: "https://instagram.com/magazaniz/" }, "scheme added");
+  assert.deepEqual(n("facebook", "http://m.facebook.com/x#top"), { ok: true, value: "https://m.facebook.com/x" }, "http -> https, no fragment");
+  assert.deepEqual(n("tiktok", "HTTPS://WWW.TIKTOK.COM/@a"), { ok: true, value: "https://www.tiktok.com/@a" });
+  assert.deepEqual(n("website", "magaza.az"), { ok: true, value: "https://magaza.az/" });
+  assert.deepEqual(n("website", "https://shop.example.com/about?a=1"), { ok: true, value: "https://shop.example.com/about?a=1" });
+  for (const empty of ["", "   ", null, undefined]) assert.deepEqual(n("instagram", empty), { ok: true, value: null }, "empty clears");
+});
+
+test("social links: wrong host, tricks and bad values are refused with V12 for that platform", async () => {
+  const { normalizeStoreSocialUrl: n } = await import("../lib/store-social-links");
+  const v12 = (label: string) => ({ ok: false, error: `Bu link ${label} ünvanı deyil.` });
+  for (const bad of ["https://facebook.com/x", "https://instagram.com.evil.az/x", "https://evil.az/instagram.com", "https://user:pass@instagram.com/x",
+    "https://instagram.com:8443/x", "javascript:alert(1)", "data:text/html,x", "https://instagram.com/", "https://instagram.com", "@", "@a b", "ftp://instagram.com/x", "insta gram"]) {
+    assert.deepEqual(n("instagram", bad), v12("Instagram"), bad);
+  }
+  assert.deepEqual(n("tiktok", "https://www.instagram.com/x"), v12("TikTok"));
+  assert.deepEqual(n("facebook", "https://tiktok.com/@x"), v12("Facebook"));
+  for (const bad of ["http://localhost/x", "https://127.0.0.1/", "https://intranet/", "@name", `https://a.az/${"x".repeat(400)}`, "mailto:a@b.az"]) {
+    assert.deepEqual(n("website", bad), v12("Vebsayt"), bad);
+  }
+  assert.deepEqual(n("instagram", 42 as unknown as string), v12("Instagram"));
+});
+
+test("map allow-list (V13): Google incl. short links, Yandex, Apple, OpenStreetMap; https only", async () => {
+  const { isAllowedMapUrl, normalizeStoreMapUrl } = await import("../lib/store-social-links");
+  for (const good of ["https://www.google.com/maps/place/Baku", "https://google.az/maps?q=40.4,49.8", "https://maps.google.com/?q=40.4,49.8", "https://maps.google.az/x",
+    "https://maps.app.goo.gl/AbCdEf123", "https://goo.gl/maps/AbCdEf", "https://g.page/aysel-shop", "https://yandex.az/maps/-/CCUx", "https://yandex.ru/maps/org/1",
+    "https://maps.apple.com/?q=Baku", "https://maps.apple/p/abc", "https://www.openstreetmap.org/?mlat=40.4&mlon=49.8", "https://osm.org/go/abc"]) {
+    assert.equal(isAllowedMapUrl(good), true, good);
+  }
+  for (const bad of ["http://maps.google.com/x", "https://www.google.com/search?q=x", "https://goo.gl/abc", "https://maps.google.com.evil.az/x", "https://evil.az/maps.app.goo.gl",
+    "https://user:p@maps.google.com/x", "https://maps.google.com:444/x", "https://yandex.az/search", "https://example.com/maps", "maps.app.goo.gl/x", "javascript:alert(1)", ""]) {
+    assert.equal(isAllowedMapUrl(bad), false, bad);
+  }
+  assert.deepEqual(normalizeStoreMapUrl("  https://maps.app.goo.gl/x "), { ok: true, value: "https://maps.app.goo.gl/x" });
+  assert.deepEqual(normalizeStoreMapUrl(""), { ok: true, value: null });
+  assert.deepEqual(normalizeStoreMapUrl("https://example.com/maps"), { ok: false, error: "Xəritə linki Google, Yandex, Apple və ya OpenStreetMap ünvanı olmalıdır." });
+});
+
+test("map links on display: the same allow-list; a stored non-allowed link falls back to the coordinates", async () => {
+  const { safePublicMapUrl } = await import("../lib/store-public-contact");
+  assert.equal(safePublicMapUrl("https://g.page/aysel"), "https://g.page/aysel");
+  assert.equal(safePublicMapUrl("https://maps.example.test/x"), null);
+  assert.equal(safePublicMapUrl("http://maps.google.com/x"), null);
+  assert.match(read("app/(customer)/stores/[storeId]/page.tsx"), /const mapLink = safePublicMapUrl\(store\.mapUrl\) \?\? openStreetMapUrl\(store\.latitude, store\.longitude\);/);
+  assert.match(read("app/(customer)/products/[productId]/page.tsx"), /const storeMapUrl = safePublicMapUrl\(product\.store\.mapUrl\);/);
+});
+
+test("saving: every map writer uses the allow-list (seller profile, store creation, admin); social links only via the seller profile", () => {
+  const profile = read("app/api/vendor/[storeId]/[section]/route.ts");
+  assert.match(profile, /const mapCheck=normalizeStoreMapUrl\(d\.mapUrl\);\n\s*if\(!mapCheck\.ok\)return NextResponse\.json\(\{error:mapCheck\.error,field:"mapUrl"\},\{status:422\}\);/);
+  assert.match(profile, /if\(b\?\.\[field\]===undefined\)continue;\n\s*const social=normalizeStoreSocialUrl\(platform,b\[field\]\);\n\s*if\(!social\.ok\)return NextResponse\.json\(\{error:social\.error,field\},\{status:422\}\);/);
+  assert.match(profile, /\.\.\.socialPatch,/, "only normalised values reach the update");
+  assert.match(profile, /\.map\(\(\[field\]\)=>field\)\),\n\s*\];/, "changed social fields go into the storefront audit entry");
+  const create = read("app/api/vendor/stores/route.ts");
+  assert.match(create, /const mapCheck = normalizeStoreMapUrl\(data\.mapUrl\);/);
+  assert.match(create, /mapUrl: mapCheck\.value,/);
+  assert.match(read("app/api/admin/[...resource]/route.ts"), /if \(values\.mapUrl && !normalizeStoreMapUrl\(values\.mapUrl\)\.ok\) return NextResponse\.json\(\{ error: STOREFRONT_TEXT\.mapWrongHost \}, \{ status: 422 \}\);/);
+});
+
+test("header: a social icon only for a filled, allowed link; aria labels V7; nofollow; icon row wraps", async () => {
+  const StorefrontBranding = await loadBranding();
+  const html = renderToStaticMarkup(h(StorefrontBranding, { store: { ...headerBase, whatsappUrl: null, social: { instagram: "https://www.instagram.com/a", facebook: null, tiktok: "https://www.tiktok.com/@a", website: "https://a.az/" } } }));
+  assert.match(html, /<a href="https:\/\/www\.instagram\.com\/a" target="_blank" rel="noopener noreferrer nofollow" data-store-social="instagram" aria-label="Instagram" title="Instagram" class="grid h-11 w-11 /);
+  assert.match(html, /data-store-social="tiktok" aria-label="TikTok"/);
+  assert.match(html, /data-store-social="website" aria-label="Vebsayt"/);
+  assert.doesNotMatch(html, /data-store-social="facebook"/);
+  assert.doesNotMatch(renderToStaticMarkup(h(StorefrontBranding, { store: { ...headerBase, whatsappUrl: null } })), /data-store-social/);
+  assert.match(read("components/storefront-branding.tsx"), /<div className="flex flex-wrap gap-2">/, "seven 44 px icons wrap at 375 px");
+  const { publicStoreSocialLinks } = await import("../lib/store-social-links");
+  assert.deepEqual(publicStoreSocialLinks({ instagramUrl: "https://evil.az/x", facebookUrl: "https://facebook.com/a", tiktokUrl: null }), { instagram: null, facebook: "https://facebook.com/a", tiktok: null, website: null }, "re-checked on display");
+  assert.match(read("app/(customer)/stores/[storeId]/page.tsx"), /social: publicStoreSocialLinks\(store\),/);
+});
+
+test("seller editor: four optional fields (V10), one hint (V11), V12 under a field on blur", async () => {
+  const { VendorStoreSocialFields } = await import("../components/vendor-store-social-fields");
+  const html = renderToStaticMarkup(h(VendorStoreSocialFields, { store: { instagramUrl: "https://www.instagram.com/a" } }));
+  for (const label of ["Instagram profili", "Facebook səhifəsi", "TikTok profili", "Vebsayt"]) assert.ok(html.includes(`${label} <span`), label);
+  for (const name of ["instagramUrl", "facebookUrl", "tiktokUrl", "websiteUrl"]) assert.match(html, new RegExp(`name="${name}"`));
+  assert.match(html, /value="https:\/\/www\.instagram\.com\/a"/);
+  assert.match(html, /<p id="store-social-hint"[^>]*>@ad və ya tam link yazın, məsələn https:\/\/instagram\.com\/magazaniz<\/p>/);
+  assert.doesNotMatch(html, /role="alert"/, "no error before the seller types");
+  const editor = read("components/vendor-store-profile-editor.tsx");
+  assert.equal(editor.match(/<VendorStoreSocialFields store=\{store\}\/>/g)?.length, 1);
+  assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,\n\s*city:\{select:\{id:true,name:true\}\},/, "the editor gets the saved values");
+});
+
+test("migration: four additive nullable VARCHAR(300) columns, IF NOT EXISTS, nothing else", () => {
+  const sql = read("prisma/migrations/20261212120000_store_social_links/migration.sql");
+  const statements = sql.split("\n").filter((line) => line.trim() && !line.startsWith("--"));
+  assert.deepEqual(statements, ["instagramUrl", "facebookUrl", "tiktokUrl", "websiteUrl"].map((column) => `ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "${column}" VARCHAR(300);`));
+  assert.doesNotMatch(readFileSync(resolve(process.cwd(), "prisma/migrations/20261212120000_store_social_links/migration.sql"), "utf8"), /\r/, "LF (.gitattributes)");
+  const schema = read("prisma/schema.prisma");
+  for (const column of ["instagramUrl", "facebookUrl", "tiktokUrl", "websiteUrl"]) assert.match(schema, new RegExp(`  ${column} +String\\? +@db\\.VarChar\\(300\\)`));
+});

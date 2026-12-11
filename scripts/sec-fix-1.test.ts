@@ -218,5 +218,7 @@ test("L10: the product page map link goes through safePublicMapUrl like the stor
   assert.match(page, /\{storeMapUrl && <a href=\{storeMapUrl\} target="_blank" rel="noopener noreferrer"/);
   assert.doesNotMatch(page, /href=\{product\.store\.mapUrl\}/);
   assert.equal(safePublicMapUrl("javascript:alert(1)"), null);
-  assert.equal(safePublicMapUrl("https://maps.example.test/x"), "https://maps.example.test/x");
+  // STORE-FRONT-1 (owner-approved map allow-list on display): only known map services; others are hidden.
+  assert.equal(safePublicMapUrl("https://maps.example.test/x"), null);
+  assert.equal(safePublicMapUrl("https://maps.app.goo.gl/x"), "https://maps.app.goo.gl/x");
 });

@@ -63,7 +63,9 @@ export function adminReason(value: unknown): string | null {
 
 /** Switch the API on or off for every store, with an audit row (in the caller's transaction). false = already so. */
 export async function setSellerApiEnabled(tx: Prisma.TransactionClient, input: { enabled: boolean; adminId: string; reason: string }): Promise<boolean> {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${SELLER_API_ENABLED_SETTING}))`;
+  // $executeRaw (as lib/security-monitoring/jobs.ts): the function returns `void`, which $queryRaw cannot read
+  // (found by the Stage B browser run: P2010 "Failed to deserialize column of type 'void'").
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${SELLER_API_ENABLED_SETTING}))`;
   const current = await tx.siteSetting.findUnique({ where: { key: SELLER_API_ENABLED_SETTING }, select: { value: true, version: true } });
   if ((current?.value === true) === input.enabled) return false;
   await tx.siteSetting.upsert({

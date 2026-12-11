@@ -30,7 +30,8 @@ export default async function SellerApiPage({ params }: { params: Promise<{ stor
     created: formatOrderDateTime(key.createdAt), lastUsed: key.lastUsedAt ? formatOrderDateTime(key.lastUsedAt) : null, expires: formatOrderDateTime(key.expiresAt),
   }));
   const soon = panel.keys.filter((key) => key.expiresSoon);
-  return <div className="mx-auto grid max-w-5xl gap-6" data-seller-api-page>
+  // grid-cols-[minmax(0,1fr)]: the wide tables scroll inside their own box instead of widening the page (375 px run).
+  return <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6" data-seller-api-page>
     <VendorPageHeader title={T.title} description={T.intro} action={<ButtonLink href="/seller-api" variant="secondary" size="sm" pill={false} data-seller-api-docs-link="">{T.docsLink}</ButtonLink>}/>
     {soon.map((key) => <p key={key.id} role="status" className="rounded-control border border-gold-200 bg-gold-100 px-4 py-3 text-sm font-medium text-gold-700" data-seller-api-expiry-warning>
       {T.expiryWarning(key.name, formatOrderDateTime(key.expiresAt).split(",")[0])}

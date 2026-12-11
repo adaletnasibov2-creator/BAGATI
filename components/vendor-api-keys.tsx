@@ -70,7 +70,7 @@ export function VendorApiKeys({ storeId, keys, canCreate, needsPassword }: { sto
     }
   }
 
-  return <div className="grid gap-5" data-seller-api-keys>
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5" data-seller-api-keys>
     {created && <section role="status" className="rounded-card border border-primary bg-primary-tint p-4 sm:p-5" data-seller-api-new-key>
       <p className="text-sm font-semibold text-fg">{T.shownOnce}</p>
       <code className="mt-3 block break-all rounded-control border border-line bg-white px-3 py-2 font-mono text-sm text-fg">{created.key}</code>

@@ -1164,7 +1164,8 @@ test("admin: switch is serialized, a no-op when already set, written with an aud
   const log: string[] = [];
   let stored: { value: unknown; version: number } | null = null;
   const tx = {
-    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { log.push(`${strings.join("?")} [${values.join(",")}]`); return []; },
+    // Only $executeRaw: pg_advisory_xact_lock returns void, which $queryRaw cannot read (5433 browser run, P2010).
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { log.push(`${strings.join("?")} [${values.join(",")}]`); return 1; },
     siteSetting: {
       findUnique: async () => stored,
       upsert: async ({ create, update }: { create: { value: unknown }; update: { value: unknown } }) => { log.push(`upsert ${JSON.stringify(stored ? update.value : create.value)}`); stored = { value: stored ? update.value : create.value, version: (stored?.version ?? 0) + 1 }; },

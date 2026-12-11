@@ -441,6 +441,35 @@ test("seller editor: four optional fields (V10), one hint (V11), V12 under a fie
   assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,\n\s*city:\{select:\{id:true,name:true\}\},/, "the editor gets the saved values");
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// Commit 8: store QR code (V14)
+
+test("QR: carries only the canonical store link; local encoder; safe file name", async () => {
+  const { storeQrLink, storeQrFileName } = await import("../components/vendor-store-qr-card");
+  const { encodeQr, qrSvg } = await import("../lib/qr-code");
+  assert.equal(storeQrLink("https://shopbagati.com/", "cm1abc"), "https://shopbagati.com/stores/cm1abc");
+  assert.equal(storeQrLink("http://192.168.1.5:3000", "a b"), "http://192.168.1.5:3000/stores/a%20b");
+  assert.equal(storeQrFileName("aysel-zergerlik", "s1"), "aysel-zergerlik-qr.svg");
+  assert.equal(storeQrFileName(null, "CM1abc"), "cm1abc-qr.svg");
+  assert.equal(storeQrFileName("../x", "s1"), "x-qr.svg", "no path characters");
+  const svg = qrSvg(storeQrLink("https://shopbagati.com", "cm1abc"), { ecl: "M", title: STOREFRONT_TEXT.qrTitle });
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"[^>]*><title>Mağaza QR kodu<\/title>/);
+  assert.doesNotMatch(svg, /href|<script|<image|https:\/\/shopbagati/, "only black and white squares");
+  assert.ok(encodeQr("https://shopbagati.com/stores/cm1abc").length >= 21);
+  const source = read("components/vendor-store-qr-card.tsx");
+  assert.doesNotMatch(source, /fetch\(|https?:\/\/(?!www\.w3)|<img|api\.qrserver|chart\.googleapis/);
+  assert.match(source, /useEffect\(\(\) => \{ setOrigin\(window\.location\.origin\); \}, \[\]\);/, "same first HTML on server and browser");
+});
+
+test("QR card: title and download button V14; shown only for an active store; nothing drawn before load", async () => {
+  const { VendorStoreQrCard } = await import("../components/vendor-store-qr-card");
+  const html = renderToStaticMarkup(h(VendorStoreQrCard, { storeId: "s1", slug: "a" }));
+  assert.match(html, /<h2 class="font-display text-h3 text-fg">Mağaza QR kodu<\/h2>/);
+  assert.match(html, /<button type="button" disabled=""[^>]*>[\s\S]*QR kodu yüklə<\/button>/);
+  assert.match(html, /<div data-store-qr-image="" aria-hidden="true" class="[^"]*"><\/div>/, "the QR box is empty until the page has loaded");
+  assert.match(read("components/vendor-store-profile-editor.tsx"), /\{store\.status==="ACTIVE"&&store\.isActive&&<VendorStoreQrCard storeId=\{store\.id\} slug=\{store\.slug\}\/>\}/);
+});
+
 test("migration: four additive nullable VARCHAR(300) columns, IF NOT EXISTS, nothing else", () => {
   const sql = read("prisma/migrations/20261212120000_store_social_links/migration.sql");
   const statements = sql.split("\n").filter((line) => line.trim() && !line.startsWith("--"));

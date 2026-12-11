@@ -16,6 +16,7 @@ import { STORE_HOURS_TEXTS } from "@/lib/store-hours";
 import { joinStoreTime, splitStoreTime, STORE_HOUR_OPTIONS, storeMinuteOptions } from "@/lib/store-time-select";
 import BannerCropDialog from "@/components/banner-crop-dialog";
 import { VendorStoreSocialFields } from "@/components/vendor-store-social-fields";
+import { VendorStoreQrCard } from "@/components/vendor-store-qr-card";
 import { BANNER_CROP_TEXT } from "@/lib/banner-crop-text";
 
 type StoreProfile = { id:string; name:string; slug:string; description:string|null; logoUrl:string|null; bannerUrl:string|null; theme:string; storefrontBrandingAvailable:boolean; cityId:string; address:string|null; latitude:number|null; longitude:number|null; mapUrl:string|null; contactPhone:string|null; contactEmail:string|null; freeDeliveryThreshold:number|string; deliveryFee:number|string; status:string; isActive:boolean; legalInfoApproved:boolean; reviewNote:string|null; openingTime?:string|null; closingTime?:string|null; instagramUrl?:string|null; facebookUrl?:string|null; tiktokUrl?:string|null; websiteUrl?:string|null; vendor:{sellerType:string|null;legalName:string|null;voen:string|null;legalAddress:string|null}; subscription:{status:string;plan:{name:string;monthlyPrice:unknown}}|null };
@@ -91,6 +92,7 @@ export default function VendorStoreProfileEditor({store,cities,legalRequirements
       <section data-vendor-form-section="" className={card}>{sectionHead("ABUNƏLİK")}{store.subscription?<p className="text-sm text-fg-body">{store.subscription.plan.name} · {Number(store.subscription.plan.monthlyPrice).toFixed(2)} ₼/ay · {subscriptionStatusLabels[store.subscription.status]||"Status məlum deyil"}</p>:<p className="text-sm text-fg-muted">Mağaza üçün abunəlik planı yoxdur.</p>}<p className="text-xs text-fg-muted">Ödəniş provayderi qoşulmayıb.</p></section>
       <VendorStickyActions status={<>{error&&<p role="alert" className={vendorFieldError}>{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}</>}><button disabled={busy||uploading} className={buttonClass({size:"sm"})}>{busy?"Saxlanılır…":"Profili yadda saxla"}</button></VendorStickyActions>
     </form>
+    {store.status==="ACTIVE"&&store.isActive&&<VendorStoreQrCard storeId={store.id} slug={store.slug}/>}
     {(["DRAFT","REJECTED"].includes(store.status)||(store.status==="ACTIVE"&&!store.legalInfoApproved))&&<section className="rounded-card border border-line bg-white p-5 sm:p-7"><h2 className="font-display text-h3 text-fg">Yoxlamaya göndər</h2><p className="mt-2 text-sm leading-6 text-fg-secondary">Məlumatları yoxlayın və admin baxışına göndərin. Mağazanı aktivləşdirmək yalnız admin tərəfindən mümkündür.</p><button type="button" disabled={busy||uploading} onClick={()=>void submitReview()} className={`mt-4 ${buttonClass({size:"sm"})}`}>Yoxlamaya göndər</button></section>}
   </div>;
 }

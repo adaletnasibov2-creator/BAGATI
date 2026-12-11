@@ -8,8 +8,8 @@ export const STOREFRONT_TEXT = {
   deliveryWithThreshold: (fee: string, threshold: string) => `Çatdırılma: ${fee} ₼ · ${threshold} ₼-dan pulsuz`,
   /** V2: trust strip, delivery card, when delivery is always free (fee 0 or free-delivery amount 0). */
   deliveryFree: "Pulsuz çatdırılma",
-  /** V3: header line, month and year the store joined (Baku time). */
-  since: (monthYear: string) => `BAGATI-da ${monthYear}-dən`,
+  /** V3: header line, month and year the store joined (Baku time). Owner decision: no case suffix after the year. */
+  since: (monthYear: string) => `BAGATI-da: ${monthYear}`,
   /** V4: action bar, phone button. */
   call: "Zəng et",
   /** V5: action bar, share button. */
@@ -18,8 +18,6 @@ export const STOREFRONT_TEXT = {
   linkCopied: "Link kopyalandı",
   /** V7: aria labels of the social icons (shown only when the store filled the link). */
   social: { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", website: "Vebsayt" },
-  /** V8: trust strip link to the delivery and returns page (only when that page has returns information). */
-  returnsAndPayment: "Qaytarılma və ödəniş",
   /** V9: trust strip, only for an admin-verified VÖEN. The VÖEN number itself is never shown. */
   verifiedSeller: (legalName: string) => `Satıcı: ${legalName} · VÖEN təsdiqlənib`,
   /** V10: seller panel field labels. */

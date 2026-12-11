@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Prisma } from "@prisma/client";
 import { PILOT_READY_TEXT } from "../lib/pilot-ready-text";
 import { JsonLdScript } from "../components/json-ld-script";
-import { STORE_RETURNS_PAGE, storeBreadcrumbs, storeDeliveryLine, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "../lib/storefront-facts";
+import { storeBreadcrumbs, storeDeliveryLine, storeSinceLine, verifiedSellerLine } from "../lib/storefront-facts";
 import { STOREFRONT_TEXT } from "../lib/storefront-text";
 import { serializeJsonLd, storeJsonLd } from "../lib/structured-data";
 
@@ -29,12 +29,12 @@ test("texts V1-V15: exactly the owner-approved wording", () => {
   const T = STOREFRONT_TEXT;
   assert.equal(T.deliveryWithThreshold("3.00", "30.00"), "Çatdırılma: 3.00 ₼ · 30.00 ₼-dan pulsuz"); // V1
   assert.equal(T.deliveryFree, "Pulsuz çatdırılma"); // V2
-  assert.equal(T.since("noyabr 2026"), "BAGATI-da noyabr 2026-dən"); // V3
+  assert.equal(T.since("noyabr 2026"), "BAGATI-da: noyabr 2026"); // V3 (owner decision: no suffix)
   assert.equal(T.call, "Zəng et"); // V4
   assert.equal(T.share, "Paylaş"); // V5
   assert.equal(T.linkCopied, "Link kopyalandı"); // V6
   assert.deepEqual(T.social, { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", website: "Vebsayt" }); // V7
-  assert.equal(T.returnsAndPayment, "Qaytarılma və ödəniş"); // V8
+  // V8 removed (owner rule: no return flow on the site).
   assert.equal(T.verifiedSeller("Aysel MMC"), "Satıcı: Aysel MMC · VÖEN təsdiqlənib"); // V9
   assert.deepEqual(T.socialFields, { instagram: "Instagram profili", facebook: "Facebook səhifəsi", tiktok: "TikTok profili", website: "Vebsayt" }); // V10
   assert.equal(T.socialHint, "@ad və ya tam link yazın, məsələn https://instagram.com/magazaniz"); // V11
@@ -44,7 +44,7 @@ test("texts V1-V15: exactly the owner-approved wording", () => {
   assert.equal(T.qrDownload, "QR kodu yüklə"); // V14
   assert.equal(T.whatsapp, "WhatsApp ilə yaz"); // V15
   assert.deepEqual(Object.keys(T).sort(), [
-    "call", "deliveryFree", "deliveryWithThreshold", "linkCopied", "mapWrongHost", "qrDownload", "qrTitle", "returnsAndPayment",
+    "call", "deliveryFree", "deliveryWithThreshold", "linkCopied", "mapWrongHost", "qrDownload", "qrTitle",
     "share", "since", "social", "socialFields", "socialHint", "socialWrongHost", "verifiedSeller", "whatsapp",
   ]);
 });
@@ -75,21 +75,21 @@ test("delivery line: checkout rule; fee 0 or amount 0 is free; bad values show n
 });
 
 test("since line: month and year in Baku time from a fixed list", () => {
-  assert.equal(storeSinceLine(new Date("2026-11-15T10:00:00Z")), "BAGATI-da noyabr 2026-dən");
-  assert.equal(storeSinceLine(new Date("2026-01-31T20:30:00Z")), "BAGATI-da fevral 2026-dən", "00:30 on 1 February in Baku");
-  assert.equal(storeSinceLine(new Date("2025-12-31T19:59:00Z")), "BAGATI-da dekabr 2025-dən");
-  assert.equal(storeSinceLine(new Date("2025-12-31T20:00:00Z")), "BAGATI-da yanvar 2026-dən");
+  assert.equal(storeSinceLine(new Date("2026-11-15T10:00:00Z")), "BAGATI-da: noyabr 2026");
+  assert.equal(storeSinceLine(new Date("2026-01-31T20:30:00Z")), "BAGATI-da: fevral 2026", "00:30 on 1 February in Baku");
+  assert.equal(storeSinceLine(new Date("2025-12-31T19:59:00Z")), "BAGATI-da: dekabr 2025");
+  assert.equal(storeSinceLine(new Date("2025-12-31T20:00:00Z")), "BAGATI-da: yanvar 2026");
   const all = Array.from({ length: 12 }, (_, month) => storeSinceLine(new Date(Date.UTC(2026, month, 10))));
   assert.deepEqual(all.map((line) => line!.split(" ")[1]), ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avqust", "sentyabr", "oktyabr", "noyabr", "dekabr"]);
   assert.equal(storeSinceLine(null), null);
   assert.equal(storeSinceLine(new Date("not a date")), null);
 });
 
-test("returns card: links to the existing delivery and returns page only when it has returns information", () => {
-  assert.equal(STORE_RETURNS_PAGE, "/delivery-returns");
-  assert.ok(read("app/(customer)/delivery-returns/page.tsx").includes("settings.returnsInfo"), "the target page exists and shows returnsInfo");
-  assert.equal(storeReturnsHref("14 gün ərzində qaytarmaq olar."), "/delivery-returns");
-  for (const empty of ["", "   ", null, undefined]) assert.equal(storeReturnsHref(empty), null, String(empty));
+test("no returns card (owner rule: the site has no return flow): no text, helper, link or settings read for it", () => {
+  for (const path of ["lib/storefront-text.ts", "lib/storefront-facts.ts", "components/storefront-trust.tsx", "app/(customer)/stores/[storeId]/page.tsx", "components/storefront-branding.tsx", "components/storefront-contact.tsx"]) {
+    const code = read(path).split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*\*|\{\/\*)/.test(line)).join("\n");
+    assert.doesNotMatch(code, /qaytar|returns|delivery-returns|getSiteSettings\(\)\s*;/i, path);
+  }
 });
 
 test("verified seller line: only for a verified VÖEN with a legal name; never the VÖEN number", () => {
@@ -102,31 +102,31 @@ test("verified seller line: only for a verified VÖEN with a legal name; never t
   assert.doesNotMatch(read("components/storefront-trust.tsx"), /voen/i, "the strip never receives the number");
 });
 
-test("trust strip: three cards when all facts exist, nothing at all when none do, no empty card", async () => {
+test("trust strip: two equal cards when both facts exist, one full-width card, nothing when none; no link", async () => {
   const StorefrontTrust = await loadTrust();
-  const full = renderToStaticMarkup(h(StorefrontTrust, { info: {
-    delivery: "Pulsuz çatdırılma", returnsHref: "/delivery-returns", returnsLabel: STOREFRONT_TEXT.returnsAndPayment, verifiedSeller: "Satıcı: A MMC · VÖEN təsdiqlənib",
-  } }));
+  const full = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: "Pulsuz çatdırılma", verifiedSeller: "Satıcı: A MMC · VÖEN təsdiqlənib" } }));
+  assert.match(full, /^<ul data-store-trust="" class="mt-4 grid grid-cols-\[minmax\(0,1fr\)\] gap-3 sm:grid-cols-2">/, "phones: one column; from 640 px: two equal columns");
   assert.match(full, /data-store-trust-delivery=""[\s\S]*Pulsuz çatdırılma/);
-  assert.match(full, /<a (?=[^>]*data-store-trust-returns="")(?=[^>]*href="\/delivery-returns")[^>]*>[\s\S]*Qaytarılma və ödəniş/);
   assert.match(full, /data-store-trust-seller=""[\s\S]*VÖEN təsdiqlənib/);
-  assert.match(full, /grid-cols-\[minmax\(0,1fr\)\]/, "one column on phones without overflow");
-  const none = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: null, returnsHref: null, returnsLabel: STOREFRONT_TEXT.returnsAndPayment, verifiedSeller: null } }));
-  assert.equal(none, "");
-  const onlyDelivery = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: "Pulsuz çatdırılma", returnsHref: null, returnsLabel: STOREFRONT_TEXT.returnsAndPayment, verifiedSeller: null } }));
-  assert.doesNotMatch(onlyDelivery, /Qaytarılma|Satıcı:|data-store-trust-returns|data-store-trust-seller/);
+  assert.doesNotMatch(full, /<a |href=|Qaytarılma|ödəniş/);
+  assert.equal(full.match(/<li /g)?.length, 2);
+  const onlyDelivery = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: "Pulsuz çatdırılma", verifiedSeller: null } }));
+  assert.match(onlyDelivery, /^<ul data-store-trust="" class="mt-4 grid grid-cols-\[minmax\(0,1fr\)\] gap-3 ">/, "a single card spans the row");
+  assert.doesNotMatch(onlyDelivery, /Satıcı:|data-store-trust-seller|sm:grid-cols-2/);
+  const onlySeller = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: null, verifiedSeller: "Satıcı: A MMC · VÖEN təsdiqlənib" } }));
+  assert.equal(onlySeller.match(/<li /g)?.length, 1);
+  assert.equal(renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: null, verifiedSeller: null } })), "");
 });
 
 test("store page: trust strip under the header from the store's own fields; since line in the header", async () => {
   const page = read("app/(customer)/stores/[storeId]/page.tsx");
   for (const field of ["deliveryFee: true,", "freeDeliveryThreshold: true,", "createdAt: true,"]) assert.ok(page.includes(field), field);
   assert.match(page, /delivery: storeDeliveryLine\(store\.deliveryFee, store\.freeDeliveryThreshold\),/);
-  assert.match(page, /returnsHref: storeReturnsHref\(siteSettings\.returnsInfo\),/);
   assert.match(page, /since: storeSinceLine\(store\.createdAt\),/);
   assert.ok(page.indexOf("<StorefrontTrust") > page.indexOf("} satisfies StorefrontBrand}/>"), "after the header");
   const StorefrontBranding = await loadBranding();
   const base = { id: "s1", name: "Mağaza", logoUrl: null, bannerUrl: null, theme: "forest", cityName: "Bakı", whatsappUrl: null, sellerVerified: false, hasAbout: false, productCount: 1 };
-  assert.match(renderToStaticMarkup(h(StorefrontBranding, { store: { ...base, since: "BAGATI-da noyabr 2026-dən" } })), /data-store-since=""[\s\S]*BAGATI-da noyabr 2026-dən/);
+  assert.match(renderToStaticMarkup(h(StorefrontBranding, { store: { ...base, since: "BAGATI-da: noyabr 2026" } })), /data-store-since=""[\s\S]*BAGATI-da: noyabr 2026/);
   assert.doesNotMatch(renderToStaticMarkup(h(StorefrontBranding, { store: base })), /data-store-since|BAGATI-da/);
 });
 

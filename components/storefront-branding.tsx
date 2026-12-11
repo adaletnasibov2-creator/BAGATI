@@ -33,7 +33,7 @@ export type StorefrontBrand = {
   address?: string | null;
   /** STORE-HOURS: the store's own valid hours (lib/store-hours storeHoursOf), else null: then no line and no dot. */
   hours?: StoreHours | null;
-  /** STORE-FRONT-1 V3: "BAGATI-da {ay il}-dən" (lib/storefront-facts storeSinceLine), else null: no line. */
+  /** STORE-FRONT-1 V3: "BAGATI-da: {ay il}" (lib/storefront-facts storeSinceLine), else null: no line. */
   since?: string | null;
   /** STORE-FRONT-1 action bar: tel: link of the public number (buildTelHref), else null: no "Zəng et" button. */
   telHref?: string | null;

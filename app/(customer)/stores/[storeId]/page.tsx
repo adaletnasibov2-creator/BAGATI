@@ -27,8 +27,7 @@ import { isSellerVoenVerified } from "@/lib/voen-verification";
 import StorefrontContact from "@/components/storefront-contact";
 import StorefrontTrust from "@/components/storefront-trust";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
-import { storeBreadcrumbs, storeDeliveryLine, storeSortChip, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
-import { STOREFRONT_TEXT } from "@/lib/storefront-text";
+import { storeBreadcrumbs, storeDeliveryLine, storeSortChip, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
 import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
 import { JsonLdScript } from "@/components/json-ld-script";
 import { WhatsAppMark } from "@/components/brand-icons";
@@ -186,7 +185,6 @@ export default async function StorefrontPage({
   const whatsappUrl = buildWhatsAppUrl(store.contactPhone, store.name);
   // "Təsdiqlənmiş satıcı" only when an admin verified the seller's current VÖEN (fails closed).
   const sellerVerified = await isSellerVoenVerified(prisma, { userId: store.vendor.user.id, voen: store.vendor.voen });
-  const siteSettings = await getSiteSettings();
   const description = store.description?.trim() || null;
   const coordinates = store.latitude !== null && store.longitude !== null ? { latitude: store.latitude, longitude: store.longitude } : null;
   // STORE-FRONT-1: one value each for the header action bar and the contact card.
@@ -326,8 +324,6 @@ export default async function StorefrontPage({
     } satisfies StorefrontBrand}/>
     <StorefrontTrust info={{
       delivery: storeDeliveryLine(store.deliveryFee, store.freeDeliveryThreshold),
-      returnsHref: storeReturnsHref(siteSettings.returnsInfo),
-      returnsLabel: STOREFRONT_TEXT.returnsAndPayment,
       verifiedSeller: verifiedSellerLine(sellerVerified, store.vendor.legalName),
     }}/>
 

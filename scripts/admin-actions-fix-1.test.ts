@@ -152,7 +152,8 @@ test("F3: every Store relation that would block (Restrict) or silently lose hist
   // Rows that point AT the store (back-relations); fields the store itself points to (vendor, city, ...) carry `fields:`.
   const relations = [...storeModel.matchAll(/^\s+(\w+)\s+([A-Z]\w*)(\[\]|\?)?([^\n]*)$/gm)].filter((m) => models.has(m[2]) && !/@relation\([^)]*fields:/.test(m[4])).map((m) => m[1]);
   // Relations that may go with the store: its own sign-up tokens, push endpoints (SetNull), the homepage pick.
-  const harmless = new Set(["notificationEmailTokens", "pushSubscriptions", "homepageFeatured"]);
+  // SELLER-API-1: the store's own API keys and their request journal (stock history keeps its rows, key link SetNull).
+  const harmless = new Set(["notificationEmailTokens", "pushSubscriptions", "homepageFeatured", "sellerApiKeys", "sellerApiLogs"]);
   const counted = /_count: \{ select: \{ ([^}]*) \} \}/.exec(read("app/api/admin/stores/[storeId]/route.ts"))![1];
   for (const relation of relations) {
     if (harmless.has(relation)) continue;

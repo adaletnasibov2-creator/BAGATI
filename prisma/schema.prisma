@@ -187,6 +187,8 @@ model User {
   notifications                 Notification[]
   pushSubscriptions             PushSubscription[]
   inventoryAdjustments          InventoryAdjustment[]
+  sellerApiKeysCreated          SellerApiKey[]                  @relation("SellerApiKeyCreatedBy")
+  sellerApiKeysRevoked          SellerApiKey[]                  @relation("SellerApiKeyRevokedBy")
   supportTickets                SupportTicket[]
   returnRequests                ReturnRequest[]
   auditLogs                     AuditLog[]
@@ -636,6 +638,8 @@ model Store {
   conversationBlocks          ConversationBlock[]
   notificationEmailTokens     StoreNotificationEmailToken[]
   pushSubscriptions           PushSubscription[]
+  sellerApiKeys               SellerApiKey[]
+  sellerApiLogs               SellerApiLog[]
 
   @@index([vendorId, cityId])
   @@index([cityId, isActive])
@@ -744,6 +748,11 @@ model Product {
   images            String[]
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt
+  /// SELLER-API-1: when the seller API last wrote this product's price (the same value as "updatedAt" of that write) and
+  /// the "as of" time it sent. A later "updatedAt" means a change made outside the API (latest change wins). Written only
+  /// by lib/seller-api-stock-price-write.ts; NULL until the API changes the price.
+  apiPriceAt        DateTime?
+  apiPriceAsOf      DateTime?
   store             Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   category          Category?                @relation(fields: [categoryId], references: [id])
   brand             Brand?                   @relation(fields: [brandId], references: [id])
@@ -786,6 +795,9 @@ model ProductVariant {
   images        String[]    @default([])
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+  /// SELLER-API-1: as on Product (apiPriceAt / apiPriceAsOf).
+  apiPriceAt    DateTime?
+  apiPriceAsOf  DateTime?
   product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   inventory     Inventory[]
   cartItems     CartItem[]
@@ -802,6 +814,8 @@ model Inventory {
   reserved          Int                   @default(0)
   updatedAt         DateTime              @updatedAt
   lowStockThreshold Int                   @default(5)
+  /// SELLER-API-1: the "as of" time of the last stock count the seller API applied to this row (an older count is refused).
+  apiStockAsOf      DateTime?
   product           Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
   variant           ProductVariant?       @relation(fields: [variantId], references: [id], onDelete: Cascade)
   adjustments       InventoryAdjustment[]
@@ -820,8 +834,12 @@ model InventoryAdjustment {
   newQuantity      Int
   reason           String
   createdAt        DateTime  @default(now())
+  /// SELLER-API-1: the API key that made this change; NULL for every other change. Partial index
+  /// "InventoryAdjustment_sellerApiKeyId_createdAt_idx" (rows with a key) is in migration 20261211120000_seller_api.
+  sellerApiKeyId   String?
   inventory        Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
   actor            User      @relation(fields: [actorUserId], references: [id])
+  sellerApiKey     SellerApiKey? @relation(fields: [sellerApiKeyId], references: [id], onDelete: SetNull)
 
   @@index([inventoryId, createdAt])
 }
@@ -886,6 +904,10 @@ model StoreOrder {
   /// ORDER-NOTIFY-1: when the customer pressed "Təhvil aldım" for this store order (set once; never changes the status).
   customerConfirmedAt    DateTime?
   createdAt              DateTime                   @default(now())
+  /// SELLER-API-1 (D8): the last change of this store order, kept ONLY by the database trigger
+  /// "StoreOrder_updatedAt_trigger" (migration 20261211120000_seller_api); the app never writes it. NULL on rows from
+  /// before the migration (readers use createdAt). Expression index "StoreOrder_storeId_changedAt_idx" is in the same migration.
+  updatedAt              DateTime?
   order                  Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
   store                  Store                      @relation(fields: [storeId], references: [id])
   items                  OrderItem[]
@@ -1623,4 +1645,82 @@ model ConversationReport {
 
   @@index([status, createdAt])
   @@index([conversationId])
+}
+
+/// SELLER-API-1: a per-store API key for the store's own system (e.g. 1C). The secret is never stored: only
+/// secretHash = HMAC-SHA256(BAGATI_SELLER_API_KEY_PEPPER, secret), hex (lib/seller-api-key.ts). `prefix` is the public part
+/// used to find the key. Value checks "SellerApiKey_stockMode_check" / "SellerApiKey_scopes_check" are in migration
+/// 20261211120000_seller_api.
+model SellerApiKey {
+  id               String                @id @default(cuid())
+  storeId          String
+  createdByUserId  String
+  name             String                @db.VarChar(60)
+  prefix           String                @unique @db.VarChar(16)
+  secretHash       String                @db.VarChar(64)
+  /// catalog:read, stock:write, price:write, orders:read (phase 1).
+  scopes           String[]              @default([])
+  /// ON_HAND: the site subtracts open orders from the count; AVAILABLE: the count is saved as sent.
+  stockMode        String                @default("ON_HAND") @db.VarChar(16)
+  expiresAt        DateTime
+  lastUsedAt       DateTime?
+  /// Masked client IP (e.g. 203.0.*.*), never the full address.
+  lastUsedIpMasked String?               @db.VarChar(64)
+  revokedAt        DateTime?
+  revokedByUserId  String?
+  revokeReason     String?               @db.VarChar(500)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  store            Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdBy        User                  @relation("SellerApiKeyCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  revokedBy        User?                 @relation("SellerApiKeyRevokedBy", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+  requests         SellerApiRequest[]
+  logs             SellerApiLog[]
+  adjustments      InventoryAdjustment[]
+
+  @@index([storeId, revokedAt])
+  @@index([createdByUserId])
+  @@index([revokedByUserId])
+}
+
+/// SELLER-API-1: idempotency of POST requests (Idempotency-Key header), kept 24 hours. state PROCESSING | DONE.
+model SellerApiRequest {
+  id             String       @id @default(cuid())
+  keyId          String
+  idempotencyKey String       @db.VarChar(80)
+  endpoint       String       @db.VarChar(40)
+  requestHash    String       @db.VarChar(64)
+  state          String       @default("PROCESSING") @db.VarChar(16)
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime     @default(now())
+  expiresAt      DateTime
+  key            SellerApiKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+  @@unique([keyId, idempotencyKey])
+  @@index([expiresAt])
+}
+
+/// SELLER-API-1: one row per authenticated API request (no secrets, no request body); kept 30 days. Read by the seller's
+/// sync journal (own store) and the admin overview.
+model SellerApiLog {
+  id            String       @id @default(cuid())
+  storeId       String
+  keyId         String
+  requestId     String       @db.VarChar(40)
+  method        String       @db.VarChar(8)
+  endpoint      String       @db.VarChar(40)
+  httpStatus    Int
+  itemsReceived Int          @default(0)
+  itemsChanged  Int          @default(0)
+  itemsRefused  Int          @default(0)
+  errorCodes    String[]     @default([])
+  durationMs    Int          @default(0)
+  createdAt     DateTime     @default(now())
+  store         Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  key           SellerApiKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@index([keyId, createdAt])
+  @@index([createdAt])
 }

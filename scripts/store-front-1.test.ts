@@ -10,8 +10,10 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Prisma } from "@prisma/client";
 import { PILOT_READY_TEXT } from "../lib/pilot-ready-text";
-import { STORE_RETURNS_PAGE, storeDeliveryLine, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "../lib/storefront-facts";
+import { JsonLdScript } from "../components/json-ld-script";
+import { STORE_RETURNS_PAGE, storeBreadcrumbs, storeDeliveryLine, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "../lib/storefront-facts";
 import { STOREFRONT_TEXT } from "../lib/storefront-text";
+import { serializeJsonLd, storeJsonLd } from "../lib/structured-data";
 
 // tsx compiles the components' JSX with the classic runtime, which needs a global React.
 (globalThis as { React?: typeof React }).React = React;
@@ -126,4 +128,52 @@ test("store page: trust strip under the header from the store's own fields; sinc
   const base = { id: "s1", name: "Mağaza", logoUrl: null, bannerUrl: null, theme: "forest", cityName: "Bakı", whatsappUrl: null, sellerVerified: false, hasAbout: false, productCount: 1 };
   assert.match(renderToStaticMarkup(h(StorefrontBranding, { store: { ...base, since: "BAGATI-da noyabr 2026-dən" } })), /data-store-since=""[\s\S]*BAGATI-da noyabr 2026-dən/);
   assert.doesNotMatch(renderToStaticMarkup(h(StorefrontBranding, { store: base })), /data-store-since|BAGATI-da/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// JSON-LD
+
+const BASE_URL = "https://shopbagati.com";
+const fullStore = {
+  id: "s1", name: "Aysel Zərgərlik", description: "  Əl işi\n\n zərgərlik ", images: ["/uploads/stores/s1/logo.webp", "/uploads/stores/s1/banner.webp", null],
+  address: "Nizami küç. 5, Bakı", cityName: "Bakı", coordinates: { latitude: 40.4, longitude: 49.86 }, telephone: "+994557614332",
+  hours: { openingTime: "09:00", closingTime: "18:00" }, base: BASE_URL,
+};
+
+test("store JSON-LD: Store with url, images, address, geo, telephone and hours from what the page shows", () => {
+  assert.deepEqual(storeJsonLd(fullStore), {
+    "@context": "https://schema.org",
+    "@type": "Store",
+    "@id": "https://shopbagati.com/stores/s1#store",
+    name: "Aysel Zərgərlik",
+    url: "https://shopbagati.com/stores/s1",
+    image: ["https://shopbagati.com/uploads/stores/s1/logo.webp", "https://shopbagati.com/uploads/stores/s1/banner.webp"],
+    description: "Əl işi zərgərlik",
+    address: { "@type": "PostalAddress", streetAddress: "Nizami küç. 5, Bakı", addressLocality: "Bakı", addressCountry: "AZ" },
+    geo: { "@type": "GeoCoordinates", latitude: 40.4, longitude: 49.86 },
+    telephone: "+994557614332",
+    openingHours: "Mo-Su 09:00-18:00",
+  });
+});
+
+test("store JSON-LD: empty fields are left out, never empty strings; no base URL -> nothing", () => {
+  const bare = storeJsonLd({ id: "s2", name: "Mağaza", description: null, images: [null, null], address: null, cityName: null, coordinates: null, telephone: null, hours: null, base: BASE_URL });
+  assert.deepEqual(bare, { "@context": "https://schema.org", "@type": "Store", "@id": "https://shopbagati.com/stores/s2#store", name: "Mağaza", url: "https://shopbagati.com/stores/s2" });
+  assert.equal(storeJsonLd({ ...fullStore, base: "" }), null);
+  const json = JSON.stringify(storeJsonLd(fullStore));
+  assert.doesNotMatch(json, /email|ratingValue|aggregateRating|priceRange|voen/i);
+  // Seller text cannot close the script tag.
+  const tricky = serializeJsonLd(storeJsonLd({ ...fullStore, name: "</script><script>alert(1)</script>" })!);
+  assert.doesNotMatch(tricky, /<\/script>/i);
+});
+
+test("store page: Store and BreadcrumbList scripts, built from the page's own values", () => {
+  const page = read("app/(customer)/stores/[storeId]/page.tsx");
+  assert.match(page, /images: \[publicLogo, publicBanner\],/, "only images the page itself shows");
+  assert.match(page, /telephone: phone\?\.e164 \?\? null,/);
+  assert.match(page, /const breadcrumbData = breadcrumbJsonLd\(storeBreadcrumbs\(store\.name\)\);/);
+  assert.deepEqual(storeBreadcrumbs("Aysel"), [{ name: "Ana səhifə", href: "/" }, { name: "Mağazalar", href: "/stores" }, { name: "Aysel", href: null }]);
+  assert.match(page, /<JsonLdScript data=\{storeData\}\/>\n\s*<JsonLdScript data=\{breadcrumbData\}\/>/);
+  assert.equal(renderToStaticMarkup(h(JsonLdScript, { data: null })), "");
+  assert.equal(renderToStaticMarkup(h(JsonLdScript, { data: { a: "</script>" } })), '<script type="application/ld+json">{"a":"\\u003c/script\\u003e"}</script>');
 });

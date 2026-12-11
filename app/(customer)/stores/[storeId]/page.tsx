@@ -26,8 +26,10 @@ import StorefrontBranding, { type StorefrontBrand } from "@/components/storefron
 import { isSellerVoenVerified } from "@/lib/voen-verification";
 import StorefrontContact from "@/components/storefront-contact";
 import StorefrontTrust from "@/components/storefront-trust";
-import { storeDeliveryLine, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
+import { storeBreadcrumbs, storeDeliveryLine, storeReturnsHref, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
 import { STOREFRONT_TEXT } from "@/lib/storefront-text";
+import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
+import { JsonLdScript } from "@/components/json-ld-script";
 import { messageEntryForViewer } from "@/lib/messaging-pages";
 import { buildTelHref, buildWhatsAppUrl, normalizeAzPhone } from "@/lib/az-phone";
 import { formatStoreAddress, openStreetMapUrl, safePublicMapUrl } from "@/lib/store-public-contact";
@@ -277,8 +279,23 @@ export default async function StorefrontPage({
   const hasNonDefaultSort = sort !== "newest";
   const hasCatalogSelection = hasFilters || hasNonDefaultSort;
   const filterParams = { q: query, category, sort };
+  // STORE-FRONT-1: Store + BreadcrumbList JSON-LD from what this page shows (serializeJsonLd escapes "<").
+  const storeData = storeJsonLd({
+    id: store.id,
+    name: store.name,
+    description,
+    images: [publicLogo, publicBanner],
+    address: formatStoreAddress(store.address, store.city.name),
+    cityName: store.city.name,
+    coordinates,
+    telephone: phone?.e164 ?? null,
+    hours: storeHoursOf(store),
+  });
+  const breadcrumbData = breadcrumbJsonLd(storeBreadcrumbs(store.name));
 
   return <div className="container py-6 sm:py-9">
+    <JsonLdScript data={storeData}/>
+    <JsonLdScript data={breadcrumbData}/>
     <StorefrontBranding store={{
       id: store.id,
       name: store.name,

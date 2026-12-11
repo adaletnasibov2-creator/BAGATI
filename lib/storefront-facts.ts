@@ -39,6 +39,11 @@ export function storeReturnsHref(returnsInfo: string | null | undefined): string
   return returnsInfo?.trim() ? STORE_RETURNS_PAGE : null;
 }
 
+/** BreadcrumbList crumbs for a store page (existing site names: the home crumb and the header's "Mağazalar"). */
+export function storeBreadcrumbs(storeName: string): { name: string; href: string | null }[] {
+  return [{ name: "Ana səhifə", href: "/" }, { name: "Mağazalar", href: "/stores" }, { name: storeName, href: null }];
+}
+
 /** V9 line: only for an admin-verified VÖEN and a non-empty legal name. The VÖEN number is never part of it. */
 export function verifiedSellerLine(sellerVerified: boolean, legalName: string | null | undefined): string | null {
   const name = legalName?.replace(/\s+/g, " ").trim();

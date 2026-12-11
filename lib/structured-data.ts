@@ -137,6 +137,56 @@ export function breadcrumbJsonLd(crumbs: readonly { name: string; href: string |
   return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement };
 }
 
+export type StoreJsonLdInput = {
+  id: string;
+  name: string;
+  description: string | null;
+  /** Only images the page itself shows (owned store assets): logo, then banner. */
+  images: (string | null)[];
+  /** formatStoreAddress result (street with the city) and the city name, both as the page shows them. */
+  address: string | null;
+  cityName: string | null;
+  coordinates: { latitude: number; longitude: number } | null;
+  /** E.164 from normalizeAzPhone (the same number the page shows), else null. */
+  telephone: string | null;
+  /** Valid daily hours (storeHoursOf), else null. */
+  hours: { openingTime: string; closingTime: string } | null;
+  base?: string;
+};
+
+/**
+ * STORE-FRONT-1: schema.org Store for one public store page, built only from what the page shows. No rating, no
+ * price range, no email. Null without a valid APP_BASE_URL (no url to give). Hours are the same every day.
+ */
+export function storeJsonLd(input: StoreJsonLdInput): JsonLd | null {
+  const base = input.base ?? process.env.APP_BASE_URL;
+  const url = absoluteSiteUrl(`/stores/${input.id}`, base);
+  if (!url) return null;
+  const images = [...new Set(input.images.map((image) => (image ? absoluteImageUrl(image, base) : null)).filter((image): image is string => Boolean(image)))];
+  const description = plainJsonLdText(input.description);
+  const street = plainJsonLdText(input.address, 300);
+  const city = plainJsonLdText(input.cityName, 120);
+  const address = street || city
+    ? { "@type": "PostalAddress", ...(street ? { streetAddress: street } : {}), ...(city ? { addressLocality: city } : {}), addressCountry: "AZ" }
+    : null;
+  const geo = input.coordinates && Number.isFinite(input.coordinates.latitude) && Number.isFinite(input.coordinates.longitude)
+    ? { "@type": "GeoCoordinates", latitude: input.coordinates.latitude, longitude: input.coordinates.longitude }
+    : null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Store",
+    "@id": `${url}#store`,
+    name: input.name,
+    url,
+    ...(images.length ? { image: images } : {}),
+    ...(description ? { description } : {}),
+    ...(address ? { address } : {}),
+    ...(geo ? { geo } : {}),
+    ...(input.telephone ? { telephone: input.telephone } : {}),
+    ...(input.hours ? { openingHours: `Mo-Su ${input.hours.openingTime}-${input.hours.closingTime}` } : {}),
+  };
+}
+
 export const SITE_JSON_LD_NAME = "BAGATI";
 
 /** WebSite + Organization for the home page; null without a valid APP_BASE_URL (no url to give). No SearchAction. */

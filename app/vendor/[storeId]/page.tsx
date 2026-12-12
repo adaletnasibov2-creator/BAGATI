@@ -30,6 +30,7 @@ import { cx, focusRing } from "@/components/ui/cx";
 import { approvalTone, orderStatusTone, productStatusTone } from "@/lib/vendor-status-tone";
 import { formatPrice } from "@/lib/price";
 import { storeOrderNotPaidWhere } from "@/lib/payments/store-order-paid";
+import { sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 import { vendorStockCounts, vendorStockWarnings } from "@/lib/vendor-stock-summary";
 import { stockLevelText, stockLevelTone } from "@/lib/stock-level";
 
@@ -56,26 +57,29 @@ export default async function VendorOverview({ params }: Props) {
       } },
       complimentaryEntitlements: activeComplimentaryEntitlementSelect,
     } }),
-    db.storeOrder.count({ where: { storeId, createdAt: { gte: todayStart } } }),
-    db.storeOrder.count({ where: { storeId, status: { in: ["NEW", "CONFIRMED", "PREPARING", "READY", "HANDED_TO_COURIER"] } } }),
+    // EPOINT-HARDEN-1 addendum: every order count and list here goes through the seller gate (unpaid parts hidden while
+    // Epoint is on; unchanged while it is off).
+    db.storeOrder.count({ where: sellerStoreOrderWhere({ storeId, createdAt: { gte: todayStart } }) }),
+    db.storeOrder.count({ where: sellerStoreOrderWhere({ storeId, status: { in: ["NEW", "CONFIRMED", "PREPARING", "READY", "HANDED_TO_COURIER"] } }) }),
     db.returnRequest.count({ where: { storeId, status: "REQUESTED" } }),
-    db.storeOrder.count({ where: { storeId, status: "DELIVERED" } }),
+    db.storeOrder.count({ where: sellerStoreOrderWhere({ storeId, status: "DELIVERED" }) }),
     db.product.count({ where: { storeId } }),
     db.product.count({ where: { storeId, status: "ACTIVE" } }),
-    db.storeOrder.findMany({ where: { storeId }, take: 5, orderBy: { createdAt: "desc" }, select: { id: true, status: true, subtotal: true, createdAt: true, order: { select: { id: true } } } }),
+    db.storeOrder.findMany({ where: sellerStoreOrderWhere({ storeId }), take: 5, orderBy: { createdAt: "desc" }, select: { id: true, status: true, subtotal: true, createdAt: true, order: { select: { id: true } } } }),
     db.product.findMany({ where: { storeId }, take: 6, orderBy: { updatedAt: "desc" }, select: { id: true, name: true, price: true, status: true, images: true, updatedAt: true } }),
     // SELLER-PANEL-3: the same two stock counts and the same (at most 6) warning rows, computed in the database instead of
     // reading every stock row of the store.
     // SIZE-2 STOCK (D16): ACTIVE products with the shared stock rule, computed in the database (lib/vendor-stock-summary.ts).
     vendorStockCounts(db, storeId),
     vendorStockWarnings(db, storeId),
-    db.storeOrder.aggregate({ where: { storeId, status: "DELIVERED", OR: [{ deliveredAt: { gte: todayStart } }, { deliveredAt: null, createdAt: { gte: todayStart } }] }, _sum: { subtotal: true } }),
-    db.storeOrder.count({ where: { storeId, status: { in: ["NEW", "PENDING"] } } }),
+    db.storeOrder.aggregate({ where: sellerStoreOrderWhere({ storeId, status: "DELIVERED", OR: [{ deliveredAt: { gte: todayStart } }, { deliveredAt: null, createdAt: { gte: todayStart } }] }), _sum: { subtotal: true } }),
+    db.storeOrder.count({ where: sellerStoreOrderWhere({ storeId, status: { in: ["NEW", "PENDING"] } }) }),
     getStorefrontBrandingCompatibility(storeId),
     db.notification.findMany({ where: vendorNotificationScope(access.user.id, access.storeId), select: { id: true, title: true, body: true, readAt: true, createdAt: true, storeId: true }, orderBy: { createdAt: "desc" }, take: 4 }),
     // SELLER-PANEL-3: open orders whose payment is not PAID (the "awaiting payment" rule of lib/vendor-finance.ts). Shown as
     // pending, never as income or sales. EPOINT-B2: "not PAID" is this store order's OWN payment (the order-level payment
     // only for an older order), so another store's paid payment of the same customer order does not hide it.
+    // EPOINT-HARDEN-1 addendum: NOT gated on purpose (owner rule: aggregate finance cards stay; a sum, no single order).
     db.storeOrder.aggregate({ where: { storeId, status: { notIn: ["DELIVERED", "CANCELLED", "RETURNED"] }, ...storeOrderNotPaidWhere() }, _sum: { subtotal: true, deliveryFee: true } }),
     db.storeInquiry.count({ where: { storeId, status: "NEW" } }),
     storeConversationsBadge(access.storeId, access.user.id),

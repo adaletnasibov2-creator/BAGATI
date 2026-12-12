@@ -90,6 +90,9 @@ export function prismaSplitSettlementStore(db: PrismaClient, paidNotices: PaidNo
             // EPOINT-FIX-1 (G7, G4): this is the one write that makes a split payment PAID (the row is locked and a
             // repeated result never gets here), so the customer and the seller are told exactly once. Never throws.
             if (to === "PAID") {
+              // EPOINT-HARDEN-1 addendum: from now on the seller may see this store order. Touching its row (the existing
+              // trigger sets "updatedAt") makes it "changed now" for the seller API's incremental sync (updatedSince).
+              if (payment?.storeOrderId) await tx.$executeRaw`UPDATE "StoreOrder" SET "updatedAt" = (clock_timestamp() AT TIME ZONE 'UTC') WHERE "id" = ${payment.storeOrderId}`;
               paidAt = new Date();
               after.push = (await paidNotices.queue(tx, { paymentId, storeOrderId: payment?.storeOrderId ?? null, transaction, paidAt })).push;
             }

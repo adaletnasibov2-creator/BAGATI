@@ -18,6 +18,7 @@ import { buttonClass } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
 import { orderStatusTone, paymentStatusTone } from "@/lib/vendor-status-tone";
 import { isStoreOrderPaid, storeOrderPaymentStatus } from "@/lib/payments/store-order-paid";
+import { sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 import { VendorOrderPhoto } from "@/components/vendor-order-photo";
 import { VendorOrderPrintButton } from "@/components/vendor-order-print-button";
 import { customerInitials, formatOrderDateTime, itemPhotos, itemThumbnail, orderNumber, orderTimeline, SELLER_CUSTOMER_CARD_TEXT, SELLER_ORDERS_DESIGN_2_TEXT, SELLER_ORDERS_TEXT, storeOrderTotal } from "@/lib/vendor-order-view";
@@ -44,8 +45,9 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
   const access = await requireVendorStorePage(storeId);
   if (!access) notFound();
 
+  // EPOINT-HARDEN-1 addendum: while Epoint is on, an unpaid store order gives the same 404 as a missing one.
   const order = await db.storeOrder.findFirst({
-    where: { id: storeOrderId, storeId: access.storeId },
+    where: sellerStoreOrderWhere({ id: storeOrderId, storeId: access.storeId }),
     include: {
       order: { select: { id: true, createdAt: true, addressSnapshot: true, payments: { select: { status: true, storeOrderId: true }, orderBy: { createdAt: "desc" } }, user: { select: { customerProfile: { select: { firstName: true, lastName: true, phone: true } } } } } },
       // Product images come with the items in this one query (no per-line lookup). Only this store's lines (storeId above).

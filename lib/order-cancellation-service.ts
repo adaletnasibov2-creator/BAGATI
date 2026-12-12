@@ -20,6 +20,7 @@ import {
 } from "@/lib/order-cancellation";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
+import { sellerVisibleStoreOrderRelation } from "@/lib/payments/seller-order-visibility";
 
 type Db = Pick<PrismaClient, "$transaction">;
 type Tx = Prisma.TransactionClient;
@@ -174,8 +175,9 @@ export async function decideStoreOrderCancellation(db: Db, input: { storeId: str
   if (response && response.length > CANCELLATION_RESPONSE_MAX) throw new OrderCancellationError("INVALID");
   if (input.decision === "REJECT" && !response) throw new OrderCancellationError("INVALID");
   return db.$transaction(async (tx) => {
+    // EPOINT-HARDEN-1 addendum: the seller decides only on a store order it may see (Epoint on: its payment confirmed).
     const request = await tx.orderCancellationRequest.findFirst({
-      where: { id: input.requestId, storeOrder: { storeId: input.storeId } },
+      where: { id: input.requestId, storeOrder: { storeId: input.storeId, ...sellerVisibleStoreOrderRelation() } },
       select: { id: true, storeOrderId: true, storeOrder: { select: { orderId: true } } },
     });
     if (!request) throw new OrderCancellationError("NOT_FOUND");

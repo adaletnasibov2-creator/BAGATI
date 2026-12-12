@@ -26,6 +26,7 @@ import { priceAmount } from "@/lib/price";
 import { rateLimitedResponse } from "@/lib/rate-limit-response";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 import { formatOrderDateTime, orderNumber, storeOrderTotal } from "@/lib/vendor-order-view";
+import { sellerOrderVisibilityOn, sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 
 export const SELLER_ORDERS_EXPORT_MAX_ROWS = 5000;
 /** Per seller account and per trusted IP, in this process (10 downloads a minute). */
@@ -45,9 +46,10 @@ export type SellerExportOrder = {
 };
 
 /** The read (one query): this store's orders, newest first, at most MAX_ROWS + 1, only the exported columns. */
-export function sellerOrdersExportArgs(storeId: string) {
+export function sellerOrdersExportArgs(storeId: string, epointEnabled: boolean = sellerOrderVisibilityOn()) {
   return {
-    where: { storeId },
+    // EPOINT-HARDEN-1 addendum: only orders the seller may see (unchanged while Epoint is off).
+    where: sellerStoreOrderWhere({ storeId }, epointEnabled),
     orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
     take: SELLER_ORDERS_EXPORT_MAX_ROWS + 1,
     select: {

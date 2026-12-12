@@ -45,6 +45,33 @@ export function isStoreOrderPaid(payments: ReadonlyArray<PaidPayment>, storeOrde
   return storeOrderPaymentStatuses(payments, storeOrderId).includes("PAID");
 }
 
+/**
+ * EPOINT-HARDEN-1 addendum (owner decision 2026-12-13): may the SELLER see this store order?
+ *   Epoint off                         -> yes, always (nothing changes)
+ *   older order (no per-store payment) -> yes, exactly as before
+ *   order paid per store               -> only when THIS store order's own payment was confirmed (PAID, or REFUNDED
+ *                                         after it was paid). PENDING, FAILED or no confirmation yet: hidden.
+ * The buyer and the admin always see every part. The database form of the same rule is sellerVisibleStoreOrderWhere
+ * below; the Epoint switch and the helpers every seller reader calls are in lib/payments/seller-order-visibility.ts.
+ */
+export const SELLER_VISIBLE_PAYMENT_STATUSES = ["PAID", "REFUNDED"] as const;
+
+export function sellerCanSeeStoreOrder(epointEnabled: boolean, payments: ReadonlyArray<PaidPayment>, storeOrderId: string): boolean {
+  if (!epointEnabled || isLegacyOrderPayments(payments)) return true;
+  return payments.some((payment) => payment.storeOrderId === storeOrderId && (SELLER_VISIBLE_PAYMENT_STATUSES as readonly string[]).includes(payment.status));
+}
+
+/** Prisma StoreOrder filter of sellerCanSeeStoreOrder (empty while Epoint is off, so the query is exactly as before). */
+export function sellerVisibleStoreOrderWhere(epointEnabled: boolean) {
+  if (!epointEnabled) return {};
+  return {
+    OR: [
+      { payments: { some: { status: { in: [...SELLER_VISIBLE_PAYMENT_STATUSES] } } } },
+      { order: { payments: { none: { storeOrderId: { not: null } } } } },
+    ],
+  };
+}
+
 /** The most decisive status among several (REFUNDED, PAID, AUTHORIZED, PENDING, FAILED), or null without any. */
 export function mostDecisivePaymentStatus(statuses: ReadonlyArray<string>): string | null {
   return DECISIVE_ORDER.find((candidate) => statuses.includes(candidate)) ?? null;

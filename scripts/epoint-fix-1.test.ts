@@ -257,6 +257,8 @@ function fakeDb() {
   const audits: string[] = [];
   const tx = {
     $queryRaw: async () => [{ id: payment.id }],
+    // EPOINT-HARDEN-1 addendum: the PAID write also touches the store order's "updatedAt" (seller API sync).
+    $executeRaw: async () => 1,
     payment: {
       findUnique: async () => ({ ...payment, storeOrder: { status: "NEW" }, order: { status: "PENDING" } }),
       update: async ({ data }: { data: { status?: string; providerReference?: string | null } }) => { Object.assign(payment, data); return payment; },
@@ -302,7 +304,8 @@ test("(G7/G4) a declined try or a refund never sends a \"payment received\" noti
 test("(G7/G4) wiring: the hook is in the store's PAID write only; the Epoint core is not touched", () => {
   const store = read("lib/payments/epoint-split-store.ts");
   // EPOINT-HARDEN-1 (G7): the instant is kept in `paidAt` so the PAID audit row gets the same one (same hook, same place).
-  assert.match(store, /if \(to === "PAID"\) \{\s+paidAt = new Date\(\);\s+after\.push = \(await paidNotices\.queue\(tx, \{ paymentId, storeOrderId: payment\?\.storeOrderId \?\? null, transaction, paidAt \}\)\)\.push;\s+\}/);
+  // EPOINT-HARDEN-1 addendum: + the store-order touch (seller API sync) right before, inside the same block.
+  assert.match(store, /if \(to === "PAID"\) \{[\s\S]{0,700}?paidAt = new Date\(\);\s+after\.push = \(await paidNotices\.queue\(tx, \{ paymentId, storeOrderId: payment\?\.storeOrderId \?\? null, transaction, paidAt \}\)\)\.push;\s+\}/);
   assert.match(store, /if \(after\.push\) paidNotices\.schedulePush\(after\.push\);\s+return result;/);
   assert.doesNotMatch(read("lib/payments/epoint-split.ts"), /paid-notices|PaidNotice|queuePaymentPaidNotices/);
   assert.doesNotMatch(read("lib/payment-paid-notices.ts"), /process\.env|console\.info/);

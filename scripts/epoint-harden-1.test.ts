@@ -23,6 +23,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { checkoutOnlineSplitLine, onlineSplitLine } from "../lib/order-online-split";
+import { sellerCanSeeStoreOrder, sellerVisibleStoreOrderWhere } from "../lib/payments/store-order-paid";
+import { sellerOrderVisibilityOn, sellerStoreOrderWhere, sellerVisibleStoreOrderRelation, sellerVisibleStoreOrderSqlAnd, sellerVisibleStoreOrderSqlCondition } from "../lib/payments/seller-order-visibility";
 import { CheckoutForm } from "../components/checkout-form";
 
 (globalThis as { React?: typeof React }).React = React;
@@ -73,6 +75,7 @@ function world(storeOrderStatus = "NEW") {
   const audits: AuditRow[] = [];
   const client = {
     $queryRaw: async () => [],
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { touched.push(`${strings.join("?").trim().split(" ").slice(0, 2).join(" ")}:${String(values[0])}`); return 1; },
     $executeRawUnsafe: async () => 0,
     payment: {
       findUnique: async ({ where }: { where: { id: string } }) => {
@@ -119,6 +122,8 @@ async function quiet<T>(fn: () => Promise<T>): Promise<T> {
 const signed = (fields: Record<string, unknown>) => { const data = encodeEpointData(JSON.stringify(fields)); return { data, signature: epointSignature(TEST_PRIVATE, data) }; };
 const attemptId = (paymentId: string) => splitAttemptOrderId(paymentId, splitAttemptMarker(NOW, "0a1b2c3d"));
 const callbackFields = (extra: Record<string, unknown> = {}) => ({ order_id: attemptId("payA"), transaction: "te000000001", status: "success", amount: "103.99", currency: "AZN", operation_code: "100", trace_id: "trace-cb", ...extra });
+/** Raw writes of the fakes ("UPDATE \"StoreOrder\":<id>"): the PAID write touches the store order (seller API sync). */
+const touched: string[] = [];
 const auditsOf = (w: World, action: string) => w.audits.filter((row) => row.action === action);
 
 // ------------------------------------------------------------------------------------------------ (G1)
@@ -343,7 +348,7 @@ test("(S3) the same callback twice (or three times): one state change, one paid 
   assert.equal(auditsOf(w, SPLIT_AUDIT.paid).length, 1);
   assert.equal(w.audits.length, 1, "no other row");
   // The notices are queued from that one PAID write only (the hook sits inside setStatus("PAID")).
-  assert.match(readFileSync("lib/payments/epoint-split-store.ts", "utf8"), /if \(to === "PAID"\) \{\s+paidAt = new Date\(\);\s+after\.push = \(await paidNotices\.queue\(/);
+  assert.match(readFileSync("lib/payments/epoint-split-store.ts", "utf8"), /if \(to === "PAID"\) \{[\s\S]{0,700}?paidAt = new Date\(\);\s+after\.push = \(await paidNotices\.queue\(/);
   epointOff();
 });
 
@@ -465,6 +470,174 @@ test("(S8) the Cloudflare skip rule and the Epoint cabinet are not part of this 
   assert.deepEqual(changed.filter((path) => /cloudflare|wrangler|\.env|middleware\.ts|next\.config|prisma\/(schema\.prisma|migrations)/i.test(path)), []);
 });
 
+// ------------------------------------------------------------------------------------------------ (V) seller sees paid parts only
+
+const SO = (id: string, status: string, storeOrderId: string | null) => ({ status, storeOrderId, id });
+
+test("(V1) the rule: Epoint on/off, PAID/PENDING/FAILED/REFUNDED, a two-store order with one part paid, an older order", () => {
+  const twoStore = [SO("p1", "PAID", "soA"), SO("p2", "PENDING", "soB")];
+  for (const on of [false, true]) {
+    assert.equal(sellerCanSeeStoreOrder(on, twoStore, "soA"), true, `paid part, on=${on}`);
+    assert.equal(sellerCanSeeStoreOrder(on, twoStore, "soB"), !on, `unpaid part, on=${on}`);
+    for (const status of ["PENDING", "FAILED", "AUTHORIZED"]) assert.equal(sellerCanSeeStoreOrder(on, [SO("p", status, "soA")], "soA"), !on, `${status} on=${on}`);
+    for (const status of ["PAID", "REFUNDED"]) assert.equal(sellerCanSeeStoreOrder(on, [SO("p", status, "soA")], "soA"), true, `${status} on=${on}`);
+    // Older order: one order-level payment, whatever its status, or none at all: exactly as today.
+    for (const payments of [[SO("p", "PENDING", null)], [SO("p", "FAILED", null)], []]) assert.equal(sellerCanSeeStoreOrder(on, payments, "soA"), true);
+  }
+  // No confirmation yet for this part (its row missing while another part has one): hidden while on.
+  assert.equal(sellerCanSeeStoreOrder(true, [SO("p2", "PAID", "soB")], "soA"), false);
+});
+
+/** A tiny evaluator of exactly the Prisma filter shape sellerVisibleStoreOrderWhere returns, to prove it equals the pure rule. */
+function matchesVisibleWhere(where: Record<string, unknown>, row: { id: string; payments: Array<{ status: string; storeOrderId: string | null }> }): boolean {
+  if (!Object.keys(where).length) return true;
+  const [own, legacy] = where.OR as [{ payments: { some: { status: { in: string[] } } } }, unknown];
+  const statuses = own.payments.some.status.in;
+  const ownOk = row.payments.some((payment) => payment.storeOrderId === row.id && statuses.includes(payment.status));
+  assert.deepEqual(legacy, { order: { payments: { none: { storeOrderId: { not: null } } } } });
+  const legacyOk = !row.payments.some((payment) => payment.storeOrderId !== null);
+  return ownOk || legacyOk;
+}
+
+test("(V2) the database filter is the same rule; while Epoint is off every helper returns its input untouched", () => {
+  const cases = [
+    [SO("p1", "PAID", "soA"), SO("p2", "PENDING", "soB")], [SO("p1", "FAILED", "soA")], [SO("p1", "REFUNDED", "soA")],
+    [SO("p1", "PENDING", null)], [], [SO("p2", "PAID", "soB")],
+  ];
+  for (const on of [false, true]) for (const payments of cases) for (const id of ["soA", "soB"]) {
+    assert.equal(matchesVisibleWhere(sellerVisibleStoreOrderWhere(on), { id, payments }), sellerCanSeeStoreOrder(on, payments, id), JSON.stringify({ on, id, payments }));
+  }
+  const where = { storeId: "s1", status: "NEW" };
+  assert.equal(sellerStoreOrderWhere(where, false), where, "off: the very same object");
+  assert.deepEqual(sellerStoreOrderWhere(where, true), { AND: [where, sellerVisibleStoreOrderWhere(true)] });
+  assert.deepEqual(sellerVisibleStoreOrderRelation(false), {});
+  assert.equal(sellerVisibleStoreOrderSqlAnd(Prisma.raw("so"), false), Prisma.empty);
+  assert.equal(sellerVisibleStoreOrderSqlCondition(Prisma.raw("so"), false), null);
+  const sql = sellerVisibleStoreOrderSqlAnd(Prisma.raw("so"), true);
+  assert.match(sql.sql, /^ AND \(EXISTS \(SELECT 1 FROM "Payment" visible_payment WHERE visible_payment\."storeOrderId" = so\."id" AND visible_payment\."status"::text IN \(\?,\?\)\)\s+OR NOT EXISTS \(SELECT 1 FROM "Payment" order_payment WHERE order_payment\."orderId" = so\."orderId" AND order_payment\."storeOrderId" IS NOT NULL\)\)$/);
+  assert.deepEqual(sql.values, ["PAID", "REFUNDED"]);
+  // While these tests run Epoint is off: the default switch is off.
+  epointOff();
+  assert.equal(sellerOrderVisibilityOn(), false);
+});
+
+test("(V3) the seller API, export and analytics builders use the gate; with Epoint off their queries are byte-identical", async () => {
+  const { orderPageQuery, orderDetailArgs } = await load(() => import("../lib/seller-api-orders"));
+  const { sellerOrdersExportArgs } = await load(() => import("../lib/seller-orders-export"));
+  const filter = { limit: 10 };
+  assert.deepEqual(orderPageQuery("s1", filter, false).sql, orderPageQuery("s1", filter).sql);
+  assert.doesNotMatch(orderPageQuery("s1", filter, false).sql, /Payment/);
+  assert.match(orderPageQuery("s1", filter, true).sql, /visible_payment\."storeOrderId" = storeOrder\."id"/);
+  assert.deepEqual(orderDetailArgs("s1", ["a"], false).where, { storeId: "s1", id: { in: ["a"] } });
+  assert.deepEqual(orderDetailArgs("s1", ["a"], true).where, { AND: [{ storeId: "s1", id: { in: ["a"] } }, sellerVisibleStoreOrderWhere(true)] });
+  assert.deepEqual(sellerOrdersExportArgs("s1", false).where, { storeId: "s1" });
+  assert.deepEqual(sellerOrdersExportArgs("s1", true).where, { AND: [{ storeId: "s1" }, sellerVisibleStoreOrderWhere(true)] });
+  // Analytics: every read carries the gate when on, none when off.
+  const { loadVendorSalesAnalytics } = await load(() => import("../lib/vendor-sales-analytics-query"));
+  for (const on of [false, true]) {
+    const seen: unknown[] = [];
+    const db = {
+      storeOrder: { findMany: async (args: unknown) => { seen.push(args); return []; }, groupBy: async (args: unknown) => { seen.push(args); return []; } },
+      orderItem: { groupBy: async (args: unknown) => { seen.push(args); return []; } },
+      product: { findMany: async () => [] },
+      $queryRaw: async (query: Prisma.Sql) => { seen.push(query.sql); return []; },
+    };
+    await loadVendorSalesAnalytics(db as never, { storeId: "s1", start: new Date(NOW - 86_400_000), end: new Date(NOW), advanced: true, epointEnabled: on });
+    const text = JSON.stringify(seen);
+    assert.equal(seen.length, 4);
+    assert.equal((text.match(/storeOrderId|visible_payment/g) ?? []).length > 0, on, `on=${on}`);
+  }
+});
+
+/**
+ * EVERY seller-facing reader of store orders. Each read must go through the gate (lib/payments/seller-order-visibility.ts
+ * or a builder that calls it) or be one of the named exceptions below. A new file that reads store orders in a seller
+ * area makes this test fail until it is added here.
+ */
+const SELLER_READERS: Record<string, Array<[string, string]>> = {
+  "app/vendor/page.tsx": [],
+  "app/vendor/[storeId]/page.tsx": [["storeOrderNotPaidWhere()", "aggregate finance sum 'awaiting payment' (owner rule: aggregates stay, reported)"]],
+  "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx": [],
+  "app/api/vendor/[storeId]/[section]/route.ts": [
+    // `where` of the orders list: built through the gate (asserted in V4 below).
+    ["storeOrder.count({where})", "the orders list's gated `where`"],
+    ["storeOrder.findMany({where,include", "the orders list's gated `where`"],
+    ["select:financeSelect", "aggregate finance card (sums and counts only, owner rule; reported)"],
+    ["where:{id:existing.id,storeId}", "the same row re-read under the order lock, after the gated read"],
+    ["where:{id:locked.id}", "the same row re-read after the seller's own change"],
+  ],
+  "app/api/vendor/[storeId]/order-alerts/route.ts": [],
+  "app/api/vendor/[storeId]/orders-export/route.ts": [],
+  "app/api/seller/v1/orders/route.ts": [],
+  "lib/seller-api-orders.ts": [],
+  "lib/seller-orders-export.ts": [],
+  "lib/vendor-sales-analytics-query.ts": [],
+  "lib/seller-api-catalog.ts": [["JOIN \"StoreOrder\" AS storeOrder", "open units = stock held by open orders (unpaid orders still hold stock; a sum)"]],
+  "lib/order-fulfillment.ts": [
+    ["include: { order: { select: { id: true, payments: { select: PAID_PAYMENT_SELECT } } } }", "shared transition core (admin, customer cancel, expiry); the seller entry above it is gated"],
+    ["where: { orderId: storeOrder.orderId }", "shared transition core: parent status from all parts"],
+    ["where: { id: storeOrder.id }, include: { items: true }", "shared transition core: the row just changed"],
+    ["storeOrders: { select: { id: true, storeId: true, status: true } }", "admin order transition (not a seller reader)"],
+  ],
+  "lib/order-cancellation-service.ts": [
+    ["orderBy: { createdAt: \"asc\" }", "the BUYER's own order (customer cancel / request), not a seller reader"],
+    ["where: { id: request.storeOrderId }", "the request's store order, after the gated request lookup above"],
+  ],
+};
+const GATES = /sellerStoreOrderWhere|sellerVisibleStoreOrder(Relation|SqlAnd|SqlCondition)|sellerOrdersExportArgs\(|orderDetailArgs\(|orderPageQuery\(/;
+const READ = /storeOrder\.(findMany|findFirst|findUnique|count|groupBy|aggregate)\(|(FROM|JOIN) "StoreOrder"|storeOrders: (true|\{)|storeOrder: \{ storeId/g;
+
+test("(V4) registry: every seller reader of store orders goes through the one gate (or is a named exception)", () => {
+  const sellerArea = [...sourceFiles("app/vendor"), ...sourceFiles("app/api/vendor"), ...sourceFiles("app/api/seller"), ...sourceFiles("lib").filter((path) => /^lib\/(seller-|vendor-)/.test(path))];
+  const reading = sellerArea.filter((path) => { READ.lastIndex = 0; return READ.test(readFileSync(path, "utf8")); });
+  const unlisted = reading.filter((path) => !(path in SELLER_READERS) && !/returns|cancellation-requests|messages|inquiries/.test(path));
+  assert.deepEqual(unlisted, [], "a seller file reads store orders but is not in SELLER_READERS");
+  for (const [path, exceptions] of Object.entries(SELLER_READERS)) {
+    const source = readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    let reads = 0;
+    for (const match of source.matchAll(READ)) {
+      reads += 1;
+      const statement = source.slice(match.index!, match.index! + 420);
+      const before = source.slice(Math.max(0, match.index! - 200), match.index!);
+      if (GATES.test(statement) || /sellerVisibleStoreOrderSqlAnd|visibleOrders/.test(statement)) continue;
+      const exception = exceptions.find(([snippet]) => statement.includes(snippet) || before.includes(snippet));
+      assert.ok(exception, `${path}: ungated store-order read: ${statement.slice(0, 120)}`);
+    }
+    assert.ok(reads > 0 || ["app/api/vendor/[storeId]/orders-export/route.ts", "app/api/seller/v1/orders/route.ts"].includes(path) || GATES.test(source), `${path} lists no read`);
+  }
+  assert.match(readFileSync("app/api/vendor/[storeId]/[section]/route.ts", "utf8"), /const where=sellerStoreOrderWhere\(vendorOrderWhere\(storeId,status,/);
+  // The builders the routes call are gated themselves (checked in V3); the routes call those builders.
+  assert.match(readFileSync("app/api/vendor/[storeId]/orders-export/route.ts", "utf8"), /sellerOrdersExportArgs\(ownStoreId\)/);
+  assert.match(readFileSync("app/api/seller/v1/orders/route.ts", "utf8"), /orderDetailArgs\(context\.storeId, ids\)/);
+  assert.match(readFileSync("app/api/seller/v1/orders/route.ts", "utf8"), /orderPageQuery\(/);
+  // The seller's own changes go through the gated entry (a hidden part is NOT_FOUND).
+  assert.match(readFileSync("lib/order-fulfillment.ts", "utf8"), /export async function transitionVendorStoreOrder[\s\S]{0,400}where: sellerStoreOrderWhere\(\{ id: input\.id, storeId: input\.storeId \}\)/);
+  assert.match(readFileSync("lib/order-cancellation-service.ts", "utf8"), /where: \{ id: input\.requestId, storeOrder: \{ storeId: input\.storeId, \.\.\.sellerVisibleStoreOrderRelation\(\) \} \}/);
+});
+
+test("(V5) a direct URL of a hidden order gives the same 404 as a missing one; the buyer and the admin never call the gate", () => {
+  const detail = readFileSync("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "utf8").replace(/\r\n/g, "\n");
+  assert.match(detail, /where: sellerStoreOrderWhere\(\{ id: storeOrderId, storeId: access\.storeId \}\),[\s\S]{0,2000}if \(!order\) notFound\(\);/);
+  const buyerAndAdmin = [...sourceFiles("app/admin"), ...sourceFiles("app/api/admin"), ...sourceFiles("app/(customer)"), ...sourceFiles("app/api/orders"), ...sourceFiles("app/api/account"), ...sourceFiles("lib").filter((path) => /^lib\/admin/.test(path))];
+  assert.ok(buyerAndAdmin.length > 20);
+  assert.deepEqual(buyerAndAdmin.filter((path) => /seller-order-visibility|sellerCanSeeStoreOrder|sellerVisibleStoreOrderWhere/.test(readFileSync(path, "utf8"))), []);
+  // The seller still sees the payment words of every order it can see (existing labels, no new text).
+  assert.match(readFileSync("lib/vendor-order-search.ts", "utf8"), /PENDING: "Ödəniş gözləyir"/);
+});
+
+test("(V6) when a payment becomes PAID its store order is touched (seller API sync picks it up then)", async () => {
+  const { acceptEpointCallback } = await checkout();
+  epointOn();
+  current.world = world();
+  touched.length = 0;
+  const epoint = fakeEpoint();
+  epoint.statuses.set("te000000001", { status: "success", amount: "103.99", operation_code: "100" });
+  const cb = signed(callbackFields());
+  for (let i = 0; i < 2; i += 1) await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run));
+  assert.deepEqual(touched, ['UPDATE "StoreOrder":soA'], "once, on the PAID write only");
+  epointOff();
+});
+
 // ------------------------------------------------------------------------------------------------ (G5)
 
 test("(G5) Epoint ON: every way to the order page replaces the checkout entry; Epoint OFF keeps its push", () => {
@@ -514,6 +687,7 @@ test("(G7) the e-mail's payment date and the PAID audit row are the same instant
   const audits: AuditRow[] = [];
   const tx = {
     $queryRaw: async () => [],
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { touched.push(`${strings.join("?").trim().split(" ").slice(0, 2).join(" ")}:${String(values[0])}`); return 1; },
     payment: {
       findUnique: async () => ({ ...payment, storeOrder: { status: "NEW" }, order: { status: "PENDING" } }),
       update: async ({ data }: { data: Record<string, unknown> }) => Object.assign(payment, data),

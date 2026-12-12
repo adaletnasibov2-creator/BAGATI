@@ -84,6 +84,8 @@ function world() {
   const writes: string[] = [];
   const client = {
     $queryRaw: async () => [],
+    // EPOINT-HARDEN-1 addendum: the PAID write also touches the store order's "updatedAt" (seller API sync).
+    $executeRaw: async () => 1,
     payment: {
       findUnique: async ({ where }: { where: { id: string } }) => {
         const row = payments.get(where.id);

@@ -99,7 +99,7 @@ test("avatar initials and the Apple-only row", () => {
 
 test("order page: same privacy rules — own store (404 otherwise), no e-mail, pin and menu only while the seller may see them", () => {
   const page = read("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx");
-  assert.match(page, /where: \{ id: storeOrderId, storeId: access\.storeId \}/);
+  assert.match(page, /where: sellerStoreOrderWhere\(\{ id: storeOrderId, storeId: access\.storeId \}\)/); // EPOINT-HARDEN-1 addendum: + seller gate
   assert.match(page, /if \(!order\) notFound\(\);/);
   assert.doesNotMatch(page, /email/);
   assert.match(page, /const pin = locationAccess \? deliveryView\.coordinates : null;/);

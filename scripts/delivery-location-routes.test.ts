@@ -106,7 +106,8 @@ test("picker: 'Mənim yerim' asks for the location only on tap; a foreign point 
 
 test("seller order page: pin and dispatch menu only while the seller may see them; address text always", () => {
   const page = read("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx");
-  assert.match(page, /where: \{ id: storeOrderId, storeId: access\.storeId \}/, "scoped to the seller's own store");
+  // EPOINT-HARDEN-1 addendum: + the seller gate (unpaid parts hidden while Epoint is on).
+  assert.match(page, /where: sellerStoreOrderWhere\(\{ id: storeOrderId, storeId: access\.storeId \}\)/, "scoped to the seller's own store");
   assert.match(page, /const locationAccess = sellerCanSeeDeliveryLocation\(order\);/);
   assert.match(page, /const pin = locationAccess \? deliveryView\.coordinates : null;/);
   assert.match(page, /const dispatchLinks = locationAccess && addressLines\.length \? buildDispatchLinks\(deliveryView, order\.order\.id\) : null;/);

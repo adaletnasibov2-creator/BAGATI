@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { currentUser, requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { parseOrderAlertsAfter } from "@/lib/vendor-order-alerts";
+// EPOINT-HARDEN-1 addendum: while Epoint is on, only store orders whose own payment is confirmed are counted.
+import { sellerVisibleStoreOrderSqlAnd } from "@/lib/payments/seller-order-visibility";
 
 /**
  * New-order alerts for the seller panel (SELLER-ALERTS, part C). GET ?after=<ISO time>.
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
            (array_agg("id" ORDER BY "createdAt" DESC))[1] AS "newestId",
            max("createdAt") AS "newestAt"
     FROM "StoreOrder"
-    WHERE "storeId" = ${access.storeId} AND "status" = 'NEW' AND "createdAt" > (${after.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+    WHERE "storeId" = ${access.storeId} AND "status" = 'NEW' AND "createdAt" > (${after.toISOString()}::timestamptz AT TIME ZONE 'UTC')${sellerVisibleStoreOrderSqlAnd(Prisma.raw('"StoreOrder"'))}
   `);
   return json({ count: row?.count ?? 0, newestId: row?.newestId ?? null, newestAt: row?.newestAt ? new Date(row.newestAt).toISOString() : null, serverTime: now.toISOString() });
 }

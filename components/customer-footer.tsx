@@ -1,7 +1,10 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { TextLink } from "@/components/ui/text-link";
-import { Mail, MessageCircle, Phone } from "lucide-react";
+import { Mail, Phone } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { FacebookMark, InstagramMark, TikTokMark, WhatsAppMark } from "@/components/brand-icons";
+import { cx, focusRingInverse } from "@/components/ui/cx";
 import type { getSiteSettings } from "@/lib/site-settings";
 import { toTelephoneHref, toWhatsAppHref } from "@/lib/public-contact-links";
 import { footerBottomLinks, whatsappNumber, type PublicContact } from "@/lib/public-contact";
@@ -11,6 +14,11 @@ type FooterSettings = Pick<
   "siteName" | "logoUrl" | "contactPhone" | "contactEmail" | "instagramUrl" | "facebookUrl" | "tiktokUrl"
 >;
 
+/** HOME-POLISH-1: one shape for WhatsApp, phone and e-mail: a 44 px pill with the icon in a round chip. */
+const contactButton = cx("inline-flex min-h-11 w-fit max-w-full items-center gap-2.5 rounded-full border border-white/20 bg-white/[.06] py-1 pl-1.5 pr-4 text-sm font-medium text-white/90 transition-colors hover:border-gold-200/60 hover:bg-white/10 hover:text-white motion-reduce:transition-none", focusRingInverse);
+const contactChip = "grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-gold-200";
+const socialButton = cx("grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-white/[.06] text-white/90 transition-colors hover:border-gold-200/60 hover:bg-white/10 hover:text-gold-200 motion-reduce:transition-none", focusRingInverse);
+
 /** `contact`: settings-engine values (Phase C1) with fallbacks; without it the footer looks exactly as before. */
 export function CustomerFooter({ settings, contact }: { settings: FooterSettings; contact?: PublicContact }) {
   // A dedicated WhatsApp number (contact.whatsapp) wins; otherwise the contact phone is used for WhatsApp, as before.
@@ -18,27 +26,37 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
   const whatsappHref = toWhatsAppHref(whatsapp.number);
   const bottomLinks = footerBottomLinks(contact?.footerLinks ?? null);
   const telephoneHref = toTelephoneHref(settings.contactPhone);
+  // The three links of the site settings (admin, "Instagram / Facebook / TikTok URL"); an empty one shows nothing.
+  const social: [string, string | null, ReactNode][] = [
+    ["Instagram", settings.instagramUrl, <InstagramMark key="instagram" size={20} />],
+    ["Facebook", settings.facebookUrl, <FacebookMark key="facebook" size={20} />],
+    ["TikTok", settings.tiktokUrl, <TikTokMark key="tiktok" size={20} />],
+  ];
+  const socialLinks = social.filter(([, href]) => Boolean(href));
 
   return (
-    <footer className="bagati-on-dark mt-14 border-t-[3px] border-gold-400 bg-surface-inverse pb-[calc(72px+env(safe-area-inset-bottom))] text-[#E7EEEA] md:pb-0">
-      <div className="container grid gap-x-10 gap-y-9 py-10 sm:grid-cols-2 sm:py-12 lg:grid-cols-[1.35fr_1fr_1fr_1.2fr]">
-        <section aria-labelledby="footer-brand-title">
+    <footer className="bagati-on-dark mt-14 border-t-[3px] border-gold-400 bg-surface-inverse pb-[calc(72px+env(safe-area-inset-bottom))] text-white/90 md:pb-0">
+      {/* Phones and tablets: the brand block over the whole width, then the link columns two by two (four from 1024 px);
+          from 1280 px one row of five columns. */}
+      <div className="container grid grid-cols-2 gap-x-6 gap-y-9 py-10 sm:gap-x-8 sm:py-12 lg:grid-cols-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
+        <section aria-labelledby="footer-brand-title" className="col-span-full min-w-0 xl:col-span-1">
           <h2 id="footer-brand-title" className="sr-only">{settings.siteName}</h2>
           <BrandLogo variant="full" light siteName={settings.siteName} logoUrl={settings.logoUrl} />
-          <p className="mt-4 max-w-xs text-sm leading-6 text-[#E6D8BD]">
+          <p className="mt-4 max-w-xs text-sm leading-6 text-gold-200">
             {contact?.tagline ?? "Azərbaycan mağazalarını və məhsullarını bir məkanda kəşf et."}
           </p>
           {(whatsappHref || telephoneHref || settings.contactEmail) ? (
-            <div className="mt-5 grid gap-2">
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap xl:flex-col">
               {whatsappHref && whatsapp.display && (
                 <a
                   href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`WhatsApp-da yaz: ${whatsapp.display}`}
-                  className="inline-flex min-h-11 w-fit max-w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-sm font-medium text-[#E7EEEA] transition-colors hover:border-[#9BC4AE]/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold"
+                  data-footer-contact="whatsapp"
+                  className={contactButton}
                 >
-                  <MessageCircle aria-hidden="true" size={17} className="shrink-0 text-[#9BC4AE]" />
+                  <span aria-hidden="true" className={contactChip}><WhatsAppMark size={20} /></span>
                   <span className="truncate">WhatsApp · {whatsapp.display}</span>
                 </a>
               )}
@@ -46,9 +64,10 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
                 <a
                   href={telephoneHref}
                   aria-label={`Zəng et: ${settings.contactPhone}`}
-                  className="inline-flex min-h-11 w-fit max-w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-sm font-medium text-[#E7EEEA] transition-colors hover:border-[#9BC4AE]/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold"
+                  data-footer-contact="phone"
+                  className={contactButton}
                 >
-                  <Phone aria-hidden="true" size={17} className="shrink-0 text-[#9BC4AE]" />
+                  <span aria-hidden="true" className={contactChip}><Phone size={16} /></span>
                   <span className="truncate">Zəng et · {settings.contactPhone}</span>
                 </a>
               )}
@@ -56,9 +75,10 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
                 <a
                   href={`mailto:${settings.contactEmail}`}
                   aria-label={`E-poçt yaz: ${settings.contactEmail}`}
-                  className="inline-flex min-h-11 w-fit max-w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white/[.06] px-3.5 text-sm font-medium text-[#E7EEEA] transition-colors hover:border-[#D9C69E]/50 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold"
+                  data-footer-contact="email"
+                  className={contactButton}
                 >
-                  <Mail aria-hidden="true" size={17} className="shrink-0 text-[#D9C69E]" />
+                  <span aria-hidden="true" className={contactChip}><Mail size={16} /></span>
                   <span className="truncate">{settings.contactEmail}</span>
                 </a>
               )}
@@ -68,15 +88,13 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
               Əlaqə məlumatları mövcud olduqda burada göstəriləcək.
             </p>
           )}
-          {(contact?.address || contact?.workingHours) && <div className="mt-4 grid gap-1 text-sm leading-6 text-white/75">
+          {(contact?.address || contact?.workingHours) && <div className="mt-5 grid gap-1 text-sm leading-6 text-white/75">
             {contact.address && <p><span className="sr-only">Ünvan: </span>{contact.address}</p>}
             {contact.workingHours && <p><span className="text-white/70">İş saatları: </span>{contact.workingHours}</p>}
           </div>}
-          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {settings.instagramUrl && <a className="inline-flex min-h-11 items-center text-white/75 transition-colors hover:text-bagati-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold" href={settings.instagramUrl} target="_blank" rel="noreferrer">Instagram</a>}
-            {settings.facebookUrl && <a className="inline-flex min-h-11 items-center text-white/75 transition-colors hover:text-bagati-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold" href={settings.facebookUrl} target="_blank" rel="noreferrer">Facebook</a>}
-            {settings.tiktokUrl && <a className="inline-flex min-h-11 items-center text-white/75 transition-colors hover:text-bagati-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold" href={settings.tiktokUrl} target="_blank" rel="noreferrer">TikTok</a>}
-          </div>
+          {socialLinks.length > 0 && <div data-footer-social="" className="mt-5 flex flex-wrap gap-2.5">
+            {socialLinks.map(([name, href, icon]) => <a key={name} href={href!} target="_blank" rel="noopener noreferrer" aria-label={name} className={socialButton}>{icon}</a>)}
+          </div>}
         </section>
         <FooterColumn title="Alış-veriş" links={[
           ["/categories", "Kateqoriyalar"],
@@ -90,26 +108,24 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
           ["/vendor", "Satıcı kabineti"],
           ["/vendor/apply", "Satıcı ol"],
         ]} />
-        <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-1">
-          <FooterColumn title="Yardım və dəstək" links={[
-            ["/help", "Kömək mərkəzi"],
-            ["/delivery-returns", "Çatdırılma"],
-            ["/support", "Dəstəyə yaz"],
-            ["/about", "Haqqımızda"],
-            ["/contact", "Əlaqə"],
-          ]} />
-          <FooterColumn title="Hüquqi məlumat" links={[
-            ["/privacy", "Məxfilik siyasəti"],
-            ["/terms", "İstifadə şərtləri"],
-            ["/seller-terms", "Satıcı şərtləri"],
-          ]} />
-        </div>
+        <FooterColumn title="Yardım və dəstək" links={[
+          ["/help", "Kömək mərkəzi"],
+          ["/delivery-returns", "Çatdırılma"],
+          ["/support", "Dəstəyə yaz"],
+          ["/about", "Haqqımızda"],
+          ["/contact", "Əlaqə"],
+        ]} />
+        <FooterColumn title="Hüquqi məlumat" links={[
+          ["/privacy", "Məxfilik siyasəti"],
+          ["/terms", "İstifadə şərtləri"],
+          ["/seller-terms", "Satıcı şərtləri"],
+        ]} />
       </div>
-      <div className="border-t border-white/10">
-        <div className="container flex flex-col gap-2 py-4 text-xs text-white/70 sm:flex-row sm:items-center sm:justify-between">
-          <span>© {new Date().getFullYear()} {settings.siteName}</span>
-          <nav aria-label="Footer keçidləri" className="flex flex-wrap gap-x-5">
-            {bottomLinks.map((link) => <Link key={link.href + link.label} href={link.href} className="inline-flex min-h-11 items-center hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold">{link.label}</Link>)}
+      <div className="border-t border-white/15">
+        <div className="container flex flex-col gap-x-8 py-3 text-xs text-white/70 sm:flex-row sm:items-center sm:justify-between">
+          <span className="inline-flex min-h-11 items-center">© {new Date().getFullYear()} {settings.siteName}</span>
+          <nav aria-label="Footer keçidləri" className="flex flex-wrap gap-x-6">
+            {bottomLinks.map((link) => <Link key={link.href + link.label} href={link.href} className={cx("inline-flex min-h-11 min-w-11 items-center rounded-sm decoration-gold-400 underline-offset-4 transition-colors hover:text-white hover:underline motion-reduce:transition-none", focusRingInverse)}>{link.label}</Link>)}
           </nav>
         </div>
       </div>
@@ -119,15 +135,18 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
 
 function FooterColumn({ title, links }: { title: string; links: [string, string][] }) {
   return (
-    <div>
-      <h2 className="text-sm font-semibold tracking-wide text-gold-200">{title}</h2>
-      <div className="mt-2 grid">
+    <div className="min-w-0">
+      <h2 className="text-sm font-semibold leading-5 text-gold-200">{title}</h2>
+      <span aria-hidden="true" className="mt-2.5 block h-0.5 w-6 rounded-full bg-gold-400" />
+      <ul className="mt-2 grid">
         {links.map(([href, label]) => (
-          <TextLink key={href + label} href={href} tone="inverse" underline={false} className="inline-flex min-h-11 items-center text-sm">
-            {label}
-          </TextLink>
+          <li key={href + label} className="min-w-0">
+            <TextLink href={href} tone="inverse" underline={false} className="inline-flex min-h-11 min-w-11 items-center text-sm leading-5 decoration-gold-400 underline-offset-4 hover:underline">
+              {label}
+            </TextLink>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

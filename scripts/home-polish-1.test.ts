@@ -6,12 +6,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import * as React from "react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CustomerFooter } from "../components/customer-footer";
+import { toPublicContact } from "../lib/public-contact";
+
+(globalThis as { React?: typeof React }).React = React;
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8").replace(/\r\n/g, "\n");
 
 const HEADER_FILES = ["components/header.tsx", "components/header-actions.tsx", "components/header-icons.tsx", "components/customer-account-menu.tsx", "components/mobile-bottom-nav.tsx", "components/search-form.tsx", "components/city-selector.tsx", "components/announcement-bar-client.tsx", "components/favorite-toggle.tsx", "components/quick-add-to-cart.tsx"];
 const MENU_FILES = ["components/mobile-menu.tsx", "components/category-mega-menu.tsx"];
-const SCOPE = [...HEADER_FILES, ...MENU_FILES];
+const SCOPE = [...HEADER_FILES, ...MENU_FILES, "components/customer-footer.tsx"];
 
 test("icon scale: every fixed icon size in the scope is 16, 20 or 24 px and no file sets its own stroke width", () => {
   for (const path of SCOPE) {
@@ -36,6 +43,34 @@ test("menus: brand tokens only, every link and button at least 44 px high", () =
   assert.match(read("components/mobile-menu.tsx"), /const pill = `inline-flex min-h-11 /);
   assert.match(read("components/mobile-menu.tsx"), /\["\/vendor\/apply", "Satıcı ol", BriefcaseBusiness\]/, "same icon as the top bar link");
   assert.match(read("components/header.tsx"), /<BriefcaseBusiness [^>]*\/>Satıcı ol<\/Link>/);
+});
+
+const footerSettings = { siteName: "BAGATI", logoUrl: null, contactPhone: "+994501112233", contactEmail: "info@bagati.example", instagramUrl: null, facebookUrl: null, tiktokUrl: null };
+
+test("footer contacts: the store page's WhatsApp mark, phone and e-mail as 44 px buttons with the same words as before", () => {
+  const html = renderToStaticMarkup(createElement(CustomerFooter, { settings: footerSettings, contact: toPublicContact({ tagline: null, address: null, workingHours: null, whatsapp: "+994551234567", footerLinks: null }) }));
+  const buttons = [...html.matchAll(/<a [^>]*data-footer-contact="(\w+)"[^>]*>.*?<\/a>/g)];
+  assert.deepEqual(buttons.map(([, kind]) => kind), ["whatsapp", "phone", "email"]);
+  for (const [button] of buttons) assert.match(button, /class="[^"]*min-h-11[^"]*focus-visible:outline-2/);
+  assert.match(buttons[0][0], /data-brand-icon="whatsapp"/); assert.match(buttons[0][0], /aria-label="WhatsApp-da yaz: \+994 55 123 45 67"/);
+  assert.match(buttons[0][0], /target="_blank" rel="noopener noreferrer"/);
+  assert.match(buttons[1][0], /aria-label="Zəng et: \+994501112233"/); assert.match(buttons[2][0], /aria-label="E-poçt yaz: info@bagati\.example"/);
+  assert.doesNotMatch(read("components/customer-footer.tsx"), /MessageCircle/);
+});
+
+test("footer social icons: only the links saved in the site settings, named, 44 px, noopener", () => {
+  assert.doesNotMatch(renderToStaticMarkup(createElement(CustomerFooter, { settings: footerSettings })), /data-footer-social/, "nothing without links");
+  const html = renderToStaticMarkup(createElement(CustomerFooter, { settings: { ...footerSettings, instagramUrl: "https://instagram.com/bagati", tiktokUrl: "https://www.tiktok.com/@bagati" } }));
+  const links = [...html.slice(html.indexOf("data-footer-social")).matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer" aria-label="(\w+)" class="grid h-11 w-11 [^"]*"><svg data-brand-icon="(\w+)"/g)].map(([, href, name, icon]) => [href, name, icon]);
+  assert.deepEqual(links, [["https://instagram.com/bagati", "Instagram", "instagram"], ["https://www.tiktok.com/@bagati", "TikTok", "tiktok"]]);
+});
+
+test("footer columns: four lists with the same links, 44 px rows", () => {
+  const html = renderToStaticMarkup(createElement(CustomerFooter, { settings: footerSettings }));
+  assert.equal(html.match(/<ul /g)?.length, 4);
+  const rows = [...html.matchAll(/<li [^>]*><a class="([^"]*)" href="([^"]+)"/g)];
+  assert.deepEqual(rows.map(([, , href]) => href), ["/categories", "/products", "/deals", "/new-products", "/favorites", "/stores", "/vendor", "/vendor/apply", "/help", "/delivery-returns", "/support", "/about", "/contact", "/privacy", "/terms", "/seller-terms"]);
+  for (const [, classes] of rows) assert.match(classes, /min-h-11/);
 });
 
 test("header: one magnifier per search field, token colours in the city menu, 44 px announcement button", () => {

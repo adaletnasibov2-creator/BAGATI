@@ -62,8 +62,7 @@ type PaidRow = {
 };
 
 /** What the caller schedules after the commit: the seller's push (null when the seller gets no notice). */
-/** newOrderStoreOrderId (EPOINT-HARDEN-1 addendum): also send the moved "Yeni sifariş" push for this store order. */
-export type PaidPush = { storeId: string; paymentId: string; body: string; newOrderStoreOrderId?: string };
+export type PaidPush = { storeId: string; paymentId: string; body: string };
 export type PaymentPaidNoticeResult = { state: "QUEUED" | "SKIPPED" | "FAILED"; customerEmails: number; sellerEmails: number; notifications: number; push: PaidPush | null };
 
 export async function queuePaymentPaidNotices(
@@ -115,22 +114,20 @@ export async function queuePaymentPaidNotices(
       await tx.notification.create({ data: { userId: seller.id, storeId: row.storeOrder.storeId, title: PAYMENT_PAID_TEXT.sellerTitle, body } });
       result.notifications = 1;
       result.push = { storeId: row.storeOrder.storeId, paymentId: row.id, body };
-      // EPOINT-HARDEN-1 addendum: the "new order" e-mail and push moved here from order creation (Epoint on), AFTER the
+      // EPOINT-HARDEN-1 addendum: the "new order" E-MAIL moved here from order creation (Epoint on), AFTER the
       // "Sifariş ödənildi" notice above. Same dedupe key as at creation: when it was already queued then (the order was
-      // placed while Epoint was off), neither the e-mail nor the push is sent again. Exactly once either way.
+      // placed while Epoint was off), it is not sent again. Exactly once either way. Owner decision (2026-12-13): the
+      // "Yeni sifariş" PUSH is not moved; the "Sifariş ödənildi" push above is the only push at payment.
       const storeOrder = row.storeOrder;
       if (storeOrder.items && storeOrder.subtotal && storeOrder.deliveryFee) {
         const emailStoreOrder = { id: storeOrder.id, storeId: storeOrder.storeId, subtotal: storeOrder.subtotal.toFixed(2), deliveryFee: storeOrder.deliveryFee.toFixed(2), store: { id: storeOrder.store!.id ?? storeOrder.storeId, name: storeName, vendor: { user: { email: seller.email } } }, items: storeOrder.items };
-        let firstTime = false;
         for (const recipient of sellerOrderRecipients(seller.email, storeOrder.store)) {
           const eventKey = sellerOrderDedupeEventKey(storeOrder.id, recipient);
           const already = await tx.emailOutbox.findUnique({ where: { dedupeKey: stableEmailDedupeKey(eventKey) }, select: { id: true } });
           if (already) continue;
           await enqueue(tx as never, { eventKey, recipient, template: "SELLER_NEW_ORDER", payload: sellerOrderEmailPayload({ id: row.orderId }, emailStoreOrder) });
           result.sellerEmails += 1;
-          firstTime = true;
         }
-        if (firstTime) result.push = { ...result.push, newOrderStoreOrderId: storeOrder.id };
       }
     }
     await tx.$executeRawUnsafe("RELEASE SAVEPOINT payment_paid_notices");

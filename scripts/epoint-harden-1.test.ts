@@ -686,21 +686,24 @@ test("(N2) payment confirmed: \"Sifariş ödənildi\" first, then the moved new-
   ]);
   assert.deepEqual(f.queued.filter((row) => row.template === "SELLER_NEW_ORDER").map((row) => row.eventKey), ["seller-new-order:soA:seller@example.test", "seller-new-order:soA:extra@example.test"], "the same dedupe key as at creation");
   assert.deepEqual(f.notes.map((note) => note.title), ["Sifariş ödənildi"], "one panel notice, no \"Yeni sifariş\" row");
-  assert.equal(result.push?.newOrderStoreOrderId, "soA");
+  // Owner decision (2026-12-13): the "Yeni sifariş" push is NOT moved; the only push at payment is "Sifariş ödənildi".
+  assert.deepEqual(Object.keys(result.push ?? {}).sort(), ["body", "paymentId", "storeId"]);
 });
 
-test("(N3) an order placed while Epoint was off (new-order e-mail already queued): no second e-mail and no second push; cancelled: nothing for the seller", async () => {
+test("(N3) an order placed while Epoint was off (new-order e-mail already queued): no second e-mail; cancelled: nothing for the seller", async () => {
   const { queuePaymentPaidNotices } = await load(() => import("../lib/payment-paid-notices"));
   const sent = noticeTx({ outboxHas: ["seller-new-order:soA:seller@example.test", "seller-new-order:soA:extra@example.test"] });
-  const result = await queuePaymentPaidNotices(sent.tx as never, { paymentId: "payA", storeOrderId: "soA", transaction: "te1", paidAt: new Date(NOW) }, { enqueue: sent.enqueue as never });
+  await queuePaymentPaidNotices(sent.tx as never, { paymentId: "payA", storeOrderId: "soA", transaction: "te1", paidAt: new Date(NOW) }, { enqueue: sent.enqueue as never });
   assert.equal(sent.queued.filter((row) => row.template === "SELLER_NEW_ORDER").length, 0);
-  assert.equal(result.push?.newOrderStoreOrderId, undefined);
   const cancelled = noticeTx({ cancelled: true });
   const none = await queuePaymentPaidNotices(cancelled.tx as never, { paymentId: "payA", storeOrderId: "soA", transaction: "te1", paidAt: new Date(NOW) }, { enqueue: cancelled.enqueue as never });
   assert.deepEqual(cancelled.queued.map((row) => row.template), ["CUSTOMER_PAYMENT_RECEIVED"]);
   assert.equal(none.push, null);
-  // The push: "Sifariş ödənildi" first, then the moved "Yeni sifariş" only when flagged.
-  assert.match(readFileSync("lib/seller-push-runtime.ts", "utf8"), /await sendSellerPush\(deps, push\.storeId, sellerOrderPaidPushMessage\(push\.storeId, push\.paymentId, push\.body\)\);\s+if \(push\.newOrderStoreOrderId\) await sendSellerPush\(deps, push\.storeId, sellerOrderPushMessage\(push\.storeId, push\.newOrderStoreOrderId\)\);/);
+  // The push at payment is "Sifariş ödənildi" only (one sendSellerPush in schedulePaymentPaidPush, as in EPOINT-FIX-1).
+  const runtime = readFileSync("lib/seller-push-runtime.ts", "utf8").replace(/\r\n/g, "\n");
+  const paidPush = runtime.slice(runtime.indexOf("export function schedulePaymentPaidPush"), runtime.indexOf("/** After a customer's message commits"));
+  assert.equal((paidPush.match(/sendSellerPush\(/g) ?? []).length, 1);
+  assert.doesNotMatch(paidPush, /sellerOrderPushMessage\(/);
 });
 
 test("(N4) customer cancel, cancellation request / withdrawal and unpaid expiry never notify a seller about a part it may not see", () => {

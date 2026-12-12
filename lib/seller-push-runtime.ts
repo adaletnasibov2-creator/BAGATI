@@ -68,15 +68,11 @@ export function scheduleNewOrderPushes(order: { storeOrders?: readonly { id: str
 }
 
 /** EPOINT-FIX-1 (G4): after the transaction that made one store order's payment PAID commits ("Sifariş ödənildi"). */
-export function schedulePaymentPaidPush(push: { storeId: string; paymentId: string; body: string; newOrderStoreOrderId?: string }): void {
+export function schedulePaymentPaidPush(push: { storeId: string; paymentId: string; body: string }): void {
   try {
     const deps = runtimeDeps();
     if (!deps) return;
-    // EPOINT-HARDEN-1 addendum: "Sifariş ödənildi" first, then (Epoint on, not sent at creation) the moved "Yeni sifariş".
-    scheduleSellerPush(async () => {
-      await sendSellerPush(deps, push.storeId, sellerOrderPaidPushMessage(push.storeId, push.paymentId, push.body));
-      if (push.newOrderStoreOrderId) await sendSellerPush(deps, push.storeId, sellerOrderPushMessage(push.storeId, push.newOrderStoreOrderId));
-    });
+    scheduleSellerPush(() => sendSellerPush(deps, push.storeId, sellerOrderPaidPushMessage(push.storeId, push.paymentId, push.body)));
   } catch { /* best effort */ }
 }
 

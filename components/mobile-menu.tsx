@@ -147,7 +147,7 @@ export function MobileMenu({
             </div>
 
             <section aria-labelledby="mobile-categories-title" className="border-b border-line py-4">
-              <h2 id="mobile-categories-title" className="text-sm font-semibold text-fg">Kateqoriyalar</h2>
+              <h2 id="mobile-categories-title" className="font-sans text-sm font-semibold text-fg">Kateqoriyalar</h2>
               {/* Accordion: a top-level row links to its page; the chevron shows its subcategories. */}
               <ul className="mt-2 grid gap-1.5">
                 {categories.map((category) => {

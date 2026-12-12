@@ -136,7 +136,9 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
 function FooterColumn({ title, links }: { title: string; links: [string, string][] }) {
   return (
     <div className="min-w-0">
-      <h2 className="text-sm font-semibold leading-5 text-gold-200">{title}</h2>
+      {/* font-sans: small headings are meant to stay in Inter (app/globals.css), but `@apply text-sm` in .legal-prose makes
+          Tailwind emit a copy of that rule without the .text-sm exception, so it is said here. */}
+      <h2 className="font-sans text-sm font-semibold leading-5 text-gold-200">{title}</h2>
       <span aria-hidden="true" className="mt-2.5 block h-0.5 w-6 rounded-full bg-gold-400" />
       <ul className="mt-2 grid">
         {links.map(([href, label]) => (

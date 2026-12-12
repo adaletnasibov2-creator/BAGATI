@@ -70,6 +70,7 @@ test("footer social icons: only the links saved in the site settings, named, 44 
 test("footer columns: four lists with the same links, 44 px rows", () => {
   const html = renderToStaticMarkup(createElement(CustomerFooter, { settings: footerSettings }));
   assert.equal(html.match(/<ul /g)?.length, 4);
+  assert.equal(html.match(/<h2 class="font-sans text-sm /g)?.length, 4, "small column titles in Inter, as app/globals.css intends");
   const rows = [...html.matchAll(/<li [^>]*><a class="([^"]*)" href="([^"]+)"/g)];
   assert.deepEqual(rows.map(([, , href]) => href), ["/categories", "/products", "/deals", "/new-products", "/favorites", "/stores", "/vendor", "/vendor/apply", "/help", "/delivery-returns", "/support", "/about", "/contact", "/privacy", "/terms", "/seller-terms"]);
   for (const [, classes] of rows) assert.match(classes, /min-h-11/);

@@ -15,10 +15,10 @@ export function VendorPlanMeter({ storeId, className = "", onOptions }: { storeI
     let alive = true;
     void fetch(`/api/vendor/${encodeURIComponent(storeId)}/subscription`).then(async (response) => {
       if (!response.ok) return;
-      const data = await response.json() as { usage?: { products?: number; variants?: number }; entitlement?: { plan?: "BASIC" | "PRO" | null; limits?: { activeProducts?: number; activeVariants?: number } | null } };
+      const data = await response.json() as { usage?: { products?: number; variants?: number }; entitlement?: { plan?: "BASIC" | "PRO" | null; limits?: { activeProducts?: number; activeVariants?: number } | null; hidePlanWording?: boolean } };
       const used = data.usage?.variants, limit = data.entitlement?.limits?.activeVariants;
       if (alive && typeof used === "number" && typeof limit === "number") onOptions?.({ used, limit });
-      if (alive) setMeter(planLimitMeter({ active: data.usage?.products ?? -1, limit: data.entitlement?.limits?.activeProducts, plan: data.entitlement?.plan }));
+      if (alive) setMeter(planLimitMeter({ active: data.usage?.products ?? -1, limit: data.entitlement?.limits?.activeProducts, plan: data.entitlement?.plan, hidePlanWording: data.entitlement?.hidePlanWording }));
     }).catch(() => undefined);
     return () => { alive = false; };
   }, [storeId, onOptions]);

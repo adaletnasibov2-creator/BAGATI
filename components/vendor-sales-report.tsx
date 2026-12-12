@@ -25,6 +25,8 @@ type SalesData = {
   products?: { name: string; quantity: number; revenue: number }[];
   advancedAnalytics?: Parameters<typeof VendorAdvancedAnalytics>[0]["data"] | null;
   analytics?: OrderAnalytics;
+  /** FIRST-DAY-1: with a free grant the locked "only in PRO" cards are left out. */
+  hidePlanWording?: boolean;
 };
 
 /**
@@ -185,7 +187,7 @@ export default function VendorSalesReport({ storeId }: { storeId: string }) {
         <Kpi label={ANALYTICS_TEXT.received} value={count(received.received)} hint={ANALYTICS_TEXT.cancelledHint(received.cancelled)} change={previous ? percentChange(received.received, previous.received) : null}/>
         <Kpi label={ANALYTICS_TEXT.orderValue} value={formatAzn(received.orderValueCents)} hint={ANALYTICS_TEXT.withoutCancelled} change={previous ? percentChange(received.orderValueCents, previous.orderValueCents) : null}/>
         {previous ? <Kpi label={AVERAGE_ORDER} value={received.averageOrderValueCents === null ? "—" : formatAzn(received.averageOrderValueCents)} hint={ANALYTICS_TEXT.withoutCancelled}/>
-          : <div className={`${box} bg-[#fbfaf7]`}><div className="flex items-center justify-between gap-2"><p className="text-sm text-fg-muted">{AVERAGE_ORDER}</p><Badge tone="gold"><Lock size={12} aria-hidden="true"/> PRO</Badge></div><p className="mt-3 text-xs text-fg-muted">{PRO_ONLY}</p></div>}
+          : data.hidePlanWording ? null : <div className={`${box} bg-[#fbfaf7]`}><div className="flex items-center justify-between gap-2"><p className="text-sm text-fg-muted">{AVERAGE_ORDER}</p><Badge tone="gold"><Lock size={12} aria-hidden="true"/> PRO</Badge></div><p className="mt-3 text-xs text-fg-muted">{PRO_ONLY}</p></div>}
         <Kpi label={ANALYTICS_TEXT.cancellationRate} value={received.cancellationRate === null ? "—" : `${Math.round(received.cancellationRate * 100)}%`} hint={ANALYTICS_TEXT.rateHint(received.cancelled, received.received)}/>
       </div>
 
@@ -217,13 +219,13 @@ export default function VendorSalesReport({ storeId }: { storeId: string }) {
           {analytics.categories.length
             ? <BarList data={analytics.categories.map((row) => ({ key: row.name, label: row.name, detail: `${count(row.quantity)} ədəd`, value: row.valueCents, valueText: formatAzn(row.valueCents) }))}/>
             : <p className="mt-3 text-sm text-fg-muted">{ANALYTICS_TEXT.noOrders}</p>}
-        </div> : <LockedCard title={ANALYTICS_TEXT.categories}/>}
+        </div> : data.hidePlanWording ? null : <LockedCard title={ANALYTICS_TEXT.categories}/>}
         {analytics.cities ? <div className={box}>
           <CardTitle>{ANALYTICS_TEXT.cities}</CardTitle>
           {analytics.cities.length
             ? <BarList data={analytics.cities.map((row) => ({ key: row.city ?? "-", label: row.city ?? ANALYTICS_TEXT.unknownCity, value: row.orders, valueText: `${count(row.orders)} sifariş` }))}/>
             : <p className="mt-3 text-sm text-fg-muted">{ANALYTICS_TEXT.noOrders}</p>}
-        </div> : <LockedCard title={ANALYTICS_TEXT.cities}/>}
+        </div> : data.hidePlanWording ? null : <LockedCard title={ANALYTICS_TEXT.cities}/>}
       </div>
     </section>}
 

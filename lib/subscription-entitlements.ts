@@ -104,13 +104,18 @@ export function isProBadgeEligible(state: StoreEntitlementState, now = new Date(
   return resolveStoreEntitlements(state, now).plan === "PRO";
 }
 
-export async function getStoreEntitlements(storeId: string, client: any = prisma, now = new Date()) {
-  const store = await client.store.findUnique({
-    where: { id: storeId },
-    select: { id: true, status: true, isActive: true, adminManaged: true, city: { select: { isActive: true } }, vendor: { select: { user: { select: { isActive: true } } } }, subscription: { select: { status: true, currentPeriodStart: true, currentPeriodEnd: true, plan: { select: { slug: true, isActive: true } } } }, complimentaryEntitlements: activeComplimentaryEntitlementSelect },
-  });
-  if (!store) return { exists: false as const, eligible: false, plan: null, limits: null, awaitingApproval: false, hidePlanWording: false };
-  const state: StoreEntitlementState = {
+/** The store columns the rule needs (with the free grant, so no caller can forget it). */
+export const storeEntitlementSelect = { id: true, status: true, isActive: true, adminManaged: true, city: { select: { isActive: true } }, vendor: { select: { user: { select: { isActive: true } } } }, subscription: { select: { status: true, currentPeriodStart: true, currentPeriodEnd: true, plan: { select: { slug: true, isActive: true } } } }, complimentaryEntitlements: activeComplimentaryEntitlementSelect } as const;
+
+type StoreEntitlementRow = {
+  status: string; isActive: boolean; adminManaged: boolean; city: { isActive: boolean }; vendor: { user: { isActive: boolean } };
+  subscription: { status: string; currentPeriodStart: Date | null; currentPeriodEnd: Date | null; plan: { slug: string; isActive: boolean } } | null;
+  complimentaryEntitlements: ReadonlyArray<{ tier: string; endsAt: Date | null }>;
+};
+
+/** A loaded store row as the rule's input. */
+export function storeEntitlementState(store: StoreEntitlementRow): StoreEntitlementState {
+  return {
     adminManaged: store.adminManaged,
     storeStatus: store.status, storeActive: store.isActive, cityActive: store.city.isActive,
     vendorActive: store.vendor.user.isActive, subscriptionStatus: store.subscription?.status ?? null,
@@ -119,6 +124,12 @@ export async function getStoreEntitlements(storeId: string, client: any = prisma
     periodEnd: store.subscription?.currentPeriodEnd ?? null,
     complimentary: complimentaryFromRows(store.complimentaryEntitlements),
   };
+}
+
+export async function getStoreEntitlements(storeId: string, client: any = prisma, now = new Date()) {
+  const store = await client.store.findUnique({ where: { id: storeId }, select: storeEntitlementSelect });
+  if (!store) return { exists: false as const, eligible: false, plan: null, limits: null, awaitingApproval: false, hidePlanWording: false };
+  const state = storeEntitlementState(store);
   return { exists: true as const, ...resolveStoreEntitlements(state, now), awaitingApproval: isAwaitingApproval(store.status), hidePlanWording: hidesPlanWording(state, now) };
 }
 

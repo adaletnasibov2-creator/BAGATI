@@ -110,7 +110,7 @@ export default async function VendorOverview({ params }: Props) {
   const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
   const { outOfStock, lowStock } = stockCounts;
   const pendingAmount = Number(pendingPayment._sum.subtotal ?? 0) + Number(pendingPayment._sum.deliveryFee ?? 0);
-  const meter = planLimitMeter({ active: activeProducts, limit: entitlement.limits?.activeProducts, plan: entitlement.plan });
+  const meter = planLimitMeter({ active: activeProducts, limit: entitlement.limits?.activeProducts, plan: entitlement.plan, hidePlanWording: entitlement.hidePlanWording });
   const voenVerified = await isSellerVoenVerified(prisma, { userId: store.vendor.userId, voen: store.vendor.voen });
   const hoursLine = storeHoursLine(store);
   const salesAmount = Number(salesToday._sum.subtotal || 0);
@@ -170,7 +170,7 @@ export default async function VendorOverview({ params }: Props) {
     <section aria-labelledby="setup-heading" className={cardClass({ padding: "md" })}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div><p className="text-kicker uppercase text-gold-700">Mağaza qurulumu</p><h2 id="setup-heading" className="mt-1 font-display text-h3 text-fg">{setup.completed === setup.total ? "Mağazanız tam hazırdır" : `${setup.completed} / ${setup.total} addım tamamlanıb`}</h2></div>
-        <div className="flex flex-wrap items-center gap-2"><Badge tone={approvalTone(setup.approval.tone)}>Status: {setup.approval.label}</Badge><Badge tone="neutral">Abunəlik: {store.subscription ? `${store.subscription.plan.name} · ${subscriptionStatusLabels[store.subscription.status] ?? "Status məlum deyil"}` : "seçilməyib"}</Badge><Badge tone={voenVerified ? "primary" : "gold"}>{voenVerified ? SELLER_PANEL_3_REUSED.verifiedSeller : SELLER_PANEL_3_TEXT.voenUnverified}</Badge><Link href={`/vendor/${storeId}/profile`} className={`rounded-full ${focusRing}`}><Badge tone={hoursLine ? "neutral" : "gold"}>{hoursLine ?? SELLER_PANEL_3_TEXT.hoursMissing}</Badge></Link></div>
+        <div className="flex flex-wrap items-center gap-2"><Badge tone={approvalTone(setup.approval.tone)}>Status: {setup.approval.label}</Badge>{!entitlement.hidePlanWording && <Badge tone="neutral">Abunəlik: {store.subscription ? `${store.subscription.plan.name} · ${subscriptionStatusLabels[store.subscription.status] ?? "Status məlum deyil"}` : "seçilməyib"}</Badge>}<Badge tone={voenVerified ? "primary" : "gold"}>{voenVerified ? SELLER_PANEL_3_REUSED.verifiedSeller : SELLER_PANEL_3_TEXT.voenUnverified}</Badge><Link href={`/vendor/${storeId}/profile`} className={`rounded-full ${focusRing}`}><Badge tone={hoursLine ? "neutral" : "gold"}>{hoursLine ?? SELLER_PANEL_3_TEXT.hoursMissing}</Badge></Link></div>
       </div>
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-sunken" role="progressbar" aria-label="Mağaza qurulumu" aria-valuemin={0} aria-valuemax={100} aria-valuenow={setup.percent}><div className="h-full rounded-full bg-primary transition-all motion-reduce:transition-none" style={{ width: `${setup.percent}%` }}/></div>
       <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{setup.steps.map((step, index) => <li key={step.key} className={`flex gap-3 rounded-control border p-3 ${step.done ? "border-brand-100 bg-primary-subtle" : step.key === setup.nextStep?.key ? "border-gold-400 bg-[#faf5ec]" : "border-line"}`}>

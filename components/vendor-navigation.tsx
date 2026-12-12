@@ -38,7 +38,7 @@ const groups: { title: string; links: NavLink[] }[] = [
   ] },
 ];
 
-export function VendorNavigation({ storeId, canUseBulkImport = false, unread = 0, newInquiries = 0, conversations = null, sellerApi = false }: { storeId: string; canUseBulkImport?: boolean; unread?: number; newInquiries?: number; conversations?: number | null; sellerApi?: boolean }) {
+export function VendorNavigation({ storeId, canUseBulkImport = false, unread = 0, newInquiries = 0, conversations = null, showSubscription = true, sellerApi = false }: { storeId: string; /** FIRST-DAY-1: false before approval and with a free grant. */ showSubscription?: boolean; canUseBulkImport?: boolean; unread?: number; newInquiries?: number; conversations?: number | null; sellerApi?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const base = `/vendor/${storeId}`;
@@ -53,7 +53,7 @@ export function VendorNavigation({ storeId, canUseBulkImport = false, unread = 0
   const nav = (mobile = false) => <nav aria-label="Satıcı paneli" className="divide-y divide-line">
     {groups.map((group) => <div key={group.title} className="py-3 first:pt-0 last:pb-0">
       <p className="mb-1.5 px-2.5 text-kicker uppercase text-gold-700">{group.title}</p>
-      <ul className="space-y-0.5">{group.links.filter(({ path }) => (path !== "imports" || canUseBulkImport) && (path !== "messages" || conversations !== null) && (path !== "api" || sellerApi)).map(({ path, label, Icon, badge }) => {
+      <ul className="space-y-0.5">{group.links.filter(({ path }) => (path !== "imports" || canUseBulkImport) && (path !== "messages" || conversations !== null) && (path !== "subscription" || showSubscription) && (path !== "api" || sellerApi)).map(({ path, label, Icon, badge }) => {
         const active = isActive(path);
         return <li key={path}><Link href={`${base}${path ? `/${path}` : ""}`} onClick={() => mobile && setOpen(false)} aria-current={active ? "page" : undefined} className={cx(
           "relative flex min-h-11 items-center gap-2.5 rounded-control px-2.5 py-2 text-sm transition-colors duration-150 motion-reduce:transition-none",

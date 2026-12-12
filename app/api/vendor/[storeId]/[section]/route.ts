@@ -78,7 +78,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
  }
   if(section==="inventory")return NextResponse.json({items:await db.inventory.findMany({where:{product:{storeId}},include:{product:{select:{name:true,sku:true,status:true}},variant:{select:{id:true,name:true,sku:true,options:true,isActive:true}},adjustments:{orderBy:{createdAt:"desc"},take:5}},orderBy:{updatedAt:"desc"}})});
  if(section==="profile"){
-  const [store,branding,cities]=await Promise.all([
+  const [store,branding,cities,entitlement]=await Promise.all([
    db.store.findUnique({
     where:{id:storeId},
     select:{
@@ -94,9 +94,10 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
    }),
    getStorefrontBrandingCompatibility(storeId),
    db.city.findMany({where:{isActive:true},select:{id:true,name:true},orderBy:{name:"asc"}}),
+   getStoreEntitlements(storeId,db),
   ]);
   return NextResponse.json({
-   store:store?{...store,bannerUrl:branding?.bannerUrl??null,theme:branding?.theme??"forest",storefrontBrandingAvailable:branding?.available??false}:null,
+   store:store?{...store,...(entitlement.hidePlanWording?{subscription:null}:{}),hidePlanWording:entitlement.hidePlanWording,bannerUrl:branding?.bannerUrl??null,theme:branding?.theme??"forest",storefrontBrandingAvailable:branding?.available??false}:null,
    cities,
    legalRequirementsByType:{INDIVIDUAL_ENTREPRENEUR:sellerLegalRequirements("INDIVIDUAL_ENTREPRENEUR"),REGISTERED_COMPANY:sellerLegalRequirements("REGISTERED_COMPANY")},
   });
@@ -150,7 +151,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   // SELLER-ANALYTICS-1: received orders (all statuses, not paid sales); comparisons, categories and cities only with ADVANCED_ANALYTICS.
   const analytics=await loadVendorSalesAnalytics(db,{storeId,start,end,advanced:advancedAnalytics!==null});
   const currentCommission=await db.commission.findFirst({where:{storeId,startsAt:{lte:new Date()},OR:[{endsAt:null},{endsAt:{gt:new Date()}}]},orderBy:{startsAt:"desc"},select:{rate:true}});
-  return NextResponse.json({finance,currentCommissionRate:currentCommission?Number(currentCommission.rate):null,payoutsTracked:false,period:{from:start.toISOString(),to:end.toISOString()},orders:orders.length,quantity,revenue,daily:[...daily].map(([date,value])=>({date,...value})),monthly:[...monthly].map(([month,value])=>({month,...value})),products:[...byProduct].map(([name,value])=>({name,...value})),advancedAnalytics,analytics});
+  return NextResponse.json({finance,currentCommissionRate:currentCommission?Number(currentCommission.rate):null,payoutsTracked:false,period:{from:start.toISOString(),to:end.toISOString()},orders:orders.length,quantity,revenue,daily:[...daily].map(([date,value])=>({date,...value})),monthly:[...monthly].map(([month,value])=>({month,...value})),products:[...byProduct].map(([name,value])=>({name,...value})),hidePlanWording:entitlement.hidePlanWording,advancedAnalytics,analytics});
  }
  if(section==="settings")return NextResponse.json({store:await db.store.findUnique({where:{id:storeId},select:{id:true,name:true,isActive:true,createdAt:true,updatedAt:true}}),commission:await db.commission.findFirst({where:{storeId,OR:[{endsAt:null},{endsAt:{gt:new Date()}}]},orderBy:{startsAt:"desc"}})});
  if(section==="subscription"){
@@ -161,7 +162,9 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
    db.productVariant.count({where:activeVariantLimitWhere(storeId)}),
    getStoreEntitlements(storeId,db),
   ]);
-  return NextResponse.json({subscription,plans,usage:{products,variants},entitlement:{eligible:entitlement.eligible,plan:entitlement.plan,limits:entitlement.limits}});
+  // FIRST-DAY-1: no plan list, prices or subscription row before approval or with a free grant (the page shows the counts).
+  const {hidePlanWording}=entitlement;
+  return NextResponse.json({subscription:hidePlanWording?null:subscription,plans:hidePlanWording?[]:plans,usage:{products,variants},entitlement:{eligible:entitlement.eligible,plan:entitlement.plan,limits:entitlement.limits,hidePlanWording}});
  }
   return NextResponse.json({error:"Bu əməliyyat dəstəklənmir"},{status:405});
 }

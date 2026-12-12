@@ -83,6 +83,16 @@ test("home: no emoji in the scope; the seller link is a 44 px target; the store 
   assert.match(read("components/home/store-strip.tsx"), /<MapPin aria-hidden="true" size=\{16\} className="shrink-0" \/>/);
 });
 
+test("hero: both arrows only from 640 px (they were cut off on narrow phones); dots and pause stay on phones", () => {
+  const carousel = read("components/home/hero-carousel.tsx");
+  const arrows = carousel.match(/<div data-hero-arrows="" className="hidden items-center gap-2 sm:flex">([\s\S]*?)<\/div>/)?.[1] ?? "";
+  assert.deepEqual([...arrows.matchAll(/aria-label="([^"]+)"/g)].map(([, label]) => label), ["Əvvəlki slayd", "Növbəti slayd"]);
+  assert.equal(carousel.match(/onClick=\{\(\) => step\(/g)?.length, 2, "no second copy of the arrows outside the wrapper");
+  assert.match(carousel, /<span className="sm:hidden">\{pauseButton\}<\/span>/);
+  assert.match(carousel, /aria-label=\{`\$\{index \+ 1\}\. slayd`\}/);
+  assert.doesNotMatch(arrows, /slides\.map|pauseButton/);
+});
+
 test("category tile: flat only where asked; admin, seller and picker tiles keep their exact look", () => {
   const category = { name: "Elektronika", slug: "elektronika" };
   const flat = renderToStaticMarkup(createElement(CategoryIcon, { category, size: "large", flat: true }));

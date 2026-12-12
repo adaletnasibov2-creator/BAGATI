@@ -403,12 +403,16 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
             {slide.visualLabel && <span className="mr-1 hidden rounded-full border border-white/40 bg-white/15 px-3 py-1.5 text-sm font-medium text-white sm:inline-flex">
               {slide.visualLabel}
             </span>}
-            <button type="button" aria-label="Əvvəlki slayd" onClick={() => step(-1)} className={controlButton}>
-              <ChevronLeft aria-hidden="true" size={20} />
-            </button>
-            <button type="button" aria-label="Növbəti slayd" onClick={() => step(1)} className={controlButton}>
-              <ChevronRight aria-hidden="true" size={20} />
-            </button>
+            {/* HOME-POLISH-1: from 640 px only. On narrow phones four dots, pause and both arrows did not fit and "next"
+                was cut off; there the dots change the slide. */}
+            <div data-hero-arrows="" className="hidden items-center gap-2 sm:flex">
+              <button type="button" aria-label="Əvvəlki slayd" onClick={() => step(-1)} className={controlButton}>
+                <ChevronLeft aria-hidden="true" size={20} />
+              </button>
+              <button type="button" aria-label="Növbəti slayd" onClick={() => step(1)} className={controlButton}>
+                <ChevronRight aria-hidden="true" size={20} />
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -35,9 +35,11 @@ test("top bar: fixed 44 px height, one line, nothing can change its height on fo
   const header = read("components/header.tsx");
   // DESIGN-POLISH-1: 15 px from 768 px (still one line in the fixed 44 px row), brighter tagline.
   assert.match(header, /<div className="container flex h-11 items-center justify-between gap-3 overflow-hidden text-xs md:text-sm">/);
-  assert.match(header, /<p className="min-w-0 truncate text-white\/85">Sevdiyin mağazalar və məhsullar bir məkanda\.<\/p>/);
+  // HOME-POLISH-1: the sentence starts at 640 px (it was cut to a few words on phones); each link has a 16 px icon.
+  assert.match(header, /<p className="hidden min-w-0 truncate text-white\/85 sm:block">Sevdiyin mağazalar və məhsullar bir məkanda\.<\/p>/);
+  assert.match(header, /const topBarLink = "inline-flex h-11 min-w-11 items-center [^"]*whitespace-nowrap/);
   for (const [href, label] of [["/delivery-returns", "Çatdırılma"], ["/help", "Kömək"], ["/vendor/apply", "Satıcı ol"]]) {
-    assert.match(header, new RegExp(`<Link href="${href}" className="inline-flex h-11 items-center whitespace-nowrap[^"]*">${label}</Link>`), label);
+    assert.match(header, new RegExp(`<Link href="${href}" className=\\{topBarLink\\}><[A-Z]\\w+ aria-hidden="true" size=\\{16\\} [^>]*/>${label}</Link>`), label);
   }
 });
 
@@ -50,7 +52,7 @@ test("header: 44 px targets for icons, nav links and the search button; tokens i
   // DESIGN-POLISH-2: one link per item (icon circle + label), min 44 px; 44 px circle on phones, 48 px from 768 px.
   assert.match(actions, /"group\/action relative inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-1 rounded-control text-fg md:px-1"/);
   assert.match(actions, /"relative grid h-11 w-11 shrink-0 place-items-center rounded-full md:h-12 md:w-12"/);
-  assert.match(actions, /<HeartIcon size=\{30\} filled=/); assert.match(actions, /<BagIcon size=\{30\} \/>/);
+  assert.match(actions, /<HeartIcon size=\{24\} filled=/); assert.match(actions, /<BagIcon size=\{24\} \/>/);
   assert.match(actions, /"relative inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-fg"/);
   assert.equal(header.match(/<HeaderNavLink href="\/(stores|deals|new-products)">/g)?.length, 3, "Mağazalar, Endirimlər, Yeni məhsullar");
   assert.doesNotMatch(header, /\[#[0-9A-Fa-f]{6}\]/);
@@ -67,11 +69,12 @@ test("header: 44 px targets for icons, nav links and the search button; tokens i
   assert.match(read("components/mobile-menu.tsx"), /className="grid h-11 w-11 place-items-center rounded-full/, "menu button 44 px");
 });
 
-test("bottom nav: 12 px labels, 22 px icons, active tab marked by a pill as well as colour", () => {
+test("bottom nav: 12 px labels, 24 px icons, active tab marked by a pill as well as colour", () => {
   const nav = read("components/mobile-bottom-nav.tsx");
-  // DESIGN-POLISH-1: 12 px labels (were 11 px) and 22 px icons with stroke 2 (were 19 px, 1.8).
+  // DESIGN-POLISH-1: 12 px labels (were 11 px). HOME-POLISH-1: 24 px icons, the site's one stroke width in every state.
   assert.equal(nav.match(/text-\[0\.75rem\]/g)?.length, 2);
-  assert.match(nav, /<Icon size=\{22\} strokeWidth=\{active \? 2\.25 : 2\} \/>/);
+  assert.match(nav, /<Icon size=\{24\} \/>/); assert.match(nav, /<UserRound size=\{24\} \/>/);
+  assert.doesNotMatch(nav, /strokeWidth/);
   assert.doesNotMatch(nav, /text-\[\.62rem\]/);
   assert.match(nav, /\$\{active \? "bg-primary-tint" : ""\}/);
   assert.match(nav, /\$\{accountActive \? "bg-primary-tint" : ""\}/);

@@ -11,7 +11,7 @@ import * as React from "react";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BagIcon, HeartIcon, UserIcon } from "../components/header-icons";
-import { headerActionCircle, headerActionItem, headerActionLabel } from "../components/header-actions";
+import { headerActionCircle, headerActionItem, headerActionLabel, headerBadgeClass } from "../components/header-actions";
 import { headerBadgeText } from "../lib/cart-events";
 import { isAllowedAdminChange } from "./admin-power-1-scope";
 
@@ -59,40 +59,41 @@ test("labels: visible from 768 px (13 px, weight 500, #173a3a, one line), sr-onl
   assert.match(headerActionCircle, /motion-safe:group-active\/action:scale-95/, "pressed state, no motion when reduced");
 });
 
-test("badge: real numbers only, hidden at 0, 99+ cap, aria-hidden, 20 px, 12 px weight 500, 2 px white border", () => {
+// HOME-POLISH-1: the 2 px white edge is a ring around an 18 px badge (a border left only 16 px for the number).
+test("badge: real numbers only, hidden at 0, 99+ cap, aria-hidden, 18 px, 12 px weight 600, 2 px white ring", () => {
   assert.equal(headerBadgeText(0), null); assert.equal(headerBadgeText(null), null); assert.equal(headerBadgeText(3), "3"); assert.equal(headerBadgeText(120), "99+");
   const actions = read("components/header-actions.tsx");
   assert.match(actions, /const text = headerBadgeText\(count\);\n  if \(!text\) return null;/);
-  assert.match(actions, /<span aria-hidden="true" data-header-count="" className="pointer-events-none absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-primary px-1 text-\[12px\] font-medium /);
-  assert.match(actions, /icon=\{<HeartIcon size=\{30\} filled=\{\(count \?\? 0\) > 0\} \/>\}/, "filled heart only with saved favourites");
+  assert.match(actions, /<span aria-hidden="true" data-header-count="" className=\{cx\(headerBadgeClass, "bg-primary"\)\}>/);
+  assert.match(headerBadgeClass, /^pointer-events-none absolute -right-0\.5 -top-0\.5 grid h-\[18px\] min-w-\[18px\] place-items-center rounded-full px-1 text-\[12px\] font-semibold leading-none tabular-nums text-white ring-2 ring-white$/);
+  assert.match(read("components/customer-account-menu.tsx"), /className=\{cx\(headerBadgeClass, "bg-gold-700"\)\} aria-label=\{`\$\{messagesUnread\} oxunmamış söhbət`\}/, "unread messages: same shape, own colour");
+  assert.match(actions, /icon=\{<HeartIcon size=\{24\} filled=\{\(count \?\? 0\) > 0\} \/>\}/, "filled heart only with saved favourites");
 });
 
-test("icons: the owner's drawings, token colours that render exactly as the mock, aria-hidden, 30 px", () => {
+// HOME-POLISH-1 (owner brief 2026-12-12: "one consistent icon set, lucide"): the hand-drawn set became lucide's.
+test("icons: lucide heart, bag and user in the control's own colour, aria-hidden, 24 px; gold only for the saved heart", () => {
   const heart = renderToStaticMarkup(h(HeartIcon, {})), bag = renderToStaticMarkup(h(BagIcon, {})), user = renderToStaticMarkup(h(UserIcon, {}));
-  for (const svg of [heart, bag, user]) {
-    assert.match(svg, /^<svg aria-hidden="true" focusable="false" width="30" height="30" viewBox="0 0 24 24" fill="none"/);
+  for (const [svg, name] of [[heart, "heart"], [bag, "shopping-bag"], [user, "user-round"]]) {
+    assert.match(svg, /^<svg [^>]*width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"/);
+    assert.match(svg, new RegExp(`class="lucide lucide-${name}`)); assert.match(svg, /^<svg [^>]*aria-hidden="true"/);
     assert.doesNotMatch(svg, /#[0-9a-f]{3,6}/i, "colours come from tokens");
   }
-  assert.match(heart, /d="M12 20.8s-7.2-4.5-9.6-9.1C.8 8.5 2.3 4.8 6 4.8c2.2 0 3.7 1.2 6 3.6 2.3-2.4 3.8-3.6 6-3.6 3.7 0 5.2 3.7 3.6 6.9-2.4 4.6-9.6 9.1-9.6 9.1z" class="fill-gold-100 stroke-primary" stroke-width="1.8" stroke-linejoin="round"/);
-  assert.match(heart, /d="M6.2 8.1c-.9.3-1.5 1.1-1.6 2.2" class="stroke-gold-400" stroke-width="1.8" stroke-linecap="round"/);
-  assert.match(bag, /d="M5.2 8.2h13.6l-1.1 11.3a1.6 1.6 0 0 1-1.6 1.4H7.9a1.6 1.6 0 0 1-1.6-1.4L5.2 8.2z" class="fill-gold-100 stroke-primary" stroke-width="1.8" stroke-linejoin="round"/);
-  assert.match(bag, /d="M8.8 10.6V7.4a3.2 3.2 0 0 1 6.4 0v3.2" class="stroke-primary" stroke-width="1.8" stroke-linecap="round"/);
-  assert.match(bag, /<circle cx="12" cy="14.6" r="1.3" class="fill-gold-400"/);
-  assert.match(renderToStaticMarkup(h(HeartIcon, { filled: true })), /class="fill-gold-400 \[fill-opacity:0.35\] stroke-primary"/);
-  assert.match(renderToStaticMarkup(h(BagIcon, { onDark: true })), /class="fill-none stroke-white"/);
-  // Tokens = the mock's hex values.
+  assert.doesNotMatch(heart, /fill-gold-400|data-filled/);
+  assert.match(renderToStaticMarkup(h(HeartIcon, { filled: true })), /class="[^"]*fill-gold-400[^"]*"[^>]*data-filled=""/);
+  assert.match(headerActionCircle, / text-primary bg-brand-100 /, "teal line icons");
+  // Brand tokens unchanged.
   const css = read("app/globals.css");
   assert.match(css, /--bagati-cream: #f3e9d5;/); assert.match(css, /--bagati-gold-100: var\(--bagati-cream\);/);
   assert.match(css, /--bagati-primary: #174746;/); assert.match(css, /--bagati-gold: #c79a52;/); assert.match(css, /--bagati-gold-400: var\(--bagati-gold\);/);
 });
 
-test("same icon family: card heart 22 px with the filled state, bottom-bar cart, card button bag 18 px", () => {
+test("same icon family: card heart 20 px with the filled state, bottom-bar cart, card button bag 16 px", () => {
   const toggle = read("components/favorite-toggle.tsx");
-  assert.match(toggle, /<HeartIcon size=\{22\} filled=\{saved\} \/>/);
-  // On a white button 35 % gold alone looks like the cream fill, so the saved button is also cream with a gold border.
+  assert.match(toggle, /<HeartIcon size=\{20\} filled=\{saved\} \/>/);
+  // The saved state is not colour of the heart alone: the button is also cream with a gold border.
   assert.match(toggle, /aria-pressed:border-gold-600 aria-pressed:bg-gold-100/);
-  assert.match(read("components/mobile-bottom-nav.tsx"), /\{href === "\/cart" \? <BagIcon size=\{24\} \/> : <Icon size=\{22\} /);
-  assert.match(read("components/quick-add-to-cart.tsx"), /<BagIcon size=\{18\} className="shrink-0" \/>/);
+  assert.match(read("components/mobile-bottom-nav.tsx"), /href: "\/cart", label: "Səbət", Icon: ShoppingBag/);
+  assert.match(read("components/quick-add-to-cart.tsx"), /<BagIcon size=\{16\} className="shrink-0" \/>/);
 });
 
 test("gold accents: home heading underline 40x3; category tiles and store cards get a 2 px gold line on hover (CSS only)", () => {

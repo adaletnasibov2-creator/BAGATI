@@ -8,8 +8,8 @@ import { cx } from "@/components/ui/cx";
 import { BagIcon, HeartIcon } from "@/components/header-icons";
 
 /**
- * Header action items (DESIGN-POLISH-2, the owner's variant 2): ONE link per item, a two-colour icon in a light-green
- * circle above a one-line label. From 768 px: 48 px circle (#e1ece8, hover #c4d9d1, pressed a little darker), 13 px
+ * Header action items (DESIGN-POLISH-2, the owner's variant 2): ONE link per item, a 24 px teal lucide icon
+ * (HOME-POLISH-1) in a light-green circle above a one-line label. From 768 px: 48 px circle (#e1ece8, hover #c4d9d1, pressed a little darker), 13 px
  * label (weight 500, #173a3a = 12.33:1 on white, primary on hover), 4 px gap. Below 768 px: 44 px circle only; the label
  * stays in the DOM as sr-only, so the accessible name is still the visible label (no aria-label, WCAG 2.5.3).
  * The count badges (DESIGN-POLISH-1) show REAL numbers only and are aria-hidden: favourites from this browser's saved
@@ -27,18 +27,22 @@ export const headerActionCircleBase = cx(
 );
 export const headerActionCircle = cx(
   headerActionCircleBase,
-  "bg-brand-100 group-hover/action:bg-brand-200 group-active/action:bg-brand-200 group-aria-[current=page]/action:bg-brand-200",
+  "text-primary bg-brand-100 group-hover/action:bg-brand-200 group-active/action:bg-brand-200 group-aria-[current=page]/action:bg-brand-200",
 );
 export const headerActionLabel = cx(
   "sr-only md:not-sr-only md:whitespace-nowrap md:text-[13px] md:font-medium md:leading-4 md:text-fg",
   "md:transition-colors md:duration-150 motion-reduce:transition-none md:group-hover/action:text-primary md:group-aria-[current=page]/action:text-primary",
 );
 
+/** Shape of the header count badges (favourites, cart, unread messages); the colour is added by the user. The 2 px white
+    ring separates the badge from the circle without taking room from the number. */
+export const headerBadgeClass = "pointer-events-none absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[12px] font-semibold leading-none tabular-nums text-white ring-2 ring-white";
+
 function CountBadge({ count }: { count: number | null }) {
   const text = headerBadgeText(count);
   if (!text) return null;
-  // White on #174746 is 10.36:1; the 2 px white border separates the badge from the circle.
-  return <span aria-hidden="true" data-header-count="" className="pointer-events-none absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-white bg-primary px-1 text-[12px] font-medium leading-none tabular-nums text-white">{text}</span>;
+  // White on #174746 is 10.36:1.
+  return <span aria-hidden="true" data-header-count="" className={cx(headerBadgeClass, "bg-primary")}>{text}</span>;
 }
 
 const FAVORITES_KEY = "bagati_favorites";
@@ -66,7 +70,7 @@ export function HeaderFavoritesLink() {
     return () => { window.removeEventListener("bagati:favorites", sync); window.removeEventListener("storage", onStorage); };
   }, []);
   // Filled heart only while the saved list is not empty (real data).
-  return <ActionLink href="/favorites" label="Sevimlilərim" badge={count} icon={<HeartIcon size={30} filled={(count ?? 0) > 0} />} />;
+  return <ActionLink href="/favorites" label="Sevimlilərim" badge={count} icon={<HeartIcon size={24} filled={(count ?? 0) > 0} />} />;
 }
 
 export function HeaderCartLink({ initialCount }: { initialCount: number | null }) {
@@ -91,7 +95,7 @@ export function HeaderCartLink({ initialCount }: { initialCount: number | null }
     window.addEventListener(CART_CHANGED_EVENT, onChange);
     return () => { active = false; window.removeEventListener(CART_CHANGED_EVENT, onChange); };
   }, [initialCount]);
-  return <ActionLink href="/cart" label="Səbətim" badge={count} icon={<BagIcon size={30} />} />;
+  return <ActionLink href="/cart" label="Səbətim" badge={count} icon={<BagIcon size={24} />} />;
 }
 
 /**

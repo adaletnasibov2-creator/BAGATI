@@ -79,6 +79,9 @@ export function prismaSplitSettlementStore(db: PrismaClient, paidNotices: PaidNo
     async withLockedPayment(paymentId, work) {
       // EPOINT-FIX-1: the seller's push goes out only after the PAID transaction has committed.
       const after: { push: PaidPush | null } = { push: null };
+      // EPOINT-HARDEN-1 (G7): the moment this payment became PAID. The customer e-mail's "Ödəniş tarixi" and the
+      // EPOINT_SPLIT_PAID audit row (read by the order page, lib/payment-paid-details.ts) use this same instant.
+      let paidAt: Date | null = null;
       const result = await db.$transaction(async (tx) => {
         const payment = await lockedPayment(tx, paymentId);
         const ops: SplitSettlementOps = {
@@ -86,10 +89,16 @@ export function prismaSplitSettlementStore(db: PrismaClient, paidNotices: PaidNo
             await tx.payment.update({ where: { id: paymentId }, data: { status: to, provider: "epoint", providerReference: transaction } });
             // EPOINT-FIX-1 (G7, G4): this is the one write that makes a split payment PAID (the row is locked and a
             // repeated result never gets here), so the customer and the seller are told exactly once. Never throws.
-            if (to === "PAID") after.push = (await paidNotices.queue(tx, { paymentId, storeOrderId: payment?.storeOrderId ?? null, transaction, paidAt: new Date() })).push;
+            if (to === "PAID") {
+              paidAt = new Date();
+              after.push = (await paidNotices.queue(tx, { paymentId, storeOrderId: payment?.storeOrderId ?? null, transaction, paidAt })).push;
+            }
           },
           async clearReference() { await tx.payment.update({ where: { id: paymentId }, data: { providerReference: null } }); },
-          async audit(action, entity, metadata) { await tx.auditLog.create({ data: { actorId: null, action, entityType: entity.type, entityId: entity.id, metadata } }); },
+          async audit(action, entity, metadata) {
+            const createdAt = action === SPLIT_AUDIT.paid && paidAt ? { createdAt: paidAt } : {};
+            await tx.auditLog.create({ data: { actorId: null, action, entityType: entity.type, entityId: entity.id, metadata, ...createdAt } });
+          },
           // EPOINT-HARDEN-1: read under the same row lock, so two racing callbacks cannot both miss the row.
           async hasAudit(action, id, transaction) {
             return Boolean(await tx.auditLog.findFirst({ where: { action, entityType: "Payment", entityId: id, metadata: { path: ["transaction"], equals: transaction } }, select: { id: true } }));

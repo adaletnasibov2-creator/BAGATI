@@ -27,6 +27,7 @@ import { encodeEpointData, epointSignature } from "@/lib/payments/epoint-signatu
 import { computeStoreSplit, formatQepik, parseAmountToQepik } from "@/lib/payments/split-math";
 import { EPOINT_MAX_PAYMENT_AZN } from "@/lib/payments/store-order-payments";
 import { parseEpointSplitUser } from "@/lib/store-epoint-id";
+import { orderNumber } from "@/lib/vendor-order-view";
 
 // ----------------------------------------------------------------------------------------------- attempt ids
 
@@ -174,7 +175,9 @@ export function buildEpointSplitPayload(config: EpointConfig, input: SplitReques
     currency: "AZN",
     language: "az",
     order_id: input.attemptOrderId,
-    description: `BAGATI ${input.orderId}`.slice(0, 1000),
+    // EPOINT-HARDEN-1 (G7): the order number exactly as the order page and the e-mails write it ("#AB12CD34"), not the
+    // full id. Our own lookup never uses it: the callback finds its payment from order_id.
+    description: `BAGATI ${orderNumber(input.orderId)}`.slice(0, 1000),
     success_redirect_url: returnUrl,
     error_redirect_url: returnUrl,
   });

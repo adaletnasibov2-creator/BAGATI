@@ -248,7 +248,8 @@ test("(c) split-request: exactly the documented fields, goods amount, split_amou
   // EPOINT-D: the return links also name the store order (&store=soA).
   assert.deepEqual(payload, {
     public_key: "i000000001", amount: "103.99", split_user: "i000000002", split_amount: "93.59", currency: "AZN", language: "az",
-    order_id: attemptOrderId, description: "BAGATI order1",
+    // EPOINT-HARDEN-1 (G7): the description carries the short order number of the page and e-mails ("#" + last 8, upper case).
+    order_id: attemptOrderId, description: "BAGATI #ORDER1",
     success_redirect_url: "https://shopbagati.com/orders/order1?payment=return&store=soA", error_redirect_url: "https://shopbagati.com/orders/order1?payment=return&store=soA",
   });
   // base64(raw sha1(private_key + data + private_key)), computed here without the library function.
@@ -626,7 +627,7 @@ test("(g) initiate for store A: one split-request, transaction + attempt record 
   assert.deepEqual(result, { ok: true, redirectUrl: "https://bank.example.test/pay/1", transaction: "te000000001" });
   assert.deepEqual(t.calls.map((call) => call.url), ["https://payments.example.test/split"]);
   const sent = t.calls[0].payload;
-  assert.deepEqual([sent.public_key, sent.amount, sent.split_user, sent.split_amount, sent.currency, sent.language, sent.description], ["i000000001", "103.99", "i000000002", "93.59", "AZN", "az", "BAGATI order1"]);
+  assert.deepEqual([sent.public_key, sent.amount, sent.split_user, sent.split_amount, sent.currency, sent.language, sent.description], ["i000000001", "103.99", "i000000002", "93.59", "AZN", "az", "BAGATI #ORDER1"]); // EPOINT-HARDEN-1 (G7): short order number
   // EPOINT-D: + &store=<store order id>.
   assert.equal(sent.success_redirect_url, "https://shopbagati.com/orders/order1?payment=return&store=soA");
   assert.equal(sent.error_redirect_url, "https://shopbagati.com/orders/order1?payment=return&store=soA");

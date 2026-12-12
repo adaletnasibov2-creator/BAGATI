@@ -10,7 +10,17 @@ import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { EpointConfig } from "../lib/payments/epoint-config";
 import { encodeEpointData, epointSignature } from "../lib/payments/epoint-signature";
-import { settleSplitResult, SPLIT_AUDIT, splitAttemptMarker, splitAttemptOrderId, type SplitResult, type SplitSettlementOps, type SplitSettlementPayment } from "../lib/payments/epoint-split";
+import { buildEpointSplitPayload, settleSplitResult, SPLIT_AUDIT, splitAttemptMarker, splitAttemptOrderId, type SplitResult, type SplitSettlementOps, type SplitSettlementPayment } from "../lib/payments/epoint-split";
+import React, { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { loadPaidDetailLines, paidDetailLines, paidDetailPaymentIds } from "../lib/payment-paid-details";
+import { paidDateLine, paidTransactionLine, PAYMENT_PAID_TEXT } from "../lib/payment-paid-text";
+import { OrderPaymentLines } from "../components/order-payment-lines";
+import { orderNumber } from "../lib/vendor-order-view";
+import { shortOrderRef } from "../lib/email-templates";
+
+(globalThis as { React?: typeof React }).React = React;
 // NOTE: every module that imports lib/prisma is loaded with a dynamic import() AFTER globalThis.prisma is the fake
 // below. A static import is hoisted above that line and would construct a real PrismaClient (which reads .env).
 
@@ -184,4 +194,81 @@ test("(G1) a second charge of a paid payment: unchanged, ONE refund review row p
   // A third transaction is a different charge: its own row.
   await settleSplitResult(store, { ...second, transaction: "te000000003" }, () => undefined);
   assert.deepEqual(audits.map((row) => row.metadata.transaction), ["te000000002", "te000000003"]);
+});
+
+// ------------------------------------------------------------------------------------------------ (G7)
+
+test("(G7) the order page shows the payment date and Epoint's transaction only under a PAID Epoint store payment", () => {
+  const paidAt = new Date(Date.UTC(2026, 11, 13, 10, 47, 30)); // 14:47 in Baku
+  const payments = [
+    { id: "payA", status: "PAID", provider: "epoint", providerReference: "te000000001", storeOrderId: "soA" },
+    { id: "payB", status: "PENDING", provider: "epoint", providerReference: "te000000002", storeOrderId: "soB" },
+    { id: "payC", status: "PAID", provider: "epoint", providerReference: "claim:abc-0a1b2c3d", storeOrderId: "soC" },
+    { id: "payLegacy", status: "PAID", provider: "epoint", providerReference: "te000000009", storeOrderId: null },
+    { id: "payManual", status: "PAID", provider: null, providerReference: null, storeOrderId: "soD" },
+  ];
+  assert.deepEqual(paidDetailPaymentIds(payments), ["payA"]);
+  assert.deepEqual(paidDetailLines(payments, [{ entityId: "payA", createdAt: paidAt }, { entityId: "payB", createdAt: paidAt }]), { payA: ["Ödəniş tarixi: 13.12.2026, 14:47", "Epoint əməliyyat nömrəsi: te000000001"] });
+  // The exact strings of the customer e-mail (one shared helper).
+  assert.equal(paidDateLine("13.12.2026, 14:47"), PAYMENT_PAID_TEXT.customerLines({ orderRef: "X", storeName: "S", amount: "1.00 AZN", date: "13.12.2026, 14:47", transaction: "t" })[2]);
+  assert.equal(paidTransactionLine("t"), PAYMENT_PAID_TEXT.customerLines({ orderRef: "X", storeName: "S", amount: "1.00 AZN", date: "d", transaction: "t" })[3]);
+  // No PAID row found: the transaction alone (never an invented date).
+  assert.deepEqual(paidDetailLines(payments, []), { payA: ["Epoint əməliyyat nömrəsi: te000000001"] });
+});
+
+test("(G7) no query at all while no store payment is paid; one indexed read otherwise", async () => {
+  const queries: unknown[] = [];
+  const db = { auditLog: { findMany: async (args: unknown) => { queries.push(args); return [] as Array<{ entityId: string | null; createdAt: Date }>; } } } as never;
+  assert.deepEqual(await loadPaidDetailLines(db, [{ id: "payA", status: "PENDING", provider: "epoint", providerReference: "te1", storeOrderId: "soA" }]), {});
+  assert.equal(queries.length, 0);
+  await loadPaidDetailLines(db, [{ id: "payA", status: "PAID", provider: "epoint", providerReference: "te1", storeOrderId: "soA" }]);
+  assert.deepEqual(queries, [{ where: { action: "EPOINT_SPLIT_PAID", entityType: "Payment", entityId: { in: ["payA"] } }, select: { entityId: true, createdAt: true } }]);
+});
+
+test("(G7) the e-mail's payment date and the PAID audit row are the same instant", async () => {
+  const { prismaSplitSettlementStore } = await load(() => import("../lib/payments/epoint-split-store"));
+  const payment = { id: "payA", orderId: "order1", storeOrderId: "soA", status: "PENDING", amount: D("1.00"), currency: "AZN", providerReference: "te000000001" as string | null, sellerAmount: D("0.90") };
+  const audits: AuditRow[] = [];
+  const tx = {
+    $queryRaw: async () => [],
+    payment: {
+      findUnique: async () => ({ ...payment, storeOrder: { status: "NEW" }, order: { status: "PENDING" } }),
+      update: async ({ data }: { data: Record<string, unknown> }) => Object.assign(payment, data),
+    },
+    auditLog: { create: async ({ data }: { data: AuditRow }) => { audits.push(data); return data; }, findFirst: async () => null },
+  };
+  const seen: { paidAt: Date | null } = { paidAt: null };
+  const store = prismaSplitSettlementStore({ $transaction: async (work: (client: typeof tx) => Promise<unknown>) => work(tx) } as never, {
+    queue: async (_tx, input) => { seen.paidAt = input.paidAt; return { state: "QUEUED", customerEmails: 1, sellerEmails: 0, notifications: 0, push: null }; },
+    schedulePush: () => undefined,
+  });
+  await settleSplitResult(store, { paymentId: "payA", transaction: "te000000001", providerStatus: "success", amount: "1.00", currency: "AZN", operationCode: "100" }, () => undefined);
+  const paidRow = audits.find((row) => row.action === SPLIT_AUDIT.paid)!;
+  assert.ok(seen.paidAt instanceof Date);
+  assert.equal(paidRow.createdAt, seen.paidAt, "same Date object");
+});
+
+test("(G7) the payment lines show the proof lines only for a payment that has them; otherwise the markup is unchanged", () => {
+  const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+  const render = (paidDetails?: Record<string, string[]>) => renderToStaticMarkup(h(AppRouterContext.Provider, { value: router as never }, h(OrderPaymentLines, {
+    lines: [{ payment: { id: "payA", status: "PAID", amount: "1.00", currency: "AZN", storeOrderId: "soA" }, storeName: "Mağaza A" }, { payment: { id: "payB", status: "PENDING", amount: "2.00", currency: "AZN", storeOrderId: "soB" }, storeName: "Mağaza B" }],
+    payableStoreOrderIds: [], ...(paidDetails ? { paidDetails } : {}),
+  })));
+  const plain = render();
+  assert.equal(render({}), plain);
+  assert.doesNotMatch(plain, /data-payment-paid-detail/);
+  const withProof = render({ payA: ["Ödəniş tarixi: 13.12.2026, 14:47", "Epoint əməliyyat nömrəsi: te000000001"] });
+  assert.equal((withProof.match(/data-payment-paid-detail/g) ?? []).length, 2);
+  assert.match(withProof, /Ödəniş tarixi: 13\.12\.2026, 14:47/);
+  assert.equal(withProof.replace(/<span data-payment-paid-detail=""[^>]*>[^<]*<\/span>/g, ""), plain);
+});
+
+test("(G7) Epoint's description carries the same order number as the page and the e-mails, never the full id", () => {
+  const attemptOrderId = attemptId("payA");
+  const { data } = buildEpointSplitPayload(config, { attemptOrderId, amount: "103.99", splitAmount: "93.59", splitUser: "i000000002", orderId: "cmorderabcdef12ab34cd56", storeOrderId: "soA" });
+  const sent = JSON.parse(Buffer.from(data, "base64").toString("utf8")) as Record<string, string>;
+  assert.equal(sent.description, `BAGATI ${orderNumber("cmorderabcdef12ab34cd56")}`);
+  assert.equal(sent.description, "BAGATI #AB34CD56");
+  assert.equal(shortOrderRef("cmorderabcdef12ab34cd56"), "AB34CD56");
+  assert.equal(sent.order_id, attemptOrderId, "our own lookup key is unchanged");
 });

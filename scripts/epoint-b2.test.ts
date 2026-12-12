@@ -420,7 +420,8 @@ test("(f) customer order list: one status per order from its store orders; older
 
 test("(f) customer order page: one payment line per store order with the store name; return check asks for the whole order", () => {
   const page = read("app/(customer)/orders/[orderId]/page.tsx");
-  assert.match(page, /payments:\{select:\{id:true,status:true,amount:true,currency:true,createdAt:true,storeOrderId:true\}\}/);
+  // EPOINT-HARDEN-1 (G7): + provider, providerReference (read on the server for the proof lines; never sent to the browser).
+  assert.match(page, /payments:\{select:\{id:true,status:true,amount:true,currency:true,createdAt:true,storeOrderId:true,provider:true,providerReference:true\}\}/);
   // EPOINT-C2: the same line JSX now lives in components/order-payment-lines.tsx (the page passes it the same lines).
   assert.match(page, /<OrderPaymentLines lines=\{orderPaymentLines\(order\.payments,order\.storeOrders\)\} /);
   assert.match(read("components/order-payment-lines.tsx"), /\{lines\.map\(\(\{payment,storeName\}\)=><div key=\{payment\.id\} data-payment-line=\{storeName\?"store":"order"\} className="[^"]*">\{storeName&&<span className="[^"]*">\{storeName\}<\/span>\}<Badge tone=\{paymentStatusTone\(payment\.status\)\}>\{paymentStatusLabel\(payment\.status\)\}<\/Badge>\{payment\.currency==="AZN"\?formatPrice\(payment\.amount\):/);

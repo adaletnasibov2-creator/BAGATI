@@ -380,6 +380,12 @@ export type SplitSettlementOps = {
   setStatus(to: "PAID" | "REFUNDED", transaction: string): Promise<void>;
   clearReference(): Promise<void>;
   audit(action: string, entity: { type: "Payment" | "Order"; id: string }, metadata: Record<string, string | string[]>): Promise<void>;
+  /**
+   * EPOINT-HARDEN-1: true when this payment already has an audit row of `action` for this Epoint `transaction`. Used so
+   * that a callback Epoint sends twice (and the return check asking again) leaves ONE review row, not one per call.
+   * Optional for older test fakes; without it every call writes its row, as before.
+   */
+  hasAudit?(action: string, paymentId: string, transaction: string): Promise<boolean>;
 };
 
 export type SplitSettlementStore = {
@@ -398,12 +404,20 @@ export async function settleSplitResult(store: SplitSettlementStore, result: Spl
     const decision = decideSplitSettlement(payment, result);
     if (!payment) return decision;
     const base = { paymentId: payment.id, storeOrderId: payment.storeOrderId, transaction: result.transaction.slice(0, 120), ...(result.traceId ? { traceId: result.traceId.slice(0, 80) } : {}) };
+    // EPOINT-HARDEN-1: a review row is written once per payment and Epoint transaction (a repeated callback finds it).
+    const firstTime = async (action: string) => !ops.hasAudit || !(await ops.hasAudit(action, payment.id, base.transaction));
     if (decision.type === "reject" && decision.code === "AMOUNT" && result.providerStatus === "success") {
       // Money may have been taken for a different amount: never PAID, recorded for review.
-      await ops.audit(SPLIT_AUDIT.amountMismatch, { type: "Payment", id: payment.id }, { ...base, expectedAmount: payment.amount, reportedAmount: result.amount, review: "manual" });
+      // EPOINT-HARDEN-1 (G1): with BOTH of our numbers (the full goods amount and the seller's share), so the row shows
+      // that the reported amount was neither.
+      if (await firstTime(SPLIT_AUDIT.amountMismatch)) {
+        await ops.audit(SPLIT_AUDIT.amountMismatch, { type: "Payment", id: payment.id }, { ...base, expectedAmount: payment.amount, ...(payment.sellerAmount ? { expectedSellerAmount: payment.sellerAmount } : {}), reportedAmount: result.amount, review: "manual" });
+      }
       log("epoint.split.amount_mismatch", { storeOrderId: payment.storeOrderId, traceId: result.traceId });
     } else if (decision.type === "unchanged" && decision.note === "DUPLICATE_PAID") {
-      await ops.audit(SPLIT_AUDIT.duplicatePaid, { type: "Payment", id: payment.id }, { ...base, paidTransaction: (payment.providerReference ?? "").slice(0, 120), reportedAmount: result.amount, refund: "manual" });
+      if (await firstTime(SPLIT_AUDIT.duplicatePaid)) {
+        await ops.audit(SPLIT_AUDIT.duplicatePaid, { type: "Payment", id: payment.id }, { ...base, paidTransaction: (payment.providerReference ?? "").slice(0, 120), reportedAmount: result.amount, refund: "manual" });
+      }
       log("epoint.split.duplicate_paid", { storeOrderId: payment.storeOrderId, traceId: result.traceId });
     } else if (decision.type === "set") {
       await ops.setStatus(decision.status, result.transaction);

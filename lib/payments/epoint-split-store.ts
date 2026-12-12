@@ -90,6 +90,10 @@ export function prismaSplitSettlementStore(db: PrismaClient, paidNotices: PaidNo
           },
           async clearReference() { await tx.payment.update({ where: { id: paymentId }, data: { providerReference: null } }); },
           async audit(action, entity, metadata) { await tx.auditLog.create({ data: { actorId: null, action, entityType: entity.type, entityId: entity.id, metadata } }); },
+          // EPOINT-HARDEN-1: read under the same row lock, so two racing callbacks cannot both miss the row.
+          async hasAudit(action, id, transaction) {
+            return Boolean(await tx.auditLog.findFirst({ where: { action, entityType: "Payment", entityId: id, metadata: { path: ["transaction"], equals: transaction } }, select: { id: true } }));
+          },
         };
         return work(payment, ops);
       });

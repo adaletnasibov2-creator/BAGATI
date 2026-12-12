@@ -98,7 +98,12 @@ function world() {
       },
       update: async ({ where, data }: { where: { id: string }; data: Partial<PaymentRow> }) => { const row = payments.get(where.id)!; Object.assign(row, data); writes.push(`update:${row.id}`); return row; },
     },
-    auditLog: { create: async ({ data }: { data: AuditRow }) => { audits.push(data); writes.push(`audit:${data.action}`); return data; } },
+    auditLog: {
+      create: async ({ data }: { data: AuditRow }) => { audits.push(data); writes.push(`audit:${data.action}`); return data; },
+      // EPOINT-HARDEN-1: the store asks "is there already a review row for this transaction?" (same filter as Prisma's).
+      findFirst: async ({ where }: { where: { action: string; entityType: string; entityId: string; metadata: { path: string[]; equals: string } } }) =>
+        audits.find((row) => row.action === where.action && row.entityType === where.entityType && row.entityId === where.entityId && row.metadata[where.metadata.path[0]] === where.metadata.equals) ?? null,
+    },
   };
   const prisma = { ...client, $transaction: async <T>(fn: (tx: typeof client) => Promise<T>) => fn(client) };
   return { prisma, payments, audits, writes };

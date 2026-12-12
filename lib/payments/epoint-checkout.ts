@@ -163,8 +163,16 @@ export async function acceptEpointCallback(data: string, signature: string, tran
   }
   let remote: VerifiedEpointResult;
   try { remote = await requestEpointStatus(config, callback.transaction, transport); }
-  catch { return { ok: false as const, status: 503, code: "EPOINT_STATUS_UNCONFIRMED" }; }
-  if (remote.amount !== callback.amount || (remote.currency && callback.currency && remote.currency !== callback.currency)) return { ok: false as const, status: 422, code: "AMOUNT" };
+  catch {
+    paymentLog("epoint.callback.rejected", { code: "EPOINT_STATUS_UNCONFIRMED", traceId: callback.traceId });
+    return { ok: false as const, status: 503, code: "EPOINT_STATUS_UNCONFIRMED" };
+  }
+  // EPOINT-HARDEN-1: Epoint's trace_id for support, from get-status or else from the signed callback.
+  remote = { ...remote, traceId: remote.traceId ?? callback.traceId };
+  if (remote.amount !== callback.amount || (remote.currency && callback.currency && remote.currency !== callback.currency)) {
+    paymentLog("epoint.callback.rejected", { code: "AMOUNT", traceId: remote.traceId });
+    return { ok: false as const, status: 422, code: "AMOUNT" };
+  }
   // EPOINT-B3: the order_id of a split try is "<payment id>.<marker>"; it settles that ONE store order's payment.
   // A bare payment id is the older whole-order flow below (which answers NOT_FOUND for a per-store payment).
   const attempt = parseSplitAttemptOrderId(callback.paymentId);

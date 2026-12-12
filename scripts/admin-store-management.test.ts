@@ -216,7 +216,8 @@ test("store publication blockers include legal approval and verified seller requ
   assert.match(vendorOverview, /getStorePublicationBlockers/);
   assert.match(vendorOverview, /İctimai görünürlük aktivdir/);
   assert.match(vendorOverview, /İctimai satışa hazır deyil/);
-  assert.match(vendorOverview, /readinessBlockers\.map/);
+  // FIRST-DAY-1: the same blockers, sorted for the seller (scripts/first-day-1-dashboard.test.ts).
+  assert.match(vendorOverview, /sellerStoreBlockers\(readinessBlockers, /); assert.match(vendorOverview, /ownBlockers\.map/);
   assert.doesNotMatch(vendorOverview, /store\.isActive \? "Satış aktivdir"/);
 });
 

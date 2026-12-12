@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireVendorStorePage } from "@/lib/vendor-area";
 import { statusLabel } from "@/lib/order-status";
 import { getStorePublicationBlockers } from "@/lib/admin-store-product-publishing";
+import { sellerStoreBlockers } from "@/lib/seller-store-blockers";
+import { VendorAdminChecks, VendorReviewNeeds, VendorStepTag } from "@/components/vendor-first-day";
 import { activeComplimentaryEntitlementSelect, complimentaryFromRows, getStoreEntitlements } from "@/lib/subscription-entitlements";
 import { storeConversationsBadge } from "@/lib/messaging-pages";
 import { isSellerVoenVerified } from "@/lib/voen-verification";
@@ -107,6 +109,7 @@ export default async function VendorOverview({ params }: Props) {
     subscriptionStatus: store.subscription?.status ?? null,
     productCount: productTotal, activeProductCount: activeProducts,
   });
+  const { own: ownBlockers, admin: adminBlockers } = sellerStoreBlockers(readinessBlockers, { status: store.status, hidePlanWording: entitlement.hidePlanWording, legalListed: setup.reviewNeeds !== null });
   const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
   const { outOfStock, lowStock } = stockCounts;
   const pendingAmount = Number(pendingPayment._sum.subtotal ?? 0) + Number(pendingPayment._sum.deliveryFee ?? 0);
@@ -159,7 +162,10 @@ export default async function VendorOverview({ params }: Props) {
     />
     <div className={readinessBlockers.length ? "rounded-card border border-gold-200 bg-[#faf5ec] p-4 sm:px-5" : "rounded-card border border-brand-100 bg-primary-subtle p-4 sm:px-5"}>
       <p className={`flex items-center gap-2 text-sm font-semibold ${readinessBlockers.length ? "text-gold-700" : "text-primary"}`}>{readinessBlockers.length ? <AlertTriangle size={16} aria-hidden="true"/> : <CheckCircle2 size={16} aria-hidden="true"/>}{readinessBlockers.length ? "İctimai satışa hazır deyil" : "İctimai satışa hazırdır"}</p>
-      {readinessBlockers.length > 0 && <ul className="mt-2 list-inside list-disc space-y-0.5 text-sm text-fg-body">{readinessBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>}
+      {/* FIRST-DAY-1: the seller's own points, then (after sending) what the admin checks (D4); a draft shows what the review needs (D3). */}
+      {ownBlockers.length > 0 && <ul className="mt-2 list-inside list-disc space-y-0.5 text-sm text-fg-body">{ownBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>}
+      {setup.reviewNeeds && <VendorReviewNeeds storeId={storeId} missingLegalFields={setup.reviewNeeds.missingLegalFields}/>}
+      <VendorAdminChecks points={adminBlockers}/>
     </div>
 
     <section aria-labelledby="quick-actions-heading">
@@ -175,7 +181,7 @@ export default async function VendorOverview({ params }: Props) {
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-sunken" role="progressbar" aria-label="Mağaza qurulumu" aria-valuemin={0} aria-valuemax={100} aria-valuenow={setup.percent}><div className="h-full rounded-full bg-primary transition-all motion-reduce:transition-none" style={{ width: `${setup.percent}%` }}/></div>
       <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{setup.steps.map((step, index) => <li key={step.key} className={`flex gap-3 rounded-control border p-3 ${step.done ? "border-brand-100 bg-primary-subtle" : step.key === setup.nextStep?.key ? "border-gold-400 bg-[#faf5ec]" : "border-line"}`}>
         {step.done ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true"/> : <Circle size={18} className="mt-0.5 shrink-0 text-line-strong" aria-hidden="true"/>}
-        <div className="min-w-0"><p className="text-sm font-medium text-fg">{index + 1}. {step.label}<span className="sr-only">{step.done ? " — tamamlanıb" : " — tamamlanmayıb"}</span></p><p className="mt-0.5 break-words text-xs text-fg-muted">{step.detail}</p>{!step.done && <Link href={`/vendor/${storeId}/${step.href}`} className={`mt-1.5 inline-flex min-h-8 items-center rounded-sm text-xs font-semibold text-primary hover:underline ${focusRing}`}>{step.actionLabel} →</Link>}</div>
+        <div className="min-w-0"><p className="text-sm font-medium text-fg">{index + 1}. {step.label}<span className="sr-only">{step.done ? " — tamamlanıb" : " — tamamlanmayıb"}</span></p>{setup.reviewNeeds && <p className="mt-1"><VendorStepTag required={step.required}/></p>}<p className="mt-0.5 break-words text-xs text-fg-muted">{step.detail}</p>{!step.done && <Link href={`/vendor/${storeId}/${step.href}`} className={`mt-1.5 inline-flex min-h-8 items-center rounded-sm text-xs font-semibold text-primary hover:underline ${focusRing}`}>{step.actionLabel} →</Link>}</div>
       </li>)}</ol>
     </section>
 

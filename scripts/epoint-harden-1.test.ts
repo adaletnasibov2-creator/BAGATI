@@ -19,6 +19,9 @@ import { paidDateLine, paidTransactionLine, PAYMENT_PAID_TEXT } from "../lib/pay
 import { OrderPaymentLines } from "../components/order-payment-lines";
 import { orderNumber } from "../lib/vendor-order-view";
 import { shortOrderRef } from "../lib/email-templates";
+import { readFileSync } from "node:fs";
+import { checkoutOnlineSplitLine, onlineSplitLine } from "../lib/order-online-split";
+import { CheckoutForm } from "../components/checkout-form";
 
 (globalThis as { React?: typeof React }).React = React;
 // NOTE: every module that imports lib/prisma is loaded with a dynamic import() AFTER globalThis.prisma is the fake
@@ -194,6 +197,64 @@ test("(G1) a second charge of a paid payment: unchanged, ONE refund review row p
   // A third transaction is a different charge: its own row.
   await settleSplitResult(store, { ...second, transaction: "te000000003" }, () => undefined);
   assert.deepEqual(audits.map((row) => row.metadata.transaction), ["te000000002", "te000000003"]);
+});
+
+// ------------------------------------------------------------------------------------------------ (G8)
+
+const G8_TEXT = "Onlayn ödənilən: 20.00 ₼ · Çatdırılmada ödənilən: 4.00 ₼";
+
+test("(G8) order page line: exact text, Epoint on, delivery fee above 0, goods payable online", () => {
+  const ok = { amount: "20.00", storeOrderId: "soA", status: "PENDING", splitRefusal: null, splitUser: "i000000002" };
+  const so = { id: "soA", deliveryFee: "4.00" };
+  assert.equal(onlineSplitLine(true, [ok], so), G8_TEXT);
+  assert.equal(onlineSplitLine(true, [{ ...ok, status: "PAID" }], so), G8_TEXT, "already paid online");
+  assert.equal(onlineSplitLine(false, [ok], so), null, "Epoint off");
+  for (const fee of ["0", "0.00", 0, null, undefined, "-1", "abc"]) assert.equal(onlineSplitLine(true, [ok], { id: "soA", deliveryFee: fee }), null, String(fee));
+  assert.equal(onlineSplitLine(true, [{ ...ok, splitRefusal: "NO_COMMISSION_RATE" }], so), null, "split refused at order time");
+  assert.equal(onlineSplitLine(true, [{ ...ok, splitUser: null }], so), null, "no seller Epoint ID");
+  for (const status of ["FAILED", "REFUNDED"]) assert.equal(onlineSplitLine(true, [{ ...ok, status }], so), null, status);
+  assert.equal(onlineSplitLine(true, [{ ...ok, storeOrderId: null }], so), null, "an older whole-order payment");
+  assert.equal(onlineSplitLine(true, [{ ...ok, storeOrderId: "soB" }], so), null, "another store's payment");
+});
+
+test("(G8) checkout card line: only when the server said the store's goods are payable online", () => {
+  const store = { subtotal: 20, deliveryFee: 4, freeDelivery: false, onlinePayable: true };
+  assert.equal(checkoutOnlineSplitLine(true, store), G8_TEXT);
+  assert.equal(checkoutOnlineSplitLine(false, store), null);
+  assert.equal(checkoutOnlineSplitLine(true, { ...store, onlinePayable: false }), null);
+  assert.equal(checkoutOnlineSplitLine(true, { subtotal: 20, deliveryFee: 4, freeDelivery: false }), null, "no decision (Epoint off at the server): no line");
+  assert.equal(checkoutOnlineSplitLine(true, { ...store, freeDelivery: true, deliveryFee: 0 }), null);
+  assert.equal(checkoutOnlineSplitLine(true, { ...store, deliveryFee: 0 }), null);
+});
+
+test("(G8) checkout uses the order-time split rule: commission rate, limit and the seller's Epoint ID", async () => {
+  // lib/payments/checkout-online-payable reaches lib/prisma through the settings reader: loaded behind the guard.
+  const { onlinePayableStoreIds } = await load(() => import("../lib/payments/checkout-online-payable"));
+  const at = new Date(NOW);
+  const stores = [{ id: "ok", subtotal: "20.00" }, { id: "noRate", subtotal: "20.00" }, { id: "noId", subtotal: "20.00" }, { id: "badId", subtotal: "20.00" }, { id: "over", subtotal: "500.01" }];
+  const rates = new Map<string, string | null>([["ok", "0.1000"], ["noRate", null], ["noId", "0.1000"], ["badId", "0.1000"], ["over", "0.1000"]]);
+  const ids = new Map<string, unknown>([["ok", "i000000002"], ["noRate", "i000000003"], ["noId", null], ["badId", "not an id"], ["over", "i000000004"]]);
+  assert.deepEqual([...onlinePayableStoreIds(stores, rates, ids, at)], ["ok"]);
+});
+
+function renderCheckoutForm(epointEnabled: boolean, store: Record<string, unknown> = {}) {
+  const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+  const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }], ...store }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled };
+  return renderToStaticMarkup(h(AppRouterContext.Provider, { value: router as never }, h(CheckoutForm, props)));
+}
+
+test("(G8) the checkout shows the line only with Epoint on; with Epoint off the markup is unchanged", () => {
+  const off = renderCheckoutForm(false);
+  assert.doesNotMatch(off, /data-checkout-online-split|Çatdırılmada ödənilən/);
+  assert.equal(renderCheckoutForm(false, { onlinePayable: true }), off, "Epoint off: even a stray flag shows nothing");
+  const on = renderCheckoutForm(true, { onlinePayable: true });
+  assert.equal((on.match(/data-checkout-online-split/g) ?? []).length, 1);
+  assert.ok(on.includes(G8_TEXT));
+  assert.doesNotMatch(renderCheckoutForm(true, { onlinePayable: false }), /data-checkout-online-split/);
+  // The checkout page asks the database only while Epoint is enabled.
+  const page = readFileSync("app/(customer)/checkout/page.tsx", "utf8");
+  assert.match(page, /const onlinePayable=readEpointConfig\(\)\?await checkoutOnlinePayable\(prisma,/);
+  assert.match(page, /\.\.\.\(onlinePayable\?\{onlinePayable:onlinePayable\.has\(group\.id\)\}:\{\}\)/);
 });
 
 // ------------------------------------------------------------------------------------------------ (G7)

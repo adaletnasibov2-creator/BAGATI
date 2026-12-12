@@ -391,7 +391,11 @@ export function withoutSize1S1(source: string): string {
     .replace("import { FormEvent, useEffect, useState } from \"react\";", "import { FormEvent, useState } from \"react\";")
     .replace(/ \/\/ EPOINT-FIX-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
     .replace(/ useEffect\(\(\)=>\{const onShow=[^\n]*\n/, "")
-    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", "");
+    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", "")
+    // EPOINT-HARDEN-1 (G8, a later task): the Epoint-ON "Onlayn ödənilən" line of each store card, undone too.
+    .replace("import { checkoutOnlineSplitLine } from \"@/lib/order-online-split\";\n", "")
+    .replace("onlinePayable?:boolean;", "")
+    .replace("{/* EPOINT-HARDEN-1 (G8): only while Epoint is enabled, delivery fee above 0, goods payable online. */}{checkoutOnlineSplitLine(epointEnabled,store)&&<p data-checkout-online-split=\"\" className=\"mt-1 text-xs text-fg-secondary\">{checkoutOnlineSplitLine(epointEnabled,store)}</p>}", "");
 }
 function renderCheckout(epointEnabled: boolean) {
   const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled };

@@ -6,7 +6,7 @@
  * (G5) a one-store checkout puts the order page in place of the checkout in history before the bank.
  * (N) customer e-mails write the same short order number as the order page.
  * (G7/G4) payment received: customer e-mail, seller e-mail + notification + push, once per payment.
- * (G8) the order page's "Onlayn ödənilən · Kuryerə" line per store section, only while Epoint is on.
+ * (G8) the order page's "Onlayn ödənilən · …" line per store section, only while Epoint is on (wording: EPOINT-HARDEN-1).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -310,11 +310,13 @@ test("(G7/G4) wiring: the hook is in the store's PAID write only; the Epoint cor
 // ------------------------------------------------------------------------------------------------ (G8) the split line
 
 test("(G8) the owner's line: goods paid online, delivery to the courier", () => {
-  assert.equal(onlineSplitText("20.00", "4.00"), "Onlayn ödənilən: 20.00 ₼ · Kuryerə: 4.00 ₼");
-  assert.equal(onlineSplitText(new Prisma.Decimal("1.5"), 0), "Onlayn ödənilən: 1.50 ₼ · Kuryerə: 0.00 ₼", "free delivery");
-  const payments = [{ amount: "20.00", storeOrderId: "soA" }, { amount: "7.00", storeOrderId: "soB" }];
-  assert.equal(onlineSplitLine(true, payments, { id: "soA", deliveryFee: "4.00" }), "Onlayn ödənilən: 20.00 ₼ · Kuryerə: 4.00 ₼");
-  assert.equal(onlineSplitLine(true, payments, { id: "soB", deliveryFee: null }), "Onlayn ödənilən: 7.00 ₼ · Kuryerə: 0.00 ₼");
+  // EPOINT-HARDEN-1 (owner, 2026-12-13): new wording "Çatdırılmada ödənilən", no line for a free delivery, and only
+  // for goods that can be paid online (no split refusal, an Epoint ID). Full cases: scripts/epoint-harden-1.test.ts.
+  assert.equal(onlineSplitText("20.00", "4.00"), "Onlayn ödənilən: 20.00 ₼ · Çatdırılmada ödənilən: 4.00 ₼");
+  assert.equal(onlineSplitText(new Prisma.Decimal("1.5"), "2"), "Onlayn ödənilən: 1.50 ₼ · Çatdırılmada ödənilən: 2.00 ₼");
+  const payments = [{ amount: "20.00", storeOrderId: "soA", status: "PENDING", splitRefusal: null, splitUser: "i000000002" }, { amount: "7.00", storeOrderId: "soB", status: "PENDING", splitRefusal: null, splitUser: "i000000003" }];
+  assert.equal(onlineSplitLine(true, payments, { id: "soA", deliveryFee: "4.00" }), "Onlayn ödənilən: 20.00 ₼ · Çatdırılmada ödənilən: 4.00 ₼");
+  assert.equal(onlineSplitLine(true, payments, { id: "soB", deliveryFee: null }), null, "no delivery fee: no line");
   assert.equal(onlineSplitLine(false, payments, { id: "soA", deliveryFee: "4.00" }), null, "Epoint off: no line");
   assert.equal(onlineSplitLine(true, [{ amount: "24.00", storeOrderId: null }], { id: "soA", deliveryFee: "4.00" }), null, "an older whole-order payment: no line");
 });

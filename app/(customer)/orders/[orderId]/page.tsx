@@ -27,13 +27,13 @@ import { orderPageLoginPath } from "@/lib/order-page-login";
 import { onlineSplitLine } from "@/lib/order-online-split";
 import { loadPaidDetailLines } from "@/lib/payment-paid-details";
 export const dynamic="force-dynamic";
-type OrderDetail={id:string;status:string;total:unknown;createdAt:Date;addressSnapshot:unknown;storeOrders:{id:string;subtotal:unknown;deliveryFee?:unknown;status:string;deliveryMethod:string|null;deliveryNote:string|null;deliveryCarrier:string|null;deliveryTrackingCode:string|null;shipmentStatus:ShipmentStatusValue|null;trackingUrl:string|null;shippedAt:Date|null;outForDeliveryAt:Date|null;deliveredAt:Date|null;customerConfirmedAt?:Date|null;store:{id:string;name:string};cancellationRequests:{id:string;status:string;storeResponse:string|null}[];items:{id:string;productName:string;quantity:number;unitPrice:unknown;lineTotal:unknown;variantName:string|null;variantOptions:unknown;variant?:{name:string;options?:unknown}|null}[]}[];payments:{id:string;status:string;amount:unknown;currency:string;createdAt:Date;storeOrderId:string|null;provider?:string|null;providerReference?:string|null}[]};
+type OrderDetail={id:string;status:string;total:unknown;createdAt:Date;addressSnapshot:unknown;storeOrders:{id:string;subtotal:unknown;deliveryFee?:unknown;status:string;deliveryMethod:string|null;deliveryNote:string|null;deliveryCarrier:string|null;deliveryTrackingCode:string|null;shipmentStatus:ShipmentStatusValue|null;trackingUrl:string|null;shippedAt:Date|null;outForDeliveryAt:Date|null;deliveredAt:Date|null;customerConfirmedAt?:Date|null;store:{id:string;name:string};cancellationRequests:{id:string;status:string;storeResponse:string|null}[];items:{id:string;productName:string;quantity:number;unitPrice:unknown;lineTotal:unknown;variantName:string|null;variantOptions:unknown;variant?:{name:string;options?:unknown}|null}[]}[];payments:{id:string;status:string;amount:unknown;currency:string;createdAt:Date;storeOrderId:string|null;provider?:string|null;providerReference?:string|null;splitRefusal?:string|null;splitUser?:string|null}[]};
 export default async function OrderDetailPage({params,searchParams}:{params:Promise<{orderId:string}>;searchParams:Promise<{payment?:string;store?:string}>}){
   const {orderId}=await params;
   const query=await searchParams;
   // EPOINT-FIX-1 (G2): after login, back to THIS order (and its payment-return check), never only to the order list.
   const user=await currentUser();if(!user||user.role!=="CUSTOMER")redirect(orderPageLoginPath(orderId,query));
-  const order=await (prisma as any).order.findFirst({where:{id:orderId,userId:user.id},include:{storeOrders:{include:{store:{select:{id:true,name:true}},cancellationRequests:{orderBy:{createdAt:"desc"},take:1,select:{id:true,status:true,storeResponse:true}},items:{include:{variant:true}}}},payments:{select:{id:true,status:true,amount:true,currency:true,createdAt:true,storeOrderId:true,provider:true,providerReference:true}}}}) as OrderDetail|null;
+  const order=await (prisma as any).order.findFirst({where:{id:orderId,userId:user.id},include:{storeOrders:{include:{store:{select:{id:true,name:true}},cancellationRequests:{orderBy:{createdAt:"desc"},take:1,select:{id:true,status:true,storeResponse:true}},items:{include:{variant:true}}}},payments:{select:{id:true,status:true,amount:true,currency:true,createdAt:true,storeOrderId:true,provider:true,providerReference:true,splitRefusal:true,splitUser:true}}}}) as OrderDetail|null;
   if(!order)notFound();
   // EPOINT-HARDEN-1 (G7): payment date + Epoint transaction under each PAID store payment (no query when none is paid).
   // Built here on the server; the browser only receives the finished lines, never a payment's reference.
@@ -42,7 +42,8 @@ export default async function OrderDetailPage({params,searchParams}:{params:Prom
   // own order, own payment PENDING, store order not cancelled); the browser only receives the resulting ids. Empty while
   // Epoint is off, so the page is then exactly as before.
   const payableIds=payableStoreOrderIds(Boolean(readEpointConfig()),order);
-  // EPOINT-FIX-1 (G8): the same server-side switch decides the "Onlayn ödənilən · Kuryerə" line of each store section.
+  // EPOINT-FIX-1 / EPOINT-HARDEN-1 (G8): the same server-side switch decides the "Onlayn ödənilən · Çatdırılmada
+  // ödənilən" line of each store section (fee above 0, goods payable online: lib/order-online-split.ts).
   const epointEnabled=Boolean(readEpointConfig());
   // The return link names the store order that was paid (EPOINT-D: ?payment=return&store=<id>); only an id of THIS order
   // is passed on, a foreign or malformed one is ignored (then the whole order is checked).

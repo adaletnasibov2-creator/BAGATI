@@ -257,6 +257,20 @@ test("(G8) the checkout shows the line only with Epoint on; with Epoint off the 
   assert.match(page, /\.\.\.\(onlinePayable\?\{onlinePayable:onlinePayable\.has\(group\.id\)\}:\{\}\)/);
 });
 
+// ------------------------------------------------------------------------------------------------ (G5)
+
+test("(G5) Epoint ON: every way to the order page replaces the checkout entry; Epoint OFF keeps its push", () => {
+  const form = readFileSync("components/checkout-form.tsx", "utf8").replace(/\r\n/g, "\n");
+  const off = 'if(!epointEnabled){router.push("/orders/"+data.order.id);router.refresh();return}';
+  assert.equal(form.split(off).length, 2, "the Epoint-OFF line is unchanged");
+  assert.equal((form.match(/router\.push\(/g) ?? []).length, 1, "no other push remains");
+  const start = form.indexOf(off) + off.length;
+  const onBranch = form.slice(start, form.indexOf("}catch(reason){setError(", start));
+  assert.equal((onBranch.match(/router\.replace\("\/orders\/"\+data\.order\.id\)/g) ?? []).length, 2);
+  // Before the bank: the synchronous browser replace, then the bank.
+  assert.ok(onBranch.indexOf('window.history.replaceState(null,"","/orders/"+data.order.id);') < onBranch.indexOf("window.location.assign(started.redirectUrl)"));
+});
+
 // ------------------------------------------------------------------------------------------------ (G7)
 
 test("(G7) the order page shows the payment date and Epoint's transaction only under a PAID Epoint store payment", () => {

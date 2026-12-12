@@ -117,7 +117,8 @@ test("(G5) one store: the history entry becomes the order page after the order e
   const replace = at('window.history.replaceState(null,"","/orders/"+data.order.id);');
   // After the order answer, after the several-stores branch, before the start and the bank.
   assert.ok(at("const data=await response.json();") < replace);
-  assert.ok(at('if(!payStoreOrderId){router.push("/orders/"+data.order.id);router.refresh();return}') < replace);
+  // EPOINT-HARDEN-1 (G5): the several-stores branch now REPLACES the checkout entry too (router.replace).
+  assert.ok(at('if(!payStoreOrderId){router.replace("/orders/"+data.order.id);router.refresh();return}') < replace);
   assert.ok(replace < at("const started=await startStoreOrderPayment(payStoreOrderId);"));
   assert.ok(replace < at("window.location.assign(started.redirectUrl)"));
   // Epoint off never reaches it (it returns earlier).

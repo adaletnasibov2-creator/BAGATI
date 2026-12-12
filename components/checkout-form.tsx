@@ -62,13 +62,16 @@ export function CheckoutForm({addresses:initialAddresses,cities,stores,subtotal,
  // EPOINT-FIX-1 (G5): before going to the bank, this history entry becomes the new order's page (the cart is empty now),
  // so Back from the bank opens the order with its "Ödəniş et" button, never an empty checkout.
  const payStoreOrderId=typeof data.order.payStoreOrderId==="string"?data.order.payStoreOrderId:null;
- if(!payStoreOrderId){router.push("/orders/"+data.order.id);router.refresh();return}
+ // EPOINT-HARDEN-1 (G5): with Epoint on, the checkout entry is REPLACED by the order page in every branch (the cart is
+ // empty now), so Back never shows an empty checkout. Before the bank it stays the browser's own synchronous replace
+ // (below), so it is done before window.location leaves the page (router.replace would commit after that).
+ if(!payStoreOrderId){router.replace("/orders/"+data.order.id);router.refresh();return}
  window.history.replaceState(null,"","/orders/"+data.order.id);
  setPaymentState("Epoint səhifəsinə yönləndirilir");
  const started=await startStoreOrderPayment(payStoreOrderId);
  if(started.ok){window.location.assign(started.redirectUrl);return}
  setPaymentState(STORE_ORDER_PAY_TEXT.notStarted);
- router.push("/orders/"+data.order.id);router.refresh();
+ router.replace("/orders/"+data.order.id);router.refresh();
  }catch(reason){setError(reason instanceof Error?reason.message:"Sifariş yaradılmadı.")}finally{setBusy(false)}}
  return <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start"><div className="min-w-0 space-y-6">
   <section data-checkout-section="" className="rounded-card border border-line bg-white p-5 sm:p-7"><p className="text-kicker uppercase text-gold-700">1-ci addım · Sifariş məhsulları</p><h2 className="mt-2 font-display text-h3 text-fg">{stores.length} mağazadan {stores.reduce((sum,s)=>sum+s.items.length,0)} məhsul</h2><div className="mt-4 divide-y divide-line">{stores.map(store=><div key={store.id} className="py-3"><div className="font-semibold text-fg">{store.name}</div>{goodsLimit&&store.overGoodsLimit&&<p data-checkout-store-over-limit="" role="alert" className="mt-2 rounded-control bg-danger-subtle px-3 py-2 text-sm font-medium text-danger">{storeGoodsLimitMessage(goodsLimit)}</p>}{store.items.map(item=><div key={item.id} className="mt-2 flex justify-between gap-3 text-sm text-fg-secondary"><span className="min-w-0 break-words">{item.name} · {item.quantity}{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant="" className="block text-xs text-fg-muted">{orderLineVariantText(item)}</small>}{item.campaignName&&<small className="block text-xs font-medium text-gold-700">Kampaniya · {item.campaignName}</small>}{item.unavailableReason&&<small data-checkout-item-unavailable="" className="block text-xs font-medium text-danger">{item.unavailableReason}</small>}</span><span className="shrink-0 text-right font-medium text-fg">{formatPrice(item.lineTotal)}{item.basePrice>item.unitPrice&&<small className="block text-xs font-normal text-fg-muted line-through">{formatPrice(item.basePrice*item.quantity)}</small>}</span></div>)}</div>)}</div></section>

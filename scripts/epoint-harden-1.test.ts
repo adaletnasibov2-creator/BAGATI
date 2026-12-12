@@ -24,7 +24,8 @@ import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { checkoutOnlineSplitLine, onlineSplitLine } from "../lib/order-online-split";
 import { sellerCanSeeStoreOrder, sellerVisibleStoreOrderWhere } from "../lib/payments/store-order-paid";
-import { sellerOrderVisibilityOn, sellerStoreOrderWhere, sellerVisibleStoreOrderRelation, sellerVisibleStoreOrderSqlAnd, sellerVisibleStoreOrderSqlCondition } from "../lib/payments/seller-order-visibility";
+import { stableEmailDedupeKey } from "../lib/email-outbox-core";
+import { sellerMaySeeStoreOrder, sellerOrderVisibilityOn, sellerStoreOrderWhere, sellerVisibleStoreOrderRelation, sellerVisibleStoreOrderSqlAnd, sellerVisibleStoreOrderSqlCondition } from "../lib/payments/seller-order-visibility";
 import { CheckoutForm } from "../components/checkout-form";
 
 (globalThis as { React?: typeof React }).React = React;
@@ -620,7 +621,9 @@ test("(V5) a direct URL of a hidden order gives the same 404 as a missing one; t
   assert.match(detail, /where: sellerStoreOrderWhere\(\{ id: storeOrderId, storeId: access\.storeId \}\),[\s\S]{0,2000}if \(!order\) notFound\(\);/);
   const buyerAndAdmin = [...sourceFiles("app/admin"), ...sourceFiles("app/api/admin"), ...sourceFiles("app/(customer)"), ...sourceFiles("app/api/orders"), ...sourceFiles("app/api/account"), ...sourceFiles("lib").filter((path) => /^lib\/admin/.test(path))];
   assert.ok(buyerAndAdmin.length > 20);
-  assert.deepEqual(buyerAndAdmin.filter((path) => /seller-order-visibility|sellerCanSeeStoreOrder|sellerVisibleStoreOrderWhere/.test(readFileSync(path, "utf8"))), []);
+  // No buyer or admin page filters its orders with the seller rule. (app/api/orders/route.ts reads only the switch,
+  // sellerOrderVisibilityOn, to decide WHEN the seller is told; it filters nothing.)
+  assert.deepEqual(buyerAndAdmin.filter((path) => /sellerStoreOrderWhere|sellerVisibleStoreOrder|sellerCanSeeStoreOrder|sellerMaySeeStoreOrder/.test(readFileSync(path, "utf8"))), []);
   // The seller still sees the payment words of every order it can see (existing labels, no new text).
   assert.match(readFileSync("lib/vendor-order-search.ts", "utf8"), /PENDING: "Ödəniş gözləyir"/);
 });
@@ -636,6 +639,79 @@ test("(V6) when a payment becomes PAID its store order is touched (seller API sy
   for (let i = 0; i < 2; i += 1) await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run));
   assert.deepEqual(touched, ['UPDATE "StoreOrder":soA'], "once, on the PAID write only");
   epointOff();
+});
+
+// ------------------------------------------------------------------------------------------------ (N) seller notices
+
+/** A fake transaction for queuePaymentPaidNotices: one paid store order with two items, seller + verified extra address. */
+function noticeTx(options: { cancelled?: boolean; outboxHas?: string[] } = {}) {
+  const queued: Array<{ eventKey: string; recipient: string; template: string }> = [];
+  const notes: Array<{ title: string }> = [];
+  const tx = {
+    $executeRawUnsafe: async () => 0,
+    payment: { findUnique: async () => ({
+      id: "payA", orderId: "cmorder0000ab12cd34", amount: D("20.00"), storeOrderId: "soA",
+      order: { status: "PENDING", user: { email: "buyer@example.test" } },
+      storeOrder: {
+        id: "soA", status: options.cancelled ? "CANCELLED" : "NEW", storeId: "s1", subtotal: D("20.00"), deliveryFee: D("4.00"),
+        items: [{ productName: "Köynək", variantName: null, variantOptions: null, quantity: 2 }],
+        store: { id: "s1", name: "Mağaza A", notificationEmail: "extra@example.test", notificationEmailVerifiedAt: new Date(NOW), vendor: { user: { id: "u1", email: "seller@example.test" } } },
+      },
+    }) },
+    notification: { create: async ({ data }: { data: { title: string } }) => { notes.push(data); return data; } },
+    emailOutbox: { findUnique: async ({ where }: { where: { dedupeKey: string } }) => ((options.outboxHas ?? []).some((key) => stableEmailDedupeKey(key) === where.dedupeKey) ? { id: "x" } : null) },
+  };
+  const enqueue = async (_client: unknown, input: { eventKey: string; recipient: string; template: string }) => { queued.push({ eventKey: input.eventKey, recipient: input.recipient, template: input.template }); };
+  return { tx, queued, notes, enqueue };
+}
+
+test("(N1) Epoint on: nothing reaches the seller at order creation; Epoint off: exactly as before", () => {
+  const route = readFileSync("app/api/orders/route.ts", "utf8");
+  assert.match(route, /const sellerNoticeAtPayment=sellerOrderVisibilityOn\(\);/);
+  assert.match(route, /if\(sellerUserId&&!sellerNoticeAtPayment\)await tx\.notification\.create\(\{data:\{userId:sellerUserId,storeId:storeOrder\.storeId,title:VENDOR_NOTIFICATION_TITLES\.newOrder,/);
+  assert.match(route, /if\(!sellerNoticeAtPayment\)void queueSellerNewOrderEmails\(prisma,order as SellerOrderEmailOrder\)/);
+  assert.match(route, /if\(!sellerNoticeAtPayment\)scheduleNewOrderPushes\(order as SellerOrderEmailOrder\);/);
+  // The stock alerts and the customer's own e-mail are untouched.
+  assert.match(route, /for\(const alert of stockAlerts\)await tx\.notification\.create\(\{data:alert\}\);/);
+});
+
+test("(N2) payment confirmed: \"Sifariş ödənildi\" first, then the moved new-order e-mail per address and the push flag, once", async () => {
+  const { queuePaymentPaidNotices } = await load(() => import("../lib/payment-paid-notices"));
+  const f = noticeTx();
+  const result = await queuePaymentPaidNotices(f.tx as never, { paymentId: "payA", storeOrderId: "soA", transaction: "te1", paidAt: new Date(NOW) }, { enqueue: f.enqueue as never });
+  assert.deepEqual(f.queued.map((row) => [row.template, row.recipient]), [
+    ["CUSTOMER_PAYMENT_RECEIVED", "buyer@example.test"],
+    ["SELLER_ORDER_PAID", "seller@example.test"], ["SELLER_ORDER_PAID", "extra@example.test"],
+    ["SELLER_NEW_ORDER", "seller@example.test"], ["SELLER_NEW_ORDER", "extra@example.test"],
+  ]);
+  assert.deepEqual(f.queued.filter((row) => row.template === "SELLER_NEW_ORDER").map((row) => row.eventKey), ["seller-new-order:soA:seller@example.test", "seller-new-order:soA:extra@example.test"], "the same dedupe key as at creation");
+  assert.deepEqual(f.notes.map((note) => note.title), ["Sifariş ödənildi"], "one panel notice, no \"Yeni sifariş\" row");
+  assert.equal(result.push?.newOrderStoreOrderId, "soA");
+});
+
+test("(N3) an order placed while Epoint was off (new-order e-mail already queued): no second e-mail and no second push; cancelled: nothing for the seller", async () => {
+  const { queuePaymentPaidNotices } = await load(() => import("../lib/payment-paid-notices"));
+  const sent = noticeTx({ outboxHas: ["seller-new-order:soA:seller@example.test", "seller-new-order:soA:extra@example.test"] });
+  const result = await queuePaymentPaidNotices(sent.tx as never, { paymentId: "payA", storeOrderId: "soA", transaction: "te1", paidAt: new Date(NOW) }, { enqueue: sent.enqueue as never });
+  assert.equal(sent.queued.filter((row) => row.template === "SELLER_NEW_ORDER").length, 0);
+  assert.equal(result.push?.newOrderStoreOrderId, undefined);
+  const cancelled = noticeTx({ cancelled: true });
+  const none = await queuePaymentPaidNotices(cancelled.tx as never, { paymentId: "payA", storeOrderId: "soA", transaction: "te1", paidAt: new Date(NOW) }, { enqueue: cancelled.enqueue as never });
+  assert.deepEqual(cancelled.queued.map((row) => row.template), ["CUSTOMER_PAYMENT_RECEIVED"]);
+  assert.equal(none.push, null);
+  // The push: "Sifariş ödənildi" first, then the moved "Yeni sifariş" only when flagged.
+  assert.match(readFileSync("lib/seller-push-runtime.ts", "utf8"), /await sendSellerPush\(deps, push\.storeId, sellerOrderPaidPushMessage\(push\.storeId, push\.paymentId, push\.body\)\);\s+if \(push\.newOrderStoreOrderId\) await sendSellerPush\(deps, push\.storeId, sellerOrderPushMessage\(push\.storeId, push\.newOrderStoreOrderId\)\);/);
+});
+
+test("(N4) customer cancel, cancellation request / withdrawal and unpaid expiry never notify a seller about a part it may not see", () => {
+  const cancel = readFileSync("lib/order-cancellation-service.ts", "utf8");
+  assert.match(cancel, /if \(!seller \|\| !sellerMaySeeStoreOrder\(order\.payments, storeOrder\.id\)\) continue;\s+await enqueueEmail\(tx, \{ eventKey: `customer-cancel:/);
+  assert.match(cancel, /if \(seller && sellerMaySeeStoreOrder\(order\.payments, storeOrder\.id\)\) \{\s+await enqueueEmail\(tx, \{ eventKey: `cancellation-request:/);
+  assert.match(cancel, /const sellerId = sellerMaySeeStoreOrder\(request\.storeOrder\.order\.payments, request\.storeOrderId\) \?/);
+  assert.match(readFileSync("lib/order-expiry.ts", "utf8"), /if \(!seller \|\| !sellerMaySeeStoreOrder\(order\.payments, storeOrder\.id\)\) continue;\s+await enqueueEmail\(tx, \{ eventKey: `order-expired:/);
+  // Behaviour of the check they use: off = always; on = only a confirmed own payment (or an older order).
+  const twoStore = [SO("p1", "PAID", "soA"), SO("p2", "PENDING", "soB")];
+  assert.deepEqual([sellerMaySeeStoreOrder(twoStore, "soA", true), sellerMaySeeStoreOrder(twoStore, "soB", true), sellerMaySeeStoreOrder(twoStore, "soB", false)], [true, false, true]);
 });
 
 // ------------------------------------------------------------------------------------------------ (G5)

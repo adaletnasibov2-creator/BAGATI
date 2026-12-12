@@ -21,6 +21,7 @@ import type { Prisma } from "@prisma/client";
 import { cancelStoreOrderLocked } from "@/lib/order-fulfillment";
 import { canCancelOrderDirectly, isStoreOrderDispatched, type CancellationStoreOrder } from "@/lib/order-cancellation";
 import { isLegacyOrderPayments, paymentsOfStoreOrder } from "@/lib/payments/store-order-paid";
+import { sellerMaySeeStoreOrder } from "@/lib/payments/seller-order-visibility";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { ORDER_EXPIRED_UNPAID_REASON } from "@/lib/email-templates";
 import { VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
@@ -197,7 +198,9 @@ export async function expireUnpaidOrder(db: Db, input: { orderId: string; now: D
     else for (const storeOrder of order.storeOrders.filter((row) => cancelled.includes(row.id))) await enqueueEmail(tx, { eventKey: `order-expired:${storeOrder.id}:customer`, recipient: order.user.email, template: "ORDER_STATUS", payload: { orderRef: order.id, storeName: storeOrder.store.name, status: "CANCELLED", reason: ORDER_EXPIRED_UNPAID_REASON } });
     for (const storeOrder of order.storeOrders.filter((row) => cancelled.includes(row.id))) {
       const seller = storeOrder.store.vendor?.user;
-      if (!seller) continue;
+      // EPOINT-HARDEN-1 addendum: never tell a seller about a store order it may not see (Epoint on, not paid). The
+      // expiry itself (which orders, when, stock) is unchanged.
+      if (!seller || !sellerMaySeeStoreOrder(order.payments, storeOrder.id)) continue;
       await enqueueEmail(tx, { eventKey: `order-expired:${storeOrder.id}:seller`, recipient: seller.email, template: "SELLER_ORDER_CANCELLED", payload: { storeName: storeOrder.store.name, orderRef: order.id, storeOrderRef: storeOrder.id } });
       await tx.notification.create({ data: { userId: seller.id, storeId: storeOrder.storeId, title: VENDOR_NOTIFICATION_TITLES.orderExpiredUnpaid, body: SELLER_EXPIRED_BODY(order.id) } });
     }

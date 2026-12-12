@@ -20,7 +20,7 @@ import {
 } from "@/lib/order-cancellation";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
-import { sellerVisibleStoreOrderRelation } from "@/lib/payments/seller-order-visibility";
+import { sellerMaySeeStoreOrder, sellerVisibleStoreOrderRelation } from "@/lib/payments/seller-order-visibility";
 
 type Db = Pick<PrismaClient, "$transaction">;
 type Tx = Prisma.TransactionClient;
@@ -101,7 +101,8 @@ export async function cancelOrderByCustomer(db: Db, input: { orderId: string; cu
     await enqueueEmail(tx, { eventKey: `customer-cancel:${order.id}:customer`, recipient: order.user.email, template: "ORDER_STATUS", payload: { orderRef: order.id, storeName: "BAGATI", status: "CANCELLED" } });
     for (const storeOrder of order.storeOrders.filter((row) => cancelled.includes(row.id))) {
       const seller = storeOrder.store.vendor?.user;
-      if (!seller) continue;
+      // EPOINT-HARDEN-1 addendum: never tell a seller about a store order it may not see (Epoint on, not paid).
+      if (!seller || !sellerMaySeeStoreOrder(order.payments, storeOrder.id)) continue;
       await enqueueEmail(tx, { eventKey: `customer-cancel:${storeOrder.id}:seller`, recipient: seller.email, template: "SELLER_ORDER_CANCELLED", payload: { storeName: storeOrder.store.name, orderRef: order.id, storeOrderRef: storeOrder.id } });
       await tx.notification.create({ data: {
         userId: seller.id, storeId: storeOrder.storeId, title: VENDOR_NOTIFICATION_TITLES.orderCancelledByCustomer,
@@ -137,7 +138,9 @@ export async function requestStoreOrderCancellation(db: Db, input: { orderId: st
       metadata: { orderId: order.id, requestId: request.id, storeOrderStatus: storeOrder.status, paid: isCancellationStoreOrderPaid(rules, storeOrder.id) }, // EPOINT-B2: this store order's own payment
     } });
     const seller = storeOrder.store.vendor?.user;
-    if (seller) {
+    // EPOINT-HARDEN-1 addendum: a request on a part the seller may not see is not sent to the seller (reported: the
+    // admin decides it; owner decision open).
+    if (seller && sellerMaySeeStoreOrder(order.payments, storeOrder.id)) {
       await enqueueEmail(tx, { eventKey: `cancellation-request:${request.id}:seller`, recipient: seller.email, template: "SELLER_CANCELLATION_REQUEST", payload: { storeName: storeOrder.store.name, orderRef: order.id, storeOrderRef: storeOrder.id, reason } });
       await tx.notification.create({ data: {
         userId: seller.id, storeId: storeOrder.storeId, title: VENDOR_NOTIFICATION_TITLES.cancellationRequest,
@@ -153,14 +156,15 @@ export async function withdrawStoreOrderCancellation(db: Db, input: { orderId: s
   return db.$transaction(async (tx) => {
     const request = await tx.orderCancellationRequest.findFirst({
       where: { id: input.requestId, customerId: input.customerId, storeOrder: { orderId: input.orderId } },
-      select: { id: true, storeOrderId: true, storeOrder: { select: { storeId: true, store: { select: { vendor: { select: { user: { select: { id: true } } } } } } } } },
+      select: { id: true, storeOrderId: true, storeOrder: { select: { storeId: true, order: { select: { payments: { select: { status: true, storeOrderId: true } } } }, store: { select: { vendor: { select: { user: { select: { id: true } } } } } } } } },
     });
     if (!request) throw new OrderCancellationError("NOT_FOUND");
     await lockOrder(tx, input.orderId);
     const changed = await tx.orderCancellationRequest.updateMany({ where: { id: request.id, status: "REQUESTED" }, data: { status: "WITHDRAWN" } });
     if (changed.count !== 1) throw new OrderCancellationError("REQUEST_NOT_OPEN");
     await tx.auditLog.create({ data: { actorId: input.customerId, action: "ORDER_CANCELLATION_WITHDRAWN", entityType: "StoreOrder", entityId: request.storeOrderId, metadata: { orderId: input.orderId, requestId: request.id } } });
-    const sellerId = request.storeOrder.store.vendor?.user?.id;
+    // EPOINT-HARDEN-1 addendum: only a seller who may see this part hears that the request was withdrawn.
+    const sellerId = sellerMaySeeStoreOrder(request.storeOrder.order.payments, request.storeOrderId) ? request.storeOrder.store.vendor?.user?.id : undefined;
     if (sellerId) await tx.notification.create({ data: { userId: sellerId, storeId: request.storeOrder.storeId, title: VENDOR_NOTIFICATION_TITLES.cancellationRequestWithdrawn, body: `Sifariş #${shortRef(input.orderId)} üçün ləğv müraciəti müştəri tərəfindən geri götürüldü.` } });
     return { id: request.id, status: "WITHDRAWN" as const };
   });

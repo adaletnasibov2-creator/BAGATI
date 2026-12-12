@@ -18,6 +18,7 @@ import { listCustomerOrderPage, parseCustomerOrderPageSize } from "@/lib/custome
 import { commissionRatesForNewOrder } from "@/lib/order-commission";
 import { storeOrderPaymentRows } from "@/lib/payments/store-order-payments";
 import { readEpointConfig } from "@/lib/payments/epoint-config";
+import { sellerOrderVisibilityOn } from "@/lib/payments/seller-order-visibility";
 import { activeStoreGoodsLimit, isOverStoreGoodsLimit, STORE_GOODS_LIMIT_CODE, storeGoodsLimitMessage } from "@/lib/payments/store-goods-limit";
 import { customerTermsGate } from "@/lib/legal-gates";
 import { isOrderSerializationConflict, withOrderSerializationRetry } from "@/lib/order-transaction-retry";
@@ -49,6 +50,9 @@ export async function POST(request:NextRequest) {
  const user=await requireRole("CUSTOMER"); if(!user)return NextResponse.json({error:"Authentication required"},{status:401});
  let raw:unknown;try{raw=await readJsonCapped(request, JSON_BODY_LIMITS.medium)}catch (error) {return bodyTooLargeResponse(error) ?? NextResponse.json({error:"Invalid JSON"},{status:400})}
  const parsed=schema.safeParse(raw);if(!parsed.success)return NextResponse.json({error:"A delivery address is required"},{status:400});
+ // EPOINT-HARDEN-1 addendum: Epoint on = every store order of this order is paid per store, so the seller is told only
+ // when its own payment is confirmed (lib/payments/seller-order-visibility.ts). Read once for the whole request.
+ const sellerNoticeAtPayment=sellerOrderVisibilityOn();
  // Legal gate before any stock is touched: 409 TERMS_REQUIRED without a current acceptance; with the box ticked the
  // acceptance is recorded (source CHECKOUT) in its own short transaction and the order continues.
  let termsGate;
@@ -142,17 +146,20 @@ export async function POST(request:NextRequest) {
    for(const storeOrder of created.storeOrders){
     // In-app seller notification; created in this transaction so a rolled-back or retried checkout cannot duplicate it.
     const sellerUserId=storeOrder.store.vendor.user.id;
-    if(sellerUserId)await tx.notification.create({data:{userId:sellerUserId,storeId:storeOrder.storeId,title:VENDOR_NOTIFICATION_TITLES.newOrder,body:`Sifariş #${created.id.slice(-8).toUpperCase()} · ${storeOrder.items.length} məhsul · ${(Number(storeOrder.subtotal)+Number(storeOrder.deliveryFee)).toFixed(2)} AZN. Sifarişi təsdiqləyin və ya rədd edin.`}});
+    // EPOINT-HARDEN-1 addendum: with Epoint on the seller hears of the order only when its payment is confirmed
+    // ("Sifariş ödənildi", lib/payment-paid-notices.ts); nothing at creation. Epoint off: unchanged.
+    if(sellerUserId&&!sellerNoticeAtPayment)await tx.notification.create({data:{userId:sellerUserId,storeId:storeOrder.storeId,title:VENDOR_NOTIFICATION_TITLES.newOrder,body:`Sifariş #${created.id.slice(-8).toUpperCase()} · ${storeOrder.items.length} məhsul · ${(Number(storeOrder.subtotal)+Number(storeOrder.deliveryFee)).toFixed(2)} AZN. Sifarişi təsdiqləyin və ya rədd edin.`}});
    }
    for(const alert of stockAlerts)await tx.notification.create({data:alert});
    if(cart)await tx.cartItem.deleteMany({where:{cartId:cart.id,id:{in:items.map((item)=>item.id)}}});return created; // only the lines this order read (ReadCommitted: a line added meanwhile stays)
   },{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted,maxWait:10000,timeout:20000}));
   // SELLER_NEW_ORDER emails (SELLER-ALERTS): queued AFTER the commit and not awaited, so queuing can never fail, roll
   // back or slow the order. Best effort, one row per StoreOrder per recipient (lib/seller-order-emails.ts).
-  void queueSellerNewOrderEmails(prisma,order as SellerOrderEmailOrder).catch(()=>undefined);
+  // EPOINT-HARDEN-1 addendum: with Epoint on both move to the payment confirmation (same dedupe key, exactly once).
+  if(!sellerNoticeAtPayment)void queueSellerNewOrderEmails(prisma,order as SellerOrderEmailOrder).catch(()=>undefined);
   // PUSH-1: phone/desktop push "Yeni sifariş" per store order, also after the commit: returns at once, never throws,
   // does nothing while the VAPID settings are missing (lib/seller-push-runtime.ts).
-  scheduleNewOrderPushes(order as SellerOrderEmailOrder);
+  if(!sellerNoticeAtPayment)scheduleNewOrderPushes(order as SellerOrderEmailOrder);
   // PHONE-REQUIRED-1: the order phone goes to the profile (empty or invalid profile phone only). Best-effort, after the commit.
   const orderPhone=normalizeAzMobilePhone((order as {addressSnapshot?:{phone?:string}|null}).addressSnapshot?.phone);
   if(orderPhone){try{await rememberOrderPhone(prisma,user.id,orderPhone)}catch(error){console.error(`profile phone not remembered (${error instanceof Error?error.name:"unknown"})`)}}

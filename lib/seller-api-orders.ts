@@ -14,6 +14,7 @@ import { utcTimestamp } from "@/lib/sql-timestamp";
 import { orderNumber, storeOrderTotal } from "@/lib/vendor-order-view";
 import { summarizePaymentStatus } from "@/lib/vendor-order-search";
 import { storeOrderPaymentStatuses } from "@/lib/payments/store-order-paid";
+import { sellerOrderVisibilityOn, sellerStoreOrderWhere, sellerVisibleStoreOrderSqlCondition } from "@/lib/payments/seller-order-visibility";
 
 export const SELLER_API_ORDERS_DEFAULT_LIMIT = 50;
 export const SELLER_API_ORDERS_MAX_LIMIT = 100;
@@ -22,9 +23,13 @@ export const SELLER_API_ORDER_STATUSES = ["PENDING", "NEW", "CONFIRMED", "PREPAR
 export type OrdersFilter = { status?: string; createdFrom?: Date; createdTo?: Date; updatedSince?: Date; after?: { at: Date; id: string }; limit: number };
 
 /** The ids of one page (store-scoped, change-time order, one extra row to detect the next page). */
-export function orderPageQuery(storeId: string, filter: OrdersFilter): Prisma.Sql {
+export function orderPageQuery(storeId: string, filter: OrdersFilter, epointEnabled: boolean = sellerOrderVisibilityOn()): Prisma.Sql {
   const changedAt = Prisma.sql`COALESCE(storeOrder."updatedAt", storeOrder."createdAt")`;
   const conditions: Prisma.Sql[] = [Prisma.sql`storeOrder."storeId" = ${storeId}`];
+  // EPOINT-HARDEN-1 addendum: while Epoint is on, only store orders whose own payment is confirmed. The settlement
+  // touches the store order's "updatedAt" when it becomes PAID, so an `updatedSince` sync picks it up then.
+  const visible = sellerVisibleStoreOrderSqlCondition(Prisma.raw("storeOrder"), epointEnabled);
+  if (visible) conditions.push(visible);
   if (filter.status) conditions.push(Prisma.sql`storeOrder."status"::text = ${filter.status}`);
   if (filter.createdFrom) conditions.push(Prisma.sql`storeOrder."createdAt" >= ${utcTimestamp(filter.createdFrom)}`);
   if (filter.createdTo) conditions.push(Prisma.sql`storeOrder."createdAt" < ${utcTimestamp(filter.createdTo)}`);
@@ -39,9 +44,9 @@ export function orderPageQuery(storeId: string, filter: OrdersFilter): Prisma.Sq
 }
 
 /** The detail read of the page's ids (still store-scoped). */
-export function orderDetailArgs(storeId: string, ids: readonly string[]) {
+export function orderDetailArgs(storeId: string, ids: readonly string[], epointEnabled: boolean = sellerOrderVisibilityOn()) {
   return {
-    where: { storeId, id: { in: [...ids] } },
+    where: sellerStoreOrderWhere({ storeId, id: { in: [...ids] } }, epointEnabled),
     select: {
       id: true, orderId: true, status: true, createdAt: true, updatedAt: true, subtotal: true, deliveryFee: true, deliveryMethod: true,
       deliveryCarrier: true, deliveryTrackingCode: true, shipmentStatus: true, shippedAt: true, outForDeliveryAt: true, deliveredAt: true,

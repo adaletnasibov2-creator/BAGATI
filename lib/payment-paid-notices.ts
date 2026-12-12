@@ -18,7 +18,8 @@ import type { Prisma } from "@prisma/client";
 import { enqueueEmail } from "@/lib/email-outbox";
 import type { EmailPayload } from "@/lib/email-templates";
 import { usableCustomerEmail } from "@/lib/order-progress-emails";
-import { sellerOrderNumber, sellerOrderRecipients } from "@/lib/seller-order-emails";
+import { sellerOrderDedupeEventKey, sellerOrderEmailPayload, sellerOrderNumber, sellerOrderRecipients } from "@/lib/seller-order-emails";
+import { stableEmailDedupeKey } from "@/lib/email-outbox-core";
 import { formatOrderDateTime } from "@/lib/vendor-order-view";
 import { PAYMENT_PAID_TEXT } from "@/lib/payment-paid-text";
 
@@ -53,7 +54,10 @@ type PaidRow = {
   order: { status: string; user: { email: string } | null } | null;
   storeOrder: {
     id: string; status: string; storeId: string;
-    store: { name: string; notificationEmail: string | null; notificationEmailVerifiedAt: Date | null; vendor: { user: { id: string; email: string } | null } | null } | null;
+    /** EPOINT-HARDEN-1 addendum: for the moved "new order" e-mail (optional for older test fakes). */
+    subtotal?: { toFixed(digits: number): string }; deliveryFee?: { toFixed(digits: number): string };
+    items?: { productName: string; variantName: string | null; variantOptions?: unknown; quantity: number }[];
+    store: { id?: string; name: string; notificationEmail: string | null; notificationEmailVerifiedAt: Date | null; vendor: { user: { id: string; email: string } | null } | null } | null;
   } | null;
 };
 
@@ -78,7 +82,11 @@ export async function queuePaymentPaidNotices(
       select: {
         id: true, orderId: true, amount: true, storeOrderId: true,
         order: { select: { status: true, user: { select: { email: true } } } },
-        storeOrder: { select: { id: true, status: true, storeId: true, store: { select: { name: true, notificationEmail: true, notificationEmailVerifiedAt: true, vendor: { select: { user: { select: { id: true, email: true } } } } } } } },
+        storeOrder: { select: {
+          id: true, status: true, storeId: true, subtotal: true, deliveryFee: true,
+          items: { select: { productName: true, variantName: true, variantOptions: true, quantity: true } },
+          store: { select: { id: true, name: true, notificationEmail: true, notificationEmailVerifiedAt: true, vendor: { select: { user: { select: { id: true, email: true } } } } } },
+        } },
       },
     }) as PaidRow | null;
     if (!row || !row.storeOrder || !row.storeOrder.store) {
@@ -106,6 +114,21 @@ export async function queuePaymentPaidNotices(
       await tx.notification.create({ data: { userId: seller.id, storeId: row.storeOrder.storeId, title: PAYMENT_PAID_TEXT.sellerTitle, body } });
       result.notifications = 1;
       result.push = { storeId: row.storeOrder.storeId, paymentId: row.id, body };
+      // EPOINT-HARDEN-1 addendum: the "new order" E-MAIL moved here from order creation (Epoint on), AFTER the
+      // "Sifariş ödənildi" notice above. Same dedupe key as at creation: when it was already queued then (the order was
+      // placed while Epoint was off), it is not sent again. Exactly once either way. Owner decision (2026-12-13): the
+      // "Yeni sifariş" PUSH is not moved; the "Sifariş ödənildi" push above is the only push at payment.
+      const storeOrder = row.storeOrder;
+      if (storeOrder.items && storeOrder.subtotal && storeOrder.deliveryFee) {
+        const emailStoreOrder = { id: storeOrder.id, storeId: storeOrder.storeId, subtotal: storeOrder.subtotal.toFixed(2), deliveryFee: storeOrder.deliveryFee.toFixed(2), store: { id: storeOrder.store!.id ?? storeOrder.storeId, name: storeName, vendor: { user: { email: seller.email } } }, items: storeOrder.items };
+        for (const recipient of sellerOrderRecipients(seller.email, storeOrder.store)) {
+          const eventKey = sellerOrderDedupeEventKey(storeOrder.id, recipient);
+          const already = await tx.emailOutbox.findUnique({ where: { dedupeKey: stableEmailDedupeKey(eventKey) }, select: { id: true } });
+          if (already) continue;
+          await enqueue(tx as never, { eventKey, recipient, template: "SELLER_NEW_ORDER", payload: sellerOrderEmailPayload({ id: row.orderId }, emailStoreOrder) });
+          result.sellerEmails += 1;
+        }
+      }
     }
     await tx.$executeRawUnsafe("RELEASE SAVEPOINT payment_paid_notices");
     return result;

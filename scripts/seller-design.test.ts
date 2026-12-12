@@ -158,7 +158,7 @@ test("dashboard: same queries as before (latest 5 orders reused), three groups, 
   // SELLER-PANEL-3 (owner-approved): the unbounded stock read became two bounded SQL reads, and the pending-payment sum,
   // new inquiries, conversations badge and plan limits were added. Still read-only.
   assert.match(page, /const \[store, today, pending, returnRequests, completed, productTotal, activeProducts, recentOrders, products, stockCounts, warnings, salesToday, newOrders, branding, recentNotifications, pendingPayment, newInquiries, conversations, entitlement\] = await Promise\.all\(\[/);
-  assert.match(page, /db\.storeOrder\.findMany\(\{ where: \{ storeId \}, take: 5, orderBy: \{ createdAt: "desc" \}/);
+  assert.match(page, /db\.storeOrder\.findMany\(\{ where: sellerStoreOrderWhere\(\{ storeId \}\), take: 5, orderBy: \{ createdAt: "desc" \}/); // EPOINT-HARDEN-1 addendum: + seller gate
   assert.equal(page.match(/\bdb\.\w+\.(findMany|findUnique|count|aggregate|findFirst)\(/g)?.length, 14, "14 Prisma reads (+ 2 bounded SQL stock reads)");
   assert.doesNotMatch(page, /db\.inventory\.findMany\(/, "no unbounded stock read");
   assert.doesNotMatch(page, /\b(create|update|upsert|delete)(Many)?\(/, "read-only page");

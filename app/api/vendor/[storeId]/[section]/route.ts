@@ -41,6 +41,7 @@ import { vendorNotificationHref, vendorNotificationScope } from "@/lib/vendor-no
 import { summarizeVendorFinance } from "@/lib/vendor-finance";
 import { summarizePaymentStatus, vendorOrderWhere } from "@/lib/vendor-order-search";
 import { storeOrderPaymentStatuses } from "@/lib/payments/store-order-paid";
+import { sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 import { countsFromGroups, itemThumbnail } from "@/lib/vendor-order-view";
 import { ORDER_PROGRESS_STATUSES } from "@/lib/order-progress-emails";
 import { normalizeStoreHoursInput, STORE_HOURS_TEXTS } from "@/lib/store-hours";
@@ -65,9 +66,10 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   const status=req.nextUrl.searchParams.get("status");
   if(status&&!statuses.includes(status as typeof statuses[number])&&!new Set(["PENDING","PROCESSING","SHIPPED"]).has(status))return NextResponse.json({error:"Sifariş statusu düzgün deyil"},{status:400});
   // storeId is always applied; the search only narrows within this store's orders.
-  const where=vendorOrderWhere(storeId,status,req.nextUrl.searchParams.get("q"));
+  // EPOINT-HARDEN-1 addendum: while Epoint is on, only store orders whose own payment is confirmed (list, tabs, counts).
+  const where=sellerStoreOrderWhere(vendorOrderWhere(storeId,status,req.nextUrl.searchParams.get("q")));
   // SELLER-ORDERS-DESIGN-1: tab counts in one grouped query, same store scope and search, every status (read-only).
-  const [total,groups]=await Promise.all([db.storeOrder.count({where}),db.storeOrder.groupBy({by:["status"],where:vendorOrderWhere(storeId,null,req.nextUrl.searchParams.get("q")),_count:{_all:true}})]);
+  const [total,groups]=await Promise.all([db.storeOrder.count({where}),db.storeOrder.groupBy({by:["status"],where:sellerStoreOrderWhere(vendorOrderWhere(storeId,null,req.nextUrl.searchParams.get("q"))),_count:{_all:true}})]);
   const totalPages=Math.ceil(total/pageSize),page=totalPages?Math.min(requestedPageNumber,totalPages):1;
   // SELLER-ORDERS-DESIGN-2: product images load with the items in the same query; only the first URL (or null) is sent.
   // PHOTOS-VIEW-1 F4: the first photo of the ordered option (its colour), else of the product.
@@ -127,7 +129,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   if(isNaN(start.valueOf())||isNaN(end.valueOf())||start>end)return NextResponse.json({error:"Tarix aralığı yanlışdır"},{status:400});
    // SELLER-ANALYTICS-1: every report query is bounded (at most 366 days).
    if(!analyticsRangeAllowed(start,end))return NextResponse.json({error:"Tarix aralığı yanlışdır"},{status:400});
-  const period={gte:start,lte:end};const orders=await db.storeOrder.findMany({where:{storeId,status:"DELIVERED",OR:[{deliveredAt:period},{deliveredAt:null,createdAt:period}]},include:{items:{include:{product:{select:{category:{select:{id:true,name:true}}}}}}},orderBy:{createdAt:"asc"}});
+  const period={gte:start,lte:end};const orders=await db.storeOrder.findMany({where:sellerStoreOrderWhere({storeId,status:"DELIVERED",OR:[{deliveredAt:period},{deliveredAt:null,createdAt:period}]}),include:{items:{include:{product:{select:{category:{select:{id:true,name:true}}}}}}},orderBy:{createdAt:"asc"}});
   const daily=new Map<string,{orders:number;quantity:number;revenue:number}>(),byProduct=new Map<string,{quantity:number;revenue:number}>(),byCategory=new Map<string,{name:string;quantity:number;revenue:number}>();let revenue=0,quantity=0;
   for(const order of orders){const day=(order.deliveredAt||order.createdAt).toISOString().slice(0,10),row=daily.get(day)||{orders:0,quantity:0,revenue:0};row.orders++;row.revenue+=Number(order.subtotal);daily.set(day,row);revenue+=Number(order.subtotal);for(const item of order.items){quantity+=item.quantity;row.quantity+=item.quantity;const product=byProduct.get(item.productName)||{quantity:0,revenue:0};product.quantity+=item.quantity;product.revenue+=Number(item.lineTotal);byProduct.set(item.productName,product);const category=item.product.category,name=category?.name||"Kateqoriyasız",key=category?.id||"uncategorized",categoryRow=byCategory.get(key)||{name,quantity:0,revenue:0};categoryRow.quantity+=item.quantity;categoryRow.revenue+=Number(item.lineTotal);byCategory.set(key,categoryRow)}}
   const monthly=new Map<string,{orders:number;quantity:number;revenue:number}>();for(const [date,row] of daily){const month=date.slice(0,7),m=monthly.get(month)||{orders:0,quantity:0,revenue:0};m.orders+=row.orders;m.quantity+=row.quantity;m.revenue+=row.revenue;monthly.set(month,m)}
@@ -135,13 +137,15 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   try{assertFeature(entitlement,"ADVANCED_ANALYTICS");
    const duration=end.getTime()-start.getTime()+1,previousStart=new Date(start.getTime()-duration),previousEnd=new Date(start.getTime()-1);
    const [previousOrders,lowStockProducts]=await Promise.all([
-    db.storeOrder.findMany({where:{storeId,status:"DELIVERED",OR:[{deliveredAt:{gte:previousStart,lte:previousEnd}},{deliveredAt:null,createdAt:{gte:previousStart,lte:previousEnd}}]},select:{subtotal:true}}),
+    db.storeOrder.findMany({where:sellerStoreOrderWhere({storeId,status:"DELIVERED",OR:[{deliveredAt:{gte:previousStart,lte:previousEnd}},{deliveredAt:null,createdAt:{gte:previousStart,lte:previousEnd}}]}),select:{subtotal:true}}),
     db.product.findMany({where:{storeId,status:"ACTIVE"},select:{id:true,inventory:{where:{variantId:null},select:{quantity:true,reserved:true,lowStockThreshold:true}},variants:{where:{isActive:true},select:{inventory:{select:{quantity:true,reserved:true,lowStockThreshold:true}}}}}}),
    ]);
    const previousRevenue=previousOrders.reduce((sum:number,order:any)=>sum+Number(order.subtotal),0),previousCount=previousOrders.length;
    const lowStock=countProductsWithLowStock(lowStockProducts);
    advancedAnalytics={averageOrderValue:orders.length?revenue/orders.length:0,previousPeriod:{orders:previousCount,revenue:previousRevenue},topProducts:[...byProduct].map(([name,value])=>({name,...value})).sort((a,b)=>b.revenue-a.revenue).slice(0,10),topCategories:[...byCategory.values()].sort((a,b)=>b.revenue-a.revenue).slice(0,10),lowStockProducts:lowStock};}catch(error){if(!(error instanceof EntitlementError))throw error}
   // Finance: delivered orders in the selected period plus all currently open orders (their payment state is "now", not historical).
+  // EPOINT-HARDEN-1 addendum: NOT gated on purpose (owner rule: aggregate finance cards stay; sums and counts only, no
+  // individual order leaves the server). Reported: "awaitingPayment" still counts unpaid open orders while Epoint is on.
   const financeSelect={id:true,status:true,subtotal:true,deliveryFee:true,commissionRateSnapshot:true,createdAt:true,deliveredAt:true,order:{select:{payments:{select:{status:true,storeOrderId:true}}}},items:{select:{quantity:true}},returnRequests:{select:{status:true,refundAmount:true}}};
   const [financeDelivered,financeOpen]=await Promise.all([
    db.storeOrder.findMany({where:{storeId,status:"DELIVERED",OR:[{deliveredAt:period},{deliveredAt:null,createdAt:period}]},select:financeSelect}),
@@ -293,7 +297,8 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
   if(s.data.trackingUrl&&!s.data.trackingUrl.startsWith("https://"))return NextResponse.json({error:"İzləmə linki HTTPS olmalıdır"},{status:422});
   try {
    const result=await db.$transaction(async(tx:any)=>{
-    const existing=await tx.storeOrder.findFirst({where:{id:s.data.id,storeId}});
+    // EPOINT-HARDEN-1 addendum: a store order the seller may not see yet (Epoint on, not paid) is "not found" here too.
+    const existing=await tx.storeOrder.findFirst({where:sellerStoreOrderWhere({id:s.data.id,storeId})});
     if(!existing)return {error:"NOT_FOUND"};
     await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${existing.orderId} FOR UPDATE`;
     const locked=await tx.storeOrder.findFirst({where:{id:existing.id,storeId}});

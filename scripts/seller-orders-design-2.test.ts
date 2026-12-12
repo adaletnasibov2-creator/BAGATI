@@ -114,7 +114,8 @@ test("F4: the photo of the ordered colour, not the product's first one; the prod
 
 test("detail page: one scoped query loads the images; another store's order is 404", () => {
   const page = read(PAGE);
-  assert.match(page, /db\.storeOrder\.findFirst\(\{\n\s+where: \{ id: storeOrderId, storeId: access\.storeId \},/, "store scope");
+  // EPOINT-HARDEN-1 addendum: + the seller gate (a comment line now sits above the query).
+  assert.match(page, /db\.storeOrder\.findFirst\(\{\r?\n\s+where: sellerStoreOrderWhere\(\{ id: storeOrderId, storeId: access\.storeId \}\),/, "store scope");
   assert.match(page, /if \(!order\) notFound\(\);/);
   assert.match(page, /items: \{ include: \{ variant: \{ select: \{ name: true, options: true, images: true \} \}, product: \{ select: \{ images: true \} \} \} \},/);
   assert.doesNotMatch(page, /db\.product\.|prisma\.product\./, "no per-line product lookup");
@@ -134,7 +135,7 @@ test("list: images in the same query, only the first URL is sent, 40 px thumbnai
   assert.match(route, /const rows=await db\.storeOrder\.findMany\(\{where,include:\{items:\{select:\{id:true,productName:true,quantity:true,variantName:true,variantOptions:true,variant:\{select:\{name:true,options:true,images:true\}\},product:\{select:\{images:true\}\}\}\}/);
   // PHOTOS-VIEW-1 F4: the ordered option's photo first; its list stays on the server like the product's.
   assert.match(route, /items:row\.items\.map\(\(\{product,variant,\.\.\.item\}:\{[^=]*\}\)=>\(\{\.\.\.item,variant:variant&&\{name:variant\.name,options:variant\.options\},image:itemThumbnail\(\{variant,product\}\)\}\)\)/, "full image list never leaves the server");
-  assert.match(route, /const where=vendorOrderWhere\(storeId,/, "store scope unchanged");
+  assert.match(route, /const where=sellerStoreOrderWhere\(vendorOrderWhere\(storeId,/, "store scope unchanged"); // EPOINT-HARDEN-1 addendum: + seller gate
   const list = read(LIST);
   assert.match(list, /<img src=\{first\.image\} alt=\{first\.productName\} width=\{40\} height=\{40\} loading="lazy" className="h-full w-full object-cover"\/>/);
   assert.match(list, /data-order-thumb="" className="grid h-10 w-10 shrink-0/);

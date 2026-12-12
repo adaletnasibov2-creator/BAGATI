@@ -69,7 +69,10 @@ test("(a) Epoint OFF: the order page's payment lines are byte-identical to befor
   assert.deepEqual(payableStoreOrderIds(false, order), []);
   // The moved JSX is the old JSX: main's inline expression, with only the C2 button expression added at the end of the line.
   const component = read(LINES);
-  const moved = component.slice(component.indexOf("<div key={payment.id}"), component.indexOf("</div>)}</>;") + "</div>".length);
+  // EPOINT-HARDEN-1 (G7): the one added proof-lines expression (empty for every payment without a PAID Epoint row) is
+  // taken out before the comparison; scripts/epoint-harden-1.test.ts proves the markup is unchanged without it.
+  const hardenG7 = "{paidDetails[payment.id]?.map(line=><span key={line} data-payment-paid-detail=\"\" className=\"w-full break-all text-xs text-fg-muted\">{line}</span>)}";
+  const moved = component.slice(component.indexOf("<div key={payment.id}"), component.indexOf("</div>)}</>;") + "</div>".length).replace(hardenG7, "");
   const added = "{payment.storeOrderId&&payableStoreOrderIds.includes(payment.storeOrderId)&&<StoreOrderPayButton storeOrderId={payment.storeOrderId}/>}";
   assert.equal(moved.split(added).length, 2, "the button expression appears exactly once");
   let main: string | null = null;
@@ -105,7 +108,8 @@ test("(a) Epoint OFF: checkout and the order answer behave exactly as before", (
   // The page: the button list comes from the server configuration; no client flag, no key.
   const page = read(PAGE);
   assert.match(page, /const payableIds=payableStoreOrderIds\(Boolean\(readEpointConfig\(\)\),order\);/);
-  assert.match(page, /<OrderPaymentLines lines=\{orderPaymentLines\(order\.payments,order\.storeOrders\)\} payableStoreOrderIds=\{payableIds\}\/>/);
+  // EPOINT-HARDEN-1 (G7): + paidDetails (lines only under a PAID Epoint store payment; none while nothing was paid online).
+  assert.match(page, /<OrderPaymentLines lines=\{orderPaymentLines\(order\.payments,order\.storeOrders\)\} payableStoreOrderIds=\{payableIds\} paidDetails=\{paidDetails\}\/>/);
   // Only the owner's order is ever loaded (another customer or a guest never reaches the lines at all).
   assert.match(page, /if\(!user\|\|user\.role!=="CUSTOMER"\)redirect\(/);
   assert.match(page, /order\.findFirst\(\{where:\{id:orderId,userId:user\.id\},/);
@@ -272,7 +276,8 @@ test("(f) checkout with Epoint ON: one store starts its payment at once, several
   const form = read(FORM);
   // EPOINT-FIX-1 (G5) adds one line before the bank: the checkout's history entry becomes the order page.
   const flow = form.slice(form.indexOf("const payStoreOrderId="), form.indexOf("}catch(reason){setError(reason instanceof Error?reason.message:\"Sifariş yaradılmadı.\")}"));
-  assert.match(flow, /^const payStoreOrderId=typeof data\.order\.payStoreOrderId==="string"\?data\.order\.payStoreOrderId:null;\n if\(!payStoreOrderId\)\{router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);return\}\n window\.history\.replaceState\(null,"","\/orders\/"\+data\.order\.id\);\n setPaymentState\("Epoint səhifəsinə yönləndirilir"\);\n const started=await startStoreOrderPayment\(payStoreOrderId\);\n if\(started\.ok\)\{window\.location\.assign\(started\.redirectUrl\);return\}\n setPaymentState\(STORE_ORDER_PAY_TEXT\.notStarted\);\n router\.push\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);\n $/);
+  // EPOINT-HARDEN-1 (G5): the two order-page steps REPLACE the checkout entry (router.replace), after a 3-line comment.
+  assert.match(flow, /^const payStoreOrderId=typeof data\.order\.payStoreOrderId==="string"\?data\.order\.payStoreOrderId:null;\n(?: \/\/ [^\n]*\n){3} if\(!payStoreOrderId\)\{router\.replace\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);return\}\n window\.history\.replaceState\(null,"","\/orders\/"\+data\.order\.id\);\n setPaymentState\("Epoint səhifəsinə yönləndirilir"\);\n const started=await startStoreOrderPayment\(payStoreOrderId\);\n if\(started\.ok\)\{window\.location\.assign\(started\.redirectUrl\);return\}\n setPaymentState\(STORE_ORDER_PAY_TEXT\.notStarted\);\n router\.replace\("\/orders\/"\+data\.order\.id\);router\.refresh\(\);\n $/);
   // The old whole-order start is gone from the checkout. EPOINT-D removed it from the route too: {orderId} is refused.
   assert.doesNotMatch(form, /body:JSON\.stringify\(\{orderId:data\.order\.id\}\)|ALREADY_STARTED|payments\/epoint\/initiate/);
   assert.doesNotMatch(read("app/api/payments/epoint/initiate/route.ts"), /startEpointCheckout\(/);

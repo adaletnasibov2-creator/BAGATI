@@ -5,14 +5,18 @@
  */
 import { VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
 
+/** EPOINT-HARDEN-1 (G7): the two proof lines, shared by the customer e-mail and the order page (next to "Ödənilib"). */
+export const paidDateLine = (date: string) => `Ödəniş tarixi: ${date}`;
+export const paidTransactionLine = (transaction: string) => `Epoint əməliyyat nömrəsi: ${transaction}`;
+
 export const PAYMENT_PAID_TEXT = {
   /** Customer e-mail (template CUSTOMER_PAYMENT_RECEIVED). */
   customerSubject: "Ödənişiniz qəbul edildi",
   customerLines: (input: { orderRef: string; storeName: string; amount: string; date: string; transaction: string }) => [
     `Sifariş #${input.orderRef} — ${input.storeName}.`,
     `Ödənilən məbləğ: ${input.amount}`,
-    `Ödəniş tarixi: ${input.date}`,
-    `Epoint əməliyyat nömrəsi: ${input.transaction}`,
+    paidDateLine(input.date),
+    paidTransactionLine(input.transaction),
     "Çatdırılma haqqı bu ödənişə daxil deyil.",
   ],
   /** Seller e-mail subject (template SELLER_ORDER_PAID), in-app notification title and push title. */

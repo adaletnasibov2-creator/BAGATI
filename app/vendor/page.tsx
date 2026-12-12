@@ -4,6 +4,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { currentUser } from "@/lib/auth";
 import { vendorAreaRedirectPath } from "@/lib/vendor-area";
 import { prisma } from "@/lib/prisma";
+import { sellerOrderVisibilityOn, sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 import { getStorePublicationBlockers } from "@/lib/admin-store-product-publishing";
 import { activeComplimentaryEntitlementSelect, complimentaryFromRows, hidesPlanWording, storeEntitlementState } from "@/lib/subscription-entitlements";
 import { sellerStoreBlockers } from "@/lib/seller-store-blockers";
@@ -23,6 +24,8 @@ const subscriptionLabel: Record<string, string> = { PENDING: "Ödəniş gözləy
 export default async function VendorStoresPage() {
   const user = await currentUser();
   if (!user || user.role !== "VENDOR") redirect(vendorAreaRedirectPath(user?.role));
+  // EPOINT-HARDEN-1 addendum: null while Epoint is off (the count is then exactly as before).
+  const visibleOrders = sellerOrderVisibilityOn() ? sellerStoreOrderWhere({}, true) : null;
   const stores = await prisma.store.findMany({
     where: { vendor: { userId: user.id } },
     select: {
@@ -31,7 +34,8 @@ export default async function VendorStoresPage() {
       vendor: { select: { sellerType: true, legalName: true, voen: true, legalAddress: true, user: { select: { isActive: true } } } },
       subscription: { select: { status: true, currentPeriodStart: true, currentPeriodEnd: true, plan: { select: { name: true, slug: true, isActive: true, monthlyPrice: true } } } },
       complimentaryEntitlements: activeComplimentaryEntitlementSelect,
-      _count: { select: { products: true, storeOrders: true } },
+      // EPOINT-HARDEN-1 addendum: the order count shown per store counts only orders the seller may see.
+      _count: { select: { products: true, storeOrders: visibleOrders ? { where: visibleOrders } : true } },
     },
     orderBy: { createdAt: "desc" },
   });

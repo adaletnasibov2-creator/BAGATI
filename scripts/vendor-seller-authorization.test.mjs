@@ -63,7 +63,7 @@ test("seller section API resolves store ownership before any verb runs", () => {
 
 test("seller notification and order queries use the scoped builders", () => {
   assert.match(route, /vendorNotificationScope\(access\.user\.id,storeId,\{unreadOnly:true,id:targetId\}\)/);
-  assert.match(route, /const where=vendorOrderWhere\(storeId,status,/);
+  assert.match(route, /const where=sellerStoreOrderWhere\(vendorOrderWhere\(storeId,status,/); // EPOINT-HARDEN-1 addendum: + seller gate
   assert.doesNotMatch(route, /notification\.(updateMany|findMany|count)\(\{where:\{(?!.*vendorNotificationScope)[^}]*\}\}\)/);
 });
 

@@ -509,7 +509,14 @@ test("(10) checkout: ON shows \"Ödəniş\" and \"Ödəniş seçilib\"; OFF is b
     .replace("import { FormEvent, useEffect, useState } from \"react\";", "import { FormEvent, useState } from \"react\";")
     .replace(/ \/\/ EPOINT-FIX-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
     .replace(/ useEffect\(\(\)=>\{const onShow=[^\n]*\n/, "")
-    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", ""), before = old("components/checkout-form.tsx");
+    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", "")
+    // EPOINT-HARDEN-1 (G8, a later task): the Epoint-ON "Onlayn ödənilən" line of each store card, undone too.
+    .replace("import { checkoutOnlineSplitLine } from \"@/lib/order-online-split\";\n", "")
+    .replace("onlinePayable?:boolean;", "")
+    // EPOINT-HARDEN-1 (G5, a later task): the 3-line comment, and router.replace instead of router.push (Epoint ON only).
+    .replace(/ \/\/ EPOINT-HARDEN-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
+    .replace(/router\.replace\("\/orders\/"\+data\.order\.id\)/g, "router.push(\"/orders/\"+data.order.id)")
+    .replace("{/* EPOINT-HARDEN-1 (G8): only while Epoint is enabled, delivery fee above 0, goods payable online. */}{checkoutOnlineSplitLine(epointEnabled,store)&&<p data-checkout-online-split=\"\" className=\"mt-1 text-xs text-fg-secondary\">{checkoutOnlineSplitLine(epointEnabled,store)}</p>}", ""), before = old("components/checkout-form.tsx");
   if (before) {
     const restored = now
       .replace("useState(epointEnabled?CHECKOUT_EPOINT_TEXT.selected:", "useState(epointEnabled?\"Epoint seçilib\":")

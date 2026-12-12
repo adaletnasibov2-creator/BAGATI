@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { toCents } from "@/lib/vendor-finance";
+import { sellerOrderVisibilityOn, sellerStoreOrderWhere, sellerVisibleStoreOrderRelation, sellerVisibleStoreOrderSqlAnd } from "@/lib/payments/seller-order-visibility";
 import {
   categoryTotals, normalizeCityRows, previousRange, summarizeReceivedOrders, summarizeStatusGroups, topByValue,
   TOP_GROUPS_LIMIT, TOP_PRODUCTS_LIMIT, type NamedTotal, type ProductTotal, type ReceivedOrdersSummary,
@@ -43,12 +44,14 @@ export type VendorSalesAnalytics = {
  * 3. names (and, for PRO, categories) of the ordered products, one query, store-scoped;
  * PRO only: 4. previous equal period grouped by status in SQL; 5. not-cancelled orders grouped by city in SQL.
  */
-export async function loadVendorSalesAnalytics(db: SalesAnalyticsDb, input: { storeId: string; start: Date; end: Date; advanced: boolean }): Promise<VendorSalesAnalytics> {
+export async function loadVendorSalesAnalytics(db: SalesAnalyticsDb, input: { storeId: string; start: Date; end: Date; advanced: boolean; epointEnabled?: boolean }): Promise<VendorSalesAnalytics> {
   const { storeId, start, end, advanced } = input;
+  // EPOINT-HARDEN-1 addendum: every read below counts only store orders the seller may see (unchanged while Epoint is off).
+  const epointEnabled = input.epointEnabled ?? sellerOrderVisibilityOn();
   const range = { gte: start, lte: end };
   const [rows, itemGroups] = await Promise.all([
-    db.storeOrder.findMany({ where: { storeId, createdAt: range }, select: { status: true, subtotal: true, createdAt: true } }),
-    db.orderItem.groupBy({ by: ["productId"], where: { storeOrder: { storeId, createdAt: range, status: { not: "CANCELLED" } } }, _sum: { quantity: true, lineTotal: true } }),
+    db.storeOrder.findMany({ where: sellerStoreOrderWhere({ storeId, createdAt: range }, epointEnabled), select: { status: true, subtotal: true, createdAt: true } }),
+    db.orderItem.groupBy({ by: ["productId"], where: { storeOrder: { storeId, createdAt: range, status: { not: "CANCELLED" }, ...sellerVisibleStoreOrderRelation(epointEnabled) } }, _sum: { quantity: true, lineTotal: true } }),
   ]);
   const received = summarizeReceivedOrders(rows.map((row) => ({ status: row.status, subtotal: row.subtotal as string, createdAt: row.createdAt })));
   const productTotals: ProductTotal[] = itemGroups.map((group) => ({
@@ -68,7 +71,7 @@ export async function loadVendorSalesAnalytics(db: SalesAnalyticsDb, input: { st
 
   const before = previousRange(start, end);
   const [previousGroups, cityRows] = await Promise.all([
-    db.storeOrder.groupBy({ by: ["status"], where: { storeId, createdAt: { gte: before.start, lte: before.end } }, _count: { _all: true }, _sum: { subtotal: true } }),
+    db.storeOrder.groupBy({ by: ["status"], where: sellerStoreOrderWhere({ storeId, createdAt: { gte: before.start, lte: before.end } }, epointEnabled), _count: { _all: true }, _sum: { subtotal: true } }),
     // Bounds as UTC timestamps: the DB session runs in Asia/Baku and the columns are timestamp(3) in UTC.
     db.$queryRaw<{ city: string | null; orders: number | bigint }[]>(Prisma.sql`
       SELECT o."addressSnapshot"->>'city' AS city, COUNT(*)::int AS orders
@@ -76,7 +79,7 @@ export async function loadVendorSalesAnalytics(db: SalesAnalyticsDb, input: { st
       WHERE so."storeId" = ${storeId}
         AND so."status" <> 'CANCELLED'
         AND so."createdAt" >= (${start.toISOString()}::timestamptz AT TIME ZONE 'UTC')
-        AND so."createdAt" <= (${end.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+        AND so."createdAt" <= (${end.toISOString()}::timestamptz AT TIME ZONE 'UTC')${sellerVisibleStoreOrderSqlAnd(Prisma.raw("so"), epointEnabled)}
       GROUP BY 1 ORDER BY 2 DESC, 1 ASC
       LIMIT ${TOP_GROUPS_LIMIT}
     `),

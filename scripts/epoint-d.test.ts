@@ -84,6 +84,8 @@ function world() {
   const writes: string[] = [];
   const client = {
     $queryRaw: async () => [],
+    // EPOINT-HARDEN-1 addendum: the PAID write also touches the store order's "updatedAt" (seller API sync).
+    $executeRaw: async () => 1,
     payment: {
       findUnique: async ({ where }: { where: { id: string } }) => {
         const row = payments.get(where.id);
@@ -98,7 +100,12 @@ function world() {
       },
       update: async ({ where, data }: { where: { id: string }; data: Partial<PaymentRow> }) => { const row = payments.get(where.id)!; Object.assign(row, data); writes.push(`update:${row.id}`); return row; },
     },
-    auditLog: { create: async ({ data }: { data: AuditRow }) => { audits.push(data); writes.push(`audit:${data.action}`); return data; } },
+    auditLog: {
+      create: async ({ data }: { data: AuditRow }) => { audits.push(data); writes.push(`audit:${data.action}`); return data; },
+      // EPOINT-HARDEN-1: the store asks "is there already a review row for this transaction?" (same filter as Prisma's).
+      findFirst: async ({ where }: { where: { action: string; entityType: string; entityId: string; metadata: { path: string[]; equals: string } } }) =>
+        audits.find((row) => row.action === where.action && row.entityType === where.entityType && row.entityId === where.entityId && row.metadata[where.metadata.path[0]] === where.metadata.equals) ?? null,
+    },
   };
   const prisma = { ...client, $transaction: async <T>(fn: (tx: typeof client) => Promise<T>) => fn(client) };
   return { prisma, payments, audits, writes };
@@ -386,7 +393,14 @@ export function withoutSize1S1(source: string): string {
     .replace("import { FormEvent, useEffect, useState } from \"react\";", "import { FormEvent, useState } from \"react\";")
     .replace(/ \/\/ EPOINT-FIX-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
     .replace(/ useEffect\(\(\)=>\{const onShow=[^\n]*\n/, "")
-    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", "");
+    .replace(" window.history.replaceState(null,\"\",\"/orders/\"+data.order.id);\n", "")
+    // EPOINT-HARDEN-1 (G8, a later task): the Epoint-ON "Onlayn ödənilən" line of each store card, undone too.
+    .replace("import { checkoutOnlineSplitLine } from \"@/lib/order-online-split\";\n", "")
+    .replace("onlinePayable?:boolean;", "")
+    // EPOINT-HARDEN-1 (G5, a later task): the 3-line comment, and router.replace instead of router.push (Epoint ON only).
+    .replace(/ \/\/ EPOINT-HARDEN-1 \(G5\)[^\n]*\n(?: \/\/[^\n]*\n)*/g, "")
+    .replace(/router\.replace\("\/orders\/"\+data\.order\.id\)/g, "router.push(\"/orders/\"+data.order.id)")
+    .replace("{/* EPOINT-HARDEN-1 (G8): only while Epoint is enabled, delivery fee above 0, goods payable online. */}{checkoutOnlineSplitLine(epointEnabled,store)&&<p data-checkout-online-split=\"\" className=\"mt-1 text-xs text-fg-secondary\">{checkoutOnlineSplitLine(epointEnabled,store)}</p>}", "");
 }
 function renderCheckout(epointEnabled: boolean) {
   const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled };

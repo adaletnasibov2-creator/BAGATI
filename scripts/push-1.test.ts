@@ -363,7 +363,8 @@ test("checkout: push is scheduled AFTER the commit, next to the seller e-mail, n
   const route = read("app/api/orders/route.ts");
   const commit = route.indexOf("},{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted");
   const email = route.indexOf("void queueSellerNewOrderEmails(prisma,order as SellerOrderEmailOrder).catch(()=>undefined);");
-  const push = route.indexOf("\n  scheduleNewOrderPushes(order as SellerOrderEmailOrder);");
+  // EPOINT-HARDEN-1 addendum: both lines now carry "if(!sellerNoticeAtPayment)" (Epoint on: sent at payment instead).
+  const push = route.indexOf("\n  if(!sellerNoticeAtPayment)scheduleNewOrderPushes(order as SellerOrderEmailOrder);");
   assert.ok(commit > 0 && email > commit && push > email, "after the transaction");
   assert.equal(route.match(/scheduleNewOrderPushes\(/g)?.length, 1);
   assert.doesNotMatch(route, /await scheduleNewOrderPushes|sendSellerPush/);

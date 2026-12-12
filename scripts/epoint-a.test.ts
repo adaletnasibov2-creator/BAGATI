@@ -264,7 +264,9 @@ test("(e) nothing else reads the field: no seller, customer, checkout, order, pa
   // EPOINT-B3: three more readers. Order creation snapshots the ID on the Payment (route + row builder), and the split
   // start validates that snapshot. Still no seller or customer page, no checkout page and no delivery code.
   // ADMIN-TODAY-1: the admin dashboard counts stores WITHOUT an ID (filter `epointSplitUser: null`; the value is never read).
-  const allowed = new Set([PURE, LIB, ROUTE, FORM, STORE_PAGE, "app/api/orders/route.ts", "lib/payments/store-order-payments.ts", "lib/payments/epoint-split.ts", "lib/admin-today-queue.ts"]);
+  // EPOINT-HARDEN-1 (G8): the checkout asks (Epoint on only) whether a store's goods would be payable online, with the
+  // order-time rule; it uses the ID only as "present and well formed" and never shows or logs it.
+  const allowed = new Set([PURE, LIB, ROUTE, FORM, STORE_PAGE, "app/api/orders/route.ts", "lib/payments/store-order-payments.ts", "lib/payments/epoint-split.ts", "lib/admin-today-queue.ts", "lib/payments/checkout-online-payable.ts"]);
   const readers = [...sourceFiles("app"), ...sourceFiles("components"), ...sourceFiles("lib"), "middleware.ts", "instrumentation.ts", "public/sw.js"]
     .filter((path) => /epointSplitUser|lib\/store-epoint-id|storeCanReceiveOnlinePayment|AdminStoreEpointId/.test(read(path)));
   assert.deepEqual(readers.filter((path) => !allowed.has(path)), []);

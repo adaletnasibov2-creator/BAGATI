@@ -357,5 +357,10 @@ test("(f) kept from B1: the DELIVERED rule's text, the two order-wide 'end PENDI
   for (const [path, pattern] of pins) assert.match(read(path), pattern, path);
   // No reader shows or uses the expected split (seller share, platform share, refusal code).
   const splitFields = /sellerAmount|platformAmount|splitRefusal/;
-  for (const path of ["lib/order-fulfillment.ts", "lib/order-cancellation.ts", "lib/order-cancellation-service.ts", "lib/order-expiry.ts", "app/admin/_sections/refunds.tsx", "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "app/vendor/[storeId]/page.tsx", "app/(customer)/orders/[orderId]/page.tsx"]) assert.doesNotMatch(read(path), splitFields, path);
+  for (const path of ["lib/order-fulfillment.ts", "lib/order-cancellation.ts", "lib/order-cancellation-service.ts", "lib/order-expiry.ts", "app/admin/_sections/refunds.tsx", "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "app/vendor/[storeId]/page.tsx"]) assert.doesNotMatch(read(path), splitFields, path);
+  // EPOINT-HARDEN-1 (G8): the customer order page selects splitRefusal (and splitUser) only as a yes/no "payable online"
+  // for its "Onlayn ödənilən" line (lib/order-online-split.ts); it never shows them. Those two tokens aside, nothing.
+  const orderPage = read("app/(customer)/orders/[orderId]/page.tsx");
+  assert.equal(orderPage.split(",splitRefusal:true,splitUser:true").length, 2);
+  assert.doesNotMatch(orderPage.replace(",splitRefusal:true,splitUser:true", "").replace(";splitRefusal?:string|null;splitUser?:string|null", ""), splitFields);
 });

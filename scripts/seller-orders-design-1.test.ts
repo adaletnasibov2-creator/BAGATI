@@ -47,7 +47,8 @@ test("search: always inside the seller's store; counts use the same search witho
   assert.equal((vendorOrderWhere("store-a", "NEW", "x") as unknown as Where).AND, undefined, "one letter is not a search");
   assert.throws(() => vendorOrderWhere("", null, null), /VENDOR_SCOPE_REQUIRED/);
   const route = read("app/api/vendor/[storeId]/[section]/route.ts");
-  assert.match(route, /db\.storeOrder\.groupBy\(\{by:\["status"\],where:vendorOrderWhere\(storeId,null,req\.nextUrl\.searchParams\.get\("q"\)\),_count:\{_all:true\}\}\)/);
+  // EPOINT-HARDEN-1 addendum: the same search, wrapped in the seller gate (unpaid parts hidden while Epoint is on).
+  assert.match(route, /db\.storeOrder\.groupBy\(\{by:\["status"\],where:sellerStoreOrderWhere\(vendorOrderWhere\(storeId,null,req\.nextUrl\.searchParams\.get\("q"\)\)\),_count:\{_all:true\}\}\)/);
   assert.match(route, /return NextResponse\.json\(\{items,page,pageSize,total,totalPages,counts:countsFromGroups\(groups\)\}\);/);
   assert.equal(route.match(/storeOrder\.groupBy\(/g)?.length, 1, "one grouped query, not one count per tab");
 });
@@ -113,7 +114,7 @@ test("items and totals: first image or the no-image box; store total = this stor
 
 test("privacy: own store only (404 otherwise), no customer e-mail, no whole-order payment amount", () => {
   const page = read(PAGE);
-  assert.match(page, /where: \{ id: storeOrderId, storeId: access\.storeId \}/);
+  assert.match(page, /where: sellerStoreOrderWhere\(\{ id: storeOrderId, storeId: access\.storeId \}\)/); // EPOINT-HARDEN-1 addendum: + seller gate
   assert.match(page, /if \(!order\) notFound\(\);/);
   assert.doesNotMatch(page, /email/);
   // EPOINT-B2: + storeOrderId, to pick this store order's own payment. Still no amount, currency or reference.

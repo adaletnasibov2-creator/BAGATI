@@ -2,6 +2,7 @@ import { aggregateParentOrderStatus, allowedVendorOrderTransitions, VENDOR_ORDER
 import { approveOpenRequestsOnStoreCancel, hasOpenCancellationRequest, isDispatchOrderStatus } from "@/lib/order-cancellation-guard";
 import { queueOrderProgressEmail, type StatusChangeSource } from "@/lib/order-progress-emails";
 import { PAID_PAYMENT_SELECT, storeOrderPaymentStatuses } from "@/lib/payments/store-order-paid";
+import { sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 
 type Transaction = any;
 type StoreOrderStatus = (typeof VENDOR_ORDER_STATUSES)[number];
@@ -130,7 +131,8 @@ export async function transitionVendorStoreOrder(
   tx: Transaction,
   input: { id: string; storeId: string; actorUserId: string; targetStatus: StoreOrderStatus; extraData?: Record<string, unknown> },
 ) {
-  const existing = await tx.storeOrder.findFirst({ where: { id: input.id, storeId: input.storeId }, select: { orderId: true } });
+  // EPOINT-HARDEN-1 addendum: the seller never changes a store order it may not see (Epoint on, not paid): NOT_FOUND.
+  const existing = await tx.storeOrder.findFirst({ where: sellerStoreOrderWhere({ id: input.id, storeId: input.storeId }), select: { orderId: true } });
   if (!existing) throw new OrderFulfillmentError("NOT_FOUND");
   await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${existing.orderId} FOR UPDATE`;
   return applyStoreOrderTransition(tx, { ...input, source: "STORE" });

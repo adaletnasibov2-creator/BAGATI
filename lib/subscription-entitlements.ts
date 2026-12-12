@@ -59,6 +59,27 @@ export type StoreEntitlementState = {
   complimentary: ComplimentaryEntitlementState;
 };
 
+/** An ACTIVE subscription to an active Basic / Pro plan inside its period. */
+export function hasCurrentPaidPlan(state: Pick<StoreEntitlementState, "subscriptionStatus" | "planSlug" | "planActive" | "periodStart" | "periodEnd">, now = new Date()): boolean {
+  return state.subscriptionStatus === "ACTIVE" && state.planActive && Boolean(resolveSubscriptionPlanSlug(state.planSlug))
+    && (!state.periodStart || state.periodStart <= now) && (!state.periodEnd || state.periodEnd > now);
+}
+
+/** FIRST-DAY-1: the store has not passed the admin's review yet (never sent, waiting, or sent back). */
+export function isAwaitingApproval(storeStatus: string): boolean {
+  return storeStatus === "DRAFT" || storeStatus === "PENDING_REVIEW" || storeStatus === "REJECTED";
+}
+
+/**
+ * FIRST-DAY-1: WORDING only, never a permission. The seller sees no plan, price or "upgrade" words while the store waits
+ * for approval or sells with the admin's free (complimentary) grant. A seller with a current paid plan, and an approved
+ * store without any plan or grant, see everything as before.
+ */
+export function hidesPlanWording(state: StoreEntitlementState, now = new Date()): boolean {
+  if (hasCurrentPaidPlan(state, now)) return false;
+  return isAwaitingApproval(state.storeStatus) || isComplimentaryCurrent(state.complimentary, now);
+}
+
 /**
  * Sell rule. A store sells when its base checks pass AND it is admin-managed, has a current paid
  * subscription, or has a current admin complimentary grant. Plan precedence: paid subscription,
@@ -67,8 +88,7 @@ export type StoreEntitlementState = {
 export function resolveStoreEntitlements(state: StoreEntitlementState, now = new Date()) {
   const plan = resolveSubscriptionPlanSlug(state.planSlug);
   const baseEligible = state.storeActive && state.storeStatus === "ACTIVE" && state.vendorActive && state.cityActive;
-  const subscriptionEligible = state.subscriptionStatus === "ACTIVE" && state.planActive && Boolean(plan)
-    && (!state.periodStart || state.periodStart <= now) && (!state.periodEnd || state.periodEnd > now);
+  const subscriptionEligible = hasCurrentPaidPlan(state, now);
   const complimentaryEligible = isComplimentaryCurrent(state.complimentary, now);
   const eligible = baseEligible && (state.adminManaged || subscriptionEligible || complimentaryEligible);
   const resolvedPlan: EntitlementPlan | null = !eligible ? null

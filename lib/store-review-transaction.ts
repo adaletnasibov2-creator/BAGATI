@@ -4,7 +4,9 @@ import { grantComplimentary } from "@/lib/complimentary-entitlements";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { missingSellerLegalFields } from "@/lib/seller-legal-policy";
 import { getStoreReviewUpdate, type StoreReviewStatus } from "@/lib/store-review";
-import { activeComplimentaryEntitlementSelect, complimentaryFromRows, resolveStoreEntitlements, type EntitlementPlan } from "@/lib/subscription-entitlements";
+import { activeComplimentaryEntitlementSelect, complimentaryFromRows, hidesPlanWording, resolveStoreEntitlements, type EntitlementPlan } from "@/lib/subscription-entitlements";
+import { absoluteSiteUrl } from "@/lib/category-seo";
+import { SELLER_PANEL_PATH } from "@/lib/email-templates";
 import { storeReviewNotification } from "@/lib/vendor-notifications";
 
 export type StoreReviewAction = "approve" | "reject" | "suspend" | "reactivate";
@@ -93,6 +95,19 @@ export async function runStoreReviewTransaction(tx: Prisma.TransactionClient, in
     periodEnd: store.subscription?.currentPeriodEnd ?? null,
     complimentary,
   } : null;
+  const entitlementState = candidateState ? {
+    adminManaged: candidateState.adminManaged,
+    storeStatus: candidateState.status,
+    storeActive: candidateState.isActive,
+    vendorActive: candidateState.vendorActive,
+    cityActive: candidateState.cityActive,
+    subscriptionStatus: candidateState.subscriptionStatus,
+    planSlug: candidateState.planSlug,
+    planActive: candidateState.planActive,
+    periodStart: candidateState.periodStart,
+    periodEnd: candidateState.periodEnd,
+    complimentary: candidateState.complimentary,
+  } : null;
   const activationBlockers = candidateState ? getStorePublicationBlockers(candidateState) : [];
   const update = activating
     ? { ...decision.update, isActive: activationBlockers.length === 0 }
@@ -133,7 +148,12 @@ export async function runStoreReviewTransaction(tx: Prisma.TransactionClient, in
     eventKey: `store-review:${audit.id}`,
     recipient: store.vendor.user.email,
     template: "STORE_REVIEW",
-    payload: { storeName: store.name, status: update.status, reason: update.reviewNote ?? "" },
+    // FIRST-DAY-1 (D1, D2): the panel link is the server's own base URL plus a fixed path (no id, name or token in it);
+    // freeSale = the store sells with the free grant, so the e-mail must not ask for a subscription.
+    payload: {
+      storeName: store.name, status: update.status, reason: update.reviewNote ?? "",
+      ...(entitlementState ? { freeSale: hidesPlanWording(entitlementState), open: update.isActive, panelUrl: absoluteSiteUrl(SELLER_PANEL_PATH) ?? "" } : {}),
+    },
   });
   // Seller in-app notification (additive; same transaction as the decision, so it cannot be duplicated or orphaned).
   const sellerNotice = storeReviewNotification(decision.auditAction, store.name, update.reviewNote, update.isActive);
@@ -143,21 +163,7 @@ export async function runStoreReviewTransaction(tx: Prisma.TransactionClient, in
     ? await publishEligibleDraftProducts(tx, {
       storeId: store.id,
       actorId: input.adminId,
-      plan: candidateState && !activationBlockers.length
-        ? resolveStoreEntitlements({
-          adminManaged: candidateState.adminManaged,
-          storeStatus: candidateState.status,
-          storeActive: candidateState.isActive,
-          vendorActive: candidateState.vendorActive,
-          cityActive: candidateState.cityActive,
-          subscriptionStatus: candidateState.subscriptionStatus,
-          planSlug: candidateState.planSlug,
-          planActive: candidateState.planActive,
-          periodStart: candidateState.periodStart,
-          periodEnd: candidateState.periodEnd,
-          complimentary: candidateState.complimentary,
-        }).plan
-        : null,
+      plan: entitlementState && !activationBlockers.length ? resolveStoreEntitlements(entitlementState).plan : null,
       storeBlockers: activationBlockers,
       reason: input.reason,
     })

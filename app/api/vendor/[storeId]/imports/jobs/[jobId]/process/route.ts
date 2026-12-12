@@ -31,6 +31,7 @@ import {
   entitlementErrorMessage,
   entitlementErrorResponse,
   lockStoreEntitlement,
+  sellerWording,
 } from "@/lib/subscription-entitlements";
 import { assertImportJobVariantLimit, assertImportVariantLimit, newImportVariantCount } from "@/lib/import-variant-limit";
 
@@ -85,7 +86,7 @@ export async function POST(
       // SIZE-2 S7a-2: at the start (or resume) of a job every waiting row's variants must fit the plan, so a file that is
       // too big is refused before its first product is written. "update" never creates variants.
       if (job.status === "QUEUED" && mapping.variants && job.mode !== "update" && entitlement.plan) {
-        await assertImportJobVariantLimit(tx, { jobId, storeId: access.storeId, plan: entitlement.plan, variantsColumn: mapping.variants });
+        await assertImportJobVariantLimit(tx, { jobId, storeId: access.storeId, plan: entitlement.plan, variantsColumn: mapping.variants, wording: sellerWording(entitlement) });
       }
       const rawRows: Record<string, unknown>[] = rows.map((row: { sourceData: unknown }) => row.sourceData as Record<string, unknown>);
       const skuColumn = mapping.sku;
@@ -181,7 +182,7 @@ export async function POST(
         if (activeCount + createCount > activeLimit) throw new Error("IMPORT_PRODUCT_LIMIT_REACHED");
       }
       // SIZE-2 S7a-2: the exact count of this chunk, under the store lock (variants may have been added meanwhile).
-      await assertImportVariantLimit(tx, access.storeId, entitlement.plan, newImportVariantCount(checked));
+      await assertImportVariantLimit(tx, access.storeId, entitlement.plan, newImportVariantCount(checked), sellerWording(entitlement));
 
       const persisted = await withImportPersistenceSavepoint(tx, () => persistCatalogImportChunk({
         tx,

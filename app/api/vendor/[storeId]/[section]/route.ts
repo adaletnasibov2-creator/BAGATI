@@ -15,7 +15,7 @@ import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { deliveryAmountSchema } from "@/lib/delivery";
 import { allowedShipmentTransitions, shipmentChangeAllowedForOrder, shipmentTimestamps, SHIPMENT_STATUSES, type ShipmentStatusValue } from "@/lib/shipment-tracking";
 import { countProductsWithLowStock } from "@/lib/vendor-inventory";
-import { activeVariantLimitWhere, assertFeature, EntitlementError, entitlementErrorMessage, entitlementErrorResponse, getStoreEntitlements, lockStoreEntitlement } from "@/lib/subscription-entitlements";
+import { activeVariantLimitWhere, assertFeature, EntitlementError, entitlementErrorMessage, entitlementErrorResponse, getStoreEntitlements, lockStoreEntitlement, sellerWording, withoutUpgradeHint } from "@/lib/subscription-entitlements";
 import { assertImportVariantLimit, newImportVariantCount } from "@/lib/import-variant-limit";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { checkImportRows, ImportInventoryReservationError, importUpdateData, isSafeImportImageUrl, parseImportVariants } from "@/lib/product-import";
@@ -220,14 +220,14 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
    const activeCount=await db.product.count({where:{storeId,status:"ACTIVE"}});
    const newCreates=validRows.filter((row:any)=>row.action==="create").length;
     const activeLimit=entitlement.limits?.activeProducts??0;if(!activeLimit)return NextResponse.json({error:"Mağaza satışa hazır deyil; idxal üçün aktiv paket tələb olunur",code:"SUBSCRIPTION_REQUIRED"},{status:409});if(activeCount+newCreates>activeLimit){
-      return NextResponse.json({error:"Paket məhsul limitinə çatdınız. Daha çox məhsul üçün paketi yüksəltin.",code:"PRODUCT_LIMIT_REACHED",current:activeCount,incoming:newCreates,limit:activeLimit},{status:409});
+      return NextResponse.json({error:withoutUpgradeHint("Paket məhsul limitinə çatdınız. Daha çox məhsul üçün paketi yüksəltin.",entitlement.hidePlanWording),code:"PRODUCT_LIMIT_REACHED",current:activeCount,incoming:newCreates,limit:activeLimit},{status:409});
    }
      const record=await db.productImport.create({data:{storeId,sourceName,status:"VALIDATING",columnMapping:{...effectiveMapping,mode,format:"xlsx"}}});
    try{
     const result=await db.$transaction(async(tx:any)=>{
      // SIZE-2 S7a-2: new variants must fit the plan, checked under the store lock before any write (as the admin import).
      const newVariants=newImportVariantCount(validRows);
-     if(newVariants>0)await assertImportVariantLimit(tx,storeId,(await lockStoreEntitlement(tx,storeId)).plan,newVariants);
+     if(newVariants>0){const locked=await lockStoreEntitlement(tx,storeId);await assertImportVariantLimit(tx,storeId,locked.plan,newVariants,sellerWording(locked));}
      let created=0,updated=0;
       const updateProductIds=[...new Set(validRows.filter((row:any)=>row.action==="update"&&row.existingId).map((row:any)=>row.existingId as string))];
       if(updateProductIds.length){

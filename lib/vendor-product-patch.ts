@@ -7,6 +7,7 @@ import {
   activeComplimentaryEntitlementSelect,
   complimentaryFromRows,
   getStoreEntitlements,
+  sellerWording,
 } from "@/lib/subscription-entitlements";
 import { checkVendorProductActivation, isVendorProductActivation } from "@/lib/vendor-product-publication";
 // SIZE-1 S3: the publish check reads the category's size tick and its parent's.
@@ -278,15 +279,17 @@ export async function updateVendorProduct(
   };
   const existingActiveVariants = existingVariants.filter((variant) => variant.isActive).length;
   const incomingActiveVariants = (values.variants || []).filter((variant) => variant.isActive).length;
+  // FIRST-DAY-1: same rules; only the words of a refusal follow the seller's state (the admin reads the old ones).
+  const wording = input.actor === "ADMIN" ? undefined : sellerWording(entitlement);
   if (values.variants !== undefined && incomingActiveVariants > existingActiveVariants) {
-    if (!entitlement.eligible || !entitlement.plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null);
-    await assertVariantLimit(tx, storeId, entitlement.plan, product.id, incomingActiveVariants);
+    if (!entitlement.eligible || !entitlement.plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null, undefined, undefined, wording);
+    await assertVariantLimit(tx, storeId, entitlement.plan, product.id, incomingActiveVariants, wording);
   }
   // PRODUCT-LIFECYCLE-1 (G3): an archived product's variants do not count toward the plan's variant limit, so taking
   // it out of the archive counts them again and must fit. Without a selling plan there is no limit to compare with.
   if (product.status === "ARCHIVED" && values.status !== "ARCHIVED" && entitlement.eligible && entitlement.plan) {
     const comingBack = values.variants !== undefined ? incomingActiveVariants : existingActiveVariants;
-    if (comingBack > 0) await assertVariantLimit(tx, storeId, entitlement.plan, product.id, comingBack);
+    if (comingBack > 0) await assertVariantLimit(tx, storeId, entitlement.plan, product.id, comingBack, wording);
   }
 
   const existingById = new Map(existingVariants.map((variant) => [variant.id, variant] as const));

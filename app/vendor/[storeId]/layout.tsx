@@ -63,7 +63,8 @@ export default async function VendorLayout({ children, params }: Readonly<{ chil
         </div>
       </div>
     </header>
-    <VendorNavigation storeId={storeId} canUseBulkImport={hasFeature(entitlement, "BULK_IMPORT")} unread={unread} newInquiries={newInquiries} sellerApi={sellerApiNav} conversations={conversations}/>
+    {/* FIRST-DAY-1 (D7): before approval the import is in the menu too; its page says when it opens. The server still refuses. */}
+    <VendorNavigation storeId={storeId} canUseBulkImport={hasFeature(entitlement, "BULK_IMPORT") || entitlement.awaitingApproval} unread={unread} newInquiries={newInquiries} sellerApi={sellerApiNav} conversations={conversations}/>
     <main className="mx-auto min-h-[calc(100vh-72px)] max-w-[1600px] p-4 sm:p-7 lg:ml-[248px] lg:p-9 xl:p-10">{!sellerTermsAccepted && <div className="mb-6"><SellerTermsCard/></div>}{children}</main>
   </div></VendorTheme>;
 }

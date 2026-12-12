@@ -88,8 +88,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         return NextResponse.json({ error: "Məhsul yayımlanmağa hazır deyil", blockers: error.details.blockers }, { status: 422 });
       }
       if (error.code === "PRODUCT_LIMIT_REACHED" && typeof error.details === "object" && error.details !== null && "plan" in error.details) {
-        const limit = error.details as { plan: "BASIC" | "PRO"; current: number; limit: number };
-        return entitlementErrorResponse(new EntitlementError("PRODUCT_LIMIT_REACHED", limit.plan, limit.current, limit.limit));
+        const limit = error.details as { plan: "BASIC" | "PRO"; current: number; limit: number; hidePlanWording?: boolean };
+        return entitlementErrorResponse(new EntitlementError("PRODUCT_LIMIT_REACHED", limit.plan, limit.current, limit.limit, { hidePlanWording: limit.hidePlanWording }));
       }
       if (error.code === "STORE_NOT_ELIGIBLE") {
         const blockers = typeof error.details === "object" && error.details !== null && "blockers" in error.details

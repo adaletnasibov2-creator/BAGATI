@@ -71,11 +71,12 @@ test("both seller paths check under the store lock and before the first write; a
   const job = read("app/api/vendor/[storeId]/imports/jobs/[jobId]/process/route.ts");
   const at = (part: string) => { const index = job.indexOf(part); assert.ok(index >= 0, part); return index; };
   assert.ok(at("lockStoreEntitlement(tx, access.storeId)") < at("await assertImportJobVariantLimit(tx,"));
-  assert.ok(at("await assertImportVariantLimit(tx, access.storeId, entitlement.plan, newImportVariantCount(checked));") < at("withImportPersistenceSavepoint(tx, () =>"));
+  assert.ok(at("await assertImportVariantLimit(tx, access.storeId, entitlement.plan, newImportVariantCount(checked), sellerWording(entitlement));") < at("withImportPersistenceSavepoint(tx, () =>"));
   assert.match(job, /if \(job\.status === "QUEUED" && mapping\.variants && job\.mode !== "update" && entitlement\.plan\)/);
   assert.match(job, /error\.code === "VARIANT_LIMIT_REACHED"[^]*?status: "FAILED", lastError: entitlementErrorMessage\(error\)/);
   const legacy = read("app/api/vendor/[storeId]/[section]/route.ts");
-  const check = legacy.indexOf("await assertImportVariantLimit(tx,storeId,(await lockStoreEntitlement(tx,storeId)).plan,newVariants)");
+  // FIRST-DAY-1: the locked store also gives the words of the refusal; still the lock first, then the check.
+  const check = legacy.indexOf("const locked=await lockStoreEntitlement(tx,storeId);await assertImportVariantLimit(tx,storeId,locked.plan,newVariants,sellerWording(locked));");
   assert.ok(check > 0 && check < legacy.indexOf("const product=await tx.product.create({data:{id:productId,storeId"));
   assert.match(legacy, /if\(error instanceof EntitlementError\)return entitlementErrorResponse\(error\);return NextResponse/);
 });

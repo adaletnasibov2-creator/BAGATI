@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleHelp, Store, Truck } from "lucide-react";
+import { BriefcaseBusiness, CircleHelp, Truck } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { CategoryMegaMenu, type MegaMenuCategory } from "@/components/category-mega-menu";
 import { CitySelector } from "@/components/city-selector";
@@ -43,7 +43,7 @@ export function Header({
           <nav aria-label="Xidmət keçidləri" className="flex w-full shrink-0 items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-5">
             <Link href="/delivery-returns" className={topBarLink}><Truck aria-hidden="true" size={16} className="shrink-0 text-gold-200" />Çatdırılma</Link>
             <Link href="/help" className={topBarLink}><CircleHelp aria-hidden="true" size={16} className="shrink-0 text-gold-200" />Kömək</Link>
-            <Link href="/vendor/apply" className={topBarLink}><Store aria-hidden="true" size={16} className="shrink-0 text-gold-200" />Satıcı ol</Link>
+            <Link href="/vendor/apply" className={topBarLink}><BriefcaseBusiness aria-hidden="true" size={16} className="shrink-0 text-gold-200" />Satıcı ol</Link>
           </nav>
         </div>
       </div>

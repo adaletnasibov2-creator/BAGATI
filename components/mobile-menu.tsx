@@ -4,14 +4,20 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Heart, Menu, ShoppingBag, UserRound, X } from "lucide-react";
+import { BadgePercent, BriefcaseBusiness, ChevronDown, Heart, LogOut, Menu, ShoppingBag, Sparkles, Store, UserRound, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { CategoryGlyph, CategoryIcon } from "@/components/category-icon";
 import { categoryHref } from "@/lib/category-tree";
 import { CitySelector } from "@/components/city-selector";
 import { finishAuthNavigation, postLogout } from "@/lib/auth-client";
 
-const links = [["/stores", "Mağazalar"], ["/deals", "Endirimlər"], ["/new-products", "Yeni məhsullar"], ["/vendor/apply", "Satıcı ol"]] as const;
+const links = [["/stores", "Mağazalar", Store], ["/deals", "Endirimlər", BadgePercent], ["/new-products", "Yeni məhsullar", Sparkles], ["/vendor/apply", "Satıcı ol", BriefcaseBusiness]] as const;
+// HOME-POLISH-1: one focus ring and one button shape for the whole drawer, in the brand tokens.
+const ringBase = "transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus";
+const ring = `${ringBase} focus-visible:outline-offset-[-2px]`;
+const pill = `inline-flex min-h-11 max-w-full items-center gap-2 rounded-full px-4 text-sm font-semibold ${ringBase} focus-visible:outline-offset-2`;
+const pillSoft = `${pill} bg-primary-subtle text-primary hover:bg-primary-tint`;
+const pillOutline = `${pill} border border-line-strong bg-white text-fg-body hover:border-primary hover:text-primary`;
 type MenuIdentity = { email: string; displayName: string; role: "CUSTOMER" | "VENDOR" | "ADMIN" };
 type MenuSubcategory = { id: string; name: string; slug: string; iconKey?: string | null; imageUrl?: string | null; parentIconKey?: string | null; count?: number };
 type MenuCategory = MenuSubcategory & { parentId?: string | null; children?: MenuSubcategory[] };
@@ -115,9 +121,9 @@ export function MobileMenu({
         aria-expanded={open}
         aria-controls="mobile-market-nav"
         onClick={() => setOpen((value) => !value)}
-        className="grid h-11 w-11 place-items-center rounded-full text-bagati-deep transition hover:bg-bagati-section focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+        className="grid h-11 w-11 place-items-center rounded-full text-primary transition-colors hover:bg-primary-subtle active:bg-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus motion-reduce:transition-none"
       >
-        {open ? <X aria-hidden="true" size={20} /> : <Menu aria-hidden="true" size={20} />}
+        {open ? <X aria-hidden="true" size={24} /> : <Menu aria-hidden="true" size={24} />}
       </button>
       {/* Portal to <body>: the sticky header has backdrop-filter, which makes it the containing block of any
           position:fixed descendant, so an overlay rendered inside it was only as tall as the header. */}
@@ -133,15 +139,15 @@ export function MobileMenu({
             aria-label="Kateqoriyalar və naviqasiya"
             className="h-[100dvh] w-[min(88vw,390px)] overflow-y-auto overscroll-contain bg-white px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-3 shadow-[0_24px_70px_rgba(23,58,58,.24)]"
           >
-            <div className="flex items-center justify-between border-b border-bagati-border pb-3">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <BrandLogo variant="compact" />
-              <button type="button" aria-label="Menyunu bağla" onClick={closeMenu} className="grid h-11 w-11 place-items-center rounded-full text-bagati-text hover:bg-bagati-section focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-                <X aria-hidden="true" size={19} />
+              <button type="button" aria-label="Menyunu bağla" onClick={closeMenu} className={`-mr-2 grid h-11 w-11 place-items-center rounded-full text-primary hover:bg-primary-subtle active:bg-primary-tint ${ring}`}>
+                <X aria-hidden="true" size={24} />
               </button>
             </div>
 
-            <section aria-labelledby="mobile-categories-title" className="border-b border-bagati-border py-4">
-              <h2 id="mobile-categories-title" className="text-sm font-semibold text-bagati-deep">Kateqoriyalar</h2>
+            <section aria-labelledby="mobile-categories-title" className="border-b border-line py-4">
+              <h2 id="mobile-categories-title" className="text-sm font-semibold text-fg">Kateqoriyalar</h2>
               {/* Accordion: a top-level row links to its page; the chevron shows its subcategories. */}
               <ul className="mt-2 grid gap-1.5">
                 {categories.map((category) => {
@@ -149,9 +155,9 @@ export function MobileMenu({
                   const expanded = expandedId === category.id;
                   const panelId = `mobile-subcategories-${category.id}`;
                   return (
-                    <li key={category.id} className="rounded-2xl border border-bagati-border/80 bg-bagati-page/70">
+                    <li key={category.id} className="rounded-control border border-line bg-surface-page">
                       <div className="flex min-w-0 items-center">
-                        <Link onClick={closeMenu} href={categoryHref(category.slug)} className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-2 rounded-2xl p-2 text-sm font-medium text-bagati-text transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus motion-reduce:transition-none">
+                        <Link onClick={closeMenu} href={categoryHref(category.slug)} className={`group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-control p-2 text-sm font-medium text-fg hover:bg-white hover:text-primary ${ring}`}>
                           <CategoryIcon category={category} size="small" loading="lazy" />
                           <span className="line-clamp-2 min-w-0">{category.name}</span>
                         </Link>
@@ -162,21 +168,21 @@ export function MobileMenu({
                             aria-controls={panelId}
                             aria-label={`${category.name}: alt kateqoriyalar`}
                             onClick={() => setExpandedId(expanded ? null : category.id)}
-                            className="mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-xl text-bagati-muted hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                            className={`mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-control text-fg-muted hover:bg-white hover:text-primary ${ring}`}
                           >
-                            <ChevronDown aria-hidden="true" size={18} className={`transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} />
+                            <ChevronDown aria-hidden="true" size={20}className={`transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} />
                           </button>
                         )}
                       </div>
                       {children.length > 0 && expanded && (
-                        <ul id={panelId} className="grid gap-0.5 border-t border-bagati-border/70 px-2 pb-2 pt-1">
-                          <li><Link onClick={closeMenu} href={categoryHref(category.slug)} className="flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-bagati-deep hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">Bütün {category.name}</Link></li>
+                        <ul id={panelId} className="grid gap-0.5 border-t border-line px-2 pb-2 pt-1">
+                          <li><Link onClick={closeMenu} href={categoryHref(category.slug)} className={`flex min-h-11 items-center rounded-control px-2 text-sm font-semibold text-fg hover:bg-white hover:text-primary ${ring}`}>Bütün {category.name}</Link></li>
                           {children.map((child) => (
                             <li key={child.id} className="min-w-0">
-                              <Link onClick={closeMenu} href={categoryHref(child.slug)} className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-sm text-bagati-text hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-                                <CategoryGlyph category={child} size={17} className="text-[#1f5a4f]" />
+                              <Link onClick={closeMenu} href={categoryHref(child.slug)} className={`flex min-h-11 min-w-0 items-center gap-2.5 rounded-control px-2 text-sm text-fg-body hover:bg-white hover:text-primary ${ring}`}>
+                                <CategoryGlyph category={child} size={20} className="text-primary" />
                                 <span className="min-w-0 truncate">{child.name}</span>
-                                {child.count ? <span className="ml-auto shrink-0 text-xs text-bagati-muted">{child.count}</span> : null}
+                                {child.count ? <span className="ml-auto shrink-0 text-xs text-fg-muted">{child.count}</span> : null}
                               </Link>
                             </li>
                           ))}
@@ -185,40 +191,40 @@ export function MobileMenu({
                     </li>
                   );
                 })}
-                {!categories.length && <li><Link onClick={closeMenu} href="/categories" className="flex min-h-11 items-center text-sm text-bagati-text">Bütün kateqoriyalara bax</Link></li>}
+                {!categories.length && <li><Link onClick={closeMenu} href="/categories" className={`flex min-h-11 items-center rounded-control px-2 text-sm text-fg-body hover:bg-primary-subtle hover:text-primary ${ring}`}>Bütün kateqoriyalara bax</Link></li>}
               </ul>
             </section>
 
-            <nav aria-label="Mağaza bölmələri" className="grid border-b border-bagati-border py-2">
-              {links.map(([href, label]) => <Link key={href} onClick={closeMenu} href={href} className="flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-bagati-text hover:bg-bagati-section focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">{label}</Link>)}
+            <nav aria-label="Mağaza bölmələri" className="grid border-b border-line py-2">
+              {links.map(([href, label, Icon]) => <Link key={href} onClick={closeMenu} href={href} className={`flex min-h-11 items-center gap-3 rounded-control px-2 text-sm font-medium text-fg hover:bg-primary-subtle hover:text-primary ${ring}`}><Icon aria-hidden="true" size={20} className="shrink-0 text-primary" />{label}</Link>)}
             </nav>
 
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               {user ? (
-                <Link onClick={closeMenu} href={user.role === "VENDOR" ? "/vendor" : user.role === "ADMIN" ? "/admin" : "/account"} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl bg-bagati-section px-3 text-sm text-bagati-deep">
-                  <UserRound aria-hidden="true" size={17} /><span className="max-w-40 truncate">{user.displayName}</span>
+                <Link onClick={closeMenu} href={user.role === "VENDOR" ? "/vendor" : user.role === "ADMIN" ? "/admin" : "/account"} className={pillSoft}>
+                  <UserRound aria-hidden="true" size={20} className="shrink-0" /><span className="max-w-40 truncate">{user.displayName}</span>
                 </Link>
               ) : (
                 <>
-                  <Link onClick={closeMenu} href="/login" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-bagati-section px-3 text-sm text-bagati-deep"><UserRound aria-hidden="true" size={17} />Daxil ol</Link>
-                  <Link onClick={closeMenu} href="/register" className="inline-flex min-h-11 items-center rounded-xl border border-bagati-border px-3 text-sm text-bagati-deep">Qeydiyyat</Link>
-                  <Link onClick={closeMenu} href="/vendor/login" className="inline-flex min-h-11 items-center rounded-xl border border-bagati-border px-3 text-sm text-bagati-deep">Satıcı girişi</Link>
+                  <Link onClick={closeMenu} href="/login" className={pillSoft}><UserRound aria-hidden="true" size={20} className="shrink-0" />Daxil ol</Link>
+                  <Link onClick={closeMenu} href="/register" className={pillOutline}>Qeydiyyat</Link>
+                  <Link onClick={closeMenu} href="/vendor/login" className={pillOutline}>Satıcı girişi</Link>
                 </>
               )}
-              {user?.role === "CUSTOMER" && <Link onClick={closeMenu} href="/favorites" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-bagati-section px-3 text-sm text-bagati-deep"><Heart aria-hidden="true" size={17} />Sevimlilər</Link>}
-              <Link onClick={closeMenu} href="/cart" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-bagati-primary px-3 text-sm text-white"><ShoppingBag aria-hidden="true" size={17} />Səbət</Link>
+              {user?.role === "CUSTOMER" && <Link onClick={closeMenu} href="/favorites" className={pillSoft}><Heart aria-hidden="true" size={20} className="shrink-0" />Sevimlilər</Link>}
+              <Link onClick={closeMenu} href="/cart" className={`${pill} bg-primary text-white hover:bg-primary-hover active:bg-primary-active`}><ShoppingBag aria-hidden="true" size={20} className="shrink-0" />Səbət</Link>
             </div>
 
             {user && (
-              <div className="mt-3 border-t border-bagati-border pt-3">
-                <p className="truncate px-1 text-xs text-bagati-muted">{user.email}</p>
-                <button type="button" disabled={loggingOut} onClick={() => void logout()} className="mt-2 min-h-11 rounded-xl px-3 text-sm font-medium text-bagati-text disabled:opacity-60">
-                  {loggingOut ? "Çıxış edilir…" : "Hesabdan çıx"}
+              <div className="mt-4 border-t border-line pt-3">
+                <p className="truncate px-2 text-xs text-fg-muted">{user.email}</p>
+                <button type="button" disabled={loggingOut} onClick={() => void logout()} className={`mt-1 flex min-h-11 w-full items-center gap-3 rounded-control px-2 text-left text-sm font-medium text-fg-body hover:bg-primary-subtle hover:text-primary disabled:opacity-60 ${ring}`}>
+                  <LogOut aria-hidden="true" size={20} className="shrink-0 text-primary" />{loggingOut ? "Çıxış edilir…" : "Hesabdan çıx"}
                 </button>
-                {logoutError && <p role="alert" className="px-1 text-xs text-danger">{logoutError}</p>}
+                {logoutError && <p role="alert" className="px-2 text-xs text-danger">{logoutError}</p>}
               </div>
             )}
-            {cities.length > 0 && <div className="mt-4 border-t border-bagati-border pt-4"><CitySelector cities={cities} /></div>}
+            {cities.length > 0 && <div className="mt-4 border-t border-line pt-4"><CitySelector cities={cities} /></div>}
           </div>
         </div>,
         document.body,

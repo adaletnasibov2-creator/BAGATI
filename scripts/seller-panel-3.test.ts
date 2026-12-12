@@ -124,7 +124,8 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
   for (const path of ["components/vendor-product-create-form.tsx", "components/vendor-product-editor.tsx"]) {
     const source = read(path);
     assert.ok(source.indexOf('title="Şəkillər"') < source.indexOf('title="Ümumi məlumat"'), `${path}: photos first`);
-    assert.match(source, /<VendorPublishChecklist blockers=\{blockers\} serverBlockers=\{serverBlockers\}\/>/);
+    // FIRST-DAY-1 (D5): + whether the seller's store still waits for approval (never in admin mode).
+    assert.match(source, /<VendorPublishChecklist blockers=\{blockers\} serverBlockers=\{serverBlockers\} awaitingApproval=\{!admin && [^}]+\}\/>/);
     assert.match(source, /<VendorPlanMeter storeId=\{storeId\} onOptions=\{options\.setPlan\}\/>/);
     // PHOTOS-VIEW-1 stage B: a photo on its way is an unsaved change too; one 12-photo text (P10) for every uploader.
     assert.match(source, /useUnsavedGuard\(dirty \|\| options\.uploading\);/);

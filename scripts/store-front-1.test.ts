@@ -567,7 +567,8 @@ test("saving and the admin view: same path and audit as the description; admin s
 test("nothing else changes: only the store page, the seller profile and the admin view use the two columns", () => {
   const list = (args: string[]) => execFileSync("git", args, { encoding: "utf8" }).split(/\r?\n/).filter(Boolean).sort();
   // "deliveryNote" is also the ORDER's own delivery note (older code): those files must be untouched on this branch.
-  const changedOnBranch = new Set([...list(["diff", "--name-only", "3326c17", "--", "app", "components", "lib"]), ...list(["ls-files", "--others", "--exclude-standard", "--", "app", "components", "lib"])]);
+  // FIRST-DAY-1: compared with this task's own last commit (3b60529), so later tasks may edit those order files.
+  const changedOnBranch = new Set(list(["diff", "--name-only", "3326c17", "3b60529", "--", "app", "components", "lib"]));
   const files = list(["grep", "--untracked", "-l", "-E", "returnPolicy|deliveryNote", "--", "app", "components", "lib"]).filter((file) => changedOnBranch.has(file));
   assert.deepEqual(list(["grep", "--untracked", "-l", "returnPolicy", "--", "app", "components", "lib"]), [
     "app/(customer)/stores/[storeId]/page.tsx", "app/admin/_sections/store-detail.tsx", "app/api/vendor/[storeId]/[section]/route.ts",

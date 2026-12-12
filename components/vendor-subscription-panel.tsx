@@ -10,7 +10,7 @@ type Props = {
     subscription?: { id: string; planId: string; status: string; startedAt?: string | null; currentPeriodEnd?: string | null; plan: { name: string; monthlyPrice: number | string } } | null;
     plans?: Plan[];
     usage?: { products: number; variants: number };
-    entitlement?: { limits?: { activeProducts: number; activeVariants: number } | null };
+    entitlement?: { limits?: { activeProducts: number; activeVariants: number } | null; hidePlanWording?: boolean };
   };
 };
 
@@ -42,6 +42,15 @@ export default function VendorSubscriptionPanel({ storeId, data }: Props) {
   }
 
   const canChoosePlan = !data.subscription || data.subscription.status === "PENDING";
+  const usage = data.usage && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+    <div className="rounded-xl bg-[#f8f7f4] p-4"><p className="text-sm text-slate-500">Aktiv məhsullar</p><b className="mt-1 block">{data.usage.products} / {data.entitlement?.limits?.activeProducts ?? "—"}</b></div>
+    <div className="rounded-xl bg-[#f8f7f4] p-4"><p className="text-sm text-slate-500">Aktiv seçimlər</p><b className="mt-1 block">{data.usage.variants} / {data.entitlement?.limits?.activeVariants ?? "—"}</b></div>
+  </div>;
+
+  // FIRST-DAY-1 (owner decision): before approval and with a free grant only the usage counts; the API sends no plans or
+  // prices then. Nothing is drawn until the answer says which case it is, so prices never flash.
+  if (!data.entitlement) return null;
+  if (data.entitlement.hidePlanWording) return <section data-vendor-usage-only="" className={`${box} mt-5 pt-1`}>{usage}</section>;
 
   return <>
     <section className={`${box} mt-5`}>
@@ -52,10 +61,7 @@ export default function VendorSubscriptionPanel({ storeId, data }: Props) {
         {data.subscription.currentPeriodEnd && <p className="mt-1 text-sm text-slate-500">Cari dövrün sonu: {new Date(data.subscription.currentPeriodEnd).toLocaleDateString("az-AZ")}</p>}
       </> : <p className="mt-3 text-sm text-slate-600">Bu mağaza üçün hələ plan seçilməyib.</p>}
       <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Plan seçimi mağaza üçün gözləyən abunəlik qeydini yaradır və ya dəyişir. Ödəniş provayderi qoşulmadığı üçün bu addım ödəniş etmir, abunəliyi və mağazanı aktivləşdirmir.</p>
-      {data.usage && <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl bg-[#f8f7f4] p-4"><p className="text-sm text-slate-500">Aktiv məhsullar</p><b className="mt-1 block">{data.usage.products} / {data.entitlement?.limits?.activeProducts ?? "—"}</b></div>
-        <div className="rounded-xl bg-[#f8f7f4] p-4"><p className="text-sm text-slate-500">Aktiv seçimlər</p><b className="mt-1 block">{data.usage.variants} / {data.entitlement?.limits?.activeVariants ?? "—"}</b></div>
-      </div>}
+      {usage}
       {canChoosePlan && plans.length > 0 && <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="vendor-subscription-plan">Abunəlik planı</label>
         <select id="vendor-subscription-plan" value={planId} onChange={event => setPlanId(event.target.value)} className="min-h-11 flex-1 rounded-xl border border-[#ded9cf] bg-white px-3 text-sm">

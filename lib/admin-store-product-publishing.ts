@@ -3,6 +3,7 @@ import { assertUniqueVariantCombinations } from "@/lib/product-variants";
 import { missingSellerLegalFields, sellerRequirementLabels } from "@/lib/seller-legal-policy";
 import { packageTierLabel } from "@/lib/subscription-plans";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
+import { STORE_BLOCKER_TEXT } from "@/lib/store-blocker-text";
 import { categoryRequiresSize, sizeCategorySelect, sizePublicationBlockers } from "@/lib/size-requirement";
 import {
   planEntitlements,
@@ -75,8 +76,8 @@ function validPrice(value: unknown): number | null {
 
 export function getStorePublicationBlockers(store: StorePublicationState, now = new Date()): string[] {
   const blockers: string[] = [];
-  if (store.status !== "ACTIVE") blockers.push("Mağaza admin təsdiqindən keçməyib.");
-  if (!store.isActive) blockers.push("Mağazanın ictimai görünürlüyü aktiv deyil.");
+  if (store.status !== "ACTIVE") blockers.push(STORE_BLOCKER_TEXT.notApproved);
+  if (!store.isActive) blockers.push(STORE_BLOCKER_TEXT.hidden);
   if (!store.vendorActive) blockers.push("Satıcı hesabı deaktivdir.");
   if (!store.cityActive) blockers.push("Mağazanın şəhəri deaktivdir.");
 
@@ -87,7 +88,7 @@ export function getStorePublicationBlockers(store: StorePublicationState, now = 
     legalAddress: store.legalAddress,
   });
   if (missing.length) blockers.push(`Hüquqi məlumatlar tamamlanmayıb: ${missing.map((field) => sellerRequirementLabels[field]).join(", ")}.`);
-  if (!store.legalInfoApproved) blockers.push("Hüquqi məlumatlar admin tərəfindən təsdiqlənməyib.");
+  if (!store.legalInfoApproved) blockers.push(STORE_BLOCKER_TEXT.legalNotApproved);
 
   const entitlement = resolveStoreEntitlements({
     adminManaged: store.adminManaged,
@@ -103,7 +104,7 @@ export function getStorePublicationBlockers(store: StorePublicationState, now = 
     complimentary: store.complimentary,
   }, now);
   if (!store.adminManaged && !entitlement.eligible) {
-    blockers.push("Satış üçün aktiv, qüvvədə olan Basic və ya Pro abunəliyi tələb olunur.");
+    blockers.push(STORE_BLOCKER_TEXT.planRequired);
   }
   return [...new Set(blockers)];
 }

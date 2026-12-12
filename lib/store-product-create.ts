@@ -13,7 +13,7 @@ import { productCategoryChoiceError, readCategoryParentId } from "@/lib/product-
 import { resolvePublicStoreEligibility } from "@/lib/store-eligibility";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { assertUniqueVariantCombinations } from "@/lib/product-variants";
-import { assertProductLimit, assertVariantLimit, EntitlementError, entitlementErrorResponse, lockStoreEntitlement } from "@/lib/subscription-entitlements";
+import { assertProductLimit, assertVariantLimit, EntitlementError, entitlementErrorResponse, getStoreEntitlements, lockStoreEntitlement, sellerWording } from "@/lib/subscription-entitlements";
 import { findExistingProductSkuMatches, findExistingVariantSkuKeys, CatalogSkuConflictError, isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
 import { hasDuplicateNormalizedSkus } from "@/lib/sku-normalization";
 import { vendorProductCreateSchema } from "@/lib/vendor-product-schemas";
@@ -71,7 +71,12 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
     const product = await db.$transaction(async (tx: any) => {
       if (value.status === "ACTIVE") {
         const eligibleStoreIds = await resolvePublicStoreEligibility([storeId], tx);
-        if (!eligibleStoreIds.has(storeId)) throw new StoreNotEligibleError();
+        if (!eligibleStoreIds.has(storeId)) {
+          // FIRST-DAY-1: same refusal (409); without "subscription" words before approval or with the free grant.
+          const refused = actor.kind === "SELLER" ? sellerWording(await getStoreEntitlements(storeId, tx)) : undefined;
+          if (refused?.hidePlanWording) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null, undefined, undefined, refused);
+          throw new StoreNotEligibleError();
+        }
       }
       const skuMatches = value.sku ? await findExistingProductSkuMatches(tx, storeId, [value.sku]) : [];
       if (skuMatches.length) {
@@ -85,9 +90,11 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
       const activeVariants = value.variants.filter(variant => variant.isActive).length;
       if (value.status === "ACTIVE" || activeVariants > 0) {
         const entitlement = await lockStoreEntitlement(tx, storeId);
-        if (!entitlement.eligible || !entitlement.plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null);
-        if (value.status === "ACTIVE") await assertProductLimit(tx, storeId, entitlement.plan);
-        if (activeVariants) await assertVariantLimit(tx, storeId, entitlement.plan, "", activeVariants);
+        // FIRST-DAY-1: same rule; only the words of the refusal follow the seller's state (the admin reads the old ones).
+        const wording = actor.kind === "SELLER" ? sellerWording(entitlement) : undefined;
+        if (!entitlement.eligible || !entitlement.plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null, undefined, undefined, wording);
+        if (value.status === "ACTIVE") await assertProductLimit(tx, storeId, entitlement.plan, wording);
+        if (activeVariants) await assertVariantLimit(tx, storeId, entitlement.plan, "", activeVariants, wording);
       }
       const productId = crypto.randomUUID();
       const item = await tx.product.create({ data: { id: productId, storeId: storeId, name: value.name, slug: `${slugify(value.name)}-${productId.slice(0, 8)}`, description: value.description || null, sku: value.sku || generateProductCode(productId), price: new Prisma.Decimal(value.price), discountPrice: value.discountPrice == null ? null : new Prisma.Decimal(value.discountPrice), categoryId: value.categoryId || null, brandId: value.brandId || null, images: value.images, status: value.status } });

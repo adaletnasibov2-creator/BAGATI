@@ -7,7 +7,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { MAX_IMPORT_VARIANTS_PER_PRODUCT, parseImportVariants } from "@/lib/product-import";
-import { activeVariantLimitWhere, assertVariantLimit, EntitlementError, planEntitlements, type EntitlementPlan } from "@/lib/subscription-entitlements";
+import { activeVariantLimitWhere, assertVariantLimit, EntitlementError, planEntitlements, type EntitlementPlan, type SellerWording } from "@/lib/subscription-entitlements";
 
 type CheckedRow = { status: string; action: string; product: { variants: readonly unknown[] } };
 
@@ -17,10 +17,10 @@ export function newImportVariantCount(rows: readonly CheckedRow[]): number {
 }
 
 /** Refuses (EntitlementError) when the new variants do not fit. Called before any write of the same transaction. */
-export async function assertImportVariantLimit(tx: unknown, storeId: string, plan: EntitlementPlan | null, newActiveVariants: number) {
+export async function assertImportVariantLimit(tx: unknown, storeId: string, plan: EntitlementPlan | null, newActiveVariants: number, wording?: SellerWording) {
   if (newActiveVariants <= 0) return;
-  if (!plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null);
-  await assertVariantLimit(tx, storeId, plan, "", newActiveVariants);
+  if (!plan) throw new EntitlementError("SUBSCRIPTION_REQUIRED", null, undefined, undefined, wording);
+  await assertVariantLimit(tx, storeId, plan, "", newActiveVariants, wording);
 }
 
 export const IMPORT_VARIANT_SCAN_ROWS = 200;
@@ -37,7 +37,7 @@ type JobScanClient = {
  * counts 0); a row refused later for another reason is counted too, so the check can only be stricter than needed.
  * Bounded: it reads only the variant cell, page by page, and stops as soon as the limit is passed.
  */
-export async function assertImportJobVariantLimit(tx: JobScanClient, input: { jobId: string; storeId: string; plan: EntitlementPlan; variantsColumn: string }) {
+export async function assertImportJobVariantLimit(tx: JobScanClient, input: { jobId: string; storeId: string; plan: EntitlementPlan; variantsColumn: string; wording?: SellerWording }) {
   const limit = planEntitlements[input.plan].activeVariants;
   let current: number | null = null;
   let incoming = 0;
@@ -56,7 +56,7 @@ export async function assertImportJobVariantLimit(tx: JobScanClient, input: { jo
     }
     if (incoming > 0) {
       current ??= await tx.productVariant.count({ where: activeVariantLimitWhere(input.storeId) });
-      if (current + incoming > limit) throw new EntitlementError("VARIANT_LIMIT_REACHED", input.plan, current, limit);
+      if (current + incoming > limit) throw new EntitlementError("VARIANT_LIMIT_REACHED", input.plan, current, limit, input.wording);
     }
     if (page.length < IMPORT_VARIANT_SCAN_ROWS) return;
     after = page[page.length - 1].rowNumber;

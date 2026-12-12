@@ -4,13 +4,16 @@ import {
   type DraftProductCandidate,
   type StorePublicationState,
 } from "@/lib/admin-store-product-publishing";
-import { planEntitlements, resolveStoreEntitlements, type EntitlementPlan } from "@/lib/subscription-entitlements";
+import { hidesPlanWording, planEntitlements, resolveStoreEntitlements, type EntitlementPlan } from "@/lib/subscription-entitlements";
+import { STORE_BLOCKER_TEXT } from "@/lib/store-blocker-text";
 
 export type VendorProductActivationResult =
   | { ok: true; plan: EntitlementPlan }
   | { ok: false; reason: "STORE_NOT_ELIGIBLE"; blockers: string[] }
   | { ok: false; reason: "PRODUCT_NOT_READY"; blockers: string[] }
-  | { ok: false; reason: "PRODUCT_LIMIT_REACHED"; plan: EntitlementPlan; current: number; limit: number };
+  | { ok: false; reason: "PRODUCT_LIMIT_REACHED"; plan: EntitlementPlan; current: number; limit: number; hidePlanWording?: boolean };
+
+const NOT_ELIGIBLE = "Mağaza satış üçün uyğun deyil.";
 
 export function isVendorProductActivation(currentStatus: string, nextStatus: string | undefined): boolean {
   return nextStatus === "ACTIVE" && currentStatus !== "ACTIVE";
@@ -23,13 +26,7 @@ export function checkVendorProductActivation(input: {
   now?: Date;
 }): VendorProductActivationResult {
   const now = input.now ?? new Date();
-  const storeBlockers = getStorePublicationBlockers(input.store, now);
-  if (storeBlockers.length) return { ok: false, reason: "STORE_NOT_ELIGIBLE", blockers: storeBlockers };
-
-  const productBlockers = getProductPublicationBlockers(input.product);
-  if (productBlockers.length) return { ok: false, reason: "PRODUCT_NOT_READY", blockers: productBlockers };
-
-  const entitlement = resolveStoreEntitlements({
+  const state = {
     adminManaged: input.store.adminManaged,
     storeStatus: input.store.status,
     storeActive: input.store.isActive,
@@ -41,14 +38,26 @@ export function checkVendorProductActivation(input: {
     periodStart: input.store.periodStart,
     periodEnd: input.store.periodEnd,
     complimentary: input.store.complimentary,
-  }, now);
+  };
+  const hidePlanWording = hidesPlanWording(state, now);
+  const storeBlockers = getStorePublicationBlockers(input.store, now);
+  // FIRST-DAY-1: the decision uses every blocker; only the plan sentence is left out of what this seller reads.
+  if (storeBlockers.length) {
+    const readable = hidePlanWording ? storeBlockers.filter((blocker) => blocker !== STORE_BLOCKER_TEXT.planRequired) : storeBlockers;
+    return { ok: false, reason: "STORE_NOT_ELIGIBLE", blockers: readable.length ? readable : [NOT_ELIGIBLE] };
+  }
+
+  const productBlockers = getProductPublicationBlockers(input.product);
+  if (productBlockers.length) return { ok: false, reason: "PRODUCT_NOT_READY", blockers: productBlockers };
+
+  const entitlement = resolveStoreEntitlements(state, now);
   if (!entitlement.eligible || !entitlement.plan) {
-    return { ok: false, reason: "STORE_NOT_ELIGIBLE", blockers: ["Mağaza satış üçün uyğun deyil."] };
+    return { ok: false, reason: "STORE_NOT_ELIGIBLE", blockers: [NOT_ELIGIBLE] };
   }
 
   const limit = planEntitlements[entitlement.plan].activeProducts;
   if (input.activeProductCount >= limit) {
-    return { ok: false, reason: "PRODUCT_LIMIT_REACHED", plan: entitlement.plan, current: input.activeProductCount, limit };
+    return { ok: false, reason: "PRODUCT_LIMIT_REACHED", plan: entitlement.plan, current: input.activeProductCount, limit, ...(hidePlanWording ? { hidePlanWording } : {}) };
   }
   return { ok: true, plan: entitlement.plan };
 }

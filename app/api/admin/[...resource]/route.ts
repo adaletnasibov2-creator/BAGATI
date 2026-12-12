@@ -25,6 +25,7 @@ import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { invalidateActiveCitiesCache } from "@/lib/active-cities";
 import { CANCELLATION_REQUEST_OPEN_MESSAGE } from "@/lib/order-cancellation-guard";
 import { normalizeStoreMapUrl } from "@/lib/store-social-links";
+import { storeSlug } from "@/lib/store-slug";
 import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 
 const db: any = prisma;
@@ -100,7 +101,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!parsed.success) return NextResponse.json({ error: "Mağaza məlumatlarını yoxlayın" }, { status: 422 });
     const [vendor, city] = await Promise.all([db.vendorProfile.findFirst({ where: { id: parsed.data.vendorId, user: { isActive: true } }, select: { id: true } }), db.city.findFirst({ where: { id: parsed.data.cityId, isActive: true }, select: { id: true } })]);
     if (!vendor || !city) return NextResponse.json({ error: "Satıcı və ya aktiv şəhər tapılmadı" }, { status: 422 });
-    const base = slug(parsed.data.name) || "magaza";
+    const base = storeSlug(parsed.data.name) || "magaza";
     try { const item = await db.$transaction(async (tx: any) => { const store = await tx.store.create({ data: { vendorId: vendor.id, cityId: city.id, name: parsed.data.name, slug: `${base}-${crypto.randomUUID().slice(0, 8)}`, address: parsed.data.address || null, description: parsed.data.description || null, status: "DRAFT", isActive: parsed.data.isActive, adminManaged: true, managedByAdminId: admin.id, managementReason: parsed.data.managementReason }, select: { id: true, vendorId: true, cityId: true, name: true, status: true, isActive: true, adminManaged: true } }); await tx.auditLog.create({ data: { actorId: admin.id, action: "ADMIN_MANAGED_STORE_CREATE", entityType: "Store", entityId: store.id, metadata: { adminManaged: true, managementReason: parsed.data.managementReason, subscriptionPaymentRequired: false, initiallyActive: parsed.data.isActive } } }); return store; }); return NextResponse.json({ item, message: parsed.data.isActive ? "Ödənişsiz admin-mağaza qaralama kimi yaradıldı. Satış üçün hüquqi yoxlama və admin təsdiqi tələb olunur." : "Ödənişsiz admin-mağaza deaktiv qaralama kimi yaradıldı." }, { status: 201 }); } catch (error) { return createFailure(error, "admin_store_create", "Bu satıcı artıq mağaza ilə əlaqələndirilmiş ola bilər"); }
   }
   return NextResponse.json({ error: "Bu resurs üçün yaratma əməliyyatı yoxdur" }, { status: 404 });

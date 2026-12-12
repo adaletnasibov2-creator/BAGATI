@@ -36,9 +36,13 @@ export type VendorSetupStep = {
   /** Path relative to /vendor/{storeId}. */
   href: string;
   actionLabel: string;
+  /** FIRST-DAY-1 (D3): needed for the admin review (lib/store-submission.ts: legal fields + sending); the rest is optional. */
+  required: boolean;
 };
 
 export type VendorStoreSetup = {
+  /** FIRST-DAY-1 (D3): the legal fields still missing for "Yoxlamaya göndər"; null when the store is not a draft / rejected. */
+  reviewNeeds: { missingLegalFields: string[] } | null;
   steps: VendorSetupStep[];
   completed: number;
   total: number;
@@ -105,7 +109,7 @@ export function buildVendorStoreSetup(input: VendorStoreSetupInput): VendorStore
   const legalDone = input.adminManaged || input.missingLegalFields.length === 0;
   const approved = input.storeStatus === "ACTIVE" && (input.legalInfoApproved || input.adminManaged);
 
-  const steps: VendorSetupStep[] = [
+  const progress: Omit<VendorSetupStep, "required">[] = [
     {
       key: "info", label: "Mağaza məlumatları", done: infoMissing.length === 0,
       detail: infoMissing.length ? `Çatışmır: ${infoMissing.join(", ")}.` : "Ad, təsvir, şəhər və internet ünvanı hazırdır.",
@@ -141,8 +145,10 @@ export function buildVendorStoreSetup(input: VendorStoreSetupInput): VendorStore
       href: "profile", actionLabel: input.storeStatus === "DRAFT" || input.storeStatus === "REJECTED" ? "Yoxlamaya göndər" : "Statusa bax",
     },
   ];
+  const steps: VendorSetupStep[] = progress.map((step) => ({ ...step, required: step.key === "legal" || step.key === "approval" }));
   const completed = steps.filter((step) => step.done).length;
   return {
+    reviewNeeds: input.storeStatus === "DRAFT" || input.storeStatus === "REJECTED" ? { missingLegalFields: input.missingLegalFields } : null,
     steps,
     completed,
     total: steps.length,

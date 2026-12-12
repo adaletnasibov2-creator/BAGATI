@@ -11,6 +11,7 @@ import { SellerTermsCard } from "@/components/seller-terms-card";
 import { VendorFormSection, VendorStickyActions, vendorFieldError, vendorHint, vendorInput, vendorLabel, vendorNotice, vendorOptional, vendorTextarea } from "@/components/vendor-form";
 import { buttonClass } from "@/components/ui/button";
 import { VendorPublishChecklist } from "@/components/vendor-publish-checklist";
+import { VendorAutoPublishNotice } from "@/components/vendor-first-day";
 import { VendorPlanMeter } from "@/components/vendor-plan-meter";
 import { useUnsavedGuard } from "@/components/use-unsaved-guard";
 import { duplicatePrefill, fieldForServerError, publishChecklist, readProductForm, SELLER_PANEL_3_TEXT, type DuplicateDraft, type ErrorFieldKey } from "@/lib/seller-panel-3";
@@ -36,7 +37,10 @@ type ErrorField = ErrorFieldKey | null;
  * under the field they belong to; the plan meter; a leave-page guard; and "Surətini yarat" prefill (`copyFrom`).
  * Payload, route, checks and messages are the same as before.
  */
-export default function VendorProductCreateForm({ storeId, categories, brands, canSell, copyFrom, admin }: { storeId: string; categories: PickerCategory[]; brands: Option[]; canSell: boolean; copyFrom?: string | null; admin?: AdminMode }) {
+/** FIRST-DAY-1: the server's words for a store that cannot sell yet; null while its answer is still on the way. */
+export type SellerSaleState = { awaitingApproval: boolean; hidePlanWording: boolean } | null;
+
+export default function VendorProductCreateForm({ storeId, categories, brands, canSell, sale, copyFrom, admin }: { storeId: string; categories: PickerCategory[]; brands: Option[]; canSell: boolean; sale?: SellerSaleState; copyFrom?: string | null; admin?: AdminMode }) {
   const [prefill, setPrefill] = useState<DuplicateDraft | null>(null);
   const [prefillReady, setPrefillReady] = useState(!copyFrom);
   // PRODUCT-ENTRY-P3 G5: "Yadda saxla və yenisini əlavə et" saves a draft and opens a fresh, empty form here.
@@ -55,10 +59,17 @@ export default function VendorProductCreateForm({ storeId, categories, brands, c
   }, [copyFrom, storeId, copyUrlPrefix]);
   if (!prefillReady) return <div className="mt-6 rounded-card border border-line bg-white p-5 text-sm text-fg-secondary">Məhsul məlumatları yüklənir…</div>;
   const savedAndNew = (text: string) => { setPrefill(null); setSavedNotice(text); setRound((value) => value + 1); window.scrollTo({ top: 0 }); };
-  return <CreateForm key={`${prefill ? "copy" : "new"}:${round}`} storeId={storeId} categories={categories} brands={brands} canSell={canSell} prefill={prefill} admin={admin} initialMessage={savedNotice} onSavedAndNew={savedAndNew}/>;
+  return <CreateForm key={`${prefill ? "copy" : "new"}:${round}`} storeId={storeId} categories={categories} brands={brands} canSell={canSell} sale={sale} prefill={prefill} admin={admin} initialMessage={savedNotice} onSavedAndNew={savedAndNew}/>;
 }
 
-function CreateForm({ storeId, categories, brands, canSell, prefill, admin, initialMessage = "", onSavedAndNew }: { storeId: string; categories: PickerCategory[]; brands: Option[]; canSell: boolean; prefill: DuplicateDraft | null; admin?: AdminMode; initialMessage?: string; onSavedAndNew: (message: string) => void }) {
+/** Why "Yayımla" is off: before approval D6; with a free grant the old sentence without its first part; else the old sentence. */
+function DraftOnlyNotice({ sale }: { sale?: SellerSaleState }) {
+  if (sale === null) return null;
+  if (sale?.awaitingApproval) return <VendorAutoPublishNotice className=""/>;
+  return <p className={vendorNotice}>{sale?.hidePlanWording ? "Məhsul qaralama kimi saxlanıla bilər, lakin yayımlana bilməz." : "Mağaza, satıcı hesabı və abunəlik aktiv olana qədər məhsul qaralama kimi saxlanıla bilər, lakin yayımlana bilməz."}</p>;
+}
+
+function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin, initialMessage = "", onSavedAndNew }: { storeId: string; categories: PickerCategory[]; brands: Option[]; canSell: boolean; sale?: SellerSaleState; prefill: DuplicateDraft | null; admin?: AdminMode; initialMessage?: string; onSavedAndNew: (message: string) => void }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [publish, setPublish] = useState(false);
@@ -171,9 +182,9 @@ function CreateForm({ storeId, categories, brands, canSell, prefill, admin, init
       {inlineError("price") && <div className="sm:col-span-2">{inlineError("price")}</div>}
     </VendorFormSection>
     <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
-    {!canSell && !admin && <p className={vendorNotice}>Mağaza, satıcı hesabı və abunəlik aktiv olana qədər məhsul qaralama kimi saxlanıla bilər, lakin yayımlana bilməz.</p>}
+    {!canSell && !admin && <DraftOnlyNotice sale={sale}/>}
     {termsRequired && !admin && <SellerTermsCard compact onAccepted={() => { setTermsRequired(false); setError(""); }}/>}
-    <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers}/>
+    <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers} awaitingApproval={!admin && Boolean(sale?.awaitingApproval)}/>
     <VendorStickyActions admin={Boolean(admin)} summary={options.summary && <OptionSummaryLine summary={options.summary}/>} status={<>{error && !errorField && <p role="alert" className={vendorFieldError}>{error}</p>}{error && errorField && <p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message && <p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{options.uploading && <p role="status" className="text-sm font-medium text-gold-700">{VARIANTS_UX_TEXT.uploading}</p>}{dirty && !error && !message && !options.uploading && <p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>
       <button type="submit" name="intent" value="draft" disabled={busy || options.uploading} onClick={() => setPublish(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>{busy && !publish ? "Saxlanılır…" : "Qaralama saxla"}</button>
       {/* PRODUCT-ENTRY-P3 G5 (seller and admin): saves a draft, then a fresh empty form on this page. */}

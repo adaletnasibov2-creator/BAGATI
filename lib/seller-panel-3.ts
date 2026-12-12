@@ -38,7 +38,7 @@ export function formatCount(value: number): string {
 export type PlanLimitMeter = { label: string; value: string; percent: number; atLimit: boolean; message: string | null };
 
 /** "Aktiv məhsullar: N / limit" from real counts; null without a limit (no plan): nothing is invented. */
-export function planLimitMeter(input: { active: number; limit: number | null | undefined; plan: "BASIC" | "PRO" | null | undefined }): PlanLimitMeter | null {
+export function planLimitMeter(input: { active: number; limit: number | null | undefined; plan: "BASIC" | "PRO" | null | undefined; /** FIRST-DAY-1: free grant = no "bigger plan" sentence. */ hidePlanWording?: boolean }): PlanLimitMeter | null {
   if (!input.limit || input.limit <= 0 || !Number.isFinite(input.active) || input.active < 0) return null;
   const atLimit = input.active >= input.limit;
   return {
@@ -46,7 +46,7 @@ export function planLimitMeter(input: { active: number; limit: number | null | u
     value: `${formatCount(input.active)} / ${formatCount(input.limit)}`,
     percent: Math.min(100, Math.round((input.active / input.limit) * 100)),
     atLimit,
-    message: atLimit ? productLimitReachedMessage(input.plan ?? null) : null,
+    message: atLimit ? productLimitReachedMessage(input.plan ?? null, input.hidePlanWording) : null,
   };
 }
 

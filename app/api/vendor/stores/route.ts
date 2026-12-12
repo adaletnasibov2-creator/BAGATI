@@ -6,6 +6,7 @@ import { currentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sellerTermsGate } from "@/lib/legal-gates";
 import { normalizeStoreMapUrl } from "@/lib/store-social-links";
+import { freeStoreSlug, STORE_SLUG_SUGGESTION_MAX, storeSlug } from "@/lib/store-slug";
 
 export const dynamic = "force-dynamic";
 const db: any = prisma;
@@ -23,10 +24,6 @@ const schema = z.object({
   contactPhone: optionalAzPhoneSchema.optional(),
   contactEmail: z.string().trim().email().max(254).optional().or(z.literal("")),
 });
-
-function slugify(value: string) {
-  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "magaza";
-}
 
 export async function GET() {
   const user = await currentUser();
@@ -63,15 +60,10 @@ export async function POST(request: NextRequest) {
   if (!profile) return NextResponse.json({ error: "Satıcı profili tapılmadı" }, { status: 403 });
   if (!city || (data.planId && !plan)) return NextResponse.json({ error: "Seçilmiş şəhər və ya tarif artıq aktiv deyil" }, { status: 422 });
 
-  const baseSlug = slugify(data.slug || data.name).slice(0, 60);
+  const baseSlug = storeSlug(data.slug || data.name, STORE_SLUG_SUGGESTION_MAX) || "magaza";
   try {
     const store = await db.$transaction(async (tx: any) => {
-      let slug = baseSlug;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const existing = await tx.store.findUnique({ where: { slug }, select: { id: true } });
-        if (!existing) break;
-        slug = `${baseSlug}-${crypto.randomUUID().slice(0, 8)}`;
-      }
+      const slug = await freeStoreSlug(baseSlug, async (candidate) => Boolean(await tx.store.findUnique({ where: { slug: candidate }, select: { id: true } })));
       return tx.store.create({
         data: {
           vendorId: profile.id,

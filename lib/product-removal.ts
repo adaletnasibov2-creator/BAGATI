@@ -37,6 +37,7 @@ import {
   entitlementErrorMessage,
   lockStoreEntitlement,
   productLimitReachedMessage,
+  sellerWording,
 } from "@/lib/subscription-entitlements";
 import { checkVendorProductActivation } from "@/lib/vendor-product-publication";
 import { loadVendorActivationStoreState } from "@/lib/vendor-product-patch";
@@ -205,7 +206,7 @@ async function activationRefusal(tx: Tx, input: {
       if (!store) return ["Mağaza tapılmadı."];
       const activeProductCount = await tx.product.count({ where: { storeId: product.storeId, status: "ACTIVE" } });
       const check = checkVendorProductActivation({ store, product, activeProductCount, now: input.now });
-      if (!check.ok) return check.reason === "PRODUCT_LIMIT_REACHED" ? [productLimitReachedMessage(check.plan)] : check.blockers;
+      if (!check.ok) return check.reason === "PRODUCT_LIMIT_REACHED" ? [productLimitReachedMessage(check.plan, check.hidePlanWording)] : check.blockers;
     } else {
       const blockers = getProductPublicationBlockers(product);
       if (blockers.length) return blockers;
@@ -218,7 +219,7 @@ async function activationRefusal(tx: Tx, input: {
     const plan = input.entitlement?.plan;
     if (product.status === "ARCHIVED" && input.entitlement?.eligible && plan) {
       const comingBack = (product.variants ?? []).filter((variant: Tx) => variant.isActive).length;
-      if (comingBack > 0) await assertVariantLimit(tx, product.storeId, plan, product.id, comingBack);
+      if (comingBack > 0) await assertVariantLimit(tx, product.storeId, plan, product.id, comingBack, input.actor.kind === "SELLER" ? sellerWording(input.entitlement) : undefined);
     }
     return [];
   } catch (error) {

@@ -418,6 +418,8 @@ test("no other new visible text: every new literal of the changed files is an ap
   const approved = [APPROVED.E1, APPROVED.E3, APPROVED.E4, APPROVED.E5, APPROVED.E7, APPROVED.E8, ...APPROVED.E10, APPROVED.E11, APPROVED.E12, APPROVED.E13, APPROVED.E14].map(placeholders);
   // SIZE-2 S7a-3: the approved column names I1-I3, and two existing texts moved into shared constants (same words).
   approved.push("Qrup kodu (istəyə bağlı)", "Rəng (istəyə bağlı)", "Ölçü (istəyə bağlı)", "Stok sıfır və ya müsbət tam ədəd olmalıdır", "Az stok həddi mənfi olmayan tam ədəd olmalıdır");
+  // FIRST-DAY-1: the site's existing words instead of three English fallback messages (owner-approved audit item 9).
+  approved.push("Əməliyyat alınmadı.");
   const unexpected: string[] = [];
   for (const path of FILES) {
     let before = "";

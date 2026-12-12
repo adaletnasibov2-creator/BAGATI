@@ -2,6 +2,7 @@ import type { SendMailOptions } from "nodemailer";
 import { ORDER_NOTIFY_TEXT as NOTIFY } from "@/lib/order-notify-text";
 import { PAYMENT_PAID_TEXT } from "@/lib/payment-paid-text";
 import { SELLER_API_TEXT } from "@/lib/seller-api-text";
+import { FIRST_DAY_TEXT } from "@/lib/first-day-text";
 
 export const EMAIL_TEMPLATES = [
   "EMAIL_VERIFICATION",
@@ -102,6 +103,17 @@ function safeLink(raw: string): string | null {
   }
 }
 
+/** FIRST-DAY-1 (D1): the one fixed path of the approval e-mail's link. The seller signs in there as usual. */
+export const SELLER_PANEL_PATH = "/vendor";
+
+/** Only the exact panel page: no other path, query or fragment can come from a queued row. */
+function sellerPanelLink(raw: string): string | null {
+  const link = safeLink(raw);
+  if (!link) return null;
+  const url = new URL(link);
+  return url.pathname === SELLER_PANEL_PATH && !url.search && !url.hash ? link : null;
+}
+
 /** SELLER_NEW_ORDER subject; the store name cannot add header lines. */
 export function sellerNewOrderSubject(storeName: string, orderRef: string): string {
   return `Yeni sifariş: ${storeName} · №${orderRef}`.replace(/[\r\n]+/g, " ").slice(0, 200);
@@ -141,7 +153,15 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
     case "SELLER_APPLICATION_REJECTED": subject = "Satıcı müraciəti barədə qərar"; lines = ["Satıcı müraciətiniz rədd edildi.", `Səbəb: ${value(payload, "reason", "Qeyd göstərilməyib")}`, "Hesabınız müştəri hesabı olaraq qalır. Səbəbi aradan qaldırdıqdan sonra yeni müraciət göndərə bilərsiniz."]; break;
     case "STORE_REVIEW": {
       const status = value(payload, "status");
-      if (status === "ACTIVE") { subject = "Mağazanız təsdiqləndi"; lines = [`${value(payload, "storeName", "Mağaza")} admin tərəfindən təsdiqləndi.`, "Satış üçün aktiv abunəlik də tələb olunur."]; }
+      if (status === "ACTIVE") {
+        subject = "Mağazanız təsdiqləndi";
+        // FIRST-DAY-1 (D2): with the free grant no subscription line; "opened" only when the store really opened.
+        // Rows queued before this change have no freeSale and keep the old line.
+        const sale = payload.freeSale !== true ? ["Satış üçün aktiv abunəlik də tələb olunur."] : payload.open === true ? [FIRST_DAY_TEXT.openedFree] : [];
+        lines = [`${value(payload, "storeName", "Mağaza")} admin tərəfindən təsdiqləndi.`, ...sale];
+        const panelUrl = sellerPanelLink(value(payload, "panelUrl"));
+        if (panelUrl) actionLink = { url: panelUrl, label: FIRST_DAY_TEXT.openPanel };
+      }
       else if (status === "REJECTED") { subject = "Mağaza müraciəti barədə qərar"; lines = [`${value(payload, "storeName", "Mağaza")} müraciəti rədd edildi.`, `Səbəb: ${value(payload, "reason", "Qeyd göstərilməyib")}`]; }
       else if (status === "SUSPENDED") { subject = "Mağaza fəaliyyəti dayandırıldı"; lines = [`${value(payload, "storeName", "Mağaza")} fəaliyyəti dayandırıldı.`, `Səbəb: ${value(payload, "reason", "Qeyd göstərilməyib")}`]; }
       else { subject = "Mağaza fəaliyyəti bərpa edildi"; lines = [`${value(payload, "storeName", "Mağaza")} yenidən aktivləşdirildi.`]; }

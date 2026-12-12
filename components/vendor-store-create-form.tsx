@@ -3,14 +3,13 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SellerTermsCard } from "@/components/seller-terms-card";
+import { STORE_SLUG_SUGGESTION_MAX, storeSlug } from "@/lib/store-slug";
 
 type City = { id: string; name: string };
 const input = "mt-1 w-full rounded-xl border border-[#ded9cf] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#b89758]";
 
-function suggestedAddress(value: string) {
-  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
-}
+// FIRST-DAY-1: the same rule as the server (lib/store-slug.ts), so "G\u0259nc\u0259" is suggested as "gence".
+const suggestedAddress = (value: string) => storeSlug(value, STORE_SLUG_SUGGESTION_MAX);
 
 export default function VendorStoreCreateForm({ cities }: { cities: City[] }) {
   const router = useRouter();

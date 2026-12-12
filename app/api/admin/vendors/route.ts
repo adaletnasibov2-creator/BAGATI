@@ -10,6 +10,7 @@ import { enqueueVerificationEmail } from "@/lib/email-outbox";
 import { isDuplicateEmailError } from "@/lib/registration-errors";
 import { recordAdminCreatedSeller } from "@/lib/seller-application-service";
 import { claimVoenForUser, VoenInUseError, VOEN_IN_USE_MESSAGE } from "@/lib/voen-uniqueness";
+import { storeSlug } from "@/lib/store-slug";
 import {
   EMAIL_CODE_TTL_MS,
   generateVerificationCode,
@@ -19,8 +20,6 @@ import {
 export const dynamic = "force-dynamic";
 
 const db: any = prisma;
-const slug = (text: string) =>
-  text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "magaza";
 
 /**
  * Admin creates a vendor account and its first store in a single committed
@@ -73,7 +72,7 @@ export async function POST(request: NextRequest) {
   const codeHash = hashVerificationCode(code);
   const codeExpiresAt = new Date(now.getTime() + EMAIL_CODE_TTL_MS);
 
-  const base = slug(values.storeName);
+  const base = storeSlug(values.storeName) || "magaza";
   const isActiveInitial = values.initialStatus === "PENDING_REVIEW";
 
   try {

@@ -19,7 +19,9 @@ import { paidDateLine, paidTransactionLine, PAYMENT_PAID_TEXT } from "../lib/pay
 import { OrderPaymentLines } from "../components/order-payment-lines";
 import { orderNumber } from "../lib/vendor-order-view";
 import { shortOrderRef } from "../lib/email-templates";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { checkoutOnlineSplitLine, onlineSplitLine } from "../lib/order-online-split";
 import { CheckoutForm } from "../components/checkout-form";
 
@@ -255,6 +257,212 @@ test("(G8) the checkout shows the line only with Epoint on; with Epoint off the 
   const page = readFileSync("app/(customer)/checkout/page.tsx", "utf8");
   assert.match(page, /const onlinePayable=readEpointConfig\(\)\?await checkoutOnlinePayable\(prisma,/);
   assert.match(page, /\.\.\.\(onlinePayable\?\{onlinePayable:onlinePayable\.has\(group\.id\)\}:\{\}\)/);
+});
+
+// ------------------------------------------------------------------------------------------------ security review
+
+/** Every .ts / .tsx file under `dir`, as a repo path with "/". */
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) { if (entry.name !== "node_modules" && !entry.name.startsWith(".")) out.push(...sourceFiles(path)); }
+    else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) out.push(path);
+  }
+  return out;
+}
+
+/** The repo files a file reaches through static value imports / re-exports ("@/" and relative; `import type` skipped). */
+function importClosure(start: string): Set<string> {
+  const seen = new Set<string>();
+  const resolveSpec = (from: string, spec: string): string | null => {
+    let base: string;
+    if (spec.startsWith("@/")) base = spec.slice(2);
+    else if (spec.startsWith(".")) base = join(dirname(from), spec).replace(/\\/g, "/");
+    else return null;
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]) if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+    return null;
+  };
+  const visit = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const source = readFileSync(file, "utf8");
+    for (const match of source.matchAll(/^\s*(?:import|export)\s+(?!type\s)(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']/gm)) {
+      const next = resolveSpec(file, match[1]);
+      if (next) visit(next);
+    }
+  };
+  visit(start);
+  seen.delete(start);
+  return seen;
+}
+
+test("(S1) the signature is checked BEFORE anything is decoded or asked: a bad signature never reaches Epoint or the database", async () => {
+  const { acceptEpointCallback } = await checkout();
+  epointOn();
+  const w = (current.world = world());
+  const epoint = fakeEpoint();
+  epoint.statuses.set("te000000001", { status: "success", amount: "103.99", operation_code: "100" });
+  const good = signed(callbackFields());
+  const garbage = Buffer.from("{not json", "utf8").toString("base64");
+  const cases: Array<[string, string]> = [
+    [good.data, ""], [good.data, "x"], [good.data, good.signature.slice(1)], [good.data, epointSignature("wrong-key", good.data)],
+    [encodeEpointData(JSON.stringify(callbackFields({ amount: "1.00" }))), good.signature], // tampered data, old signature
+    [garbage, epointSignature("wrong-key", garbage)], ["", ""], ["A".repeat(9000), epointSignature(TEST_PRIVATE, "A".repeat(9000))],
+  ];
+  for (const [data, signature] of cases) assert.deepEqual(await quiet(() => acceptEpointCallback(data, signature, epoint.run)), { ok: false, status: 400, code: "EPOINT_SIGNATURE_INVALID" });
+  assert.deepEqual([epoint.calls.length, w.audits.length, w.payments.get("payA")!.status], [0, 0, "PENDING"]);
+  // In the code: verify, and only the verified string is decoded.
+  const protocol = readFileSync("lib/payments/epoint-protocol.ts", "utf8");
+  assert.match(protocol, /const data = verifiedCallbackData\(config\.privateKey, rawData, signature\);\s*if \(data === null\) throw new Error\("EPOINT_SIGNATURE_INVALID"\);\s*let decoded: unknown;\s*try \{ decoded = decodeEpointData\(data\); \}/);
+  epointOff();
+});
+
+test("(S2) timing-safe compare; no plain string comparison of a signature anywhere in the payment code", () => {
+  const signature = readFileSync("lib/payments/epoint-signature.ts", "utf8");
+  assert.match(signature, /return expected\.length === actual\.length && timingSafeEqual\(expected, actual\);/);
+  for (const path of ["lib/payments/epoint-protocol.ts", "lib/payments/epoint-checkout.ts", "lib/payments/epoint-split.ts", "app/api/payments/epoint/callback/route.ts"]) {
+    assert.doesNotMatch(readFileSync(path, "utf8"), /signature\s*[!=]==|[!=]==\s*signature|epointSignature\([^)]*\)\s*[!=]==/, path);
+  }
+});
+
+test("(S3) the same callback twice (or three times): one state change, one paid row, one notice call", async () => {
+  const { acceptEpointCallback } = await checkout();
+  epointOn();
+  const w = (current.world = world());
+  const updates: string[] = [];
+  const update = w.prisma.payment.update;
+  w.prisma.payment.update = async (args) => { updates.push(String(args.data.status ?? "ref")); return update(args); };
+  const epoint = fakeEpoint();
+  epoint.statuses.set("te000000001", { status: "success", amount: "103.99", operation_code: "100", trace_id: "t" });
+  const cb = signed(callbackFields());
+  const answers = [];
+  for (let i = 0; i < 3; i += 1) answers.push(await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run)));
+  assert.deepEqual(answers.map((a) => a.code), ["PAID", "UNCHANGED", "UNCHANGED"]);
+  assert.deepEqual(updates, ["PAID"]);
+  assert.equal(auditsOf(w, SPLIT_AUDIT.paid).length, 1);
+  assert.equal(w.audits.length, 1, "no other row");
+  // The notices are queued from that one PAID write only (the hook sits inside setStatus("PAID")).
+  assert.match(readFileSync("lib/payments/epoint-split-store.ts", "utf8"), /if \(to === "PAID"\) \{\s+paidAt = new Date\(\);\s+after\.push = \(await paidNotices\.queue\(/);
+  epointOff();
+});
+
+test("(S4) the payment is found from OUR row and checked against OUR amount; the reported amount never decides alone", async () => {
+  const { acceptEpointCallback } = await checkout();
+  epointOn();
+  const epoint = fakeEpoint();
+  // Callback and get-status agree on 1.00, but our row says 103.99 (seller share 93.59): not paid.
+  let w = (current.world = world());
+  epoint.statuses.set("te000000001", { status: "success", amount: "1.00", operation_code: "100" });
+  const low = signed(callbackFields({ amount: "1.00" }));
+  assert.deepEqual(await quiet(() => acceptEpointCallback(low.data, low.signature, epoint.run)), { ok: false, status: 422, code: "AMOUNT" });
+  assert.equal(w.payments.get("payA")!.status, "PENDING");
+  // A signed callback naming a payment we do not have: 404, nothing written.
+  w = (current.world = world());
+  epoint.statuses.set("te000000001", { status: "success", amount: "103.99", operation_code: "100" });
+  const ghost = signed(callbackFields({ order_id: attemptId("ghost1") }));
+  assert.deepEqual(await quiet(() => acceptEpointCallback(ghost.data, ghost.signature, epoint.run)), { ok: false, status: 404, code: "NOT_FOUND" });
+  assert.equal(w.audits.length, 0);
+  // Get-status is asked with the callback's transaction; the answer must name that same transaction.
+  epoint.statuses.set("te000000001", { status: "success", amount: "103.99", operation_code: "100", transaction: "te-other" });
+  const cb = signed(callbackFields());
+  assert.deepEqual(await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run)), { ok: false, status: 503, code: "EPOINT_STATUS_UNCONFIRMED" });
+  // The customer's "check my payment": the order is looked up with the signed-in user's id; the browser sends ids only.
+  const checkoutSource = readFileSync("lib/payments/epoint-checkout.ts", "utf8");
+  assert.match(checkoutSource, /prisma\.order\.findFirst\(\{ where: \{ id: orderId, userId \}/);
+  assert.match(readFileSync("app/api/payments/epoint/reconcile/route.ts", "utf8"), /z\.object\(\{ orderId: z\.string\(\)\.min\(1\)\.max\(80\), storeOrderId: z\.string\(\)\.min\(1\)\.max\(80\)\.optional\(\) \}\)/);
+  // The start reads the amount from the database (payment row = store order goods), never from the request.
+  assert.match(readFileSync("app/api/payments/epoint/initiate/route.ts", "utf8"), /storeOrderId/);
+  assert.doesNotMatch(readFileSync("app/api/payments/epoint/initiate/route.ts", "utf8"), /amount/);
+  epointOff();
+});
+
+test("(S5) already PAID / FAILED / REFUNDED / cancelled: handled safely; a payment after cancellation stays flagged", async () => {
+  const { acceptEpointCallback } = await checkout();
+  epointOn();
+  const epoint = fakeEpoint();
+  epoint.statuses.set("te000000001", { status: "success", amount: "103.99", operation_code: "100" });
+  const cb = signed(callbackFields());
+  // Store order cancelled, payment FAILED (as the cancellation leaves it): PAID (money was taken) + the review flag, once.
+  const w = (current.world = world("CANCELLED"));
+  w.payments.get("payA")!.status = "FAILED";
+  for (let i = 0; i < 2; i += 1) await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run));
+  assert.equal(w.payments.get("payA")!.status, "PAID");
+  assert.deepEqual(w.audits.map((row) => row.action), [SPLIT_AUDIT.paid, SPLIT_AUDIT.paidAfterCancellation]);
+  // REFUNDED: a late "success" never turns it back to PAID.
+  const r = (current.world = world());
+  r.payments.get("payA")!.status = "REFUNDED";
+  assert.deepEqual(await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run)), { ok: false, status: 422, code: "DOWNGRADE" });
+  assert.equal(r.payments.get("payA")!.status, "REFUNDED");
+  // PAID: a "failed" afterwards never downgrades it.
+  const p = (current.world = world());
+  p.payments.get("payA")!.status = "PAID";
+  epoint.statuses.set("te000000001", { status: "failed", amount: "103.99", operation_code: "100" });
+  assert.deepEqual(await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run)), { ok: false, status: 422, code: "DOWNGRADE" });
+  assert.equal(p.payments.get("payA")!.status, "PAID");
+  epointOff();
+});
+
+test("(S6) the private key is never logged, never in an answer or error, and never reachable from a browser file", async () => {
+  const { acceptEpointCallback } = await checkout();
+  epointOn();
+  current.world = world();
+  const epoint = fakeEpoint();
+  logged.length = 0;
+  const answers: unknown[] = [];
+  epoint.statuses.set("te000000001", { status: "success", amount: "50.00", operation_code: "100", trace_id: "t" });
+  for (const fields of [callbackFields(), callbackFields({ amount: "50.00" }), callbackFields({ order_id: attemptId("ghost1") })]) {
+    const cb = signed(fields);
+    answers.push(await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run)));
+    answers.push(await quiet(() => acceptEpointCallback(cb.data, "bad", epoint.run)));
+  }
+  epoint.statuses.clear();
+  const cb = signed(callbackFields());
+  answers.push(await quiet(() => acceptEpointCallback(cb.data, cb.signature, epoint.run)));
+  const everything = JSON.stringify(answers) + logged.join("\n") + JSON.stringify(current.world!.audits);
+  assert.ok(logged.length > 0);
+  assert.ok(!everything.includes(TEST_PRIVATE), "the key appears nowhere");
+  for (const line of logged) for (const key of Object.keys(JSON.parse(line))) assert.ok(["event", "code", "orderId", "storeOrderId", "traceId"].includes(key), line);
+  // Every thrown payment error is a fixed code, never a value.
+  for (const path of ["lib/payments/epoint-protocol.ts", "lib/payments/epoint-split.ts", "lib/payments/epoint-signature.ts"]) {
+    for (const match of readFileSync(path, "utf8").matchAll(/new Error\(([^)]*)\)/g)) assert.match(match[1], /^"[A-Z_]+"$|^`unexpected/, `${path}: ${match[1]}`);
+  }
+  // Only two server files read the key from the environment.
+  const readers = [...sourceFiles("app"), ...sourceFiles("components"), ...sourceFiles("lib"), "middleware.ts"].filter((path) => /EPOINT_PRIVATE_KEY/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(readers.sort(), ["lib/payments/epoint-config.ts", "lib/payments/epoint-readiness.ts"]);
+  // No browser ("use client") file can reach the key, the signature or the Epoint transport. (lib/prisma is NOT listed:
+  // a pre-existing, non-Epoint chain components/vendor-image-uploader -> lib/seller-panel-3 -> lib/subscription-entitlements
+  // reaches it; reported in release-output/epoint-harden-1/final-report.md, not changed here.)
+  const forbidden = /^lib\/payments\/(epoint-config|epoint-signature|epoint-protocol|epoint-checkout|epoint-split|epoint-split-store|epoint-readiness|epoint-settlement)\.ts$/;
+  const clientFiles = [...sourceFiles("app"), ...sourceFiles("components"), ...sourceFiles("lib")].filter((path) => /^\s*["']use client["']/.test(readFileSync(path, "utf8")));
+  assert.ok(clientFiles.length > 20, "found the browser files");
+  for (const file of clientFiles) {
+    const reached = importClosure(file);
+    assert.deepEqual([...reached].filter((path) => forbidden.test(path)), [], file);
+  }
+  epointOff();
+});
+
+test("(S7) the callback route: body cap 32 KB before anything is parsed, and a rate limit; Epoint off answers 503 at once", async () => {
+  epointOff();
+  current.world = world();
+  const { POST } = await load(() => import("../app/api/payments/epoint/callback/route"));
+  const { NextRequest } = await import("next/server");
+  const call = (body: string) => POST(new NextRequest("http://localhost/api/payments/epoint/callback", { method: "POST", body, headers: { "content-type": "application/x-www-form-urlencoded" } }));
+  const big = await call("data=" + "A".repeat(33 * 1024));
+  assert.deepEqual([big.status, await big.json()], [413, { code: "PAYLOAD_TOO_LARGE" }]);
+  const off = await call("data=x&signature=y");
+  assert.deepEqual([off.status, await off.json()], [503, { code: "EPOINT_NOT_CONFIGURED" }]);
+  let limited = 0;
+  for (let i = 0; i < 620; i += 1) if ((await call("data=x&signature=y")).status === 429) limited += 1;
+  assert.ok(limited >= 18, `rate limited ${limited}`);
+  assert.equal(current.world!.audits.length, 0);
+});
+
+test("(S8) the Cloudflare skip rule and the Epoint cabinet are not part of this branch (no config or infra file touched)", () => {
+  let changed: string[] = [];
+  try { changed = execFileSync("git", ["diff", "--name-only", "a2d0006..HEAD"], { encoding: "utf8" }).split("\n").filter(Boolean); } catch { return; }
+  assert.deepEqual(changed.filter((path) => /cloudflare|wrangler|\.env|middleware\.ts|next\.config|prisma\/(schema\.prisma|migrations)/i.test(path)), []);
 });
 
 // ------------------------------------------------------------------------------------------------ (G5)

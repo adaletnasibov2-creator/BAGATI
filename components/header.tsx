@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BriefcaseBusiness, CircleHelp, Truck } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { CategoryMegaMenu, type MegaMenuCategory } from "@/components/category-mega-menu";
 import { CitySelector } from "@/components/city-selector";
@@ -7,6 +8,9 @@ import { MobileMenu } from "@/components/mobile-menu";
 import { SearchForm } from "@/components/search-form";
 import { StickyHeader } from "@/components/sticky-header";
 import { HeaderCartLink, HeaderFavoritesLink, HeaderNavLink } from "@/components/header-actions";
+
+/** Top bar link: 44 px high, icon and label on one line, gold focus ring drawn inside the bar. */
+const topBarLink = "inline-flex h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-1 font-medium underline-offset-4 transition-colors hover:text-gold-200 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-bagati-gold motion-reduce:transition-none";
 
 type HeaderUser = { email: string; displayName: string; role: "CUSTOMER" | "VENDOR" | "ADMIN" } | null;
 type HeaderCategory = MegaMenuCategory;
@@ -33,11 +37,13 @@ export function Header({
       {/* Top bar: fixed 44 px height and one line (overflow hidden), so a font swap can never change its height. */}
       <div className="bagati-on-dark bg-surface-inverse text-white">
         <div className="container flex h-11 items-center justify-between gap-3 overflow-hidden text-xs md:text-sm">
-          <p className="min-w-0 truncate text-white/85">Sevdiyin mağazalar və məhsullar bir məkanda.</p>
-          <nav aria-label="Xidmət keçidləri" className="flex shrink-0 items-center gap-2 sm:gap-4">
-            <Link href="/delivery-returns" className="inline-flex h-11 items-center whitespace-nowrap rounded-sm px-1 font-medium underline-offset-4 transition-colors hover:text-gold-200 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-bagati-gold">Çatdırılma</Link>
-            <Link href="/help" className="inline-flex h-11 items-center whitespace-nowrap rounded-sm px-1 font-medium underline-offset-4 transition-colors hover:text-gold-200 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-bagati-gold">Kömək</Link>
-            <Link href="/vendor/apply" className="inline-flex h-11 items-center whitespace-nowrap rounded-sm px-1 font-medium underline-offset-4 transition-colors hover:text-gold-200 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-bagati-gold font-semibold text-gold-200">Satıcı ol</Link>
+          {/* HOME-POLISH-1: on phones the sentence was cut to a few words next to the links, so it starts at 640 px; there
+              the three links spread over the row instead. */}
+          <p className="hidden min-w-0 truncate text-white/85 sm:block">Sevdiyin mağazalar və məhsullar bir məkanda.</p>
+          <nav aria-label="Xidmət keçidləri" className="flex w-full shrink-0 items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-5">
+            <Link href="/delivery-returns" className={topBarLink}><Truck aria-hidden="true" size={16} className="shrink-0 text-gold-200" />Çatdırılma</Link>
+            <Link href="/help" className={topBarLink}><CircleHelp aria-hidden="true" size={16} className="shrink-0 text-gold-200" />Kömək</Link>
+            <Link href="/vendor/apply" className={topBarLink}><BriefcaseBusiness aria-hidden="true" size={16} className="shrink-0 text-gold-200" />Satıcı ol</Link>
           </nav>
         </div>
       </div>

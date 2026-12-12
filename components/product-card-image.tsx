@@ -26,7 +26,7 @@ export default function ProductCardImage({
   if (!primarySrc) {
     return (
       <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-surface-page to-surface-sunken text-xs text-fg-muted">
-        <ImageOff aria-hidden="true" size={24} strokeWidth={1.5} />
+        <ImageOff aria-hidden="true" size={24} />
         <span>Şəkil yoxdur</span>
       </span>
     );

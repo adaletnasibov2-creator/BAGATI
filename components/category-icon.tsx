@@ -168,17 +168,28 @@ export function CategoryIcon({
   size = "medium",
   className = "",
   loading = "eager",
+  flat = false,
 }: {
   category: CategoryInfo;
   size?: "small" | "medium" | "large";
   className?: string;
   /** "lazy" for tiles that are not on screen at first: the hidden mega menu, the mobile menu, below-the-fold strips. */
   loading?: "eager" | "lazy";
+  /**
+   * HOME-POLISH-1: hairline tile in the token radii, without its own shadow and lift, for the home page and the two
+   * header menus, where the card around the tile already reacts to hover. Admin, the seller panel and the category
+   * pickers do not pass it and keep their look.
+   */
+  flat?: boolean;
 }) {
   const visual = categoryVisual(category);
   const kind = visual.kind === "photo" ? visual.photo : categoryKind(category);
-  const dimensions =
-    size === "small" ? "h-11 w-11 rounded-[15px]" : size === "large" ? "h-[76px] w-[76px] rounded-[22px]" : "h-16 w-16 rounded-[19px]";
+  const dimensions = flat
+    ? size === "small" ? "h-11 w-11 rounded-control" : size === "large" ? "h-[76px] w-[76px] rounded-card" : "h-16 w-16 rounded-card"
+    : size === "small" ? "h-11 w-11 rounded-[15px]" : size === "large" ? "h-[76px] w-[76px] rounded-[22px]" : "h-16 w-16 rounded-[19px]";
+  const surface = flat
+    ? "border-line"
+    : "border-white/80 shadow-[0_5px_13px_rgba(23,58,58,.09)] transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_9px_20px_rgba(23,58,58,.14)] motion-reduce:transition-none";
 
   // Decorative: the category name is always rendered next to the tile, so the tile is hidden
   // from assistive technology and the image carries an empty alt.
@@ -186,7 +197,7 @@ export function CategoryIcon({
     <span
       aria-hidden="true"
       data-category-kind={visual.kind === "icon" ? "icon" : kind}
-      className={`group relative block shrink-0 overflow-hidden border border-white/80 bg-gradient-to-br ${categoryStyles[kind]} ${dimensions} shadow-[0_5px_13px_rgba(23,58,58,.09)] transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_9px_20px_rgba(23,58,58,.14)] motion-reduce:transition-none ${className}`}
+      className={`group relative block shrink-0 overflow-hidden border bg-gradient-to-br ${categoryStyles[kind]} ${dimensions} ${surface} ${className}`}
     >
       {visual.kind === "icon" ? (
         <CategoryTileIcon iconKey={visual.iconKey} size={size} />

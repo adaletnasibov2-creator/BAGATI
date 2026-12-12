@@ -36,14 +36,15 @@ export function CategoryMegaMenu({ categories }: { categories: MegaMenuCategory[
         Kateqoriyalar
         <ChevronDown aria-hidden="true" size={16} className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
       </summary>
-      <div className="absolute left-0 top-full z-50 mt-2 w-[min(760px,calc(100vw-32px))] rounded-2xl border border-bagati-border bg-white p-5 shadow-[0_24px_60px_rgba(23,58,58,.15)] sm:p-6">
+      <div className="absolute left-0 top-full z-50 mt-2 w-[min(760px,calc(100vw-32px))] rounded-card border border-line bg-white p-5 shadow-overlay sm:p-6">
+        {/* HOME-POLISH-1: same kicker, title and "Hamısına bax" link as the home page sections. */}
         <div className="mb-4 flex items-end justify-between gap-3">
           <div>
-            <p className="text-[.65rem] font-semibold uppercase tracking-[.16em] text-bagati-muted">BAGATI kataloqu</p>
-            <h2 className="mt-1 text-lg font-semibold text-bagati-deep">Nə axtarırsan?</h2>
+            <p className="text-kicker uppercase text-gold-700">BAGATI kataloqu</p>
+            <h2 className="mt-1 text-h3 text-fg">Nə axtarırsan?</h2>
           </div>
-          <Link href="/categories" className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-bagati-accent hover:text-bagati-primary focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-            Hamısına bax<ChevronRight aria-hidden="true" size={14} />
+          <Link href="/categories" className="inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-semibold text-primary transition-colors hover:bg-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus motion-reduce:transition-none">
+            Hamısına bax<ChevronRight aria-hidden="true" size={16} />
           </Link>
         </div>
         {categories.length ? (
@@ -56,13 +57,13 @@ export function CategoryMegaMenu({ categories }: { categories: MegaMenuCategory[
                   <div
                     key={category.id}
                     onMouseEnter={() => { if (hasChildren) setActiveId(category.id); }}
-                    className={`relative flex min-h-[72px] items-center rounded-2xl border text-sm font-medium text-bagati-text transition motion-reduce:transition-none ${isActive ? "border-[#C8D6CD] bg-white shadow-[0_8px_20px_rgba(23,58,58,.08)]" : "border-bagati-border/80 bg-bagati-page/70 hover:-translate-y-0.5 hover:border-[#C8D6CD] hover:bg-white hover:shadow-[0_8px_20px_rgba(23,58,58,.08)]"}`}
+                    className={`relative flex min-h-[72px] items-center rounded-control border text-sm font-medium text-fg transition-colors motion-reduce:transition-none ${isActive ? "border-brand-300 bg-primary-subtle" : "border-line bg-white hover:border-brand-300 hover:bg-primary-subtle"}`}
                   >
                     <Link
                       href={categoryHref(category.slug)}
-                      className="group flex min-h-[70px] min-w-0 flex-1 items-center gap-2.5 rounded-2xl p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                      className="group flex min-h-[70px] min-w-0 flex-1 items-center gap-3 rounded-control p-2 transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus motion-reduce:transition-none"
                     >
-                      <CategoryIcon category={category} size="small" loading="lazy" />
+                      <CategoryIcon category={category} size="small" loading="lazy" flat />
                       <span className="line-clamp-2 min-w-0">{category.name}</span>
                     </Link>
                     {hasChildren && (
@@ -72,9 +73,9 @@ export function CategoryMegaMenu({ categories }: { categories: MegaMenuCategory[
                         aria-controls={panelId}
                         aria-label={`${category.name}: alt kateqoriyalar`}
                         onClick={(event) => toggle(event, category.id)}
-                        className="mr-1 grid h-10 w-9 shrink-0 place-items-center rounded-xl text-bagati-muted hover:bg-bagati-section hover:text-bagati-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                        className="mr-1 grid h-11 w-11 shrink-0 place-items-center rounded-control text-fg-muted transition-colors hover:bg-primary-tint hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus motion-reduce:transition-none"
                       >
-                        <ChevronDown aria-hidden="true" size={16} className={`transition-transform motion-reduce:transition-none ${isActive ? "rotate-180" : ""}`} />
+                        <ChevronDown aria-hidden="true" size={20} className={`transition-transform motion-reduce:transition-none ${isActive ? "rotate-180" : ""}`} />
                       </button>
                     )}
                   </div>
@@ -83,17 +84,17 @@ export function CategoryMegaMenu({ categories }: { categories: MegaMenuCategory[
             </div>
             <div id={panelId} ref={panelRef} aria-live="polite">
               {active && (
-                <section aria-label={`${active.name}: alt kateqoriyalar`} className="mt-3 rounded-2xl border border-bagati-border bg-bagati-page/60 p-3 sm:p-4">
-                  <Link href={categoryHref(active.slug)} className="inline-flex min-h-10 items-center gap-1 rounded-sm text-sm font-semibold text-bagati-deep hover:text-bagati-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-                    Bütün {active.name}<ChevronRight aria-hidden="true" size={14} />
+                <section aria-label={`${active.name}: alt kateqoriyalar`} className="mt-3 rounded-control border border-line bg-surface-page p-3 sm:p-4">
+                  <Link href={categoryHref(active.slug)} className="inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-sm font-semibold text-primary transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus motion-reduce:transition-none">
+                    Bütün {active.name}<ChevronRight aria-hidden="true" size={16} />
                   </Link>
                   <ul className="mt-1 grid grid-cols-1 gap-1 min-[420px]:grid-cols-2 sm:grid-cols-3">
                     {active.children!.map((child) => (
                       <li key={child.id} className="min-w-0">
-                        <Link href={categoryHref(child.slug)} className="flex min-h-10 min-w-0 items-center gap-2 rounded-xl px-2 text-[.82rem] text-bagati-text hover:bg-white hover:text-bagati-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus">
-                          <CategoryGlyph category={child} size={17} className="text-[#1f5a4f]" />
+                        <Link href={categoryHref(child.slug)} className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-control px-2 text-sm text-fg-body transition-colors hover:bg-white hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus motion-reduce:transition-none">
+                          <CategoryGlyph category={child} size={20} className="text-primary" />
                           <span className="min-w-0 truncate">{child.name}</span>
-                          {child.count ? <span className="ml-auto shrink-0 text-xs text-bagati-muted">{child.count}</span> : null}
+                          {child.count ? <span className="ml-auto shrink-0 text-xs text-fg-muted">{child.count}</span> : null}
                         </Link>
                       </li>
                     ))}
@@ -103,7 +104,7 @@ export function CategoryMegaMenu({ categories }: { categories: MegaMenuCategory[
             </div>
           </div>
         ) : (
-          <p className="px-1 py-3 text-sm text-bagati-muted">Kateqoriyalar hələ əlavə edilməyib.</p>
+          <p className="px-1 py-3 text-sm text-fg-muted">Kateqoriyalar hələ əlavə edilməyib.</p>
         )}
       </div>
     </details>

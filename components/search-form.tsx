@@ -14,7 +14,7 @@ export function SearchForm({ mobile = false, categories = [] }: { mobile?: boole
     <form
       action="/products"
       role="search"
-      className={`flex w-full items-center gap-2 rounded-full border border-line-strong bg-white text-fg-body shadow-subtle transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_var(--bagati-brand-200)] motion-reduce:transition-none ${mobile ? "h-12 pl-3 pr-0.5" : "h-[52px] pl-3 pr-1"}`}
+      className={`flex w-full items-center gap-2 rounded-full border border-line-strong bg-white text-fg-body shadow-subtle transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_var(--bagati-brand-200)] motion-reduce:transition-none ${mobile ? "h-12 pl-4 pr-0.5" : "h-[52px] pl-4 pr-1"}`}
     >
       {city && <input type="hidden" name="city" value={city} />}
       {categories.length > 0 && (
@@ -34,8 +34,8 @@ export function SearchForm({ mobile = false, categories = [] }: { mobile?: boole
           </select>
         </label>
       )}
+      {/* HOME-POLISH-1: one magnifier per field (the submit button); the second one at the start was decoration only. */}
       <label className="flex min-w-0 flex-1 items-center gap-2">
-        <Search aria-hidden="true" size={18} className="shrink-0 text-fg-muted" />
         <span className="sr-only">{label}</span>
         <input
           name="q"
@@ -46,7 +46,7 @@ export function SearchForm({ mobile = false, categories = [] }: { mobile?: boole
         />
       </label>
       <button type="submit" aria-label="Axtar" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-white transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
-        <Search aria-hidden="true" size={16} />
+        <Search aria-hidden="true" size={20} />
       </button>
     </form>
   );

@@ -55,9 +55,10 @@ test("category tiles off screen load lazily; the default stays eager", () => {
   const icon = read("components/category-icon.tsx");
   assert.match(icon, /loading = "eager",/);
   assert.match(icon, /loading=\{loading\}/);
-  assert.match(read("components/category-mega-menu.tsx"), /<CategoryIcon category=\{category\} size="small" loading="lazy" \/>/);
-  assert.match(read("components/mobile-menu.tsx"), /<CategoryIcon category=\{category\} size="small" loading="lazy" \/>/);
-  assert.match(read("app/(customer)/(home)/page.tsx"), /<CategoryIcon category=\{category\} size="large" loading="lazy" \/>/);
+  // HOME-POLISH-1: these three places also pass `flat` (no own shadow or lift).
+  assert.match(read("components/category-mega-menu.tsx"), /<CategoryIcon category=\{category\} size="small" loading="lazy" flat \/>/);
+  assert.match(read("components/mobile-menu.tsx"), /<CategoryIcon category=\{category\} size="small" loading="lazy" flat \/>/);
+  assert.match(read("app/(customer)/(home)/page.tsx"), /<CategoryIcon category=\{category\} size="large" loading="lazy" flat \/>/);
 });
 
 test("hero sizes: 4:3 on phones, 2:1 from 640 px, from 1024 px a side panel whose height follows the viewport; space reserved", () => {

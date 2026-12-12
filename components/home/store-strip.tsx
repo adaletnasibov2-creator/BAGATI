@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { MapPin } from "lucide-react";
 import { StoreHoursDot } from "@/components/store-hours-dot";
 import { storeHoursOf } from "@/lib/store-hours";
 
@@ -25,7 +26,7 @@ export function StoreStrip({ stores }: { stores: StripStore[] }) {
               <span className="line-clamp-2 min-w-0 text-sm font-semibold leading-5 text-fg group-hover:text-primary">{store.name}</span>
               {hours && <StoreHoursDot openingTime={hours.openingTime} closingTime={hours.closingTime} className="mt-[5px]"/>}
             </span>
-            <span className="mt-0.5 text-xs text-fg-muted">{store.city.name}</span>
+            <span className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-fg-muted"><MapPin aria-hidden="true" size={16} className="shrink-0" /><span className="truncate">{store.city.name}</span></span>
           </Link>
         </li>
       ); })}

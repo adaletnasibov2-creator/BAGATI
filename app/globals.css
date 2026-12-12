@@ -169,6 +169,13 @@ html:has([data-vendor-sticky-actions]) {
   font-optical-sizing: auto;
 }
 
+/* HOME-POLISH-1: one stroke width for every lucide icon of the public site (menus portalled into <body> included).
+   Admin and the seller panel never render .bagati-public, so their icons keep lucide's own width. */
+body:has(> .bagati-public) .lucide,
+.bagati-public .lucide {
+  stroke-width: 1.75;
+}
+
 * {
   box-sizing: border-box;
 }

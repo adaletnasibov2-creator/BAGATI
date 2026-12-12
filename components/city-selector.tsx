@@ -129,7 +129,7 @@ export function CitySelector({ cities, selected, compact = false }: { cities: Ci
         <span className="min-w-0 flex-1 truncate">
           {activeCity?.name ?? "Şəhər seçin"}
         </span>
-        <ChevronDown aria-hidden="true" size={15} className={`shrink-0 text-fg-muted transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown aria-hidden="true" size={16} className={`shrink-0 text-fg-muted transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && position && typeof document !== "undefined" && createPortal(
@@ -139,10 +139,10 @@ export function CitySelector({ cities, selected, compact = false }: { cities: Ci
           role="menu"
           aria-label="Şəhər seçin"
           style={{ position: "fixed", top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight, zIndex: 10000 }}
-          className="overflow-y-auto rounded-2xl border border-[#DDE7E1] bg-white p-1.5 shadow-[0_18px_48px_rgba(23,58,58,.2)]"
+          className="overflow-y-auto rounded-card border border-line bg-white p-1.5 shadow-overlay"
         >
           {cities.length === 0 ? (
-            <p role="menuitem" aria-disabled="true" className="px-3 py-3 text-sm text-[#697875]">
+            <p role="menuitem" aria-disabled="true" className="px-3 py-3 text-sm text-fg-muted">
               Aktiv şəhər tapılmadı.
             </p>
           ) : cities.map((city) => {
@@ -154,10 +154,10 @@ export function CitySelector({ cities, selected, compact = false }: { cities: Ci
                 role="menuitemradio"
                 aria-checked={isSelected}
                 onClick={() => chooseCity(city)}
-                className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#4F8175] ${isSelected ? "bg-[#EFF5F1] text-[#24413D]" : "text-[#405451] hover:bg-[#F5F8F5]"}`}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${isSelected ? "bg-primary-subtle text-primary" : "text-fg-body hover:bg-primary-subtle hover:text-primary"}`}
               >
                 <span className="min-w-0 flex-1">{city.name}</span>
-                {isSelected && <Check aria-hidden="true" size={16} className="shrink-0 text-[#2F6F68]" />}
+                {isSelected && <Check aria-hidden="true" size={16} className="shrink-0 text-primary" />}
               </button>
             );
           })}

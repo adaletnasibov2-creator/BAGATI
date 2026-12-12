@@ -24,10 +24,10 @@ export default function AnnouncementBarClient({ bar, signature }: { bar: Announc
       : <Link href={bar.href} className="underline underline-offset-2">{bar.text}</Link>
     : bar.text;
   return <div className={`bagati-focus-current ${ANNOUNCEMENT_TONE_CLASSES[bar.tone]} text-sm`}>
-    <div className="container flex min-h-10 items-center gap-3 py-2">
-      <p className="min-w-0 flex-1 break-words text-center font-medium leading-5">{text}</p>
-      <button type="button" onClick={dismiss} aria-label="Elanı bağla" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-black/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current">
-        <X size={16} aria-hidden="true" />
+    <div className="container flex min-h-10 items-center gap-3 py-0.5">
+      <p className="min-w-0 flex-1 break-words py-2 text-center font-medium leading-5">{text}</p>
+      <button type="button" onClick={dismiss} aria-label="Elanı bağla" className="-mr-3 grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/10 focus-visible:outline-offset-[-2px]focus-visible:outline focus-visible:outline-2 focus-visible:outline-current">
+        <X size={20} aria-hidden="true" />
       </button>
     </div>
   </div>;

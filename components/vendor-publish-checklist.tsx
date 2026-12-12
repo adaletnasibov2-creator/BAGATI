@@ -2,17 +2,19 @@
 
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { SELLER_PANEL_3_TEXT } from "@/lib/seller-panel-3";
+import { FIRST_DAY_TEXT } from "@/lib/first-day-text";
 
 /**
  * SELLER-PANEL-3: live "what is missing to publish" list. Items are the server's own messages (publishChecklist runs
  * getProductPublicationBlockers); `serverBlockers` are the ones a refused publish returned. Informational only: the
  * "Yayımla" button stays as it was and the server still decides.
  */
-export function VendorPublishChecklist({ blockers, serverBlockers = [] }: { blockers: string[]; serverBlockers?: string[] }) {
+// FIRST-DAY-1 (D5): `awaitingApproval` = the store is not approved yet, so "ready" also says when it can be published.
+export function VendorPublishChecklist({ blockers, serverBlockers = [], awaitingApproval = false }: { blockers: string[]; serverBlockers?: string[]; awaitingApproval?: boolean }) {
   const items = [...new Set([...serverBlockers, ...blockers])];
   if (!items.length) {
     return <div data-vendor-publish-checklist="ready" aria-live="polite" className="flex items-center gap-2 rounded-card border border-brand-100 bg-primary-subtle px-4 py-3 text-sm font-semibold text-primary">
-      <CheckCircle2 size={18} aria-hidden="true" className="shrink-0"/>{SELLER_PANEL_3_TEXT.ready}
+      <CheckCircle2 size={18} aria-hidden="true" className="shrink-0"/>{awaitingApproval ? FIRST_DAY_TEXT.productReady : SELLER_PANEL_3_TEXT.ready}
     </div>;
   }
   return <div data-vendor-publish-checklist="missing" aria-live="polite" className="rounded-card border border-gold-200 bg-[#faf5ec] px-4 py-3">

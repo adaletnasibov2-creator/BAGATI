@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { requireStoreAccess } from "@/lib/auth";
 import { resolvePublicStoreEligibility } from "@/lib/store-eligibility";
 import { prisma } from "@/lib/prisma";
+import { getStoreEntitlements, sellerWording } from "@/lib/subscription-entitlements";
 import { matchesProductStockFilter } from "@/lib/vendor-inventory";
 import { productStockSummary } from "@/lib/stock-level";
 import { collectStockFilteredPage, type StockPageCursor } from "@/lib/vendor-product-stock-page";
@@ -135,11 +136,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       take,
     });
   }
-  const eligibleStoreIds = await resolvePublicStoreEligibility([access.storeId], db);
+  // FIRST-DAY-1 (D5, D6): two wording flags of this seller's own store (no other data); `canSell` decides as before.
+  const [eligibleStoreIds, entitlement] = await Promise.all([resolvePublicStoreEligibility([access.storeId], db), getStoreEntitlements(access.storeId, db)]);
   // SIZE-2 STOCK: the shared rule (lib/stock-level.ts). Before, a product whose variants were all switched off counted
   // no row (shown "Stok 0" in red although buyers buy it from its own stock), and the sum over all sizes hid a sold-out size.
   const withStock = items.map((product: any) => { const stock = productStockSummary(product); return { ...product, stockQuantity: stock.quantity, stockReserved: stock.reserved, availableStock: stock.available, stockLevel: stock.level, lowStockThreshold: stock.threshold, activeVariantCount: product.variants.filter((variant: any) => variant.isActive).length, sizeMissing: liveProductMissingSize(product) }; });
-  return NextResponse.json({ items: withStock, total, page, pages: Math.max(1, Math.ceil(total / take)), categories: flattenCategoryTree(categories.map((category: Omit<CategoryRow, "isActive">) => ({ ...category, isActive: true }))), brands, canSell: eligibleStoreIds.has(access.storeId) });
+  return NextResponse.json({ items: withStock, total, page, pages: Math.max(1, Math.ceil(total / take)), categories: flattenCategoryTree(categories.map((category: Omit<CategoryRow, "isActive">) => ({ ...category, isActive: true }))), brands, canSell: eligibleStoreIds.has(access.storeId), ...sellerWording(entitlement) });
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ storeId: string }> }) {

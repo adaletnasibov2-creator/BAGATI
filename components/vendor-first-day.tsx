@@ -32,6 +32,11 @@ export function VendorAdminChecks({ points, className = "mt-3" }: { points: stri
   </div>;
 }
 
+/** D6: before approval, on the seller's own product pages: ready drafts go live by themselves when the store is approved. */
+export function VendorAutoPublishNotice({ className = "mt-5" }: { className?: string }) {
+  return <p data-vendor-auto-publish="" role="note" className={`rounded-card border border-gold-200 bg-[#faf5ec] px-4 py-3 text-sm leading-6 text-fg-body ${className}`}>{FIRST_DAY_TEXT.draftsGoLive}</p>;
+}
+
 /** D3: "Məcburi" / "İstəyə bağlı" tag of one checklist step. */
 export function VendorStepTag({ required }: { required: boolean }) {
   return <Badge tone={required ? "gold" : "neutral"} data-vendor-step-tag={required ? "required" : "optional"}>{required ? FIRST_DAY_TEXT.required : FIRST_DAY_TEXT.optional}</Badge>;

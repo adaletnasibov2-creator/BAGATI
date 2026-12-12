@@ -4,7 +4,7 @@ import { productCategoryChoiceError, readCategoryParentId } from "@/lib/product-
 import { requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
-import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
+import { EntitlementError, entitlementErrorResponse, isAwaitingApproval } from "@/lib/subscription-entitlements";
 import { categoriesWithOtherLast } from "@/lib/category-order";
 import { vendorProductPatchSchema, VendorProductPatchError, hasVendorProductStoreAccess, runVendorProductPatch, variantsEnabledError } from "@/lib/vendor-product-patch";
 import { isSkuUniqueViolation } from "@/lib/catalog-import-persistence";
@@ -23,12 +23,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (!hasVendorProductStoreAccess(access)) return NextResponse.json({ error: "Mağazaya giriş icazəsi yoxdur" }, { status: 403 });
   const product = await db.product.findFirst({ where: { id: productId, storeId: access.storeId }, include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true, _count: { select: { orderItems: true } } } });
   if (!product) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
-  const [categories, brands] = await Promise.all([
+  const [categories, brands, store] = await Promise.all([
     // Active categories, plus the product's own (even if inactive now) so the picker can show it.
     db.category.findMany({ where: { OR: [{ isActive: true }, ...(product?.categoryId ? [{ id: product.categoryId }, { children: { some: { id: product.categoryId } } }] : [])] }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true, requiresSize: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     db.brand.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    // FIRST-DAY-1 (D5): this store's own status, for the words of the publish checklist.
+    db.store.findUnique({ where: { id: access.storeId }, select: { status: true } }),
   ]);
-  return NextResponse.json({ product, categories: categoriesWithOtherLast(categories), brands });
+  return NextResponse.json({ product, categories: categoriesWithOtherLast(categories), brands, awaitingApproval: isAwaitingApproval(store?.status ?? "") });
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ storeId: string; productId: string }> }) {

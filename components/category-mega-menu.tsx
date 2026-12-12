@@ -63,7 +63,7 @@ export function CategoryMegaMenu({ categories }: { categories: MegaMenuCategory[
                       href={categoryHref(category.slug)}
                       className="group flex min-h-[70px] min-w-0 flex-1 items-center gap-3 rounded-control p-2 transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus motion-reduce:transition-none"
                     >
-                      <CategoryIcon category={category} size="small" loading="lazy" />
+                      <CategoryIcon category={category} size="small" loading="lazy" flat />
                       <span className="line-clamp-2 min-w-0">{category.name}</span>
                     </Link>
                     {hasChildren && (

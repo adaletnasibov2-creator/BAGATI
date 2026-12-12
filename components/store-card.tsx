@@ -37,10 +37,10 @@ export function StoreCard({ id, name, city, description, logoUrl, hasLocation, o
         {hasLocation && <span title="Xəritə mövqeyi mövcuddur" className="shrink-0 text-primary"><MapPinned aria-label="Xəritə mövqeyi mövcuddur" size={16}/></span>}
       </div>
       <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
-        <span className="inline-flex items-center gap-1"><MapPin aria-hidden="true" size={13}/>{city}</span>
-        {verified && <span data-store-card-verified="" className="inline-flex items-center gap-1 font-medium text-primary"><BadgeCheck aria-hidden="true" size={13}/>{STORE_CARD_TEXT.verified}</span>}
+        <span className="inline-flex items-center gap-1"><MapPin aria-hidden="true" size={16} className="shrink-0"/>{city}</span>
+        {verified && <span data-store-card-verified="" className="inline-flex items-center gap-1 font-medium text-primary"><BadgeCheck aria-hidden="true" size={16}/>{STORE_CARD_TEXT.verified}</span>}
       </p>
-      {productCount !== null && <p data-store-card-count="" className="mt-1 inline-flex items-center gap-1 text-xs text-fg-secondary"><Package aria-hidden="true" size={13}/>{STORE_CARD_TEXT.productCount(productCount)}</p>}
+      {productCount !== null && <p data-store-card-count="" className="mt-1 inline-flex items-center gap-1 text-xs text-fg-secondary"><Package aria-hidden="true" size={16}/>{STORE_CARD_TEXT.productCount(productCount)}</p>}
       {description && <p className="mt-2 line-clamp-2 text-xs leading-5 text-fg-secondary">{description}</p>}
     </div>
   </Link>;

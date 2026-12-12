@@ -158,7 +158,7 @@ export function MobileMenu({
                     <li key={category.id} className="rounded-control border border-line bg-surface-page">
                       <div className="flex min-w-0 items-center">
                         <Link onClick={closeMenu} href={categoryHref(category.slug)} className={`group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-control p-2 text-sm font-medium text-fg hover:bg-white hover:text-primary ${ring}`}>
-                          <CategoryIcon category={category} size="small" loading="lazy" />
+                          <CategoryIcon category={category} size="small" loading="lazy" flat />
                           <span className="line-clamp-2 min-w-0">{category.name}</span>
                         </Link>
                         {children.length > 0 && (

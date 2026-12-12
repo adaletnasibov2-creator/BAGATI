@@ -142,7 +142,7 @@ test("badge: the only renderer is gated on sellerVerified, computed from the adm
   // from verifiedVoenUserIds in lib/store-card-facts.ts (fails closed: no badge on any error).
   const card = read("components/store-card.tsx");
   assert.equal(card.match(/STORE_CARD_TEXT\.verified/g)?.length, 1);
-  assert.match(card, /\{verified && <span data-store-card-verified=""[^>]*><BadgeCheck aria-hidden="true" size=\{13\}\/>\{STORE_CARD_TEXT\.verified\}<\/span>\}/);
+  assert.match(card, /\{verified && <span data-store-card-verified=""[^>]*><BadgeCheck aria-hidden="true" size=\{16\}\/>\{STORE_CARD_TEXT\.verified\}<\/span>\}/);
   assert.match(card, /verified = false \}: StoreCardProps/, "default: no claim");
   const facts = read("lib/store-card-facts.ts");
   assert.match(facts, /const verifiedUsers = await verifiedVoenUserIds\(db, owners\.map/);

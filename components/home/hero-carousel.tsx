@@ -237,7 +237,7 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
       onClick={() => setPaused((value) => !value)}
       className={controlButton}
     >
-      {paused ? <Play aria-hidden="true" size={16} className="fill-current" /> : <Pause aria-hidden="true" size={16} className="fill-current" />}
+      {paused ? <Play aria-hidden="true" size={20} /> : <Pause aria-hidden="true" size={20} />}
     </button>
   );
 

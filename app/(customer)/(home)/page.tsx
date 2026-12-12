@@ -77,7 +77,7 @@ export default async function HomePage({ searchParams }: Props) {
         <nav aria-label="Məhsul kateqoriyaları" className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-10">
           {orderedCategories.map((category) => (
             <Link key={category.id} href={`/products?category=${encodeURIComponent(category.slug)}`} className="group relative flex min-h-[148px] w-[112px] shrink-0 snap-start flex-col items-center justify-start gap-3 rounded-card border border-line bg-white px-2 pb-3 pt-4 text-center transition-[transform,box-shadow,border-color] duration-200 hover:border-brand-300 hover:shadow-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none sm:w-auto sm:min-w-0 after:pointer-events-none after:absolute after:inset-x-5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-gold-400 after:opacity-0 after:transition-opacity after:duration-200 hover:after:opacity-100 motion-reduce:after:transition-none">
-              <CategoryIcon category={category} size="large" loading="lazy" />
+              <CategoryIcon category={category} size="large" loading="lazy" flat />
               <span className="line-clamp-2 min-h-10 max-w-[104px] text-sm font-medium leading-5 text-fg group-hover:text-primary">{category.name}</span>
             </Link>
           ))}
@@ -167,7 +167,7 @@ export default async function HomePage({ searchParams }: Props) {
             <p className="mt-2 text-body text-white/85">Müraciətə başla və mağazan üçün hesab yarat.</p>
           </div>
           <Link href="/vendor/apply" className="mt-6 inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-gold-100 px-6 text-body font-semibold text-fg shadow-subtle transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold motion-reduce:transition-none sm:mt-0">
-            Satıcı ol<ArrowRight aria-hidden="true" size={17} />
+            Satıcı ol<ArrowRight aria-hidden="true" size={16} />
           </Link>
         </div>
       </section>

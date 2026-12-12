@@ -9,6 +9,7 @@ import test from "node:test";
 import * as React from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CategoryIcon } from "../components/category-icon";
 import { CustomerFooter } from "../components/customer-footer";
 import { toPublicContact } from "../lib/public-contact";
 
@@ -18,7 +19,8 @@ const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8")
 
 const HEADER_FILES = ["components/header.tsx", "components/header-actions.tsx", "components/header-icons.tsx", "components/customer-account-menu.tsx", "components/mobile-bottom-nav.tsx", "components/search-form.tsx", "components/city-selector.tsx", "components/announcement-bar-client.tsx", "components/favorite-toggle.tsx", "components/quick-add-to-cart.tsx"];
 const MENU_FILES = ["components/mobile-menu.tsx", "components/category-mega-menu.tsx"];
-const SCOPE = [...HEADER_FILES, ...MENU_FILES, "components/customer-footer.tsx"];
+const HOME_FILES = ["app/(customer)/(home)/page.tsx", "components/home/hero-carousel.tsx", "components/home/product-shelf.tsx", "components/home/section-heading.tsx", "components/home/store-strip.tsx", "components/home/trust-row.tsx", "components/product-card.tsx", "components/product-card-image.tsx", "components/store-card.tsx"];
+const SCOPE = [...HEADER_FILES, ...MENU_FILES, "components/customer-footer.tsx", ...HOME_FILES];
 
 test("icon scale: every fixed icon size in the scope is 16, 20 or 24 px and no file sets its own stroke width", () => {
   for (const path of SCOPE) {
@@ -71,6 +73,22 @@ test("footer columns: four lists with the same links, 44 px rows", () => {
   const rows = [...html.matchAll(/<li [^>]*><a class="([^"]*)" href="([^"]+)"/g)];
   assert.deepEqual(rows.map(([, , href]) => href), ["/categories", "/products", "/deals", "/new-products", "/favorites", "/stores", "/vendor", "/vendor/apply", "/help", "/delivery-returns", "/support", "/about", "/contact", "/privacy", "/terms", "/seller-terms"]);
   for (const [, classes] of rows) assert.match(classes, /min-h-11/);
+});
+
+test("home: no emoji in the scope; the seller link is a 44 px target; the store strip shows the city like the store card", () => {
+  for (const path of SCOPE) assert.doesNotMatch(read(path), /\p{Extended_Pictographic}(?<![©®™])/u, path);
+  assert.match(read("components/home/trust-row.tsx"), /<Link href="\/vendor\/apply" className="[^"]*min-h-11[^"]*">/);
+  assert.doesNotMatch(read("components/home/trust-row.tsx"), /sm:min-h-0/);
+  assert.match(read("components/home/store-strip.tsx"), /<MapPin aria-hidden="true" size=\{16\} className="shrink-0" \/>/);
+});
+
+test("category tile: flat only where asked; admin, seller and picker tiles keep their exact look", () => {
+  const category = { name: "Elektronika", slug: "elektronika" };
+  const flat = renderToStaticMarkup(createElement(CategoryIcon, { category, size: "large", flat: true }));
+  assert.doesNotMatch(flat, /shadow-\[|-translate-y/, "only the card around the tile moves");
+  const standard = renderToStaticMarkup(createElement(CategoryIcon, { category, size: "small" }));
+  for (const part of ["h-11 w-11 rounded-[15px]", "border-white/80", "shadow-[0_5px_13px_rgba(23,58,58,.09)]", "group-hover:-translate-y-0.5"]) assert.ok(standard.includes(part), part);
+  for (const path of ["components/admin-category-manager.tsx", "components/category-picker.tsx"]) assert.doesNotMatch(read(path), /<CategoryIcon [^>]*\bflat\b/, path);
 });
 
 test("header: one magnifier per search field, token colours in the city menu, 44 px announcement button", () => {

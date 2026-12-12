@@ -216,7 +216,7 @@ export default function VendorImport({ storeId, endpointUrl, assetEndpointUrl, o
           if (requested?.jobId === jobId) {
             const stopped = await fetch(`${jobUrl}/${encodeURIComponent(jobId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: requested.action }) });
             const stoppedResult = await stopped.json();
-            if (!stopped.ok) throw new Error(stoppedResult.error || "Import action failed.");
+            if (!stopped.ok) throw new Error(stoppedResult.error || "Əməliyyat alınmadı.");
             status = stoppedResult.job.status;
             requestedJobActionRef.current = null;
             break;
@@ -240,7 +240,7 @@ export default function VendorImport({ storeId, endpointUrl, assetEndpointUrl, o
         if (requested?.jobId === jobId && (status === "QUEUED" || status === "PROCESSING")) {
           const stopped = await fetch(`${jobUrl}/${encodeURIComponent(jobId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: requested.action }) });
           const stoppedResult = await stopped.json();
-          if (!stopped.ok) throw new Error(stoppedResult.error || "Import action failed.");
+          if (!stopped.ok) throw new Error(stoppedResult.error || "Əməliyyat alınmadı.");
           status = stoppedResult.job.status;
           requestedJobActionRef.current = null;
         }
@@ -263,7 +263,7 @@ export default function VendorImport({ storeId, endpointUrl, assetEndpointUrl, o
       }
       await refreshJobs();
       return status;
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Import processing failed."); return jobFinalized ? "FAILED" : "UPLOAD_FAILED"; }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Əməliyyat alınmadı."); return jobFinalized ? "FAILED" : "UPLOAD_FAILED"; }
     finally { if (activeJobRef.current === jobId) activeJobRef.current = ""; setBusy(false); setProgress(""); }
   }
 

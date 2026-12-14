@@ -103,7 +103,7 @@ function safeLink(raw: string): string | null {
   }
 }
 
-/** FIRST-DAY-1 (D1): the one fixed path of the approval e-mail's link. The seller signs in there as usual. */
+/** FIRST-DAY-1 (D1): the one fixed path of the link in both approval e-mails (store, application). Usual sign-in there. */
 export const SELLER_PANEL_PATH = "/vendor";
 
 /** Only the exact panel page: no other path, query or fragment can come from a queued row. */
@@ -149,7 +149,13 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
     case "WELCOME_CUSTOMER": subject = "BAGATI-ya xoş gəlmisiniz"; lines = [`Salam ${value(payload, "name", "")},`, "BAGATI hesabınız yaradıldı. Alış-verişinizdə xoş təcrübə arzulayırıq."]; break;
     case "WELCOME_SELLER": subject = "BAGATI satıcı platformasına xoş gəlmisiniz"; lines = [`Salam ${value(payload, "name", "")},`, "Satıcı profiliniz yaradıldı. Mağazanız təsdiqlənənədək satış üçün aktiv olmayacaq."]; break;
     case "SELLER_APPLICATION_SUBMITTED": subject = "Satıcı müraciətiniz qeydə alındı"; lines = ["Satıcı müraciətiniz BAGATI-da qeydə alındı və admin tərəfindən yoxlanılacaq.", "Yoxlama bitənədək hesabınız müştəri hesabı olaraq qalır. Müraciətin statusunu hesabınızda “Satıcı müraciəti” bölməsində görə bilərsiniz."]; break;
-    case "SELLER_APPLICATION_APPROVED": subject = "Satıcı müraciətiniz təsdiqləndi"; lines = [`Salam ${value(payload, "displayName", "")},`.replace(" ,", ","), "Satıcı müraciətiniz təsdiqləndi. Hesabınız artıq satıcı hesabıdır.", "Satıcı girişindən daxil olub mağaza qaralamasını yarada bilərsiniz. Mağaza ictimai satış üçün ayrıca admin yoxlamasından keçir."]; break;
+    case "SELLER_APPLICATION_APPROVED": {
+      subject = "Satıcı müraciətiniz təsdiqləndi"; lines = [`Salam ${value(payload, "displayName", "")},`.replace(" ,", ","), "Satıcı müraciətiniz təsdiqləndi. Hesabınız artıq satıcı hesabıdır.", "Satıcı girişindən daxil olub mağaza qaralamasını yarada bilərsiniz. Mağaza ictimai satış üçün ayrıca admin yoxlamasından keçir."];
+      // RETURNS-CLEANUP-1: same link and label as the store approval; a row queued before this change has no link.
+      const panelUrl = sellerPanelLink(value(payload, "panelUrl"));
+      if (panelUrl) actionLink = { url: panelUrl, label: FIRST_DAY_TEXT.openPanel };
+      break;
+    }
     case "SELLER_APPLICATION_REJECTED": subject = "Satıcı müraciəti barədə qərar"; lines = ["Satıcı müraciətiniz rədd edildi.", `Səbəb: ${value(payload, "reason", "Qeyd göstərilməyib")}`, "Hesabınız müştəri hesabı olaraq qalır. Səbəbi aradan qaldırdıqdan sonra yeni müraciət göndərə bilərsiniz."]; break;
     case "STORE_REVIEW": {
       const status = value(payload, "status");

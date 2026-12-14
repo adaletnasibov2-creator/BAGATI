@@ -7,6 +7,8 @@ import { claimVoenForUser, findDuplicateVoen } from "@/lib/voen-uniqueness";
 import { normalizeVoen, reapplyDecision, type ReapplyRules, type SellerApplicationInput } from "@/lib/seller-application";
 import { recordAcceptance } from "@/lib/legal-acceptance";
 import { adminSearchContains } from "@/lib/admin-list-where";
+import { absoluteSiteUrl } from "@/lib/category-seo";
+import { SELLER_PANEL_PATH } from "@/lib/email-templates";
 
 /**
  * Records a seller created directly by an admin as an APPROVED application with source ADMIN.
@@ -158,7 +160,8 @@ export async function approveSellerApplication(db: TransactionRunner, input: {
       eventKey: `seller-application-approved:${application.id}`,
       recipient: user.email,
       template: "SELLER_APPLICATION_APPROVED",
-      payload: { displayName: application.displayName },
+      // RETURNS-CLEANUP-1: the same panel link as the store approval e-mail (fixed path, server base URL only).
+      payload: { displayName: application.displayName, panelUrl: absoluteSiteUrl(SELLER_PANEL_PATH) ?? "" },
     });
     return { applicationId: application.id, userId: user.id, vendorProfileId: profile.id, duplicateVoenConfirmed: false };
   });

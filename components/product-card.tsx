@@ -13,6 +13,8 @@ import { cx } from "@/components/ui/cx";
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
 import { getProductDiscount } from "@/lib/product-card-pricing";
 import { formatPrice } from "@/lib/price";
+import type { ProductRating } from "@/lib/product-ratings";
+import { REVIEW_TEXT } from "@/lib/review-text";
 
 type ProductCardProps = {
   id: string;
@@ -30,6 +32,8 @@ type ProductCardProps = {
   stock?: number;
   lowStockThreshold?: number;
   variantCount?: number;
+  /** REVIEWS-1: only for a product with at least one real review (lib/product-ratings.ts); nothing is shown without it. */
+  rating?: ProductRating | null;
 };
 
 /** In-card focus ring: 2 px primary green drawn inside the element (cards clip overflow). */
@@ -41,7 +45,7 @@ const insetFocus = "focus-visible:outline focus-visible:outline-2 focus-visible:
  * the current price strongest, the old price struck through and muted, a gold discount badge, a reserved square
  * image, a CSS-only hover lift and the pill "Səbətə əlavə et" action that the card already had.
  */
-export function ProductCard({ id, name, price, originalPrice, store, storeHref, storeIsPro, campaignName, discountLabel, image, secondaryImage, badge, stock, lowStockThreshold, variantCount }: ProductCardProps) {
+export function ProductCard({ id, name, price, originalPrice, store, storeHref, storeIsPro, campaignName, discountLabel, image, secondaryImage, badge, stock, lowStockThreshold, variantCount, rating }: ProductCardProps) {
   const { discounted, percentOff } = getProductDiscount(price, originalPrice);
   const badgeLabel = discounted
     ? discountLabel || (percentOff ? `−${percentOff}%` : "Endirim")
@@ -101,8 +105,10 @@ export function ProductCard({ id, name, price, originalPrice, store, storeHref, 
         >
           {name}
         </Link>
-        {/* Fixed one-line slot (variant count and/or campaign), so the price sits at the same height in every card of a row. */}
+        {/* Fixed one-line slot (real stars, variant count and/or campaign), so the price sits at the same height in every card of a row. */}
         <p className="mt-1 h-[1.125rem] truncate text-xs leading-[1.125rem] text-fg-muted">
+          {rating ? <span role="img" aria-label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)} className="font-medium text-fg-secondary"><span className="text-gold-700">★</span> {rating.average} ({rating.count})</span> : null}
+          {rating && ((variantCount !== undefined && variantCount > 0) || campaignName) ? " · " : null}
           {variantCount !== undefined && variantCount > 0 ? `${variantCount} variant seçimi` : null}
           {variantCount !== undefined && variantCount > 0 && campaignName ? " · " : null}
           {campaignName ? <span className="font-medium text-gold-700">{campaignName}</span> : null}

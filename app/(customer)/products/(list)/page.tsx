@@ -8,6 +8,7 @@ import { CategoryEmptyState } from "@/components/category-empty-state";
 import { prisma } from "@/lib/prisma";
 import { createPrismaPublicProductCatalogSelectClient, decodeProductCatalogCursor, findPublicProductCatalogPage } from "@/lib/public-product-catalog";
 import { productListCardSelect } from "@/lib/product-card-select";
+import { loadProductRatings } from "@/lib/product-ratings";
 import { createPrismaPublicStoreDiscoveryClient, findPublicStoreDiscoveryCursorPage } from "@/lib/public-store-discovery";
 import { publicStoreListingWhere } from "@/lib/store-visibility";
 import { StoreFilterSelect } from "@/components/store-filter-select";
@@ -160,6 +161,8 @@ export default async function ProductsPage({ searchParams }: Props) {
     const rank = new Map(chunk.map((id, index) => [id, index]));
     similarItems.push(...[...page.items].sort((left, right) => rank.get(left.id)! - rank.get(right.id)!).slice(0, 48 - similarItems.length));
   }
+  // REVIEWS-1: stars of the cards on this page (products without a real review are missing: nothing is shown).
+  const ratings = await loadProductRatings(prisma, [...products.items, ...similarItems].map((product) => product.id));
   const eligibleSelectedStoreIds = selectedStore
     ? await storeEligibility.resolve([selectedStore.id], now)
     : new Set<string>();
@@ -209,6 +212,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       secondaryImage={product.images[1]}
       stock={stock}
       variantCount={variantCount}
+      rating={ratings.get(product.id)}
     />;
   };
   return <div className="container py-10 md:py-14">

@@ -16,6 +16,7 @@ import { getPublicCategoryData } from "@/lib/public-category-tree";
 import type { HomepageCampaign } from "@/lib/homepage-campaign-products";
 import { resolveActiveCity } from "@/lib/city-resolution";
 import { availableStock, getHomePageData, type HomeProduct } from "@/lib/home-page-data";
+import type { ProductRating } from "@/lib/product-ratings";
 import type { Metadata } from "next";
 import { getSetting } from "@/lib/settings/read";
 import { SETTING_KEYS } from "@/lib/settings/registry";
@@ -56,7 +57,7 @@ export default async function HomePage({ searchParams }: Props) {
     getSiteSettings(),
     getHomePageData(city),
   ]);
-  const { banners, featuredProducts, popular, newestVisible, promotionalById, discounted, eligibleCampaigns, homepageStores, storesAreFeatured, hasHomepageContent } = home;
+  const { banners, featuredProducts, popular, newestVisible, promotionalById, discounted, eligibleCampaigns, homepageStores, storesAreFeatured, hasHomepageContent, ratings } = home;
   const orderedCategories = categories;
   // SEO-1: WebSite + Organization (name, url, logo); left out without a valid APP_BASE_URL. No SearchAction.
   const siteJsonLd = homeJsonLd();
@@ -86,17 +87,17 @@ export default async function HomePage({ searchParams }: Props) {
 
       {featuredProducts.length > 0 && (
         <ProductShelf id="featured-products" eyebrow="BAGATI seçimi" title="Seçilmiş məhsullar" href="/products" actionLabel="Hamısına bax">
-          <HomeProductCards products={featuredProducts} />
+          <HomeProductCards products={featuredProducts} ratings={ratings} />
         </ProductShelf>
       )}
       {popular.length > 0 && (
         <ProductShelf id="popular-products" eyebrow="Çatdırılmış sifarişlər əsasında" title="Populyar məhsullar" href="/products" actionLabel="Hamısına bax">
-          <HomeProductCards products={popular.slice(0, 10)} />
+          <HomeProductCards products={popular.slice(0, 10)} ratings={ratings} />
         </ProductShelf>
       )}
       {newestVisible.length > 0 && (
         <ProductShelf id="new-products" eyebrow="Mağazaların son əlavələri" title="Yeni məhsullar" href="/new-products" actionLabel="Hamısına bax">
-          <HomeProductCards products={newestVisible.slice(0, 10)} />
+          <HomeProductCards products={newestVisible.slice(0, 10)} ratings={ratings} />
         </ProductShelf>
       )}
       {promotionalById.size > 0 && (
@@ -118,6 +119,7 @@ export default async function HomePage({ searchParams }: Props) {
                   stock={availableStock(product.inventory, product.variants)}
                   lowStockThreshold={Math.max(0, ...(product.variants.length ? product.variants.flatMap((variant: any) => variant.inventory) : product.inventory).map((row: any) => row.lowStockThreshold))}
                   variantCount={product.variants.filter((variant: any) => variant.inventory.some((row: any) => row.quantity > row.reserved)).length || undefined}
+                  rating={ratings.get(product.id)}
                 />
               </div>
             ))}
@@ -126,7 +128,7 @@ export default async function HomePage({ searchParams }: Props) {
       )}
       {discounted.length > 0 && (
         <ProductShelf id="discounted-products" eyebrow="Real qiymət fərqi ilə" title="Endirimli məhsullar" href="/deals" actionLabel="Hamısına bax">
-          <HomeProductCards products={discounted} />
+          <HomeProductCards products={discounted} ratings={ratings} />
         </ProductShelf>
       )}
 
@@ -189,7 +191,7 @@ export default async function HomePage({ searchParams }: Props) {
 }
 
 
-function HomeProductCards({ products }: { products: HomeProduct[] }) {
+function HomeProductCards({ products, ratings }: { products: HomeProduct[]; ratings: ReadonlyMap<string, ProductRating> }) {
   return products.map((product) => {
     const effective = calculateEffectivePrice(product.price, product.discountPrice, productPromotions(product.promotionProducts, product.store.id));
     const hasDiscount = effective.unitPrice.lt(effective.basePrice);
@@ -208,6 +210,7 @@ function HomeProductCards({ products }: { products: HomeProduct[] }) {
           stock={availableStock(product.inventory, product.variants)}
           lowStockThreshold={Math.max(0, ...(product.variants.length ? product.variants.flatMap((variant) => variant.inventory) : product.inventory).map((row) => row.lowStockThreshold))}
           variantCount={product.variants.filter((variant: any) => variant.inventory.some((row: any) => row.quantity > row.reserved)).length || undefined}
+          rating={ratings.get(product.id)}
         />
       </div>
     );

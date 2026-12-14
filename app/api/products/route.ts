@@ -7,6 +7,7 @@ import { createPrismaPublicProductCatalogClient, findPublicProductCatalogPage } 
 import { requestedCatalogSizes } from "@/lib/catalog-size-facets";
 import { productQuerySchema } from "@/lib/validation";
 import { findPublicProductsByIds, parseProductIdsParam } from "@/lib/public-product-batch";
+import { loadProductRatings } from "@/lib/product-ratings";
 import { countPublicProductsForApi, PUBLIC_PRODUCTS_API_MAX_RESULTS, publicProductsApiPageTooDeep } from "@/lib/public-products-api";
 
 const productInclude = {
@@ -24,7 +25,10 @@ export async function GET(request: NextRequest) {
   if (request.nextUrl.searchParams.has("ids")) {
     const ids = parseProductIdsParam(request.nextUrl.searchParams.get("ids"));
     if ("error" in ids) return NextResponse.json({ error: ids.error }, { status: 400 });
-    return NextResponse.json({ items: await findPublicProductsByIds(ids.ids) });
+    const items = await findPublicProductsByIds(ids.ids);
+    // REVIEWS-1: the favourites cards show the same stars as every other card (null without a real review).
+    const ratings = await loadProductRatings(prisma, items.map((item) => item.id));
+    return NextResponse.json({ items: items.map((item) => ({ ...item, rating: ratings.get(item.id) ?? null })) });
   }
   const parsed = productQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return NextResponse.json({ error: "Sorğu parametrləri yanlışdır", details: parsed.error.flatten() }, { status: 400 });

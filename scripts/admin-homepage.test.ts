@@ -217,7 +217,9 @@ test("storefront palette is tokenized and product imagery remains catalog-backed
   assert.match(card, /getProductDiscount\(price, originalPrice\)/);
   assert.match(image, /placeholder="blur"/);
   assert.match(image, /onError=\{\(\) => setFailedSources/);
-  assert.doesNotMatch(card, /rating|reviews|people viewing/i);
+  // REVIEWS-1 (owner rule 5): was /rating|reviews|people viewing/; a rating is allowed now, only from real reviews.
+  assert.doesNotMatch(card, /people viewing/i);
+  assert.match(card, /rating\?: ProductRating \| null;/);
 });
 
 test("Prisma migration adds settings, banners, and referentially safe featured selections", () => {

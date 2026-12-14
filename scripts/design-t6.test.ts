@@ -222,5 +222,6 @@ test("site rules: no online/card payment, free-delivery or rating claims added; 
   assert.match(cart, /\{showFreeDeliveryThresholdNote\(group\.delivery\) && <p[^>]*>\{centsToFixed\(group\.delivery\.freeDeliveryThresholdCents\)\} ₼ və yuxarı sifarişlərdə çatdırılma pulsuzdur\.<\/p>\}/); // PRICE-SYMBOL-1: unit is ₼ (was AZN)
   // Ratings: the buy box and the gallery have none; the only stars on the product page are the existing review list.
   for (const path of ["components/product-variant-purchase.tsx", "components/product-gallery.tsx", "components/cart-page-client.tsx", "components/checkout-form.tsx"]) assert.doesNotMatch(read(path), /rating|review|★/i, path);
-  assert.doesNotMatch(read("components/product-card.tsx"), /rating|reviews/i, "cards stay without ratings");
+  // REVIEWS-1 (owner rule 5): was "cards stay without ratings"; now one star, only with a rating from real reviews.
+  assert.deepEqual(read("components/product-card.tsx").match(/.*★.*/g)?.map((line) => line.trim().startsWith("{rating ? <span ")), [true]);
 });

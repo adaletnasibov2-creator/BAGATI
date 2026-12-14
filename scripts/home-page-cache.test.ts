@@ -23,7 +23,7 @@ function data(label: string): HomePageData {
   return {
     banners: [{ id: label, title: label, description: "", imageUrl: "/x.webp", buttonLabel: "", href: "/", startsAt: new Date(0), endsAt: new Date(1), isActive: true, sortOrder: 0 }],
     featuredProducts: [], popular: [], newestVisible: [], promotionalById: new Map(), discounted: [], eligibleCampaigns: [],
-    homepageStores: [], storesAreFeatured: false, hasHomepageContent: false,
+    homepageStores: [], storesAreFeatured: false, hasHomepageContent: false, ratings: new Map(),
   };
 }
 
@@ -129,10 +129,11 @@ test("nothing per visitor goes into the cache", () => {
   for (const source of [lib, page]) {
     assert.doesNotMatch(source, /currentUser|requireRole|getSession|next\/headers|cookies\(\)|headers\(\)|bagati_session|favorite|cart/i);
   }
-  // The cached value has exactly these fields: shelves, banners, campaigns and stores.
+  // The cached value has exactly these fields: shelves, banners, campaigns and stores (REVIEWS-1: + the shelf products'
+  // public stars, the same for every visitor).
   assert.deepEqual(Object.keys(data("x")).sort(), [
     "banners", "discounted", "eligibleCampaigns", "featuredProducts", "hasHomepageContent", "homepageStores",
-    "newestVisible", "popular", "promotionalById", "storesAreFeatured",
+    "newestVisible", "popular", "promotionalById", "ratings", "storesAreFeatured",
   ]);
   // The page reads no database rows itself: shelves, cities (A6), categories and settings are all cached.
   assert.doesNotMatch(page, /prisma\./);

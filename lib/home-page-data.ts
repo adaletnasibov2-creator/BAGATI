@@ -26,6 +26,7 @@ import { publicProductVisibilityWhere, publicStoreVisibilityWhere } from "@/lib/
 import { selectHomepageCampaignProducts, type HomepageCampaign, type SelectedHomepageCampaignProduct } from "@/lib/homepage-campaign-products";
 import { findHomepageCampaignProductBatches } from "@/lib/homepage-campaign-query";
 import { resolvePublicStoreEligibility } from "@/lib/store-eligibility";
+import { loadProductRatings, type ProductRating } from "@/lib/product-ratings";
 import { productCardPromotionLinks, productCardScalarSelect, productCardStoreNameSelect } from "@/lib/product-card-select";
 
 export const HOME_PAGE_CACHE_TTL_MS = 30_000;
@@ -72,6 +73,8 @@ export type HomePageData = {
   /** True when the stores strip shows the admin's selection (heading "Seçilmiş mağazalar"). */
   storesAreFeatured: boolean;
   hasHomepageContent: boolean;
+  /** REVIEWS-1: stars of the shelf products that have real reviews (product id -> average and count). */
+  ratings: Map<string, ProductRating>;
 };
 
 export function availableStock(inventory: HomeProduct["inventory"], variants: { inventory: HomeProduct["inventory"] }[] = []) {
@@ -270,6 +273,7 @@ export async function loadHomePageData(db: PrismaClient, city: HomeCity | null, 
     || discounted.length > 0
     || promotionalById.size > 0
     || eligibleCampaigns.length > 0;
+  const ratings = await loadProductRatings(db, [...[...featuredProducts, ...popular, ...newestVisible, ...discounted].map((product) => product.id), ...promotionalById.keys()]);
 
   return {
     banners,
@@ -282,6 +286,7 @@ export async function loadHomePageData(db: PrismaClient, city: HomeCity | null, 
     homepageStores,
     storesAreFeatured: featuredStores.length > 0,
     hasHomepageContent,
+    ratings,
   };
 }
 

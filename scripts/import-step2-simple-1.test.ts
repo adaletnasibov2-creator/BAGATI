@@ -83,7 +83,7 @@ test("wizard: one toggle button with aria-expanded / aria-controls; T1 only whil
   assert.match(source, /\{exactMapping && <div className="mt-4 grid gap-2">\{!columnsOpen && <p role="status"[^>]*>\{STEP2_SIMPLE_TEXT\.autoChosen\}<\/p>\}<button type="button" aria-expanded=\{columnsOpen\} aria-controls="import-column-fields" onClick=\{\(\) => setColumnsOpen\(open => !open\)\}[^>]*>\{columnsOpen \? STEP2_SIMPLE_TEXT\.hideColumns : STEP2_SIMPLE_TEXT\.showColumns\}<\/button><\/div>\}/);
   assert.match(source, /\{!columnsCollapsed && <div id="import-column-fields" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">\{Object\.entries\(fields\)\.map\(/);
   // The file line is part of the full view only.
-  assert.match(source, /\{step === 1 && <>\{!columnsCollapsed && <p className="text-sm text-slate-600"><b>\{fileName\}<\/b> · \{rows\.length\} sətir oxundu\. Sütunları özünüz uyğunlaşdırın\.<\/p>\}/);
+  assert.match(source, /\{step === 1 && <>\{!columnsCollapsed && <p className="text-sm text-slate-600"><b>\{fileName\}<\/b> · \{rows\.length\} sətir oxundu\. \{\["name", "price", "category"\]\.every\(isRecognised\) \? IMPORT_EASY_TEXT\.recognisedAll : IMPORT_EASY_TEXT\.recognisedSome\(recognisedCount\)\}<\/p>\}/); // IMPORT-EASY-1 D1, D2
 });
 
 test("wizard: kept as before: mode select, 'Tələb olunur', N9, N3 + disabled 'Yoxla', ZIP summary, buttons (outside the collapsed part)", () => {
@@ -125,6 +125,9 @@ test("no other new visible text versus main: the only new literals are T1-T3 (+ 
     "@/components/admin-ui/confirm-dialog", "@/lib/product-entry-p2-text", "@/lib/product-lifecycle-text", "{}/{}/drafts",
     // CLEANUP-2 (December): an import path (the photo clean-up).
     "@/lib/unused-uploads",
+    // IMPORT-EASY-1: import paths, code words and class names (its texts D1-D13 are pinned in scripts/import-easy-1.test.ts).
+    "@/lib/import-header-aliases", "@/components/import-category-choices", "@/lib/import-category-choice", "@/lib/import-easy-text",
+    "w-fit rounded-full bg-[#e1ece8] px-2 py-0.5 text-xs font-semibold text-[#173c40]", "mt-3 break-words text-sm text-slate-600",
     // FIRST-DAY-1: the site's existing words instead of three English fallback messages (owner-approved audit item 9).
     "Əməliyyat alınmadı.",
     // SIZE-2 S7a-3: the approved field labels I1-I3 (I11), an import path, field keys and the column-guess words.

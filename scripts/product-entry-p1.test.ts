@@ -374,7 +374,7 @@ test("wizard: sends the marked rows in validate / seller job / admin import; Sə
   const wizard = read("components/vendor-import.tsx");
   assert.match(wizard, /setRows\(parsed\.rows\); setCells\(parsed\.cells\);/);
   // SIZE-2 S7a-3: the same marked copy; grouped afterwards only when a group / colour / size column is chosen.
-  assert.match(wizard, /const preparedRows = useCallback\(\(\) => prepareImportRows\(rows, cells, Object\.fromEntries\(Object\.entries\(mapping\)\.filter\(\(\[, column\]\) => column\)\)\), \[rows, cells, mapping\]\);/);
+  assert.match(wizard, /const preparedRows = useCallback\(\(\) => withCategoryChoices\(prepareImportRows\(rows, cells, Object\.fromEntries\(Object\.entries\(mapping\)\.filter\(\(\[, column\]\) => column\)\)\), mapping\.category, categoryChoices\), \[rows, cells, mapping, categoryChoices\]\);/);
   assert.match(wizard, /if \(!groups\) return \{ rows: preparedRows\(\), mapping: serverImportMapping\(mapping\) \};/);
   assert.match(wizard, /rows: prepared\.slice\(offset, offset \+ 100\)/, "validate");
   assert.match(wizard, /const \{ rows: prepared, mapping: sentMapping \} = sendRows\(\);\s*\n\s*const chosenMapping[^]*?const jobRows = imageArchive\.length \? prepared\.map/, "seller job");

@@ -2,3 +2,5 @@
 *.sql text eol=lf
 # PRODUCT-ENTRY-P1: real Excel/CSV files used by scripts/product-entry-p1.test.ts are kept byte for byte (CRLF, ANSI).
 scripts/fixtures/product-entry/** -text
+# IMPORT-EASY-1: the same for the odd files of scripts/import-easy-1.test.ts (ANSI, tabs, CRLF).
+scripts/fixtures/import-easy/** -text

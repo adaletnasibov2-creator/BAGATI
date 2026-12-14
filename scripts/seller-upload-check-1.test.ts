@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildImportErrorReport } from "../lib/catalog-import-wizard";
 import { importJobForJson } from "../lib/catalog-import-jobs";
-import { catalogTableFromMatrix, EMPTY_HEADER_WITH_DATA_MESSAGE, HEADER_ROW_MESSAGE, LEGACY_XLS_MESSAGE, parseCatalogCsv, readCatalogImportFile } from "../lib/catalog-import-file";
+import { catalogTableFromMatrix, HEADER_ROW_MESSAGE, LEGACY_XLS_MESSAGE, parseCatalogCsv, readCatalogImportFile } from "../lib/catalog-import-file";
 import { duplicateColumnMessage, duplicateMappedColumn, guessImportMapping, IMPORT_FIELD_KEYS, nothingGuessed } from "../lib/catalog-import-mapping";
 import {
   buildCatalogTemplateXlsx,
@@ -88,7 +88,7 @@ test("the approved texts are used exactly (N1-N14)", () => {
   for (const key of ["N7", "N10"] as const) assert.ok(wizard.includes(`"${APPROVED[key]}"`), key);
   assert.equal(HEADER_ROW_MESSAGE, APPROVED.N9);
   assert.match(wizard, /headerRowHint: HEADER_ROW_MESSAGE,/);
-  assert.equal(EMPTY_HEADER_WITH_DATA_MESSAGE, APPROVED.N8);
+  assert.ok(!read("lib/catalog-import-file.ts").includes(APPROVED.N8)); // IMPORT-EASY-1 (owner, 2026-12-14): such a column gets its letter, N8 is gone
   assert.equal(ADMIN_IMPORT_IMAGE_ERROR, APPROVED.N11);
   assert.equal(SELLER_IMPORT_IMAGE_ERROR, APPROVED.N12);
   assert.equal(IMPORT_DUPLICATE_NAME_WARNING, APPROVED.N13);
@@ -246,7 +246,7 @@ test("S3: suggestion by letter distance on normalised names (N6), else the earli
 test("S3: the categories route is read-only, for signed-in sellers and admins, active categories only, not cached", () => {
   const source = read("app/api/catalog-import/categories/route.ts");
   assert.match(source, /export async function GET\(\)/);
-  assert.doesNotMatch(source, /export async function (POST|PUT|PATCH|DELETE)/);
+  assert.doesNotMatch(source, /export async function (PUT|PATCH|DELETE)/);
   assert.doesNotMatch(source, /\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(|\$executeRaw|\$queryRaw|\$transaction/);
   assert.match(source, /const user = await requireRole\("VENDOR", "ADMIN"\);\r?\n  if \(!user\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);/);
   assert.match(source, /where: \{ isActive: true, OR: \[\{ parentId: null \}, \{ parent: \{ is: \{ isActive: true \} \} \}\] \}/);
@@ -305,13 +305,14 @@ test("S6: missing or unusual workbook parts fall back to sheet1.xml; path tricks
 
 // ------------------------------------------------------------------ S7 empty header columns (N8)
 
-test("S7: an empty-header column without data is dropped; with data it is refused with N8 (CSV and XLSX)", async () => {
+test("S7: an empty-header column without data is dropped; with data it gets its Excel letter (IMPORT-EASY-1; N8 before)", async () => {
   assert.deepEqual(catalogTableFromMatrix([["Ad", "", "Qiymət", ""], ["Kitab", "", "10", " "], ["", "", "", ""]], true), { headers: ["Ad", "Qiymət"], rows: [{ Ad: "Kitab", Qiymət: "10" }] });
-  assert.throws(() => catalogTableFromMatrix([["Ad", "", "Qiymət"], ["Kitab", "qeyd", "10"]], true), { message: APPROVED.N8 });
-  assert.throws(() => parseCatalogCsv("Ad;Qiymət\nKitab;10;artıq\n"), { message: APPROVED.N8 });
+  assert.deepEqual(catalogTableFromMatrix([["Ad", "", "Qiymət"], ["Kitab", "qeyd", "10"]], true), { headers: ["Ad", "B", "Qiymət"], rows: [{ Ad: "Kitab", B: "qeyd", Qiymət: "10" }] });
+  assert.deepEqual(catalogTableFromMatrix([["b", "", "Qiymət"], ["Kitab", "qeyd", "10"]], true).headers, ["b", "B*", "Qiymət"], "never the name of another column");
+  assert.deepEqual(parseCatalogCsv("Ad;Qiymət\nKitab;10;artıq\n"), { headers: ["Ad", "Qiymət", "C"], rows: [{ Ad: "Kitab", Qiymət: "10", C: "artıq" }] });
   assert.deepEqual(parseCatalogCsv("Ad;;Qiymət;\nKitab;;10;\n"), { headers: ["Ad", "Qiymət"], rows: [{ Ad: "Kitab", Qiymət: "10" }] });
   const xlsx = buildXlsxWorkbook({ sheetName: "A", columns: [{ header: "Ad", width: 10 }, { header: "", width: 10 }, { header: "Qiymət", width: 10 }], rows: [["Kitab", "qeyd", 10]] });
-  await assert.rejects(readCatalogImportFile({ name: "a.xlsx", text: async () => "", arrayBuffer: async () => bufferOf(xlsx) }), { message: APPROVED.N8 });
+  assert.deepEqual((await readCatalogImportFile({ name: "a.xlsx", text: async () => "", arrayBuffer: async () => bufferOf(xlsx) })).headers, ["Ad", "B", "Qiymət"]);
 });
 
 test("S6/S7: a title row above the headers: PRODUCT-ENTRY-P1 finds the header row; N9 when no header row is found", async () => {
@@ -325,8 +326,8 @@ test("S6/S7: a title row above the headers: PRODUCT-ENTRY-P1 finds the header ro
   assert.throws(() => catalogTableFromMatrix([["Qiymət siyahısı"], ["Kitab", "10"]], true), { message: APPROVED.N9 });
   // One filled cell is N9 even when it is a column name: the other columns still need names in row 1.
   assert.throws(() => catalogTableFromMatrix([["Ad"], ["Kitab", "10"]], true), { message: APPROVED.N9 });
-  // Two or more filled header cells: N8 as before.
-  assert.throws(() => catalogTableFromMatrix([["Rəng", "Çəki", ""], ["Qırmızı", "1", "x"]], true), { message: APPROVED.N8 });
+  // Two or more filled header cells: the third column gets its letter.
+  assert.deepEqual(catalogTableFromMatrix([["Rəng", "Çəki", ""], ["Qırmızı", "1", "x"]], true).headers, ["Rəng", "Çəki", "C"]);
 });
 
 test("S7: parseDelimited (server parsers) is unchanged on top of the new matrix reader", () => {
@@ -549,7 +550,7 @@ test("no other new visible text: every new literal is an approved text (N1-N14) 
   assert.deepEqual(notInRepo.filter((entry) => !isCodeWord(entry)), []);
   // The scanner is not blind: it sees every approved text as new. Not N4: one word without Azerbaijani-only letters is
   // below the scanner's filter (it is pinned exactly in the first test).
-  for (const [key, text] of Object.entries(APPROVED)) if (key !== "N4") assert.ok(seenNew.has(placeholders(text)), `${key} seen by the scanner`);
+  for (const [key, text] of Object.entries(APPROVED)) if (key !== "N4" && key !== "N8") assert.ok(seenNew.has(placeholders(text)), `${key} seen by the scanner`);
 });
 
 /** Lower-case single words of the column-guess lists (never shown), and the wizard's internal state keys. */

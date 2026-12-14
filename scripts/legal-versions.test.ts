@@ -18,13 +18,29 @@ import { LEGAL_DOCUMENT_KEYS, LEGAL_VERSIONS, type LegalDocumentKey } from "../l
 
 (globalThis as { React?: typeof React }).React = React;
 
-// ABOUT-OWNER-INFO-2 (owner decision 2026-11-26): on both pages the operator sentence moved from the end of the first
-// paragraph to its own last paragraph, and "Son yenilənmə" became 26 noyabr 2026. New versions 2026-11-26; the
-// previous versions and hashes are kept in PREVIOUS_VERSION below and proven to be the only difference.
 const VERSIONED_TEXT: Record<LegalDocumentKey, { version: string; sha256: string; route: string; Page: () => React.ReactElement }> = {
-  CUSTOMER_TERMS: { version: "2026-11-26", sha256: "01f6f1691ff833b41a1966dbac5503eaa315d6b422b105d19bcdde74dc1e80fd", route: "/terms", Page: TermsPage },
-  SELLER_TERMS: { version: "2026-11-26", sha256: "ea9abc30cb4b50af993c00017f0c6ebe3ebe6a3d61530fd7d1a3b81efbbcc4c0", route: "/seller-terms", Page: SellerTermsPage },
+  CUSTOMER_TERMS: { version: "2026-12-14", sha256: "f4aad17874d22e55e7012f1ce8f6ae178ee7062e928ecc2adfaa1550e04cc409", route: "/terms", Page: TermsPage },
+  SELLER_TERMS: { version: "2026-12-14", sha256: "a9390e0f68daeb1b614760d9c514f9e4385414ac638581381f25ec5676eec16e", route: "/seller-terms", Page: SellerTermsPage },
 };
+// LEGAL-RETURNS-1 (owner decision 2026-12-14): the site has no online return request. /terms section 6: one bullet
+// replaced; /seller-terms section 8: the first sentence of one bullet replaced; "Son yenilənmə" became 14 dekabr 2026.
+// The texts of version 2026-11-26 and their hashes are kept here; the tests below prove this is the only difference.
+const CURRENT_DATE = "14 dekabr 2026";
+const VERSION_2026_11_26: Record<LegalDocumentKey, { sha256: string; before: string; now: string }> = {
+  CUSTOMER_TERMS: {
+    sha256: "01f6f1691ff833b41a1966dbac5503eaa315d6b422b105d19bcdde74dc1e80fd",
+    before: "Qaytarma sorğusunu hesabınızdakı „Qaytarılma sorğuları“ bölməsindən göndərə bilərsiniz. Mağaza sorğunu qəbul və ya rədd edə bilər; mübahisə yaranarsa, platforma müraciətinə baxa bilər.",
+    now: "Qaytarma və dəyişdirmə şərtlərini hər mağaza öz səhifəsində yazır. Malı qəbzlə birlikdə mağazaya özünüz aparırsınız.",
+  },
+  SELLER_TERMS: {
+    sha256: "ea9abc30cb4b50af993c00017f0c6ebe3ebe6a3d61530fd7d1a3b81efbbcc4c0",
+    before: "Qaytarma sorğusuna vaxtında cavab verilməlidir. Mübahisə yaranarsa, platforma müraciətə baxa bilər.",
+    now: "Qaytarma və dəyişdirmə mağazada, alıcı malı qəbzlə gətirdikdə həll olunur. Mübahisə yaranarsa, platforma müraciətə baxa bilər.",
+  },
+};
+// ABOUT-OWNER-INFO-2 (owner decision 2026-11-26): on both pages the operator sentence moved from the end of the first
+// paragraph to its own last paragraph, and "Son yenilənmə" became 26 noyabr 2026. The versions before that are kept in
+// PREVIOUS_VERSION below and proven to be the only difference.
 // The versions before 2026-11-26, their text hashes, their "Son yenilənmə" date and the first section heading (the
 // operator sentence stood right before it, at the end of the first paragraph).
 // SELLER_TERMS Phase B (2026-11-18): the quotes around „Ödəniş gözləyir“ became the „…“ used on /terms. The page was not
@@ -35,7 +51,7 @@ const PREVIOUS_VERSION: Record<LegalDocumentKey, { version: string; sha256: stri
   SELLER_TERMS: { version: "2026-11-18", sha256: "5b10b20dd9249bc3f7bf47a43e3a0fc0d55ca5f4af84a2ef5d2f180997f8f1c9", date: "18 noyabr 2026", firstHeading: "1. Kim satıcı ola bilər" },
 };
 const SELLER_TERMS_PHASE_A_SHA256 = "d8392d4b28940a099e72123f35b9cd6a98ee9458da999b2d1bf9e31999a8dd69";
-const CURRENT_DATE = "26 noyabr 2026";
+const DATE_2026_11_26 = "26 noyabr 2026";
 
 /** Visible text: tags removed, entities decoded, whitespace collapsed (as in scripts/legal-pages.test.ts). */
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, " ")
@@ -75,14 +91,32 @@ test("a one-character change is detected (the hash really covers the text)", () 
   assert.notEqual(sha256(text.replace("standart 10 %", "standart 12 %")), VERSIONED_TEXT.SELLER_TERMS.sha256);
 });
 
+/** Today's text turned back into version 2026-11-26: the old return bullet and the old date put back in their places. */
+function text20261126(key: LegalDocumentKey): string {
+  let text = textOf(renderToStaticMarkup(createElement(VERSIONED_TEXT[key].Page)));
+  const { before, now } = VERSION_2026_11_26[key];
+  for (const [current, old] of [[now, before], [`Son yenilənmə: ${CURRENT_DATE}.`, `Son yenilənmə: ${DATE_2026_11_26}.`]]) {
+    assert.equal(text.split(current).length, 2, `${key}: appears exactly once: ${current}`);
+    assert.ok(!text.includes(old), `${key}: gone: ${old}`);
+    text = text.replace(current, old);
+  }
+  return text;
+}
+
+for (const key of LEGAL_DOCUMENT_KEYS) {
+  test(`${key} 2026-11-26 -> ${VERSIONED_TEXT[key].version}: only the approved return bullet and the date changed`, () => {
+    assert.equal(sha256(text20261126(key)), VERSION_2026_11_26[key].sha256);
+  });
+}
+
 /**
- * Today's text turned back into the previous version's text: the last paragraph (the operator sentence, right after
+ * The 2026-11-26 text turned back into the version before it: the last paragraph (the operator sentence, right after
  * "Son yenilənmə: <date>.") goes back to the end of the first paragraph (before the first heading) and the date goes
  * back. No personal value is written here: the sentence is taken from the rendered page.
  */
 function previousText(key: LegalDocumentKey): string {
-  const text = textOf(renderToStaticMarkup(createElement(VERSIONED_TEXT[key].Page)));
-  const marker = `Son yenilənmə: ${CURRENT_DATE}. `;
+  const text = text20261126(key);
+  const marker = `Son yenilənmə: ${DATE_2026_11_26}. `;
   assert.equal(text.split(marker).length, 2, `${key}: the date line appears once, followed by the operator sentence`);
   const [body, operator] = text.split(marker);
   assert.match(operator, /^(Platformanı fərdi sahibkar .+ idarə edir\.)$/, `${key}: the last paragraph is the operator sentence`);
@@ -93,7 +127,7 @@ function previousText(key: LegalDocumentKey): string {
 }
 
 for (const key of LEGAL_DOCUMENT_KEYS) {
-  test(`${key} ${PREVIOUS_VERSION[key].version} -> ${VERSIONED_TEXT[key].version}: only the operator sentence moved and the date changed`, () => {
+  test(`${key} ${PREVIOUS_VERSION[key].version} -> 2026-11-26: only the operator sentence moved and the date changed`, () => {
     assert.equal(sha256(previousText(key)), PREVIOUS_VERSION[key].sha256);
   });
 }

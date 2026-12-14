@@ -10,9 +10,11 @@
  */
 // 2026-11-26 (ABOUT-OWNER-INFO-2, owner decision): the operator sentence moved from the first to the last paragraph and
 // the "Son yenilənmə" date changed on both pages; previous versions were CUSTOMER_TERMS 2026-11-17, SELLER_TERMS 2026-11-18.
+// 2026-12-14 (LEGAL-RETURNS-1, owner decision): one bullet of /terms section 6 and one of /seller-terms section 8 no longer
+// describe an online return request, and the "Son yenilənmə" date changed; previous versions were 2026-11-26 for both.
 export const LEGAL_VERSIONS = {
-  CUSTOMER_TERMS: "2026-11-26",
-  SELLER_TERMS: "2026-11-26",
+  CUSTOMER_TERMS: "2026-12-14",
+  SELLER_TERMS: "2026-12-14",
 } as const;
 
 export type LegalDocumentKey = keyof typeof LEGAL_VERSIONS;

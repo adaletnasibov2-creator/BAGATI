@@ -14,6 +14,7 @@ import type { Metadata } from "next";
 import AboutPage, { generateMetadata as aboutMetadata } from "../app/(customer)/about/page";
 import ContactPage, { generateMetadata as contactMetadata } from "../app/(customer)/contact/page";
 import PrivacyPage, { generateMetadata as privacyMetadata } from "../app/(customer)/privacy/page";
+import SellerTermsPage from "../app/(customer)/seller-terms/page";
 import TermsPage, { generateMetadata as termsMetadata } from "../app/(customer)/terms/page";
 import { CustomerFooter } from "../components/customer-footer";
 
@@ -109,7 +110,6 @@ test("typographic characters are exact („ “ quotes, – dash)", () => {
   assert.ok(textOf(html(ContactPage)).includes("„Satıcı ol“"));
   assert.ok(textOf(html(ContactPage)).includes("1–2 iş günü"));
   assert.ok(textOf(html(TermsPage)).includes("„Sifarişlərim“"));
-  assert.ok(textOf(html(TermsPage)).includes("„Qaytarılma sorğuları“"));
 });
 
 test("revision of 2026-11-18: wording matches what the code does today", () => {
@@ -126,8 +126,11 @@ test("revision of 2026-11-18: wording matches what the code does today", () => {
     "Onlayn ödəniş aktiv olduqda hər mağaza sifarişi ayrıca ödənilir. Məbləğ mağazaya və platformaya ödəniş xidməti tərəfindən bölünür.",
     "Qaytarma şərtləri mağazalar üzrə fərqlənə bilər. Alışdan əvvəl mağazadan soruşun və ya mağaza ilə mesajlaşın.",
     "Qəbul edilmiş qaytarmada ödənilmiş məbləğ geri qaytarılır. Qaytarma üsulu və müddəti ödəniş üsulundan, ödəniş xidmətindən və bankdan asılıdır.",
-    "Son yenilənmə: 26 noyabr 2026.", // ABOUT-OWNER-INFO-2: owner-approved date (was 17 noyabr 2026)
+    "Qaytarma və dəyişdirmə şərtlərini hər mağaza öz səhifəsində yazır. Malı qəbzlə birlikdə mağazaya özünüz aparırsınız.", // LEGAL-RETURNS-1
+    "Son yenilənmə: 14 dekabr 2026.", // LEGAL-RETURNS-1: owner-approved date (was 26 noyabr 2026)
   ]) assert.ok(terms.includes(sentence), sentence);
+  // LEGAL-RETURNS-1: no legal or information page describes an online return request any more.
+  for (const text of [about, terms, privacy, textOf(html(ContactPage)), textOf(html(SellerTermsPage))]) assert.doesNotMatch(text, /qaytar(ma|ılma) (sorğu|müraciət)/iu);
   for (const sentence of [
     "Google-dan ad, e-poçt və Google hesabının identifikatorunu alırıq, başqa məlumat saxlamırıq.",
     "Texniki məlumatlar: giriş cəhdləri və təhlükəsizlik jurnalı (məsələn, şübhəli girişləri müəyyən etmək üçün).",

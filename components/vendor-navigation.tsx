@@ -3,8 +3,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cx, focusRing } from "@/components/ui/cx";
-import { BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, FileSpreadsheet, KeyRound, LayoutDashboard, Menu, MessageSquare, MessagesSquare, Package, Plus, Settings2, ShieldCheck, Star, Store, Tags, X } from "lucide-react";
+import { BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, FileSpreadsheet, KeyRound, LayoutDashboard, Menu, MessageSquare, MessagesSquare, Package, Plus, RefreshCw, Settings2, ShieldCheck, Star, Store, Tags, X } from "lucide-react";
 import { SELLER_API_TEXT } from "@/lib/seller-api-text";
+import { STOCK_PRICE_TEXT } from "@/lib/stock-price-text";
 
 type NavLink = { path: string; label: string; Icon: typeof Store; badge?: "unread" | "inquiries" | "conversations" };
 const groups: { title: string; links: NavLink[] }[] = [
@@ -17,6 +18,8 @@ const groups: { title: string; links: NavLink[] }[] = [
     { path: "products/new", label: "Məhsul əlavə et", Icon: Plus },
     { path: "imports", label: "Məhsulları toplu əlavə et", Icon: FileSpreadsheet },
     { path: "inventory", label: "Anbar qalığı", Icon: Boxes },
+    // STOCK-PRICE-EXCEL-1 (A1): an approved store with the bulk-import right only (layout's canUseStockPrice prop).
+    { path: "stock-price", label: STOCK_PRICE_TEXT.title, Icon: RefreshCw },
   ] },
   { title: "Satış", links: [
     { path: "orders", label: "Sifarişlər", Icon: ClipboardList },
@@ -37,7 +40,7 @@ const groups: { title: string; links: NavLink[] }[] = [
   ] },
 ];
 
-export function VendorNavigation({ storeId, canUseBulkImport = false, unread = 0, newInquiries = 0, conversations = null, showSubscription = true, sellerApi = false }: { storeId: string; /** FIRST-DAY-1: false before approval and with a free grant. */ showSubscription?: boolean; canUseBulkImport?: boolean; unread?: number; newInquiries?: number; conversations?: number | null; sellerApi?: boolean }) {
+export function VendorNavigation({ storeId, canUseBulkImport = false, unread = 0, newInquiries = 0, conversations = null, showSubscription = true, canUseStockPrice = false, sellerApi = false }: { storeId: string; /** FIRST-DAY-1: false before approval and with a free grant. */ showSubscription?: boolean; canUseBulkImport?: boolean; canUseStockPrice?: boolean; unread?: number; newInquiries?: number; conversations?: number | null; sellerApi?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const base = `/vendor/${storeId}`;
@@ -52,7 +55,7 @@ export function VendorNavigation({ storeId, canUseBulkImport = false, unread = 0
   const nav = (mobile = false) => <nav aria-label="Satıcı paneli" className="divide-y divide-line">
     {groups.map((group) => <div key={group.title} className="py-3 first:pt-0 last:pb-0">
       <p className="mb-1.5 px-2.5 text-kicker uppercase text-gold-700">{group.title}</p>
-      <ul className="space-y-0.5">{group.links.filter(({ path }) => (path !== "imports" || canUseBulkImport) && (path !== "messages" || conversations !== null) && (path !== "subscription" || showSubscription) && (path !== "api" || sellerApi)).map(({ path, label, Icon, badge }) => {
+      <ul className="space-y-0.5">{group.links.filter(({ path }) => (path !== "imports" || canUseBulkImport) && (path !== "stock-price" || canUseStockPrice) && (path !== "messages" || conversations !== null) && (path !== "subscription" || showSubscription) && (path !== "api" || sellerApi)).map(({ path, label, Icon, badge }) => {
         const active = isActive(path);
         return <li key={path}><Link href={`${base}${path ? `/${path}` : ""}`} onClick={() => mobile && setOpen(false)} aria-current={active ? "page" : undefined} className={cx(
           "relative flex min-h-11 items-center gap-2.5 rounded-control px-2.5 py-2 text-sm transition-colors duration-150 motion-reduce:transition-none",

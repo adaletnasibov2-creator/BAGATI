@@ -6,6 +6,7 @@ import { adminStatusLabel, type AdminStatusKind } from "@/lib/admin-labels";
 import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { SELLER_PRODUCT_VARIANTS_OFF, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 import { SELLER_API_AUDIT, SELLER_API_TEXT } from "@/lib/seller-api-text";
+import { STOCK_PRICE_AUDIT, STOCK_PRICE_TEXT } from "@/lib/stock-price-text";
 
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // Admin sign-in and account security
@@ -132,6 +133,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   [SELLER_API_AUDIT.revokedByAdmin]: SELLER_API_TEXT.audit.revokedByAdmin,
   [SELLER_API_AUDIT.switchedOff]: SELLER_API_TEXT.admin.auditOff,
   [SELLER_API_AUDIT.switchedOn]: SELLER_API_TEXT.admin.auditOn,
+  // STOCK-PRICE-EXCEL-1 (owner-approved C21)
+  [STOCK_PRICE_AUDIT.applied]: STOCK_PRICE_TEXT.auditApplied,
+  [STOCK_PRICE_AUDIT.undone]: STOCK_PRICE_TEXT.auditUndone,
   // Generic
   CREATE: "Yaradıldı",
   UPDATE: "Dəyişdirildi",

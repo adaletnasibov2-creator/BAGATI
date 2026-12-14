@@ -172,6 +172,9 @@ const PROCESS_LIMITER_CALLS: Record<string, number> = {
   // DEVICES-1: the seller closes own devices (20 per minute per account; N processes = N x, harmless: closing is
   // idempotent and audited).
   "app/api/vendor/devices/route.ts": 1,
+  // STOCK-PRICE-EXCEL-1: the seller's own list as Excel/CSV (10 per minute per account, the cap of the orders export; N x
+  // is harmless: a read). Uploads and rows per hour are counted in the database (lib/stock-price-batch.ts).
+  "app/api/vendor/[storeId]/stock-price/export/route.ts": 1,
 };
 
 /** Callers of the two in-process wrappers (public search 120/min per IP; admin search / export). */

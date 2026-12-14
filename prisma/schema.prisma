@@ -189,6 +189,7 @@ model User {
   inventoryAdjustments          InventoryAdjustment[]
   sellerApiKeysCreated          SellerApiKey[]                  @relation("SellerApiKeyCreatedBy")
   sellerApiKeysRevoked          SellerApiKey[]                  @relation("SellerApiKeyRevokedBy")
+  stockPriceBatches             StockPriceBatch[]
   supportTickets                SupportTicket[]
   returnRequests                ReturnRequest[]
   auditLogs                     AuditLog[]
@@ -651,6 +652,7 @@ model Store {
   pushSubscriptions           PushSubscription[]
   sellerApiKeys               SellerApiKey[]
   sellerApiLogs               SellerApiLog[]
+  stockPriceBatches           StockPriceBatch[]
 
   @@index([vendorId, cityId])
   @@index([cityId, isActive])
@@ -1738,4 +1740,63 @@ model SellerApiLog {
   @@index([storeId, createdAt])
   @@index([keyId, createdAt])
   @@index([createdAt])
+}
+
+/// STOCK-PRICE-EXCEL-1: one Excel/CSV stock-and-price file of a store. state: PREPARING | READY | APPLYING | APPLIED |
+/// UNDOING | UNDONE | CANCELLED. At most one unfinished batch per store: partial unique index
+/// "StockPriceBatch_storeId_open_key" (migration 20261215120000_stock_price_batch; not expressible here).
+model StockPriceBatch {
+  id              String               @id @default(cuid())
+  storeId         String
+  actorUserId     String
+  sourceName      String               @db.VarChar(200)
+  state           String               @default("PREPARING") @db.VarChar(16)
+  totalRows       Int                  @default(0)
+  changeRows      Int                  @default(0)
+  unchangedRows   Int                  @default(0)
+  notFoundRows    Int                  @default(0)
+  refusedRows     Int                  @default(0)
+  appliedRows     Int                  @default(0)
+  skippedRows     Int                  @default(0)
+  undoneRows      Int                  @default(0)
+  undoSkippedRows Int                  @default(0)
+  createdAt       DateTime             @default(now())
+  appliedAt       DateTime?
+  undoneAt        DateTime?
+  updatedAt       DateTime             @updatedAt
+  store           Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  actor           User                 @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  rows            StockPriceBatchRow[]
+
+  @@index([storeId, createdAt])
+}
+
+/// STOCK-PRICE-EXCEL-1: one row of that file with the old and the new values. status: CHANGE | UNCHANGED | NOT_FOUND |
+/// REFUSED | APPLIED | SKIPPED | UNDONE | UNDO_SKIPPED. Prices are the buyer's base prices; ownPrice / ownDiscountPrice =
+/// what the size/colour itself held before (NULL = the product's). Plain ids, no foreign keys to Product / Inventory.
+model StockPriceBatchRow {
+  id               String          @id @default(cuid())
+  batchId          String
+  rowNumber        Int
+  code             String?         @db.VarChar(100)
+  label            String?         @db.VarChar(300)
+  productId        String?
+  variantId        String?
+  inventoryId      String?
+  status           String          @db.VarChar(16)
+  reason           String?         @db.VarChar(40)
+  openUnits        Int?
+  oldQuantity      Int?
+  newQuantity      Int?
+  oldPrice         Decimal?        @db.Decimal(12, 2)
+  newPrice         Decimal?        @db.Decimal(12, 2)
+  oldDiscountPrice Decimal?        @db.Decimal(12, 2)
+  newDiscountPrice Decimal?        @db.Decimal(12, 2)
+  ownPrice         Decimal?        @db.Decimal(12, 2)
+  ownDiscountPrice Decimal?        @db.Decimal(12, 2)
+  priceScope       String?         @db.VarChar(8)
+  batch            StockPriceBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status, productId])
 }

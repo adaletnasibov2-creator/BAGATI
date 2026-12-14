@@ -65,7 +65,9 @@ test("seller APIs resolve store ownership for the signed-in seller", () => {
   const closed = routes.filter((path) => path.replace(/\\/g, "/").endsWith("/[storeId]/returns/route.ts"));
   assert.equal(closed.length, 1);
   assert.doesNotMatch(read(closed[0]), /\bimport\b|\brequire\(/);
-  for (const path of routes.filter((path) => !closed.includes(path))) assert.match(read(path), /requireStoreAccess\(|authorizeStore|scope\(storeId\)/, path);
+  for (const path of routes.filter((path) => !closed.includes(path))) assert.match(read(path), /requireStoreAccess\(|authorizeStore|scope\(storeId\)|runStockPriceRoute\(/, path);
+  // STOCK-PRICE-EXCEL-1: its four routes run inside one gate that resolves the store first.
+  assert.match(read("lib/stock-price-route.ts"), /const access = await requireStoreAccess\(storeId\);\s+if \(!access\) return refusal\(/);
   assert.match(read("lib/auth.ts"), /user\.role !== "VENDOR"\) return null; const owned = await prisma\.store\.findFirst\(\{ where: \{ id: storeId, vendor: \{ userId: user\.id \} \}/);
 });
 

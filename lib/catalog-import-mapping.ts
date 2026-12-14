@@ -8,9 +8,12 @@
  *   1. a header equal to the template's header (case and spaces ignored) wins;
  *   2. otherwise the header's WORDS decide, in a fixed field order (code, discount and stock warning before name, price
  *      and stock), with exclusions (a "kod" header is never the name, an "endirim" header never the price);
- *   3. a header is never pre-selected for two fields.
+ *   3. IMPORT-EASY-1: the fields and headers still free: the larger name lists (lib/import-header-aliases.ts: Russian,
+ *      Turkish, English, shop programs). The word rules of step 2 no longer take misleading headers (purchase price, "%");
+ *   4. a header is never pre-selected for two fields.
  */
 import { CATALOG_TEMPLATE_HEADERS } from "@/lib/catalog-import-template";
+import { aliasRank, isModelCode, misleadingHeader } from "@/lib/import-header-aliases";
 
 export const IMPORT_FIELD_KEYS = ["name", "sku", "description", "price", "discountPrice", "category", "groupCode", "colour", "size", "brand", "quantity", "lowStockThreshold", "images"] as const;
 /** SIZE-2 S7a-3: fields of the wizard only; it turns them into the server's `variants` (lib/import-variant-groups.ts). */
@@ -73,10 +76,20 @@ export function guessImportMapping(headers: readonly string[]): Record<ImportFie
     const exact = headers.find((header) => !used.has(header) && normalised(header) === normalised(IMPORT_FIELD_HEADERS[key]));
     if (exact) { mapping[key] = exact; used.add(exact); }
   }
+  // IMPORT-EASY-1: a model code is the product code only without another code and without a colour or size column.
+  const otherCodeOrSizes = headers.some((header) => (!isModelCode(header) && aliasRank("sku", header) !== null) || aliasRank("colour", header) !== null || aliasRank("size", header) !== null);
   for (const [key, rule] of RULES) {
     if (mapping[key]) continue;
-    const header = headers.find((candidate) => !used.has(candidate) && candidate.trim() && rule(words(candidate)));
+    const fits = headers.filter((candidate) => !used.has(candidate) && candidate.trim() && rule(words(candidate)) && !misleadingHeader(key, candidate));
+    const header = key === "sku" ? fits.find((candidate) => !isModelCode(candidate)) ?? (otherCodeOrSizes ? undefined : fits[0]) : fits[0];
     if (header) { mapping[key] = header; used.add(header); }
+  }
+  // IMPORT-EASY-1. The group code comes last: it needs a colour or size column in the same file.
+  for (const key of [...IMPORT_FIELD_KEYS.filter((field) => field !== "groupCode"), "groupCode"] as const) {
+    if (mapping[key] || (key === "groupCode" && !mapping.colour && !mapping.size)) continue;
+    const named = headers.flatMap((header) => { const rank = used.has(header) ? null : aliasRank(key, header); return rank === null ? [] : [{ header, rank }]; });
+    const best = named.sort((left, right) => left.rank - right.rank)[0];
+    if (best) { mapping[key] = best.header; used.add(best.header); }
   }
   return mapping;
 }
@@ -105,6 +118,12 @@ export function mappingIsExact(headers: readonly string[], mapping: Readonly<Rec
     const column = mapping[key];
     return !column || (headers.includes(column) && normalised(column) === normalised(IMPORT_FIELD_HEADERS[key]));
   });
+}
+
+/** IMPORT-EASY-1: how many fields the headers of a row name (used to find the header row). */
+export function recognisedFieldCount(headers: readonly string[]): number {
+  const mapping = guessImportMapping(headers);
+  return IMPORT_FIELD_KEYS.filter((key) => mapping[key]).length;
 }
 
 /** True when the automatic choice found no field at all (the first row is probably not the header row; text N9). */

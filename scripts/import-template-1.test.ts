@@ -224,8 +224,9 @@ test("an ANSI (Windows-1254) CSV saved by Azerbaijani Excel is refused with the 
   const asBrowserReadsIt = new TextDecoder().decode(ansi); // File.text() decodes as UTF-8
   assert.ok(asBrowserReadsIt.includes("�"));
   assert.throws(() => parseCatalogCsv(asBrowserReadsIt), { message: LEGACY_ENCODING_MESSAGE });
-  // Only "ə" in the file: no U+FFFD, but "M?hsul" in a header is still caught.
-  assert.throws(() => parseCatalogCsv(new TextDecoder().decode(windows1254("Məhsul kodu;Qiymət\nA1;10\n"))), { message: LEGACY_ENCODING_MESSAGE });
+  // Only "ə" in the file: no U+FFFD. IMPORT-EASY-1: lost in the data = refused; only in the column names = still understood.
+  assert.throws(() => parseCatalogCsv(new TextDecoder().decode(windows1254("Məhsul adı;Qiymət\nKəmər;10\n").map((byte) => (byte > 127 ? 0x3f : byte)))), { message: LEGACY_ENCODING_MESSAGE });
+  assert.deepEqual(parseCatalogCsv(new TextDecoder().decode(windows1254("Məhsul kodu;Qiymət\nA1;10\n"))).rows, [{ "M?hsul kodu": "A1", "Qiym?t": "10" }]);
 });
 
 test("mojibake headers (UTF-8 read as Windows-1252/1254 and saved again) are refused; normal files are not", () => {

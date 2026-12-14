@@ -947,6 +947,7 @@ model OrderItem {
   product        Product         @relation(fields: [productId], references: [id])
   variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
   returnRequest  ReturnRequest?
+  review         Review?
 
   @@index([storeOrderId])
   @@index([productId])
@@ -1153,17 +1154,20 @@ model HomepageFeaturedStore {
   store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 }
 
+/// REVIEWS-1: written only by the buyer of one order line (lib/reviews.ts), once per line (orderItemId unique); deleted
+/// only by the admin. Never edited. orderItemId is NULL only on rows from before the migration.
 model Review {
-  id        String   @id @default(cuid())
-  userId    String
-  productId String
-  rating    Int
-  comment   String?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id])
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id          String     @id @default(cuid())
+  userId      String
+  productId   String
+  rating      Int
+  comment     String?
+  createdAt   DateTime   @default(now())
+  orderItemId String?    @unique
+  user        User       @relation(fields: [userId], references: [id])
+  product     Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, productId])
   @@index([productId, createdAt])
 }
 

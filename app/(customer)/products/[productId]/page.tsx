@@ -23,6 +23,9 @@ import { currentUser } from "@/lib/auth";
 import { buildProductWhatsAppUrl } from "@/lib/az-phone";
 import { loadMoreFromStore } from "@/lib/store-more-products";
 import { StoreMoreProducts } from "@/components/store-more-products";
+import { ReviewStars } from "@/components/review-stars";
+import { loadProductRatings } from "@/lib/product-ratings";
+import { PRODUCT_PAGE_REVIEWS, REVIEW_TEXT } from "@/lib/review-text";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +96,7 @@ const getPublicProductRecord = cache((productId: string) =>
       inventory: true,
       promotionProducts: { include: { promotion: true } },
       reviews: {
-        take: 5,
+        take: PRODUCT_PAGE_REVIEWS,
         orderBy: { createdAt: "desc" },
         select: { id: true, rating: true, comment: true, createdAt: true },
       },
@@ -147,6 +150,9 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
   const storeWhatsAppUrl = buildProductWhatsAppUrl(product.store.contactPhone, { name: product.name, url: productUrl });
   // PILOT-READY-1: the same store's other public products (one indexed query; the store passed the check above).
   const moreFromStore = await loadMoreFromStore(prisma, { storeId: product.store.id, productId: product.id }, now);
+  // REVIEWS-1: stars of this product and of the cards below it, in one read; missing = no real review = nothing shown.
+  const ratings = await loadProductRatings(prisma, [product.id, ...moreFromStore.map((card) => card.id)]);
+  const rating = ratings.get(product.id);
 
   const promotions = productPromotions(product.promotionProducts, product.store.id);
   const effective = calculateEffectivePrice(product.price, product.discountPrice, promotions, now);
@@ -293,6 +299,9 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
           <h2 id="product-reviews-title" className="mt-2 font-display text-h2 text-fg">
             Rəylər <span className="font-sans text-sm font-normal text-fg-muted">({product._count.reviews})</span>
           </h2>
+          {/* REVIEWS-1: average of ALL reviews, cut to one decimal (never rounded up), and their number. */}
+          {rating && <p data-product-rating="" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-fg"><ReviewStars value={Number(rating.average)} label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)} className="text-lg"/><span aria-hidden="true">{REVIEW_TEXT.summary(rating.average, rating.count)}</span></p>}
+          {product._count.reviews > product.reviews.length && <p className="mt-1 text-xs text-fg-muted">{REVIEW_TEXT.newestOnly}</p>}
         </div>
         <div className="mt-5 divide-y divide-line">
             {product.reviews.map(review => (
@@ -300,14 +309,14 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
                 <p className="text-sm tracking-widest text-gold-700" aria-label={`${review.rating} / 5`}>
                   {"★".repeat(review.rating)}<span className="text-line-strong">{"★".repeat(Math.max(0, 5 - review.rating))}</span>
                 </p>
-                <p className="mt-2 text-sm leading-6 text-fg-body">{review.comment || "Mətnsiz rəy"}</p>
+                <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-fg-body">{review.comment || "Mətnsiz rəy"}</p>
                 <time className="mt-2 block text-xs text-fg-muted" dateTime={review.createdAt.toISOString()}>{review.createdAt.toLocaleDateString("az-AZ")}</time>
               </article>
             ))}
         </div>
       </section>}
 
-      <StoreMoreProducts storeId={product.store.id} storeName={product.store.name} cards={moreFromStore}/>
+      <StoreMoreProducts storeId={product.store.id} storeName={product.store.name} cards={moreFromStore} ratings={ratings}/>
 
       {/* Mobile buy bar slot (DESIGN-T6): sticky above the mobile bottom nav (<768 px), at the screen bottom at 768-1023 px,
           hidden from 1024 px. Its height is reserved, so the portalled bar causes no layout shift; being sticky (not

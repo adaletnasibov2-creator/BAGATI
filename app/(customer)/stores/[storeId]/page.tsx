@@ -22,6 +22,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { canonicalMetadata, shareImage, sharePreviewMetadata } from "@/lib/share-preview";
 import { ProductGrid, type DisplayProduct } from "@/components/product-grid";
 import { productCardScalarSelect, productCardStockSelect, productCardStoreSelect } from "@/lib/product-card-select";
+import { loadProductRatings } from "@/lib/product-ratings";
 import StorefrontBranding, { type StorefrontBrand } from "@/components/storefront-branding";
 import { isSellerVoenVerified } from "@/lib/voen-verification";
 import StorefrontContact from "@/components/storefront-contact";
@@ -291,6 +292,7 @@ export default async function StorefrontPage({
     const campaign = promoted.get(product.id);
     return campaign ? { ...product, ...campaign, storeId: store.id } : { ...product, storeId: store.id };
   });
+  const ratings = await loadProductRatings(prisma, products.map((product) => product.id)); // REVIEWS-1: card stars
   const hasNonDefaultSort = sort !== "newest";
   // STORE-FRONT-1: a chip for the price sorts too, from the select's own option texts.
   const priceSortLabel = sort === "price_asc" ? CATALOG_FILTER_TEXTS.sortPriceAsc : sort === "price_desc" ? CATALOG_FILTER_TEXTS.sortPriceDesc : null;
@@ -418,6 +420,7 @@ export default async function StorefrontPage({
       <div className="mt-5">
         <ProductGrid
           products={storefrontProducts}
+          ratings={ratings}
           emptyTitle={hasFilters ? "Uyğun məhsul tapılmadı" : "Hazırda yayımlanmış məhsul yoxdur"}
           emptyDetail={hasFilters
             ? "Axtarışı və ya kateqoriya seçimini dəyişərək yenidən yoxlayın."

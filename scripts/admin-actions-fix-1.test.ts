@@ -154,6 +154,8 @@ test("F3: every Store relation that would block (Restrict) or silently lose hist
   // Relations that may go with the store: its own sign-up tokens, push endpoints (SetNull), the homepage pick.
   // SELLER-API-1: the store's own API keys and their request journal (stock history keeps its rows, key link SetNull).
   const harmless = new Set(["notificationEmailTokens", "pushSubscriptions", "homepageFeatured", "sellerApiKeys", "sellerApiLogs"]);
+  // STOCK-PRICE-EXCEL-1: past Excel/CSV updates. They name products, and a store with products is never deleted.
+  harmless.add("stockPriceBatches");
   const counted = /_count: \{ select: \{ ([^}]*) \} \}/.exec(read("app/api/admin/stores/[storeId]/route.ts"))![1];
   for (const relation of relations) {
     if (harmless.has(relation)) continue;

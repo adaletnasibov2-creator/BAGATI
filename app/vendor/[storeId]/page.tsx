@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Activity, AlertTriangle, ArrowUpRight, BadgeCheck, Boxes, ClipboardList, Package, PackageCheck, Plus, RotateCcw, ShoppingBag, Store, TrendingUp } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, BadgeCheck, Boxes, ClipboardList, Package, PackageCheck, Plus, ShoppingBag, Store, TrendingUp } from "lucide-react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireVendorStorePage } from "@/lib/vendor-area";
@@ -44,7 +44,7 @@ export default async function VendorOverview({ params }: Props) {
   if (!access) notFound();
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
-  const [store, today, pending, returnRequests, completed, productTotal, activeProducts, recentOrders, products, stockCounts, warnings, salesToday, newOrders, branding, recentNotifications, pendingPayment, newInquiries, conversations, entitlement] = await Promise.all([
+  const [store, today, pending, completed, productTotal, activeProducts, recentOrders, products, stockCounts, warnings, salesToday, newOrders, branding, recentNotifications, pendingPayment, newInquiries, conversations, entitlement] = await Promise.all([
     db.store.findUnique({ where: { id: storeId }, select: {
       name: true, slug: true, description: true, logoUrl: true, contactPhone: true, contactEmail: true, address: true, reviewNote: true,
       status: true, isActive: true, adminManaged: true, legalInfoApproved: true,
@@ -61,7 +61,6 @@ export default async function VendorOverview({ params }: Props) {
     // Epoint is on; unchanged while it is off).
     db.storeOrder.count({ where: sellerStoreOrderWhere({ storeId, createdAt: { gte: todayStart } }) }),
     db.storeOrder.count({ where: sellerStoreOrderWhere({ storeId, status: { in: ["NEW", "CONFIRMED", "PREPARING", "READY", "HANDED_TO_COURIER"] } }) }),
-    db.returnRequest.count({ where: { storeId, status: "REQUESTED" } }),
     db.storeOrder.count({ where: sellerStoreOrderWhere({ storeId, status: "DELIVERED" }) }),
     db.product.count({ where: { storeId } }),
     db.product.count({ where: { storeId, status: "ACTIVE" } }),
@@ -128,7 +127,6 @@ export default async function VendorOverview({ params }: Props) {
       { label: "Yeni sifarişlər (cavab gözləyir)", value: newOrders, href: "orders", Icon: ClipboardList, attention: newOrders > 0 ? "warning" : null },
       { label: "Bu gün sifarişlər", value: today, href: "orders", Icon: ClipboardList },
       { label: "Gözləyən sifarişlər", value: pending, href: "orders", Icon: Activity },
-      { label: "Yeni qaytarılma sorğuları", value: returnRequests, href: "returns", Icon: RotateCcw, attention: returnRequests > 0 ? "warning" : null },
       // SELLER-PANEL-3: pending money is shown as pending (all orders are "Ödəniş gözləyir" until online payment is live).
       { label: SELLER_PANEL_3_TEXT.pendingPayment, value: formatPrice(pendingAmount), href: "orders", Icon: Wallet },
       ...(conversations === null ? [] : [{ label: SELLER_PANEL_3_REUSED.conversations, value: conversations, href: "messages", Icon: MessageCircle, attention: conversations > 0 ? "warning" as const : null }]),

@@ -116,7 +116,6 @@ test("stores list card: aligned with the store header (initial fallback, tokens,
 const ACCOUNT_PAGES = [
   "app/(customer)/account/page.tsx",
   "app/(customer)/account/[...section]/page.tsx",
-  "app/(customer)/account/returns/page.tsx",
   "app/(customer)/account/messages/page.tsx",
   "app/(customer)/account/messages/new/page.tsx",
   "app/(customer)/account/messages/[conversationId]/page.tsx",
@@ -173,18 +172,18 @@ test("account content: order cards with status badges, address cards, shared emp
   const favorites = read("components/favorites-client.tsx");
   assert.match(favorites, /<EmptyState className="flex min-h-\[18rem\] flex-col justify-center" icon=\{<Heart size=\{24\}\/>\} title="Sevimli məhsul yoxdur"/);
   assert.match(favorites, /<SkeletonRegion label="Sevimlilər yüklənir…"><Skeleton rounded="card" className="min-h-\[18rem\]"\/><\/SkeletonRegion>/, "same height as the empty state: no shift");
-  for (const path of ["components/address-book-client.tsx", "components/profile-form.tsx", "components/customer-returns.tsx"]) {
+  // RETURNS-CLEANUP-1: the account returns page and its form are gone.
+  for (const path of ["components/address-book-client.tsx", "components/profile-form.tsx"]) {
     assert.match(read(path), /controlClass\(\)/, `${path}: shared inputs`);
     assert.match(read(path), /buttonClass\(/, `${path}: shared buttons`);
   }
-  assert.match(read("components/customer-returns.tsx"), /<Badge tone=\{returnStatusTone\(item\.status\)\} className="h-fit">\{returnStatusLabel\(item\.status\)\}<\/Badge>/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Site rules
 
 test("site rules: no new payment, free-delivery or rating claims in the changed public files", () => {
-  const files = [...ACCOUNT_PAGES, "components/account-shell.tsx", "components/account-navigation.tsx", "components/storefront-branding.tsx", "components/storefront-contact.tsx", "app/(customer)/stores/[storeId]/page.tsx", "components/store-card.tsx", "components/product-grid.tsx", "components/address-book-client.tsx", "components/notifications.tsx", "components/profile-form.tsx", "components/customer-returns.tsx", "components/favorites-client.tsx", "components/header.tsx"];
+  const files = [...ACCOUNT_PAGES, "components/account-shell.tsx", "components/account-navigation.tsx", "components/storefront-branding.tsx", "components/storefront-contact.tsx", "app/(customer)/stores/[storeId]/page.tsx", "components/store-card.tsx", "components/product-grid.tsx", "components/address-book-client.tsx", "components/notifications.tsx", "components/profile-form.tsx", "components/favorites-client.tsx", "components/header.tsx"];
   for (const path of files) {
     const source = read(path);
     assert.doesNotMatch(source, /kartla ödə|kart ilə ödə|onlayn ödəyin|pulsuz|★|reytinq|ulduz|\bUSD\b|\bEUR\b/i, path);

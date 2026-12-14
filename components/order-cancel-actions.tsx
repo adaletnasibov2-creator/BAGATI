@@ -3,7 +3,6 @@
  * Customer order page: cancel the order (rule 1), ask a store to cancel its part (rule 2), or the reason why neither is
  * possible (rule 3). The server decides which state applies (lib/order-cancellation.ts) and re-checks it on every action.
  */
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CANCELLATION_REASON_MAX, CANCELLATION_TEXT, type StoreOrderCancellationState } from "@/lib/order-cancellation";
@@ -87,7 +86,7 @@ export function OrderCancelActions({ orderId, direct, storeOrders }: { orderId: 
               {multiStore && <p className="font-medium">{row.storeName}</p>}
               {row.refundPending && <p className="mt-1 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">{CANCELLATION_TEXT.refundPending}</p>}
               {row.state === "IN_TRANSIT" && <p className="mt-1 text-muted">{CANCELLATION_TEXT.inTransit}</p>}
-              {row.state === "DELIVERED" && <p className="mt-1 text-muted">{CANCELLATION_TEXT.delivered} <Link href="/account/returns" className="font-medium text-emerald underline">Qaytarma müraciəti</Link></p>}
+              {row.state === "DELIVERED" && <p className="mt-1 text-muted">{CANCELLATION_TEXT.delivered}</p>}
               {row.state === "REQUESTED" && (
                 <div className="mt-1">
                   <p className="text-muted">{CANCELLATION_TEXT.requested}</p>

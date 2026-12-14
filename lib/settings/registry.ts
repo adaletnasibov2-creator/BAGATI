@@ -471,7 +471,7 @@ const catalogSettings = [catalogShowEmptyCategories];
  * Master switch for customer order cancellation (lib/order-cancellation.ts rules 1 and 2). OFF (default, owner
  * decision 2026-11-16): the order page shows no cancellation panel and the direct-cancel and cancellation-request routes
  * answer 403. This default deliberately differs from the code before the setting (where the feature was on): the owner
- * switched the customer feature off. Store and admin cancels, returns, the open-request decision and the payment guards
+ * switched the customer feature off. Store and admin cancels, the open-request decision and the payment guards
  * are not affected. Read through the cached read path by lib/order-cancellation-switch.ts.
  */
 const ordersCustomerCancellationEnabled: SettingDefinition<boolean> = {
@@ -480,7 +480,7 @@ const ordersCustomerCancellationEnabled: SettingDefinition<boolean> = {
   permission: "settings.content",
   sensitive: false,
   label: "Müştəri sifariş ləğvi",
-  description: "Söndürülü olanda müştəri sifarişi ləğv edə bilməz; çatdırıldıqdan sonra qaytarma axını işləyir.",
+  description: "Söndürülü olanda müştəri sifarişi ləğv edə bilməz.",
   schema: z.boolean(),
   inputSchema: z.union([z.boolean(), z.enum(["true", "false"])]).transform((value) => value === true || value === "true"),
   toInput: (value) => String(value),

@@ -7,7 +7,7 @@
  *    become FAILED.
  * 2. Otherwise, per store order that is not dispatched and still open: the customer sends a cancellation request and the
  *    store decides. Refunds are not automated: an approved request on a paid order shows "refund pending (manual)".
- * 3. Dispatched (by the store order status OR by the separate shipment status): no cancel; returns after delivery.
+ * 3. Dispatched (by the store order status OR by the separate shipment status): no cancel.
  *
  * EPOINT-B2 (owner decisions 2026-12-01): payments are judged per STORE ORDER through lib/payments/store-order-paid.ts.
  * Rule 1 is unchanged in effect: when ANY store order of the order is paid there is no direct cancel, and the customer
@@ -50,8 +50,8 @@ export function isCancellationStoreOrderPaid(order: Pick<CancellationOrder, "pay
 export type StoreOrderCancellationState =
   | "REQUEST" // the customer may send a cancellation request
   | "REQUESTED" // a request is open; the store decides
-  | "IN_TRANSIT" // dispatched, not delivered: no cancel, returns after delivery
-  | "DELIVERED" // delivered: the returns flow applies
+  | "IN_TRANSIT" // dispatched, not delivered: no cancel
+  | "DELIVERED" // delivered: no cancel
   | "CLOSED"; // cancelled or returned
 
 export type OrderCancellationView = {
@@ -109,8 +109,9 @@ export const CANCELLATION_REASON_MAX = 500;
 export const CANCELLATION_RESPONSE_MAX = 1000;
 
 export const CANCELLATION_TEXT = {
-  inTransit: "Sifariş yoldadır; çatdırıldıqdan sonra qaytarma müraciəti edə bilərsiniz.",
-  delivered: "Sifariş çatdırılıb. Problem olarsa, qaytarma müraciəti göndərə bilərsiniz.",
+  // RETURNS-CLEANUP-1: the promise of an online return request was cut from both (the site has no return flow).
+  inTransit: "Sifariş yoldadır.",
+  delivered: "Sifariş çatdırılıb.",
   requested: "Ləğv müraciətiniz göndərilib. Mağazanın qərarı gözlənilir.",
   rejected: "Mağaza əvvəlki ləğv müraciətinizi rədd edib.",
   refundPending: "Geri ödəniş gözləyir (əl ilə)",

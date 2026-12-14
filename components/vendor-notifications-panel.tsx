@@ -63,7 +63,7 @@ export default function VendorNotificationsPanel({ storeId }: { storeId: string 
     </div>
     {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
     {loading ? <div className="rounded-2xl border border-[#e9e4da] bg-white p-6 text-sm text-slate-500" role="status">Bildirişlər yüklənir…</div>
-      : items.length === 0 ? <div className="rounded-2xl border border-[#e9e4da] bg-white p-8 text-center"><Bell className="mx-auto text-slate-300" size={26} aria-hidden="true"/><p className="mt-2 text-sm font-medium text-[#344254]">{filter === "unread" ? "Oxunmamış bildiriş yoxdur" : "Hələ bildiriş yoxdur"}</p><p className="mt-1 text-xs text-slate-500">Yeni sifarişlər, anbar xəbərdarlıqları və qaytarılma sorğuları burada görünəcək.</p></div>
+      : items.length === 0 ? <div className="rounded-2xl border border-[#e9e4da] bg-white p-8 text-center"><Bell className="mx-auto text-slate-300" size={26} aria-hidden="true"/><p className="mt-2 text-sm font-medium text-[#344254]">{filter === "unread" ? "Oxunmamış bildiriş yoxdur" : "Hələ bildiriş yoxdur"}</p><p className="mt-1 text-xs text-slate-500">Yeni sifarişlər, anbar xəbərdarlıqları burada görünəcək.</p></div>
       : <ul className="divide-y divide-[#eeeae2] overflow-hidden rounded-2xl border border-[#e9e4da] bg-white">
         {items.map((item) => <li key={item.id} className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5 ${item.readAt ? "" : "bg-[#fbf8f0]"}`}>
           <div className="min-w-0 flex-1">

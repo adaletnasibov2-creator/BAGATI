@@ -661,13 +661,13 @@ test("rules: the three order-driven stock reasons match the code that writes the
   const { isOrderDrivenStockReason, ORDER_DRIVEN_STOCK_REASONS } = await import("../lib/seller-api-stock-price");
   assert.match(read("app/api/orders/route.ts"), new RegExp(`reason:"${ORDER_DRIVEN_STOCK_REASONS.checkout}"`));
   assert.match(read("lib/order-fulfillment.ts"), /reason: `Sifariş \$\{storeOrderId\} ləğv edildiyi üçün stok bərpa edildi`/);
-  assert.match(read("app/api/vendor/[storeId]/returns/route.ts"), /reason: `Qaytarılan sifariş məhsulu qəbul edildi \(\$\{current\.id\}\)`/);
+  // RETURNS-CLEANUP-1: nothing writes the return reason any more; the rule stays for the stock history already stored.
   assert.equal(isOrderDrivenStockReason("Customer order stock deduction"), true);
   assert.equal(isOrderDrivenStockReason("Sifariş cmo123 ləğv edildiyi üçün stok bərpa edildi"), true);
   assert.equal(isOrderDrivenStockReason("Qaytarılan sifariş məhsulu qəbul edildi (ret1)"), true);
   for (const manual of ["Toplu idxalla stok yeniləndi", "Anbar sayımı", "Satıcı API (açar abc)", "Customer order stock deduction (x)"]) assert.equal(isOrderDrivenStockReason(manual), false, manual);
   // Every stock-history writer in the app is either one of those three or a person / import (counted as a manual change).
-  const writers = ["app/api/orders/route.ts", "lib/order-fulfillment.ts", "app/api/vendor/[storeId]/returns/route.ts", "lib/catalog-import-persistence.ts", "lib/store-product-create.ts", "lib/vendor-product-patch.ts", "lib/vendor-stock-update.ts", "app/api/admin/stores/[storeId]/imports/route.ts", "app/api/vendor/[storeId]/[section]/route.ts"];
+  const writers = ["app/api/orders/route.ts", "lib/order-fulfillment.ts", "lib/catalog-import-persistence.ts", "lib/store-product-create.ts", "lib/vendor-product-patch.ts", "lib/vendor-stock-update.ts", "app/api/admin/stores/[storeId]/imports/route.ts", "app/api/vendor/[storeId]/[section]/route.ts"];
   const found: string[] = [];
   const walk = (dir: string) => { for (const name of readdirSync(join(root, dir))) { const path = `${dir}/${name}`; if (statSync(join(root, path)).isDirectory()) walk(path); else if (/\.tsx?$/.test(name) && /inventoryAdjustment\.(create|createMany)\(/.test(read(path))) found.push(path); } };
   walk("app"); walk("lib");

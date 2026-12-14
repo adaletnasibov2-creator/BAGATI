@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cx, focusRing } from "@/components/ui/cx";
-import { BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, FileSpreadsheet, KeyRound, LayoutDashboard, Menu, MessageSquare, MessagesSquare, Package, Plus, RotateCcw, Settings2, ShieldCheck, Star, Store, Tags, X } from "lucide-react";
+import { BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, FileSpreadsheet, KeyRound, LayoutDashboard, Menu, MessageSquare, MessagesSquare, Package, Plus, Settings2, ShieldCheck, Star, Store, Tags, X } from "lucide-react";
 import { SELLER_API_TEXT } from "@/lib/seller-api-text";
 
 type NavLink = { path: string; label: string; Icon: typeof Store; badge?: "unread" | "inquiries" | "conversations" };
@@ -23,7 +23,6 @@ const groups: { title: string; links: NavLink[] }[] = [
     { path: "inquiries", label: "Mesajlar", Icon: MessageSquare, badge: "inquiries" },
     // Customer conversations (messaging); hidden while messaging.enabled is OFF (conversations = null).
     { path: "messages", label: "Söhbətlər", Icon: MessagesSquare, badge: "conversations" },
-    { path: "returns", label: "Qaytarılma müraciətləri", Icon: RotateCcw },
     { path: "campaigns", label: "Kampaniyalar", Icon: Tags },
     { path: "sales", label: "Satış və gəlir", Icon: BarChart3 },
     { path: "reviews", label: "Müştəri rəyləri", Icon: Star },

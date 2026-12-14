@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Heart, MapPin, MessageCircle, Package, RotateCcw, ShieldCheck, Store, UserRound } from "lucide-react";
+import { Bell, Heart, MapPin, MessageCircle, Package, ShieldCheck, Store, UserRound } from "lucide-react";
 const links = [
   { label: "\u0130cmal", href: "/account", Icon: UserRound },
   { label: "Sifari\u015Fl\u0259rim", href: "/orders", Icon: Package },
-  { label: "Qaytarılma sorğuları", href: "/account/returns", Icon: RotateCcw },
   { label: "\u00DCnvanlar\u0131m", href: "/account/addresses", Icon: MapPin },
   { label: "Sevimlil\u0259r", href: "/favorites", Icon: Heart },
   { label: "Bildiri\u015Fl\u0259r", href: "/account/notifications", Icon: Bell },

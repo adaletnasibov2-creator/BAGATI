@@ -72,7 +72,7 @@ test("L6 reader: under the cap parses like request.json(); over the cap (declare
 
 const CAPPED: Array<[string, number]> = [
   ["app/api/account/addresses/[addressId]/route.ts", 1], ["app/api/account/addresses/route.ts", 1], ["app/api/account/profile/route.ts", 1],
-  ["app/api/account/returns/route.ts", 2], ["app/api/account/security/password/route.ts", 1], ["app/api/admin/[...resource]/route.ts", 3],
+  /* RETURNS-CLEANUP-1: the buyer returns route reads no body (404) */ ["app/api/account/security/password/route.ts", 1], ["app/api/admin/[...resource]/route.ts", 3],
   ["app/api/admin/email/route.ts", 1], ["app/api/admin/homepage/banners/[bannerId]/route.ts", 1], ["app/api/admin/homepage/banners/route.ts", 1],
   ["app/api/admin/homepage/featured/route.ts", 1], ["app/api/admin/login/route.ts", 1], ["app/api/admin/products/[productId]/route.ts", 1],
   ["app/api/admin/promotions/route.ts", 2], ["app/api/admin/returns/route.ts", 1], ["app/api/admin/site-settings/route.ts", 1],
@@ -84,7 +84,7 @@ const CAPPED: Array<[string, number]> = [
   ["app/api/orders/route.ts", 1], ["app/api/payments/epoint/initiate/route.ts", 1], ["app/api/payments/epoint/reconcile/route.ts", 1], ["app/api/support/route.ts", 1],
   ["app/api/vendor/[storeId]/[section]/route.ts", 2], ["app/api/vendor/[storeId]/assets/route.ts", 1], ["app/api/vendor/[storeId]/campaigns/route.ts", 2],
   ["app/api/vendor/[storeId]/cancellation-requests/[requestId]/route.ts", 1], ["app/api/vendor/[storeId]/inquiries/route.ts", 1],
-  ["app/api/vendor/[storeId]/products/[productId]/route.ts", 1], ["app/api/vendor/[storeId]/products/route.ts", 1], ["app/api/vendor/[storeId]/returns/route.ts", 1],
+  ["app/api/vendor/[storeId]/products/[productId]/route.ts", 1], ["app/api/vendor/[storeId]/products/route.ts", 1], /* RETURNS-CLEANUP-1: the seller returns route reads no body (404) */
   // PUSH-1: subscribe/unsubscribe share one capped reader (POST and DELETE).
   ["app/api/vendor/[storeId]/push/route.ts", 1],
   ["app/api/vendor/stores/route.ts", 1], ["lib/admin-category-route.ts", 1], ["lib/email-verification-route.ts", 1], ["lib/google-complete-register.ts", 1],

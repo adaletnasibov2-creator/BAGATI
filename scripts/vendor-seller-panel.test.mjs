@@ -135,7 +135,8 @@ test("stock alerts fire only when a row crosses into a worse level", () => {
 
 test("notification links route known seller events and ignore unknown or account-wide ones", () => {
   assert.equal(vendorNotificationHref("s1", VENDOR_NOTIFICATION_TITLES.newOrder, true), "/vendor/s1/orders");
-  assert.equal(vendorNotificationHref("s1", "Yeni qaytarılma sorğusu", true), "/vendor/s1/returns");
+  // RETURNS-CLEANUP-1: a return notification stored earlier stays readable, without a link (the page is closed).
+  for (const title of ["Yeni qaytarılma sorğusu", "Qaytarılma sorğusu ləğv edildi"]) assert.equal(vendorNotificationHref("s1", title, true), null, title);
   assert.equal(vendorNotificationHref("s1", VENDOR_NOTIFICATION_TITLES.lowStock, true), "/vendor/s1/inventory");
   assert.equal(vendorNotificationHref("s1", "Başqa bildiriş", true), null);
   assert.equal(vendorNotificationHref("s1", VENDOR_NOTIFICATION_TITLES.newOrder, false), null);

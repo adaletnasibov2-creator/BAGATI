@@ -116,7 +116,9 @@ test("revision of 2026-11-18: wording matches what the code does today", () => {
   const about = textOf(html(AboutPage));
   const terms = textOf(html(TermsPage));
   const privacy = textOf(html(PrivacyPage));
-  assert.ok(about.includes("Problem olsa, hesabınızdan qaytarma sorğusu göndərin. Qaytarma şərtləri mağazadan asılı ola bilər; sifarişdən əvvəl mağazadan soruşa bilərsiniz."));
+  // RETURNS-CLEANUP-1: the sentence about sending a return request from the account was cut (no return flow on the site).
+  assert.ok(about.includes("Qaytarma şərtləri mağazadan asılı ola bilər; sifarişdən əvvəl mağazadan soruşa bilərsiniz."));
+  assert.ok(!about.includes("qaytarma sorğusu"));
   for (const sentence of [
     "Bir səbətdə bir neçə mağazanın məhsulu ola bilər. Hər mağaza üçün ayrı sifariş yaradılır və ayrıca çatdırılır.",
     "ləğv edə bilər; ödəniş edilibsə, ödədiyiniz məbləğ geri qaytarılır.",

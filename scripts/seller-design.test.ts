@@ -35,8 +35,8 @@ const DELEGATES: Record<string, string[]> = {
   "app/vendor/[storeId]/products/new/page.tsx": ["components/vendor-section.tsx"],
   "app/vendor/[storeId]/products/[productId]/page.tsx": ["components/vendor-product-editor.tsx"],
 };
-// VendorSection hands two sections to components that draw their own (shared) header.
-const SECTION_COMPONENTS = ["components/vendor-orders.tsx", "components/vendor-returns.tsx"];
+// VendorSection hands this section to a component that draws its own (shared) header (RETURNS-CLEANUP-1: returns is gone).
+const SECTION_COMPONENTS = ["components/vendor-orders.tsx"];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Theme scope
@@ -135,7 +135,7 @@ test("every seller-panel page uses the shared header, and no seller page draws i
   for (const path of SECTION_COMPONENTS) assert.match(read(path), /<VendorPageHeader/, path);
   const section = read("components/vendor-section.tsx");
   assert.match(section, /if\(section==="orders"\)return <VendorOrders storeId=\{storeId\}\/>;/);
-  assert.match(section, /if\(section==="returns"\)return <VendorReturns storeId=\{storeId\}\/>;/);
+  assert.doesNotMatch(section, /"returns"|VendorReturns/); // RETURNS-CLEANUP-1
   // No other h1 anywhere in the seller panel: the header is the only one.
   const sources = [...pages, ...Object.values(DELEGATES).flat(), ...SECTION_COMPONENTS, ...walk("components").filter((path) => /components\/vendor-/.test(path) && path !== "components/vendor-page-header.tsx")];
   for (const path of new Set(sources)) assert.doesNotMatch(read(path), /<h1[\s>]/, path);
@@ -157,9 +157,9 @@ test("dashboard: same queries as before (latest 5 orders reused), three groups, 
   const page = read("app/vendor/[storeId]/page.tsx");
   // SELLER-PANEL-3 (owner-approved): the unbounded stock read became two bounded SQL reads, and the pending-payment sum,
   // new inquiries, conversations badge and plan limits were added. Still read-only.
-  assert.match(page, /const \[store, today, pending, returnRequests, completed, productTotal, activeProducts, recentOrders, products, stockCounts, warnings, salesToday, newOrders, branding, recentNotifications, pendingPayment, newInquiries, conversations, entitlement\] = await Promise\.all\(\[/);
+  assert.match(page, /const \[store, today, pending, completed, productTotal, activeProducts, recentOrders, products, stockCounts, warnings, salesToday, newOrders, branding, recentNotifications, pendingPayment, newInquiries, conversations, entitlement\] = await Promise\.all\(\[/);
   assert.match(page, /db\.storeOrder\.findMany\(\{ where: sellerStoreOrderWhere\(\{ storeId \}\), take: 5, orderBy: \{ createdAt: "desc" \}/); // EPOINT-HARDEN-1 addendum: + seller gate
-  assert.equal(page.match(/\bdb\.\w+\.(findMany|findUnique|count|aggregate|findFirst)\(/g)?.length, 14, "14 Prisma reads (+ 2 bounded SQL stock reads)");
+  assert.equal(page.match(/\bdb\.\w+\.(findMany|findUnique|count|aggregate|findFirst)\(/g)?.length, 13, "13 Prisma reads (+ 2 bounded SQL stock reads); RETURNS-CLEANUP-1: no return-request count");
   assert.doesNotMatch(page, /db\.inventory\.findMany\(/, "no unbounded stock read");
   assert.doesNotMatch(page, /\b(create|update|upsert|delete)(Many)?\(/, "read-only page");
   for (const title of ["Sifarişlər", "Məhsullar", "Satış"]) assert.match(page, new RegExp(`title: "${title}", cards: \\[`));
@@ -172,21 +172,20 @@ test("dashboard: same queries as before (latest 5 orders reused), three groups, 
   assert.match(page, /aria-labelledby="setup-heading"/);
   assert.match(page, /role="progressbar" aria-label="Mağaza qurulumu"/);
   assert.doesNotMatch(page, /chart|recharts|<svg/i, "no charts that need new data");
-  // All ten numbers are still there.
-  for (const label of ["Yeni sifarişlər (cavab gözləyir)", "Bu gün sifarişlər", "Gözləyən sifarişlər", "Yeni qaytarılma sorğuları", "Məhsullar", "Aktiv məhsullar", "Az stok", "Stokda yoxdur", "Bu gün təhvil verilmiş satış", "Tamamlanmış sifarişlər"]) {
+  // All nine numbers are still there (RETURNS-CLEANUP-1 removed the tenth, the return requests).
+  for (const label of ["Yeni sifarişlər (cavab gözləyir)", "Bu gün sifarişlər", "Gözləyən sifarişlər", "Məhsullar", "Aktiv məhsullar", "Az stok", "Stokda yoxdur", "Bu gün təhvil verilmiş satış", "Tamamlanmış sifarişlər"]) {
     assert.ok(page.includes(`{ label: "${label}", value: `), label);
   }
-  assert.equal(page.match(/\{ label: "[^"]+", value: /g)?.length, 10);
+  assert.equal(page.match(/\{ label: "[^"]+", value: /g)?.length, 9);
 });
 
 test("dashboard: the warning style is set only when the number is above 0", () => {
   const page = read("app/vendor/[storeId]/page.tsx");
   assert.match(page, /value: newOrders, href: "orders", Icon: ClipboardList, attention: newOrders > 0 \? "warning" : null/);
-  assert.match(page, /value: returnRequests, href: "returns", Icon: RotateCcw, attention: returnRequests > 0 \? "warning" : null/);
   assert.match(page, /value: lowStock, href: "inventory", Icon: AlertTriangle, attention: lowStock > 0 \? "warning" : null/);
   assert.match(page, /value: outOfStock, href: "inventory", Icon: ShoppingBag, attention: outOfStock > 0 \? "danger" : null/);
   // SELLER-PANEL-3: + conversations, inquiries and the plan limit (each only above 0 / at the limit).
-  assert.equal(page.match(/attention: /g)?.length, 7, "the four attention numbers + conversations, inquiries, plan limit");
+  assert.equal(page.match(/attention: /g)?.length, 6, "the three attention numbers (RETURNS-CLEANUP-1) + conversations, inquiries, plan limit");
   assert.match(page, /data-attention=\{attention \?\? undefined\}/);
 });
 
@@ -201,7 +200,7 @@ test("Mağazam: one badge per status instead of the duplicated \"Aktiv · Aktiv\
 });
 
 test("status pills in the seller panel use the components/ui Badge", () => {
-  const files = ["app/vendor/[storeId]/layout.tsx", "app/vendor/[storeId]/page.tsx", "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "app/vendor/[storeId]/inquiries/page.tsx", "app/vendor/page.tsx", "components/vendor-orders.tsx", "components/vendor-returns.tsx", "components/vendor-store-profile-editor.tsx", "components/vendor-inventory-panel.tsx", "components/vendor-campaign-manager.tsx", "components/vendor-product-editor.tsx", "components/vendor-section.tsx"];
+  const files = ["app/vendor/[storeId]/layout.tsx", "app/vendor/[storeId]/page.tsx", "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx", "app/vendor/[storeId]/inquiries/page.tsx", "app/vendor/page.tsx", "components/vendor-orders.tsx", "components/vendor-store-profile-editor.tsx", "components/vendor-inventory-panel.tsx", "components/vendor-campaign-manager.tsx", "components/vendor-product-editor.tsx", "components/vendor-section.tsx"];
   for (const path of files) {
     const source = read(path);
     assert.match(source, /import \{ Badge \} from "@\/components\/ui\/badge";/, path);

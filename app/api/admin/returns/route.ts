@@ -42,12 +42,11 @@ export async function PATCH(request: NextRequest) {
       if (!changed.count) throw new Error("CONFLICT");
       await tx.auditLog.create({ data: { actorId: admin.id, action: `RETURN_ADMIN_${next}`, entityType: "ReturnRequest", entityId: current.id, metadata: { storeId: current.storeId } } });
       await tx.notification.create({ data: { userId: current.customerId, title: "Qaytarılma sorğusu nəzərdən keçirildi", body: `Sorğunun statusu: ${returnStatusLabel(next)}`, storeId: current.storeId } });
-      const details = await tx.returnRequest.findUnique({ where: { id: current.id }, include: { customer: { select: { email: true } }, store: { select: { name: true, vendor: { select: { user: { select: { email: true } } } } } }, storeOrder: { select: { orderId: true } }, orderItem: { select: { productName: true, variantName: true, variantOptions: true } } } });
+      const details = await tx.returnRequest.findUnique({ where: { id: current.id }, include: { customer: { select: { email: true } }, store: { select: { name: true } }, storeOrder: { select: { orderId: true } }, orderItem: { select: { productName: true, variantName: true, variantOptions: true } } } });
       if (!details) throw new Error("RETURN_NOT_FOUND");
-      // SIZE-2 E3: "Name (Rəng: Qara · Ölçü: M)" in both e-mails.
+      // SIZE-2 E3: "Name (Rəng: Qara · Ölçü: M)" in the buyer's e-mail. RETURNS-CLEANUP-1: the seller gets none.
       const payload = { productName: productNameWithVariant(details.orderItem.productName, details.orderItem), status: next, resolution: details.resolution, refundAmount: details.refundAmount ? Number(details.refundAmount) : null };
       await enqueueEmail(tx, { eventKey: `return-status:${details.id}:${next}`, recipient: details.customer.email, template: "RETURN_STATUS", payload });
-      await enqueueEmail(tx, { eventKey: `return-status-seller:${details.id}:${next}`, recipient: details.store.vendor.user.email, template: "SELLER_RETURN_STATUS", payload: { ...payload, storeName: details.store.name, orderRef: details.storeOrder.orderId } });
       return details;
     });
     return NextResponse.json({ item });

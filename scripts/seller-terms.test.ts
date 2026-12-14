@@ -39,7 +39,7 @@ test("/seller-terms: one h1 with the title, 14 section headings in order, the ow
   assert.equal(h2.length, 14);
   h2.forEach((heading, index) => assert.ok(heading.startsWith(`${index + 1}. `), `heading ${index + 1}: ${heading}`));
   const text = textOf(markup);
-  for (const fact of ["4202455532", "Nəsibov Ədalət Şücaət oğlu", "BASIC 20 AZN, PRO 50 AZN", "standart 10 %", "hazırda 500 AZN", "Son yenilənmə: 26 noyabr 2026."] /* ABOUT-OWNER-INFO-2: owner-approved date (was 18 noyabr 2026) */) {
+  for (const fact of ["4202455532", "Nəsibov Ədalət Şücaət oğlu", "BASIC 20 AZN, PRO 50 AZN", "standart 10 %", "hazırda 500 AZN", "Son yenilənmə: 14 dekabr 2026."] /* LEGAL-RETURNS-1: owner-approved date (was 26 noyabr 2026) */) {
     assert.ok(text.includes(fact), `contains ${fact}`);
   }
 });
@@ -53,6 +53,7 @@ test("/seller-terms: the v2 wording (online payment conditions, visibility after
     "Onlayn ödəniş aktiv olduqda bir mağaza sifarişi üçün ödəniş xidmətinin təyin etdiyi limit tətbiq olunur (hazırda 500 AZN).",
     "Onlayn ödəniş aktiv olduqda qəbul edilmiş qaytarmada geri ödənən məbləğ satıcının payından tutulur.",
     "sifarişlər „Ödəniş gözləyir“ statusu ilə qeyd olunur",
+    "Qaytarma və dəyişdirmə mağazada, alıcı malı qəbzlə gətirdikdə həll olunur. Mübahisə yaranarsa, platforma müraciətə baxa bilər.", // LEGAL-RETURNS-1
   ]) assert.ok(text.includes(sentence), sentence);
   // v1 sentences that ran ahead of the code are gone.
   for (const removed of ["saytda görünməyə bilər", "- Hər satışdan", "limit var (hazırda 500 AZN)"]) {

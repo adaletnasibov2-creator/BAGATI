@@ -3,7 +3,7 @@ import { TextLink } from "@/components/ui/text-link";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { LegalDocument } from "@/components/legal-document";
 
-// Legal page, final text of 2026-11-17 (owner); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26). Static text in code: no database read in this page.
+// Legal page, final text of 2026-11-17 (owner); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26); section 6 without an online return request and date 14 dekabr 2026 (LEGAL-RETURNS-1, owner decision 2026-12-14). Static text in code: no database read in this page.
 const title = "İstifadə şərtləri";
 const description = "BAGATI alıcılarla mağazaları bir araya gətirən platformadır; məhsulu müvafiq mağaza satdığı üçün alış-veriş müqaviləsi siz və mağaza arasında bağlanır.";
 
@@ -58,7 +58,7 @@ export default function TermsPage() {
         <h2>6. Qaytarma və geri ödəniş</h2>
         <ul>
           <li>Qaytarma şərtləri mağazalar üzrə fərqlənə bilər. Alışdan əvvəl mağazadan soruşun və ya mağaza ilə mesajlaşın.</li>
-          <li>Qaytarma sorğusunu hesabınızdakı „Qaytarılma sorğuları“ bölməsindən göndərə bilərsiniz. Mağaza sorğunu qəbul və ya rədd edə bilər; mübahisə yaranarsa, platforma müraciətinə baxa bilər.</li>
+          <li>Qaytarma və dəyişdirmə şərtlərini hər mağaza öz səhifəsində yazır. Malı qəbzlə birlikdə mağazaya özünüz aparırsınız.</li>
           <li>Qəbul edilmiş qaytarmada ödənilmiş məbləğ geri qaytarılır. Qaytarma üsulu və müddəti ödəniş üsulundan, ödəniş xidmətindən və bankdan asılıdır.</li>
           <li>Azərbaycan qanunvericiliyi istehlakçıların hüquqlarını qoruyur; bu şərtlər həmin hüquqları məhdudlaşdırmır.</li>
         </ul>
@@ -88,7 +88,7 @@ export default function TermsPage() {
         <p>Bu şərtlərə Azərbaycan Respublikasının qanunvericiliyi tətbiq olunur. Problem yaranarsa, əvvəl <TextLink href="/contact">Əlaqə</TextLink> üzrə bizə yazın; razılaşma baş tutmasa, mübahisə qanunvericilikdə nəzərdə tutulan qaydada həll olunur.</p>
 
         <h2>12. Şərtlərin dəyişdirilməsi</h2>
-        <p>Şərtləri vaxtaşırı yeniləyə bilərik. Yeni variant bu səhifədə dərc olunan andan qüvvəyə minir. Son yenilənmə: 26 noyabr 2026.</p>
+        <p>Şərtləri vaxtaşırı yeniləyə bilərik. Yeni variant bu səhifədə dərc olunan andan qüvvəyə minir. Son yenilənmə: 14 dekabr 2026.</p>
         <p>Platformanı fərdi sahibkar Nəsibov Ədalət Şücaət oğlu (VÖEN 4202455532, Qazax şəhəri) idarə edir.</p>
   </LegalDocument>;
 }

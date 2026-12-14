@@ -120,9 +120,11 @@ test("/vendor/login and the legal pages are byte-identical to main", () => {
     "components/vendor-login-form.tsx": "9ed3fc560723c3324cb4e2c95bd6c4617fc814882f7dda39b86abc59bbb560f8",
     // ABOUT-OWNER-INFO-2 (owner decision 2026-11-26): operator sentence moved to the end and new "Son yenilənmə" date on
     // the three legal pages; previous file hashes: terms d9eee922…, privacy 3d645770…, seller-terms 028f51c7….
-    "app/(customer)/terms/page.tsx": "d607e7a316df90e2f90ca219f4b57c4cf51df70e5b031efb2b9b3f74546024c4",
+    // LEGAL-RETURNS-1 (owner decision 2026-12-14): one return bullet, the date and the header comment; previous file
+    // hashes: terms d607e7a3…, seller-terms 20c42fbb….
+    "app/(customer)/terms/page.tsx": "9e1b5410928373fd6a5c643ee21cb8237e8f5f2acd8a3b87a94896670b804aab",
     "app/(customer)/privacy/page.tsx": "8756371ad6d92ce5a855f232e41b7dd418b61e891b23b641d4a9cc007266825c",
-    "app/(customer)/seller-terms/page.tsx": "20c42fbb8f746aa7bbea06fd6276615d56fc1a74c7a295fde19339d4220a4123",
+    "app/(customer)/seller-terms/page.tsx": "71bab5812f7a3ed0a368597af45452c2540f1b5d20a301b73cdee397646fff29",
   };
   for (const [path, hash] of Object.entries(pinned)) assert.equal(sha256(read(path)), hash, path);
   assert.doesNotMatch(read("app/vendor/login/page.tsx"), /PublicTheme|font-display/);

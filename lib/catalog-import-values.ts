@@ -27,8 +27,8 @@ export const IMPORT_STOCK_RANGE_ERROR = "Stok sıfır və ya müsbət tam ədəd
 export const IMPORT_THRESHOLD_ERROR = "Az stok həddi mənfi olmayan tam ədəd olmalıdır";
 /** N11 (admin import: image links) */
 export const ADMIN_IMPORT_IMAGE_ERROR = "Şəkil linki birbaşa şəkil faylına aparmalıdır (.jpg, .png, .webp). Google Drive və Instagram linkləri işləmir.";
-/** N12 (seller import: image links) */
-export const SELLER_IMPORT_IMAGE_ERROR = "Cədvələ başqa saytdan şəkil linki yazmayın. Şəkilləri ZIP arxivi ilə və ya sonra məhsulun səhifəsində yükləyin.";
+/** R13 of IMPORT-PHOTOS-2 (owner, 2026-12-15; replaces N12): seller import, a photo link to another site. The server never opens such links. */
+export const SELLER_IMPORT_IMAGE_ERROR = "Başqa saytdakı şəkil linkləri (Google Drive, Instagram) qəbul edilmir. Linki silin, şəkilləri “Şəkilləri əlavə et” səhifəsində fayl kimi yükləyin.";
 /** N13 (warning: the row is still imported) */
 export const IMPORT_DUPLICATE_NAME_WARNING = "Bu adda məhsul faylda və ya mağazada artıq var. Təkrar yaradılacaq.";
 /** N6 */

@@ -125,6 +125,8 @@ test("no other new visible text versus main: the only new literals are T1-T3 (+ 
     "@/components/admin-ui/confirm-dialog", "@/lib/product-entry-p2-text", "@/lib/product-lifecycle-text", "{}/{}/drafts",
     // CLEANUP-2 (December): an import path (the photo clean-up).
     "@/lib/unused-uploads",
+    // IMPORT-PHOTOS-2: an import path and the address of the photo step (its texts are pinned in scripts/import-photos-2.test.ts).
+    "@/lib/photo-batch-text", "/vendor/{}/photos",
     // IMPORT-EASY-1: import paths, code words and class names (its texts D1-D13 are pinned in scripts/import-easy-1.test.ts).
     "@/lib/import-header-aliases", "@/components/import-category-choices", "@/lib/import-category-choice", "@/lib/import-easy-text",
     "w-fit rounded-full bg-[#e1ece8] px-2 py-0.5 text-xs font-semibold text-[#173c40]", "mt-3 break-words text-sm text-slate-600",

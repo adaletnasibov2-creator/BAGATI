@@ -420,6 +420,8 @@ test("no other new visible text: every new literal of the changed files is an ap
   approved.push("Qrup kodu (istəyə bağlı)", "Rəng (istəyə bağlı)", "Ölçü (istəyə bağlı)", "Stok sıfır və ya müsbət tam ədəd olmalıdır", "Az stok həddi mənfi olmayan tam ədəd olmalıdır");
   // FIRST-DAY-1: the site's existing words instead of three English fallback messages (owner-approved audit item 9).
   approved.push("Əməliyyat alınmadı.");
+  // IMPORT-PHOTOS-2 R13 (owner, 2026-12-15): the new words for a photo link to another site.
+  approved.push("Başqa saytdakı şəkil linkləri (Google Drive, Instagram) qəbul edilmir. Linki silin, şəkilləri “Şəkilləri əlavə et” səhifəsində fayl kimi yükləyin.");
   const unexpected: string[] = [];
   for (const path of FILES) {
     let before = "";

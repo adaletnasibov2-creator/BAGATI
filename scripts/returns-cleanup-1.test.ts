@@ -42,7 +42,7 @@ test("seller menu: no return entry; every other entry unchanged, in the same ord
   const links = [...aside.matchAll(/<a [^>]*href="\/vendor\/s1\/?([^"]*)"[^>]*>.*?<span class="min-w-0 flex-1">([^<]*)<\/span>/g)].map(([, path, label]) => [path, label]);
   assert.deepEqual(links, [
     ["", "İdarəetmə paneli"], ["profile", "Mağazam"],
-    ["products", "Məhsullarım"], ["products/new", "Məhsul əlavə et"], ["imports", "Məhsulları toplu əlavə et"], ["inventory", "Anbar qalığı"],
+    ["products", "Məhsullarım"], ["products/new", "Məhsul əlavə et"], ["imports", "Məhsulları toplu əlavə et"], ["photos", "Şəkilləri əlavə et"], ["inventory", "Anbar qalığı"],
     ["orders", "Sifarişlər"], ["inquiries", "Mesajlar"], ["messages", "Söhbətlər"], ["campaigns", "Kampaniyalar"], ["sales", "Satış və gəlir"], ["reviews", "Müştəri rəyləri"],
     ["notifications", "Bildirişlər"], ["subscription", "Abunəliyim"], ["settings", "Hesab və parametrlər"], ["api", "API açarları"], ["security", "Təhlükəsizlik"],
   ]);

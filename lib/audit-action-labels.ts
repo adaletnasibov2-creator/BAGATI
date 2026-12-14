@@ -7,6 +7,7 @@ import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { SELLER_PRODUCT_VARIANTS_OFF, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 import { SELLER_API_AUDIT, SELLER_API_TEXT } from "@/lib/seller-api-text";
 import { STOCK_PRICE_AUDIT, STOCK_PRICE_TEXT } from "@/lib/stock-price-text";
+import { PHOTO_BATCH_AUDIT, PHOTO_BATCH_TEXT } from "@/lib/photo-batch-text";
 
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // Admin sign-in and account security
@@ -136,6 +137,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // STOCK-PRICE-EXCEL-1 (owner-approved C21)
   [STOCK_PRICE_AUDIT.applied]: STOCK_PRICE_TEXT.auditApplied,
   [STOCK_PRICE_AUDIT.undone]: STOCK_PRICE_TEXT.auditUndone,
+  [PHOTO_BATCH_AUDIT]: PHOTO_BATCH_TEXT.audit, // IMPORT-PHOTOS-2 (owner-approved P28)
   // Generic
   CREATE: "Yaradıldı",
   UPDATE: "Dəyişdirildi",

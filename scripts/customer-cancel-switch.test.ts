@@ -30,7 +30,8 @@ test("setting: Sifarişlər group, boolean toggle, default OFF, cached read, Aze
   assert.equal(definition.group, "orders");
   assert.equal(SETTING_GROUPS.orders.label, "Sifarişlər");
   assert.equal(definition.label, "Müştəri sifariş ləğvi");
-  assert.equal(definition.description, "Söndürülü olanda müştəri sifarişi ləğv edə bilməz; çatdırıldıqdan sonra qaytarma axını işləyir.");
+  // RETURNS-CLEANUP-1: the part about returns after delivery was cut (the site has no return flow).
+  assert.equal(definition.description, "Söndürülü olanda müştəri sifarişi ləğv edə bilməz.");
   assert.equal(definition.default, false, "OFF by default");
   assert.equal(definition.read, "ttl", "read through the cached settings path");
   assert.deepEqual(definition.input, { kind: "toggle" });

@@ -154,6 +154,27 @@ test("nothing in the app creates or reads a return request outside the admin", (
   assert.deepEqual(using(/\/vendor\/\$\{[^}]*\}\/returns/), []);
 });
 
+// ---- Admin and e-mails -----------------------------------------------------------------------------------------------
+
+test("admin decision: the buyer is still told, the seller gets no e-mail; no seller return e-mail is queued anywhere", () => {
+  const route = read("app/api/admin/returns/route.ts");
+  assert.deepEqual([...route.matchAll(/enqueueEmail\(tx, \{[^\n]*template: "([A-Z_]+)"/g)].map(([, template]) => template), ["RETURN_STATUS"]);
+  assert.doesNotMatch(route, /vendor|return-status-seller/);
+  assert.match(route, /RETURN_ADMIN_\$\{next\}/, "the audit row stays");
+  // The two seller templates stay only so that a row queued before this change can still be sent.
+  const templates = /template: "SELLER_RETURN_(REQUEST|STATUS)"/;
+  const walk = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : []);
+  assert.deepEqual([...walk("app"), ...walk("lib")].filter((path) => templates.test(read(path))), []);
+});
+
+test("admin screens for returns stay: list, menu entry, waiting counter, export", async () => {
+  const { ADMIN_LIST_EXPORTS } = await import("../lib/admin-power-1");
+  assert.ok((ADMIN_LIST_EXPORTS as readonly string[]).includes("returns"));
+  assert.ok(read("lib/admin-nav.ts").includes('["/admin/returns", "Qaytarılma sorğuları", RotateCcw]'));
+  assert.ok(read("app/admin/_sections/index.ts").includes('route==="returns", render: renderReturns'));
+  assert.match(read("lib/admin-dashboard-activity.ts"), /returnRequest\.count\(\{ where: \{ status: "REQUESTED" \} \}\)/);
+});
+
 // ---- Stored rows -----------------------------------------------------------------------------------------------------
 
 test("no migration or schema change: the ReturnRequest table, its enums and the order status stay", () => {

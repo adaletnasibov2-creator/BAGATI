@@ -467,7 +467,9 @@ test("(S7) the callback route: body cap 32 KB before anything is parsed, and a r
 
 test("(S8) the Cloudflare skip rule and the Epoint cabinet are not part of this branch (no config or infra file touched)", () => {
   let changed: string[] = [];
-  try { changed = execFileSync("git", ["diff", "--name-only", "a2d0006..HEAD"], { encoding: "utf8" }).split("\n").filter(Boolean); } catch { return; }
+  // REVIEWS-1: was a2d0006..HEAD, which also judged every LATER task (its migration failed here). The range now ends at
+  // EPOINT-HARDEN-1's own last commit.
+  try { changed = execFileSync("git", ["diff", "--name-only", "a2d0006..50153dc"], { encoding: "utf8" }).split("\n").filter(Boolean); } catch { return; }
   assert.deepEqual(changed.filter((path) => /cloudflare|wrangler|\.env|middleware\.ts|next\.config|prisma\/(schema\.prisma|migrations)/i.test(path)), []);
 });
 

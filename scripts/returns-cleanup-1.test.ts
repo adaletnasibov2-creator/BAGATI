@@ -52,6 +52,14 @@ test("seller dashboard: no return card, count or link", () => {
   assert.doesNotMatch(read("app/vendor/[storeId]/page.tsx"), /qaytarılma|returnRequest|"returns"|RotateCcw/i);
 });
 
+test("no seller screen mentions return requests (the empty notification list did)", () => {
+  const walk = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : []);
+  const seller = [...walk("app/vendor"), ...walk("components").filter((path) => path.startsWith("components/vendor-")), ...walk("lib").filter((path) => path.startsWith("lib/vendor-"))];
+  assert.ok(seller.length > 40);
+  for (const path of seller) assert.doesNotMatch(read(path), /qaytar[ıi]lma|qaytarma (sorğu|müraciət)/i, path);
+  assert.ok(read("components/vendor-notifications-panel.tsx").includes("Yeni sifarişlər, anbar xəbərdarlıqları burada görünəcək."));
+});
+
 test("seller returns page: 404 before any session or database read", async () => {
   await assertFakePrisma();
   const { default: Section } = await import("../app/vendor/[storeId]/[section]/page");

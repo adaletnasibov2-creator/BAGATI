@@ -58,7 +58,7 @@ const APPROVED = {
   N9: "Birinci sətirdə sütun adları olmalıdır (məsələn “Məhsulun adı”, “Qiymət (AZN)”). Yuxarıdakı başlıq sətirlərini silin.",
   N10: "Yalnız xətalı sətirləri göstər",
   N11: "Şəkil linki birbaşa şəkil faylına aparmalıdır (.jpg, .png, .webp). Google Drive və Instagram linkləri işləmir.",
-  N12: "Cədvələ başqa saytdan şəkil linki yazmayın. Şəkilləri ZIP arxivi ilə və ya sonra məhsulun səhifəsində yükləyin.",
+  N12: "Başqa saytdakı şəkil linkləri (Google Drive, Instagram) qəbul edilmir. Linki silin, şəkilləri “Şəkilləri əlavə et” səhifəsində fayl kimi yükləyin.", // IMPORT-PHOTOS-2 R13
   N13: "Bu adda məhsul faylda və ya mağazada artıq var. Təkrar yaradılacaq.",
   N14: "Köhnə Excel (.xls) faylı oxunmur. Faylı Excel-də “.xlsx” formatında saxlayın.",
 } as const;

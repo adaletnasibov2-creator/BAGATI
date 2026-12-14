@@ -102,7 +102,7 @@ async function lockBatch(tx: Tx, storeId: string, batchId: string) {
 const CANONICAL = (column: Prisma.Sql) => Prisma.sql`(translate(btrim(normalize(${column}, NFKC), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') COLLATE "C")`;
 
 /** Size/colour codes of THIS store (the comparison of lib/catalog-import-persistence.ts, so the same index is used). */
-async function storeVariantCodes(db: Pick<Tx, "$queryRaw">, storeId: string, codes: readonly string[]) {
+export async function storeVariantCodes(db: Pick<Tx, "$queryRaw">, storeId: string, codes: readonly string[]) {
   if (!codes.length) return [];
   return db.$queryRaw<{ id: string; productId: string; incomingSku: string }[]>(Prisma.sql`
     SELECT variant."id", variant."productId", incoming."sku" AS "incomingSku"

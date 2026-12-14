@@ -12,6 +12,7 @@ import { collectStockFilteredPage, type StockPageCursor } from "@/lib/vendor-pro
 import { createStoreProduct } from "@/lib/store-product-create";
 import { productSearchWhere } from "@/lib/product-search-where";
 import { liveProductMissingSize, sizeCategorySelect } from "@/lib/size-requirement";
+import { withoutPhotoWhere } from "@/lib/photo-batch-server";
 
 const db: any = prisma;
 type ProductStockLevel = { quantity: number; reserved: number; lowStockThreshold: number; variantId?: string | null };
@@ -45,6 +46,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (stock && stock !== "low" && stock !== "out") {
     return NextResponse.json({ error: "Stok filtri düzgün deyil" }, { status: 400 });
   }
+  // IMPORT-PHOTOS-2 (P26): only products without a photo (archived ones only when that status is chosen).
+  const onlyWithoutPhoto = request.nextUrl.searchParams.get("photo") === "none";
   const rawPage = request.nextUrl.searchParams.get("page");
   const requestedPage = rawPage === null ? 1 : Number(rawPage);
   if (!Number.isSafeInteger(requestedPage) || requestedPage < 1) {
@@ -55,11 +58,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     storeId: access.storeId,
     // Filtering by a top-level also lists products in its subcategories.
     ...(categoryId ? { category: { OR: [{ id: categoryId }, { parentId: categoryId }] } } : {}),
+    ...(onlyWithoutPhoto ? withoutPhotoWhere(access.storeId) : {}),
     ...(status ? { status } : {}),
     // SEARCH-QUALITY-1 (D7): the shared search condition on the folded columns (name + SKU + description).
     ...(q ? { AND: [productSearchWhere(q, { fields: "catalog" }) ?? {}] } : {}),
   };
-  const [categories, brands] = await Promise.all([
+  const [withoutPhoto, categories, brands] = await Promise.all([
+    db.product.count({ where: withoutPhotoWhere(access.storeId) }),
     // Pickers show every active category (also empty ones), with parentId and icon for the two-step picker.
     // SIZE-1: requiresSize drives the form's size block and the live checklist (Z3 / Z4).
     db.category.findMany({ where: { isActive: true }, select: { id: true, name: true, slug: true, parentId: true, sortOrder: true, iconKey: true, imageUrl: true, requiresSize: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
@@ -141,7 +146,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // SIZE-2 STOCK: the shared rule (lib/stock-level.ts). Before, a product whose variants were all switched off counted
   // no row (shown "Stok 0" in red although buyers buy it from its own stock), and the sum over all sizes hid a sold-out size.
   const withStock = items.map((product: any) => { const stock = productStockSummary(product); return { ...product, stockQuantity: stock.quantity, stockReserved: stock.reserved, availableStock: stock.available, stockLevel: stock.level, lowStockThreshold: stock.threshold, activeVariantCount: product.variants.filter((variant: any) => variant.isActive).length, sizeMissing: liveProductMissingSize(product) }; });
-  return NextResponse.json({ items: withStock, total, page, pages: Math.max(1, Math.ceil(total / take)), categories: flattenCategoryTree(categories.map((category: Omit<CategoryRow, "isActive">) => ({ ...category, isActive: true }))), brands, canSell: eligibleStoreIds.has(access.storeId), ...sellerWording(entitlement) });
+  return NextResponse.json({ items: withStock, total, page, pages: Math.max(1, Math.ceil(total / take)), categories: flattenCategoryTree(categories.map((category: Omit<CategoryRow, "isActive">) => ({ ...category, isActive: true }))), brands, withoutPhoto, canSell: eligibleStoreIds.has(access.storeId), ...sellerWording(entitlement) });
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ storeId: string }> }) {

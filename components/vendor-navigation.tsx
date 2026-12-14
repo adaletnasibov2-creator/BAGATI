@@ -3,9 +3,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cx, focusRing } from "@/components/ui/cx";
-import { BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, FileSpreadsheet, KeyRound, LayoutDashboard, Menu, MessageSquare, MessagesSquare, Package, Plus, RefreshCw, Settings2, ShieldCheck, Star, Store, Tags, X } from "lucide-react";
+import { BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, FileSpreadsheet, Images, KeyRound, LayoutDashboard, Menu, MessageSquare, MessagesSquare, Package, Plus, RefreshCw, Settings2, ShieldCheck, Star, Store, Tags, X } from "lucide-react";
 import { SELLER_API_TEXT } from "@/lib/seller-api-text";
 import { STOCK_PRICE_TEXT } from "@/lib/stock-price-text";
+import { PHOTO_BATCH_TEXT } from "@/lib/photo-batch-text";
 
 type NavLink = { path: string; label: string; Icon: typeof Store; badge?: "unread" | "inquiries" | "conversations" };
 const groups: { title: string; links: NavLink[] }[] = [
@@ -17,6 +18,7 @@ const groups: { title: string; links: NavLink[] }[] = [
     { path: "products", label: "Məhsullarım", Icon: Package },
     { path: "products/new", label: "Məhsul əlavə et", Icon: Plus },
     { path: "imports", label: "Məhsulları toplu əlavə et", Icon: FileSpreadsheet },
+    { path: "photos", label: PHOTO_BATCH_TEXT.title, Icon: Images }, // IMPORT-PHOTOS-2 (P1)
     { path: "inventory", label: "Anbar qalığı", Icon: Boxes },
     // STOCK-PRICE-EXCEL-1 (A1): an approved store with the bulk-import right only (layout's canUseStockPrice prop).
     { path: "stock-price", label: STOCK_PRICE_TEXT.title, Icon: RefreshCw },

@@ -210,8 +210,8 @@ test("sidebar: Məhsulları toplu əlavə et fits on one line (spacing only, tex
   assert.match(nav, /<span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center"><Icon size=\{18\}\/><\/span>/);
 });
 
-test("orders and returns only inherit the shared input and button styles", () => {
-  for (const path of ["components/vendor-orders.tsx", "components/vendor-returns.tsx", "components/vendor-order-actions.tsx"]) {
+test("orders only inherit the shared input and button styles", () => {
+  for (const path of ["components/vendor-orders.tsx","components/vendor-order-actions.tsx"]) {
     const source = read(path);
     assert.match(source, /buttonClass\(/, path);
     assert.doesNotMatch(source, /bg-\[#173c40\]|border-\[#ded9cf\]|border-\[#d9d4c9\]/, path);

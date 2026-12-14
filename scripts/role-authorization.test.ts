@@ -61,7 +61,11 @@ test("every admin API except login requires the ADMIN role on the server", () =>
 test("seller APIs resolve store ownership for the signed-in seller", () => {
   const routes = routeFiles("app/api/vendor").filter((path) => path.replace(/\\/g, "/").includes("[storeId]"));
   assert.ok(routes.length > 5);
-  for (const path of routes) assert.match(read(path), /requireStoreAccess\(|authorizeStore|scope\(storeId\)/, path);
+  // RETURNS-CLEANUP-1: the closed returns route is a bare 404 without a single import, so there is nothing to own-check.
+  const closed = routes.filter((path) => path.replace(/\\/g, "/").endsWith("/[storeId]/returns/route.ts"));
+  assert.equal(closed.length, 1);
+  assert.doesNotMatch(read(closed[0]), /\bimport\b|\brequire\(/);
+  for (const path of routes.filter((path) => !closed.includes(path))) assert.match(read(path), /requireStoreAccess\(|authorizeStore|scope\(storeId\)/, path);
   assert.match(read("lib/auth.ts"), /user\.role !== "VENDOR"\) return null; const owned = await prisma\.store\.findFirst\(\{ where: \{ id: storeId, vendor: \{ userId: user\.id \} \}/);
 });
 

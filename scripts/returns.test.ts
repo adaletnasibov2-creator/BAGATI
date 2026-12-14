@@ -29,8 +29,9 @@ test("refund snapshot uses the historical charged line total, not a current prod
   assert.notEqual(chargedAtOrder, currentProductPrice);
 });
 
-test("seller overview surfaces this store's newly requested returns", () => {
+// RETURNS-CLEANUP-1 (owner rule: the site has no return flow): the card and its count are gone.
+test("seller overview no longer counts or links return requests", () => {
   const dashboard = readFileSync(resolve(process.cwd(), "app/vendor/[storeId]/page.tsx"), "utf8");
-  assert.match(dashboard, /returnRequest\.count\(\{ where: \{ storeId, status: "REQUESTED" \} \}\)/);
-  assert.match(dashboard, /href: "returns"/);
+  assert.doesNotMatch(dashboard, /returnRequest/i);
+  assert.doesNotMatch(dashboard, /href: "returns"/);
 });

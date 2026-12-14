@@ -290,8 +290,6 @@ test("F4 cancel: a legacy line with variantName but no variantId is still skippe
   const source = read("lib/order-fulfillment.ts");
   assert.match(source, /if \(!item\.variantId && item\.variantName\) \{\r?\n\s+skippedLegacyVariantItems\+\+;/);
   assert.doesNotMatch(source, /item\.product\.variants\.length/, "no longer decided by the product's variant rows");
-  // The returns route uses the same rule.
-  assert.match(read("app/api/vendor/[storeId]/returns/route.ts"), /if \(current\.orderItem\.variantName && !current\.orderItem\.variantId\)/);
 });
 
 // ------------------------------------------------------------------------- F5 / F6: Anbar and admin detail labels

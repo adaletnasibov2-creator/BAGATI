@@ -48,8 +48,9 @@ test("2: every stock-history write passes the acting user", () => {
       assert.doesNotMatch(call.slice(0, 400), /actorUserId:\s*(null|undefined|""|'')/, `${file}: empty actor`);
     }
   }
-  // The known write paths: seller edit/import/returns, checkout, store-order cancel, admin edit/import, catalog import.
-  for (const file of ["app/api/orders/route.ts", "lib/order-fulfillment.ts", "app/api/vendor/[storeId]/returns/route.ts", "lib/vendor-product-patch.ts",
+  // The known write paths: seller edit/import, checkout, store-order cancel, admin edit/import, catalog import
+  // (RETURNS-CLEANUP-1 closed the seller returns route).
+  for (const file of ["app/api/orders/route.ts", "lib/order-fulfillment.ts", "lib/vendor-product-patch.ts",
     /* ADMIN-PRODUCTS-3: seller + admin create */ "lib/store-product-create.ts", "app/api/vendor/[storeId]/[section]/route.ts", /* SELLER-VARIANTS-3: admin edit -> lib/vendor-product-patch.ts (listed) */
     "app/api/admin/stores/[storeId]/imports/route.ts", "lib/catalog-import-persistence.ts"]) assert.ok(writes.includes(file), file);
 });

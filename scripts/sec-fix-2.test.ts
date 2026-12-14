@@ -72,7 +72,7 @@ test("L6 reader: under the cap parses like request.json(); over the cap (declare
 
 const CAPPED: Array<[string, number]> = [
   ["app/api/account/addresses/[addressId]/route.ts", 1], ["app/api/account/addresses/route.ts", 1], ["app/api/account/profile/route.ts", 1],
-  ["app/api/account/returns/route.ts", 2], ["app/api/account/security/password/route.ts", 1], ["app/api/admin/[...resource]/route.ts", 3],
+  /* RETURNS-CLEANUP-1: the buyer returns route reads no body (404) */ ["app/api/account/security/password/route.ts", 1], ["app/api/admin/[...resource]/route.ts", 3],
   ["app/api/admin/email/route.ts", 1], ["app/api/admin/homepage/banners/[bannerId]/route.ts", 1], ["app/api/admin/homepage/banners/route.ts", 1],
   ["app/api/admin/homepage/featured/route.ts", 1], ["app/api/admin/login/route.ts", 1], ["app/api/admin/products/[productId]/route.ts", 1],
   ["app/api/admin/promotions/route.ts", 2], ["app/api/admin/returns/route.ts", 1], ["app/api/admin/site-settings/route.ts", 1],

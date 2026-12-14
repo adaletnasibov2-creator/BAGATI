@@ -70,7 +70,8 @@ test("UI: customer page, store order page and admin pages show the cancellation 
   assert.match(page, /<OrderCancelActions orderId=\{order\.id\} direct=\{cancelView\.direct\} storeOrders=\{cancelRows\}\/>/);
   const panel = read("components/order-cancel-actions.tsx");
   for (const text of ["Sifarişi ləğv et", "Bəli, ləğv et", "Ləğv müraciəti göndər", "Müraciəti geri götür", "CANCELLATION_TEXT.inTransit", "CANCELLATION_TEXT.refundPending"]) assert.ok(panel.includes(text), text);
-  assert.match(read("lib/order-cancellation.ts"), /inTransit: "Sifariş yoldadır; çatdırıldıqdan sonra qaytarma müraciəti edə bilərsiniz\.",/);
+  // RETURNS-CLEANUP-1: both lines lost the part about an online return request.
+  assert.match(read("lib/order-cancellation.ts"), /inTransit: "Sifariş yoldadır\.",\r?\n\s+delivered: "Sifariş çatdırılıb\.",/);
   const seller = read("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx");
   assert.match(seller, /cancellationRequests: \{ where: \{ status: "REQUESTED" \}/);
   assert.match(seller, /refundPending=\{order\.status === "CANCELLED" && paid\}/);

@@ -2,7 +2,7 @@
  * Customer order cancellation master switch (owner decision 2026-11-16): admin setting
  * "orders.customerCancellationEnabled", default OFF. OFF hides the customer panel and makes the direct-cancel and
  * cancellation-request routes refuse on the server; ON keeps today's rules. Store decisions, store/admin cancels,
- * returns and the payment guards are not affected.
+ * and the payment guards are not affected.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -101,8 +101,9 @@ test("page: OFF renders no cancellation panel (no buttons, no in-transit text); 
   assert.ok(read("components/order-cancel-actions.tsx").includes("CANCELLATION_TEXT.inTransit"));
 });
 
-test("unchanged by the switch: store/admin cancels, returns, payment guards, refund-needed list", () => {
-  for (const path of ["lib/order-fulfillment.ts", "lib/payments/epoint-protocol.ts", "lib/payments/epoint-checkout.ts", "app/admin/_sections/refunds.tsx", "app/api/account/returns/route.ts", "lib/order-cancellation-service.ts"]) {
+// RETURNS-CLEANUP-1: the buyer returns API left this list (it is a bare 404 now).
+test("unchanged by the switch: store/admin cancels, payment guards, refund-needed list", () => {
+  for (const path of ["lib/order-fulfillment.ts", "lib/payments/epoint-protocol.ts", "lib/payments/epoint-checkout.ts", "app/admin/_sections/refunds.tsx","lib/order-cancellation-service.ts"]) {
     assert.doesNotMatch(read(path), /customerCancellation|order-cancellation-switch/, `${path} does not depend on the switch`);
   }
   assert.match(read("lib/payments/epoint-protocol.ts"), /if \(order\.status === "CANCELLED"\) return \{ code: "ORDER_CANCELLED" as const \};/);

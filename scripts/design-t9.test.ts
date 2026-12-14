@@ -39,7 +39,9 @@ const MAIN_HASHES = {
   // ABOUT-OWNER-INFO-1 (owner request): /about's "Kim idarə edir?" section moved to the end and /contact's operator rows
   // moved to a closing list. Same words (same character count), new order: body hashes re-pinned; the old ones were
   // about 5f974d23… and contact aba3f7a5…. scripts/about-owner-info-1.test.ts proves no word was added or removed.
-  about: { Page: AboutPage, title: "ca073b711865f871ee7c3a730d6e549599ec8c9fcce1c6b7f9c6491ce25ab6f9", body: "7de9aa86531b46cbe31af16f0e28b008cf421541786220b82a9bb2764c11bdf9", chars: 1584 },
+  // RETURNS-CLEANUP-1 (owner decision): one sentence of /about cut (was 7de9aa86…, 1584 chars); the cut is proved to be the
+  // only change in scripts/returns-cleanup-1.test.ts.
+  about: { Page: AboutPage, title: "ca073b711865f871ee7c3a730d6e549599ec8c9fcce1c6b7f9c6491ce25ab6f9", body: "d1dcdb664aec35b35ec715fefc29c2468a8ebef9ab09db10b5770e7e0cb10d89", chars: 1530 },
   contact: { Page: ContactPage, title: "9e5c3357ab261546a0fbd742fd96c31b7c76bcf783bc9debfa638282963867e8", body: "efc8c3a107b3b86134185bcb55f3a61a1177ec5b87e9602b9a2ad78e2c5f42de", chars: 1118 },
 } as const;
 

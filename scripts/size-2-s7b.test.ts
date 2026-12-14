@@ -57,7 +57,6 @@ test("seller orders CSV: the variant column prints the shared text (size include
 
 test("every order-line place uses the shared helper; none prints the bare variantName any more", () => {
   const places: Array<[string, RegExp]> = [
-    ["components/customer-returns.tsx", /orderLineVariantText\(item\.orderItem\)/],
     ["app/admin/_sections/returns.tsx", /orderLineVariantText\(r\.orderItem\)/],
     ["lib/admin-list-export.ts", /orderLineVariantText\(r\.orderItem\)/],
     ["lib/seller-orders-export.ts", /orderLineVariantText\(item\)/],
@@ -69,15 +68,10 @@ test("every order-line place uses the shared helper; none prints the bare varian
     assert.match(source, pattern, path);
     assert.doesNotMatch(source, /variantName \? ` · \$\{|variantName\?` · \$\{|item\.variantName \?\? ""/, `${path}: no bare variant name`);
   }
-  assert.match(read("components/customer-returns.tsx"), /orderLineVariantText\(item\) \? ` · \$\{orderLineVariantText\(item\)\}` : ""/, "return picker");
 });
 
-// RETURNS-CLEANUP-1: the seller returns screen and API are closed; the other places keep the rule.
-test("the APIs send the snapshot options; the return e-mails carry 'Name (variant)' (E3)", () => {
-  const account = read("app/api/account/returns/route.ts");
-  assert.match(account, /orderItem: \{ select: \{ productName: true, variantName: true, variantOptions: true,/);
-  assert.match(account, /select: \{ id: true, productName: true, variantName: true, variantOptions: true, quantity: true/);
-  assert.match(account, /productName: productNameWithVariant\(orderItem\.productName, orderItem\)/);
+// RETURNS-CLEANUP-1: the buyer and seller return screens and APIs are closed; the admin places keep the rule.
+test("the admin return API and list send the snapshot options; the return e-mail carries 'Name (variant)' (E3)", () => {
   const admin = read("app/api/admin/returns/route.ts");
   assert.match(admin, /orderItem: \{ select: \{ productName: true, variantName: true, variantOptions: true, quantity: true, lineTotal: true \} \}/);
   assert.match(admin, /orderItem: \{ select: \{ productName: true, variantName: true, variantOptions: true \} \}/);

@@ -33,7 +33,7 @@ export function CustomerAccountMenu({ user, messagesUnread = null }: { user: Acc
   const initials = user.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toLocaleUpperCase("az-AZ")).join("") || "B";
   const links = user.role === "VENDOR" ? [["/vendor", "Satıcı kabineti"]]
     : user.role === "ADMIN" ? [["/admin", "İdarəetmə paneli"]]
-    : [["/account", "Hesab icmalı"], ["/orders", "Sifarişlərim"], ...(messagesUnread === null ? [] : [["/account/messages", "Mesajlarım"]]), ["/account/returns", "Qaytarılma sorğuları"], ["/account/addresses", "Ünvanlarım"], ["/favorites", "Sevimlilər"], ["/account/notifications", "Bildirişlər"], ["/account/security", "Təhlükəsizlik"]];
+    : [["/account", "Hesab icmalı"], ["/orders", "Sifarişlərim"], ...(messagesUnread === null ? [] : [["/account/messages", "Mesajlarım"]]), ["/account/addresses", "Ünvanlarım"], ["/favorites", "Sevimlilər"], ["/account/notifications", "Bildirişlər"], ["/account/security", "Təhlükəsizlik"]];
   return <details ref={menu.ref} className="group relative" onToggle={menu.onToggle} onClick={menu.onClick}>
     {/* DESIGN-POLISH-2: the avatar (36 px, solid primary, white initials, 2 px #e1ece8 ring) above "Hesabım". The name starts with the
         visible label (WCAG 2.5.3) and keeps the name and role for screen readers. */}

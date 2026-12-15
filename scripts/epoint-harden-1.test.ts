@@ -49,7 +49,7 @@ const TEST_PRIVATE = randomBytes(24).toString("hex");
 const config: EpointConfig = {
   environment: "production", publicKey: "i000000001", privateKey: TEST_PRIVATE,
   createPaymentUrl: "https://epoint.test/api/1/request", statusUrl: "https://epoint.test/api/1/get-status",
-  splitRequestUrl: "https://epoint.test/api/1/split-request", appBaseUrl: "https://bagati.test",
+  splitRequestUrl: "https://epoint.test/api/1/split-request", splitAmountMode: "sum", appBaseUrl: "https://bagati.test",
 };
 
 /** get-status answers per transaction; `trace` false = an answer without trace_id. */
@@ -73,6 +73,8 @@ type AuditRow = { action: string; entityType: string; entityId: string | null; m
 /** order1: store order soA, goods 103.99 (seller share 93.59), a bank try te000000001 is open. */
 function world(storeOrderStatus = "NEW") {
   const payments = new Map<string, PaymentRow>([["payA", { id: "payA", orderId: "order1", storeOrderId: "soA", status: "PENDING", amount: D("103.99"), currency: "AZN", provider: "epoint", providerReference: "te000000001", sellerAmount: D("93.59") }]]);
+  // EPOINT-SPLIT-AMOUNT-FIX-1: the "started" row of the open try (it carries the amount mode); not shown in `audits`.
+  const startedRows: AuditRow[] = [{ action: "EPOINT_SPLIT_ATTEMPT_STARTED", entityType: "Payment", entityId: "payA", metadata: { transaction: "te000000001", amountMode: "sum" } }];
   const audits: AuditRow[] = [];
   const client = {
     $queryRaw: async () => [],
@@ -89,7 +91,7 @@ function world(storeOrderStatus = "NEW") {
     auditLog: {
       create: async ({ data }: { data: AuditRow }) => { audits.push(data); return data; },
       findFirst: async ({ where }: { where: { action: string; entityType: string; entityId: string; metadata: { path: string[]; equals: string } } }) =>
-        audits.find((row) => row.action === where.action && row.entityType === where.entityType && row.entityId === where.entityId && row.metadata[where.metadata.path[0]] === where.metadata.equals) ?? null,
+        [...startedRows, ...audits].find((row) => row.action === where.action && row.entityType === where.entityType && row.entityId === where.entityId && row.metadata[where.metadata.path[0]] === where.metadata.equals) ?? null,
     },
   };
   const prisma = { ...client, $transaction: async <T>(fn: (tx: typeof client) => Promise<T>) => fn(client) };
@@ -129,9 +131,9 @@ const auditsOf = (w: World, action: string) => w.audits.filter((row) => row.acti
 
 // ------------------------------------------------------------------------------------------------ (G1)
 
-test("(G1) a paid row says which amount matched (full or seller share) and carries trace_id; get-status first, else the callback's", async () => {
+test("(G1) a paid row says which amount matched (full, or BAGATI's part = primary) and carries trace_id; get-status first, else the callback's", async () => {
   const { acceptEpointCallback } = await checkout();
-  for (const [amount, matched] of [["103.99", "full"], ["93.59", "seller"]] as const) {
+  for (const [amount, matched] of [["103.99", "full"], ["10.40", "primary"]] as const) {
     epointOn();
     const w = (current.world = world());
     const epoint = fakeEpoint();
@@ -154,7 +156,7 @@ test("(G1) a paid row says which amount matched (full or seller share) and carri
   epointOff();
 });
 
-test("(G1) neither amount matches: NOT paid, ONE review row with both of our numbers and the reported one, even when Epoint calls twice", async () => {
+test("(G1) neither amount matches: NOT paid, ONE review row with our numbers and the reported one, even when Epoint calls twice", async () => {
   const { acceptEpointCallback } = await checkout();
   epointOn();
   const w = (current.world = world());
@@ -165,7 +167,7 @@ test("(G1) neither amount matches: NOT paid, ONE review row with both of our num
   assert.equal(w.payments.get("payA")!.status, "PENDING");
   const rows = auditsOf(w, SPLIT_AUDIT.amountMismatch);
   assert.equal(rows.length, 1, "one review row for one transaction");
-  assert.deepEqual(rows[0].metadata, { paymentId: "payA", storeOrderId: "soA", transaction: "te000000001", traceId: "trace-status", expectedAmount: "103.99", expectedSellerAmount: "93.59", reportedAmount: "50.00", review: "manual" });
+  assert.deepEqual(rows[0].metadata, { paymentId: "payA", storeOrderId: "soA", transaction: "te000000001", traceId: "trace-status", expectedAmount: "103.99", expectedSellerAmount: "93.59", expectedPrimaryAmount: "10.40", attemptMode: "sum", reportedAmount: "50.00", review: "manual" });
   assert.equal(auditsOf(w, SPLIT_AUDIT.paid).length, 0);
   epointOff();
 });
@@ -190,7 +192,7 @@ test("(G1) callback and get-status disagree about the amount: refused, nothing w
 });
 
 test("(G1) a second charge of a paid payment: unchanged, ONE refund review row per transaction", async () => {
-  const payment: SplitSettlementPayment = { id: "payA", orderId: "order1", storeOrderId: "soA", status: "PAID", amount: "103.99", currency: "AZN", providerReference: "te000000001", storeOrderStatus: "NEW", orderStatus: "PENDING", sellerAmount: "93.59" };
+  const payment: SplitSettlementPayment = { id: "payA", orderId: "order1", storeOrderId: "soA", status: "PAID", amount: "103.99", currency: "AZN", providerReference: "te000000001", storeOrderStatus: "NEW", orderStatus: "PENDING", sellerAmount: "93.59", attemptMode: "sum" };
   const audits: Array<{ action: string; metadata: Record<string, unknown> }> = [];
   const ops: SplitSettlementOps = {
     async setStatus() { throw new Error("no status change"); },
@@ -198,7 +200,7 @@ test("(G1) a second charge of a paid payment: unchanged, ONE refund review row p
     async audit(action, _entity, metadata) { audits.push({ action, metadata }); },
     async hasAudit(action, id, transaction) { return audits.some((row) => row.action === action && row.metadata.paymentId === id && row.metadata.transaction === transaction); },
   };
-  const store = { withLockedPayment: <T>(_id: string, work: (p: SplitSettlementPayment | null, o: SplitSettlementOps) => Promise<T>) => work({ ...payment }, ops) };
+  const store = { withLockedPayment: <T>(_id: string, _transaction: string, work: (p: SplitSettlementPayment | null, o: SplitSettlementOps) => Promise<T>) => work({ ...payment }, ops) };
   const second: SplitResult = { paymentId: "payA", transaction: "te000000002", providerStatus: "success", amount: "103.99", currency: "AZN", operationCode: "100" };
   for (let i = 0; i < 2; i += 1) assert.deepEqual(await settleSplitResult(store, second, () => undefined), { type: "unchanged", status: "PAID", note: "DUPLICATE_PAID" });
   assert.deepEqual(audits.map((row) => [row.action, row.metadata.transaction]), [[SPLIT_AUDIT.duplicatePaid, "te000000002"]]);
@@ -744,7 +746,7 @@ test("(G7) the e-mail's payment date and the PAID audit row are the same instant
       findUnique: async () => ({ ...payment, storeOrder: { status: "NEW" }, order: { status: "PENDING" } }),
       update: async ({ data }: { data: Record<string, unknown> }) => Object.assign(payment, data),
     },
-    auditLog: { create: async ({ data }: { data: AuditRow }) => { audits.push(data); return data; }, findFirst: async () => null },
+    auditLog: { create: async ({ data }: { data: AuditRow }) => { audits.push(data); return data; }, findFirst: async ({ where }: { where: { action: string } }) => (where.action === "EPOINT_SPLIT_ATTEMPT_STARTED" ? { metadata: { amountMode: "sum" } } : null) },
   };
   const seen: { paidAt: Date | null } = { paidAt: null };
   const store = prismaSplitSettlementStore({ $transaction: async (work: (client: typeof tx) => Promise<unknown>) => work(tx) } as never, {

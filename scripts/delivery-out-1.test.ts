@@ -80,7 +80,7 @@ test("the stored fact: one audit row per store order, no amount to pay and no pe
   assert.equal((await confirmedDeliveryStoreOrderIds(db, [])).size, 0); assert.equal(reads, 1, "no read without store orders");
 });
 
-const config: EpointConfig = { environment: "sandbox", publicKey: "i000000001", privateKey: "fake", createPaymentUrl: "http://127.0.0.1:1/a", statusUrl: "http://127.0.0.1:1/b", splitRequestUrl: "http://127.0.0.1:1/c", appBaseUrl: "http://127.0.0.1:1" };
+const config: EpointConfig = { environment: "sandbox", publicKey: "i000000001", privateKey: "fake", createPaymentUrl: "http://127.0.0.1:1/a", statusUrl: "http://127.0.0.1:1/b", splitRequestUrl: "http://127.0.0.1:1/c", splitAmountMode: "sum", appBaseUrl: "http://127.0.0.1:1" };
 const sentToEpoint = (row: ReturnType<typeof storeOrderPaymentRows>[number]) => JSON.parse(Buffer.from(buildEpointSplitPayload(config, { attemptOrderId: "pay1.abc-0123abcd", amount: D(String(row.amount)).toFixed(2), splitAmount: row.sellerAmount!, splitUser: row.splitUser!, orderId: "order1", storeOrderId: row.storeOrderId }).data, "base64").toString("utf8")) as { amount: string; split_amount: string };
 
 test("HARD RULE: payment, Epoint amount, seller share and commission come from the goods only (one and two stores, 1,000 orders)", () => {
@@ -97,7 +97,9 @@ test("HARD RULE: payment, Epoint amount, seller share and commission come from t
       const goods = stores[index].subtotal, commission = goods.mul("0.1").toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
       assert.ok(D(String(row.amount)).eq(goods)); assert.ok(D(row.platformAmount!).eq(commission)); assert.ok(D(row.sellerAmount!).eq(goods.sub(commission)));
       const sent = sentToEpoint(row);
-      assert.deepEqual([sent.amount, sent.split_amount], [goods.toFixed(2), goods.sub(commission).toFixed(2)]);
+      // EPOINT-SPLIT-AMOUNT-FIX-1: amount is BAGATI's part; both parts together are the goods, never a qəpik more.
+      assert.deepEqual([sent.amount, sent.split_amount], [commission.toFixed(2), goods.sub(commission).toFixed(2)]);
+      assert.ok(D(sent.amount).add(sent.split_amount).eq(goods));
     });
   }
 });

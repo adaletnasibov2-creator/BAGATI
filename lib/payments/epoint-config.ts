@@ -1,5 +1,18 @@
 export type EpointEnvironment = "sandbox" | "production";
 
+/**
+ * EPOINT-SPLIT-AMOUNT-FIX-1: what /split-request means by `amount`.
+ *   "sum"    Epoint charges the customer amount + split_amount (seen in two live windows, 2026-12-15), so amount is only
+ *            BAGATI's part: goods minus the seller share. The default.
+ *   "total"  amount is the whole price and split_amount a part of it (Epoint's written documentation; the old way).
+ * EPOINT_SPLIT_AMOUNT_MODE switches it without a code change (set it and redeploy). Unset, empty or unknown = "sum": with
+ * "sum" the customer can never be charged more than the goods price, whichever meaning Epoint uses.
+ */
+export type EpointSplitAmountMode = "sum" | "total";
+export function epointSplitAmountMode(value: string | undefined): EpointSplitAmountMode {
+  return value?.trim().toLowerCase() === "total" ? "total" : "sum";
+}
+
 export type EpointConfig = {
   environment: EpointEnvironment;
   publicKey: string;
@@ -8,6 +21,8 @@ export type EpointConfig = {
   statusUrl: string;
   /** EPOINT-B3: POST /api/1/split-request (one seller + the platform per payment). */
   splitRequestUrl: string;
+  /** EPOINT-SPLIT-AMOUNT-FIX-1: used when a payment is STARTED; a running try keeps the mode it was started with. */
+  splitAmountMode: EpointSplitAmountMode;
   appBaseUrl: string;
 };
 
@@ -29,6 +44,16 @@ export function httpsEndpoint(value: string | undefined, environment: EpointEnvi
   }
 }
 
+/**
+ * EPOINT-SPLIT-AMOUNT-FIX-1: true when the split URL is really the plain payment URL (/api/1/request, or the same address as
+ * EPOINT_CREATE_PAYMENT_URL). A split payment must never be started there. Unset is fine: it means the split default above.
+ */
+export function splitUrlIsPlain(config: { splitRequestUrl: string; createPaymentUrl: string }): boolean {
+  const address = (value: string) => { const url = new URL(value); return { host: url.host.toLowerCase(), path: url.pathname.replace(/\/+$/, "").toLowerCase() }; };
+  const split = address(config.splitRequestUrl), plain = address(config.createPaymentUrl);
+  return (split.host === plain.host && split.path === plain.path) || split.path.endsWith("/api/1/request");
+}
+
 /** Explicit opt-in. Missing or partial configuration never selects a fake gateway. */
 export function readEpointConfig(env: NodeJS.ProcessEnv = process.env): EpointConfig | null {
   if (env.EPOINT_PAYMENTS_ENABLED !== "1") return null;
@@ -48,5 +73,5 @@ export function readEpointConfig(env: NodeJS.ProcessEnv = process.env): EpointCo
     if (environment === "sandbox" && (url.protocol === "https:" || url.hostname === "localhost" || url.hostname === "127.0.0.1")) appBaseUrl = url.origin;
   } catch { /* An unusable origin keeps payments disabled. */ }
   if (!environment || !publicKey || !privateKey.trim() || !createPaymentUrl || !statusUrl || !splitRequestUrl || !appBaseUrl) return null;
-  return { environment, publicKey, privateKey, createPaymentUrl, statusUrl, splitRequestUrl, appBaseUrl };
+  return { environment, publicKey, privateKey, createPaymentUrl, statusUrl, splitRequestUrl, splitAmountMode: epointSplitAmountMode(env.EPOINT_SPLIT_AMOUNT_MODE), appBaseUrl };
 }

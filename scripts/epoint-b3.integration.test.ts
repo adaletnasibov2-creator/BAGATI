@@ -140,12 +140,15 @@ test("EPOINT-B3 on PostgreSQL: start, failed start, callback for one store only,
     assert.deepEqual(both.map((result) => (result.ok ? "ok" : result.code)).sort(), ["ATTEMPT_IN_PROGRESS", "ok"]);
     assert.equal(transport.split().length, 1);
     const sent = transport.split()[0].payload;
-    assert.deepEqual([sent.amount, sent.split_amount, sent.split_user, sent.currency, sent.language, sent.public_key], ["103.99", "93.59", "i000000002", "AZN", "az", "i000000001"]);
-    assert.equal(sent.success_redirect_url, `https://shopbagati.com/orders/${order.id}?payment=return`);
+    assert.deepEqual([sent.amount, sent.split_amount, sent.split_user, sent.currency, sent.language, sent.public_key], ["10.40", "93.59", "i000000002", "AZN", "az", "i000000001"]);
+    assert.equal(sent.success_redirect_url, `https://shopbagati.com/orders/${order.id}?payment=return&store=${soA.id}`); // EPOINT-D added the store order
     assert.equal(String(sent.order_id).split(".")[0], paymentA.id);
     const txA1 = `te${tag}1`;
     assert.deepEqual(await state(soA.id), ["PENDING", txA1]);
     assert.equal(await db.auditLog.count({ where: { action: "EPOINT_SPLIT_ATTEMPT_STARTED", entityType: "Payment", entityId: paymentA.id } }), 1);
+    // EPOINT-SPLIT-AMOUNT-FIX-1: the started row keeps how the try was sent; the settlement reads the mode back.
+    const startedMeta = (await db.auditLog.findFirstOrThrow({ where: { action: "EPOINT_SPLIT_ATTEMPT_STARTED", entityId: paymentA.id } })).metadata as Record<string, unknown>;
+    assert.deepEqual([startedMeta.amountMode, startedMeta.sentAmount, startedMeta.sentSplitAmount, startedMeta.transaction], ["sum", "10.40", "93.59", txA1]);
 
     // ---- a later admin change of the store's Epoint ID never redirects this payment
     await db.store.update({ where: { id: storeA.id }, data: { epointSplitUser: "i000000099" } });

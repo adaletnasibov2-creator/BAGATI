@@ -62,7 +62,7 @@ const EPOINT_ON = {
   EPOINT_SPLIT_REQUEST_URL: "https://payments.example.test/split", APP_BASE_URL: "https://shopbagati.com",
 };
 
-test("EPOINT-D on PostgreSQL: seller-share callback pays store A only ('seller'); failed try audits the bank code; expiry checks the split status", async (t) => {
+test("EPOINT-D on PostgreSQL: a callback with BAGATI's part pays store A only ('primary'); failed try audits the bank code; expiry checks the split status", async (t) => {
   if ("skip" in guard) { t.skip(`NOT VERIFIED: ${guard.skip}`); return; }
   if ("refuse" in guard) throw new Error(`refusing: ${guard.refuse}`);
   const db = new PrismaClient({ datasources: { db: { url: guard.url } } });
@@ -111,7 +111,7 @@ test("EPOINT-D on PostgreSQL: seller-share callback pays store A only ('seller')
     const payment = (storeOrderId: string) => db.payment.findFirstOrThrow({ where: { storeOrderId } });
     const transport = fakeTransport();
 
-    // ---- 1. seller-share callback: store A PAID, audit "seller"; store B untouched
+    // ---- 1. callback with BAGATI's part (EPOINT-SPLIT-AMOUNT-FIX-1): store A PAID, audit "primary"; store B untouched
     const o1 = await makeOrder();
     const started = await startStoreOrderEpointCheckout(customer.id, o1.soA.id, transport.run);
     assert.equal(started.ok, true);
@@ -119,15 +119,15 @@ test("EPOINT-D on PostgreSQL: seller-share callback pays store A only ('seller')
     assert.equal(sent.success_redirect_url, `https://shopbagati.com/orders/${o1.order.id}?payment=return&store=${o1.soA.id}`, "the return link names the store order");
     const tx = started.ok ? started.transaction : "";
     assert.equal((await payment(o1.soA.id)).sellerAmount?.toFixed(2), "93.59");
-    transport.statuses.set(tx, { status: "success", amount: "93.59", code: "000" });
-    const cb = signed({ order_id: sent.order_id, status: "success", transaction: tx, amount: "93.59", operation_code: "100", code: "000", card_mask: "411111******1111", rrn: "123456789012", trace_id: "trace-cb" });
+    transport.statuses.set(tx, { status: "success", amount: "10.40", code: "000" });
+    const cb = signed({ order_id: sent.order_id, status: "success", transaction: tx, amount: "10.40", operation_code: "100", code: "000", card_mask: "411111******1111", rrn: "123456789012", trace_id: "trace-cb" });
     assert.deepEqual(await acceptEpointCallback(cb.data, cb.signature, transport.run), { ok: true, status: 200, code: "PAID" });
     const pA = await payment(o1.soA.id), pB = await payment(o1.soB.id);
     assert.deepEqual([pA.status, pB.status, pB.providerReference], ["PAID", "PENDING", null]);
     const paidRows = await db.auditLog.findMany({ where: { action: "EPOINT_SPLIT_PAID", entityId: pA.id } });
     assert.equal(paidRows.length, 1);
     const meta = paidRows[0].metadata as Record<string, unknown>;
-    assert.deepEqual([meta.amountMatched, meta.reportedAmount, meta.bankCode, meta.storeOrderId], ["seller", "93.59", "000", o1.soA.id]);
+    assert.deepEqual([meta.amountMatched, meta.reportedAmount, meta.bankCode, meta.storeOrderId], ["primary", "10.40", "000", o1.soA.id]);
     // The same callback, its "+"-mangled form (spaces instead of "+"), changes nothing more.
     const mangled = new URLSearchParams(`data=${cb.data}&signature=${cb.signature}`);
     assert.deepEqual(await acceptEpointCallback(mangled.get("data")!, mangled.get("signature")!, transport.run), { ok: true, status: 200, code: "UNCHANGED" });
@@ -146,11 +146,11 @@ test("EPOINT-D on PostgreSQL: seller-share callback pays store A only ('seller')
     assert.doesNotMatch(everything, /411111|123456789012|BT-9|card_mask|rrn/i, "no card detail stored or logged");
     assert.doesNotMatch(everything, new RegExp(TEST_PRIVATE));
 
-    // ---- 3. expiry: store A has an open try that Epoint reports as PAID (seller share), store B was never started
+    // ---- 3. expiry: store A has an open try that Epoint reports as PAID (BAGATI's part), store B was never started
     const aged = await makeOrder(hours(3));
     const startedAged = await startStoreOrderEpointCheckout(customer.id, aged.soA.id, transport.run);
     const txAged = startedAged.ok ? startedAged.transaction : "";
-    transport.statuses.set(txAged, { status: "success", amount: "93.59" });
+    transport.statuses.set(txAged, { status: "success", amount: "10.40" });
     const asked: string[] = [];
     const tick = await runOrderExpiryTick({
       db: db as unknown as Parameters<typeof runOrderExpiryTick>[0]["db"],
@@ -164,8 +164,36 @@ test("EPOINT-D on PostgreSQL: seller-share callback pays store A only ('seller')
     assert.ok(asked.includes(agedA.id), "Epoint was asked about store A's open try");
     assert.deepEqual([agedA.status, (await db.storeOrder.findUniqueOrThrow({ where: { id: aged.soA.id } })).status], ["PAID", "NEW"], "a store order Epoint reports as paid is never expired");
     assert.deepEqual([agedB.status, (await db.storeOrder.findUniqueOrThrow({ where: { id: aged.soB.id } })).status], ["FAILED", "CANCELLED"], "the untouched store order expires");
-    assert.equal((await db.auditLog.findFirstOrThrow({ where: { action: "EPOINT_SPLIT_PAID", entityId: agedA.id } }).then((row) => (row.metadata as Record<string, unknown>).amountMatched)), "seller");
+    assert.equal((await db.auditLog.findFirstOrThrow({ where: { action: "EPOINT_SPLIT_PAID", entityId: agedA.id } }).then((row) => (row.metadata as Record<string, unknown>).amountMatched)), "primary");
     if (tick.state === "ran") assert.equal(tick.errors, 0);
+
+    // ---- 4. EPOINT-SPLIT-AMOUNT-FIX-1: a bank window opened BEFORE the fix (its started row has no mode): never PAID by itself
+    const o4 = await makeOrder(), p4 = await payment(o4.soA.id), oldTx = `teold${tag}`;
+    await db.payment.update({ where: { id: p4.id }, data: { provider: "epoint", providerReference: oldTx } });
+    await db.auditLog.create({ data: { action: "EPOINT_SPLIT_ATTEMPT_STARTED", entityType: "Payment", entityId: p4.id, metadata: { orderId: o4.order.id, storeOrderId: o4.soA.id, transaction: oldTx } } });
+    transport.statuses.set(oldTx, { status: "success", amount: "103.99" });
+    const oldCb = signed({ order_id: `${p4.id}.abc123-0a1b2c3d`, status: "success", transaction: oldTx, amount: "103.99", operation_code: "100" });
+    for (const code of await Promise.all([1, 2].map(() => acceptEpointCallback(oldCb.data, oldCb.signature, transport.run)))) assert.deepEqual(code, { ok: false, status: 422, code: "AMOUNT" });
+    assert.equal((await payment(o4.soA.id)).status, "PENDING");
+    const review = await db.auditLog.findMany({ where: { action: "EPOINT_SPLIT_AMOUNT_MISMATCH", entityId: p4.id } });
+    assert.deepEqual(review.map((row) => (row.metadata as Record<string, unknown>).attemptMode), ["unknown"], "one review row, also for two callbacks at once");
+    // A new try of the same payment works at once and is paid by the total.
+    const again = await startStoreOrderEpointCheckout(customer.id, o4.soA.id, transport.run), newTx = again.ok ? again.transaction : "";
+    transport.statuses.set(newTx, { status: "success", amount: "103.99" });
+    const newCb = signed({ order_id: transport.split().at(-1)!.payload.order_id, status: "success", transaction: newTx, amount: "103.99", operation_code: "100" });
+    assert.deepEqual((await Promise.all([1, 2, 3].map(() => acceptEpointCallback(newCb.data, newCb.signature, transport.run)))).map((row) => row.code).sort(), ["PAID", "UNCHANGED", "UNCHANGED"]);
+
+    // ---- 5. the switch: "total" sends the goods again; that try accepts the total only
+    process.env.EPOINT_SPLIT_AMOUNT_MODE = "total";
+    const o5 = await makeOrder(), t5 = await startStoreOrderEpointCheckout(customer.id, o5.soA.id, transport.run), tx5 = t5.ok ? t5.transaction : "";
+    delete process.env.EPOINT_SPLIT_AMOUNT_MODE; // switched back while the window is open: the try keeps its own mode
+    const sent5 = transport.split().at(-1)!.payload;
+    assert.deepEqual([sent5.amount, sent5.split_amount], ["103.99", "93.59"]);
+    for (const [amount, code] of [["10.40", "AMOUNT"], ["93.59", "AMOUNT"], ["103.99", "PAID"]] as const) {
+      transport.statuses.set(tx5, { status: "success", amount });
+      const cb5 = signed({ order_id: sent5.order_id, status: "success", transaction: tx5, amount, operation_code: "100" });
+      assert.equal((await acceptEpointCallback(cb5.data, cb5.signature, transport.run)).code, code, amount);
+    }
 
     assert.equal(fetchCalls, 0, "nothing left the machine");
     assert.ok(transport.calls.every((call) => call.url.startsWith("https://payments.example.test/")));

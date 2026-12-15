@@ -263,7 +263,7 @@ function fakeDb() {
       findUnique: async () => ({ ...payment, storeOrder: { status: "NEW" }, order: { status: "PENDING" } }),
       update: async ({ data }: { data: { status?: string; providerReference?: string | null } }) => { Object.assign(payment, data); return payment; },
     },
-    auditLog: { create: async ({ data }: { data: { action: string } }) => { audits.push(data.action); return data; } },
+    auditLog: { create: async ({ data }: { data: { action: string } }) => { audits.push(data.action); return data; }, findFirst: async ({ where }: { where: { action: string } }) => (where.action === "EPOINT_SPLIT_ATTEMPT_STARTED" ? { metadata: { amountMode: "sum" } } : null) },
   };
   return { db: { $transaction: async (work: (client: typeof tx) => Promise<unknown>) => work(tx) }, payment, audits };
 }

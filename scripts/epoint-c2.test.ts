@@ -202,7 +202,7 @@ test("(d) refusal code -> text: total over every code of the start, exactly the 
   const expected: Record<string, string> = {
     // the existing "Ödəniş başladılmadı"
     EPOINT_REQUEST_FAILED: T.notStarted, ATTEMPT_SUPERSEDED: T.notStarted, ATTEMPT_INVALID: T.notStarted,
-    EPOINT_NOT_CONFIGURED: T.notStarted, STORE_ORDER_NOT_FOUND: T.notStarted, PAYMENT_NOT_FOUND: T.notStarted,
+    EPOINT_NOT_CONFIGURED: T.notStarted, SPLIT_URL_IS_PLAIN: T.notStarted, STORE_ORDER_NOT_FOUND: T.notStarted, PAYMENT_NOT_FOUND: T.notStarted,
     // the store has to fix something
     NO_SPLIT_USER: T.storeNotReady, INVALID_SPLIT_USER: T.storeNotReady, NO_COMMISSION_RATE: T.storeNotReady, SPLIT_NOT_READY: T.storeNotReady, SPLIT_ERROR: T.storeNotReady,
     SPLIT_MISMATCH: T.storeNotReady, CURRENCY_INVALID: T.storeNotReady, AMOUNT_INVALID: T.storeNotReady, AMOUNT_MISMATCH: T.storeNotReady,

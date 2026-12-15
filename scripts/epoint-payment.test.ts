@@ -14,7 +14,7 @@ const config = {
   privateKey: "test-private-key",
   createPaymentUrl: "https://payments.example.test/create",
   statusUrl: "https://payments.example.test/status",
-  splitRequestUrl: "https://payments.example.test/split", // EPOINT-B3
+  splitRequestUrl: "https://payments.example.test/split", splitAmountMode: "sum" as const, // EPOINT-B3
   appBaseUrl: "https://shopbagati.com",
 };
 

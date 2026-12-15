@@ -13,8 +13,8 @@ const headers = { "Cache-Control": "no-store" };
 export const applicantJson = (body: Record<string, unknown>, status = 200) => NextResponse.json(body, { status, headers });
 
 /**
- * Shared guard for the applicant endpoints, in this order: same-origin, a signed-in active CUSTOMER with a
- * verified e-mail (currentUser returns null otherwise), then rate limits (process, user, trusted client IP). Exceeding a limit is recorded in the
+ * Shared guard for the applicant endpoints, in this order: same-origin, a signed-in active CUSTOMER
+ * (the verified e-mail is checked in submitSellerApplication, SIGNUP-SIMPLE-1), then rate limits (process, user, trusted client IP). Exceeding a limit is recorded in the
  * Security Center. Returns the user or the response to send.
  */
 export async function guardApplicantRequest(request: Request, path: string) {

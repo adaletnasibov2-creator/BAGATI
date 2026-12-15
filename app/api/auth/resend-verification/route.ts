@@ -8,11 +8,11 @@ import {
   emailResendWindowExpired,
   generateVerificationCode,
   hashVerificationCode,
-  readEmailVerificationContext,
 } from "@/lib/email-verification";
+import { currentEmailVerificationSubject } from "@/lib/email-verification-subject";
 
 export async function POST() {
-  const context = await readEmailVerificationContext();
+  const context = await currentEmailVerificationSubject();
   if (!context) return verificationResendAcknowledgement();
 
   const user = await prisma.user.findFirst({

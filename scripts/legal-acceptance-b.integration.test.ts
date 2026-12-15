@@ -1,6 +1,6 @@
 /**
  * Legal acceptance Phase B against the isolated verification PostgreSQL cluster: the real register route (new account
- * and the resume path), the checkout and seller-panel gates (409 then success), the seller application, idempotency.
+ * and a taken address), the checkout and seller-panel gates (409 then success), the seller application, idempotency.
  *
  * Safety: uses ONLY BAGATI_CATALOG_IMPORT_VERIFY_DATABASE_URL and refuses unless the host is loopback, the port is
  * exactly 5433 and the database name contains "verify". BAGATI_VERIFY_SCHEMA must name a cat_* scratch schema where
@@ -30,7 +30,7 @@ function guardedVerifyUrl(): { url: string } | { refuse: string } | { skip: stri
   return { url: parsed.toString() };
 }
 
-test("legal acceptance Phase B: register (new + resume), checkout gate, seller gate, seller application, idempotency", { timeout: 180_000 }, async (t) => {
+test("legal acceptance Phase B: register (new + taken), checkout gate, seller gate, seller application, idempotency", { timeout: 180_000 }, async (t) => {
   const guard = guardedVerifyUrl();
   if ("skip" in guard) return t.skip(`NOT VERIFIED: ${guard.skip}`);
   if ("refuse" in guard) throw new Error(`Refusing to run: ${guard.refuse}.`);
@@ -74,7 +74,7 @@ test("legal acceptance Phase B: register (new + resume), checkout gate, seller g
 
     await t.test("register with the box: the account and one REGISTER_EMAIL row for the current version, one audit row", async () => {
       const response = await post({ email: emailOf("new"), password, firstName: "Test", lastName: "User", acceptTerms: true });
-      assert.equal(response.status, 202);
+      assert.equal(response.status, 201);
       const user = await prisma.user.findUniqueOrThrow({ where: { email: emailOf("new") }, select: { id: true } });
       userIds.push(user.id);
       const found = await rows(user.id);
@@ -82,25 +82,16 @@ test("legal acceptance Phase B: register (new + resume), checkout gate, seller g
       assert.equal(await audits(user.id), 1);
     });
 
-    await t.test("resume path (unverified account, same password) records the acceptance; a repeat is idempotent", async () => {
+    await t.test("a taken address is refused and records nothing (SIGNUP-SIMPLE-1), with the right or a wrong password", async () => {
       const user = await prisma.user.findUniqueOrThrow({ where: { email: emailOf("new") }, select: { id: true } });
-      // An account from before Phase B has no row: simulate by removing it.
-      await prisma.legalAcceptance.deleteMany({ where: { userId: user.id } });
-      await prisma.auditLog.deleteMany({ where: { actorId: user.id, action: LEGAL_TERMS_ACCEPTED } });
-      const resumed = await post({ email: emailOf("new"), password, acceptTerms: true });
-      assert.equal(resumed.status, 202);
+      for (const tried of [password, `${password}-other`]) {
+        const response = await post({ email: emailOf("new"), password: tried, acceptTerms: true });
+        assert.equal(response.status, 409);
+        assert.equal((await response.json()).code, "EMAIL_TAKEN");
+      }
       assert.equal(await prisma.user.count({ where: { email: emailOf("new") } }), 1, "no second account");
-      assert.deepEqual((await rows(user.id)).map((r) => [r.version, r.source]), [[LEGAL_VERSIONS.CUSTOMER_TERMS, "REGISTER_EMAIL"]]);
+      assert.equal((await rows(user.id)).length, 1);
       assert.equal(await audits(user.id), 1);
-      const again = await post({ email: emailOf("new"), password, acceptTerms: true });
-      assert.equal(again.status, 202);
-      assert.equal((await rows(user.id)).length, 1, "duplicate acceptance inserts nothing");
-      assert.equal(await audits(user.id), 1, "and writes no second audit row");
-      // A wrong password is not a resume: nothing is recorded for someone who does not own the account.
-      await prisma.legalAcceptance.deleteMany({ where: { userId: user.id } });
-      const stranger = await post({ email: emailOf("new"), password: `${password}-other`, acceptTerms: true });
-      assert.equal(stranger.status, 202, "same acknowledgement (no account enumeration)");
-      assert.equal((await rows(user.id)).length, 0);
     });
 
     await t.test("checkout gate: 409 TERMS_REQUIRED, then the box records CHECKOUT and lets the order continue", async () => {

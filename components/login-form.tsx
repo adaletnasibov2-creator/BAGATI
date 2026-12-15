@@ -32,12 +32,6 @@ export function LoginForm({ nextPath, oauthError, notice, portal }: { nextPath: 
         body: JSON.stringify({ email, password }),
       });
       const data = await response.json().catch(() => ({}));
-      if (data.requiresEmailVerification && data.verificationPath) {
-        const params = new URLSearchParams({ from: "login" });
-        if (data.verificationPath === "/verify-email") params.set("next", nextPath);
-        window.location.replace(`${data.verificationPath}?${params.toString()}`);
-        return;
-      }
       if (!response.ok) {
         setPortalHint(data.code === "WRONG_PORTAL" && isLoginPortal(data.portal) ? data.portal : "");
         throw new Error(data.error || "Giriş alınmadı.");

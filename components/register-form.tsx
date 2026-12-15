@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { registrationErrorMessage } from "@/lib/auth-form-errors";
 import { GoogleOAuthButton, googleOAuthMessage } from "@/components/google-oauth-button";
 import { finishAuthNavigation } from "@/lib/auth-client";
@@ -9,6 +8,9 @@ import { CUSTOMER_CONSENT_PARTS, LegalConsentCheckbox } from "@/components/legal
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
+import { TextLink } from "@/components/ui/text-link";
+import { authTabHref } from "@/components/auth-tabs";
+import { SIGNUP_SIMPLE_TEXT } from "@/lib/signup-simple-text";
 
 const TERMS_ERROR = "Davam etmək üçün İstifadə şərtləri və Məxfilik siyasəti ilə razılığınızı təsdiqləyin.";
 /** SIGNUP-EASY-2 T1: shown while a verified Google identity waits in the signed HttpOnly cookie. */
@@ -17,18 +19,17 @@ export const googlePendingSignupText = (email: string) => `Google hesabınız: $
 export const GOOGLE_PENDING_SIGNUP_BUTTON = "Google hesabı ilə hesab yarat";
 
 export function RegisterForm({ nextPath, oauthError, portal, googlePendingEmail }: { nextPath: string; oauthError?: string; portal?: string | null; googlePendingEmail?: string }) {
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  /** Links under the error: the e-mail already has an account, or the account exists but is not signed in. */
+  const [signInLinks, setSignInLinks] = useState<"" | "login" | "login-reset">("");
   const [busy, setBusy] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [termsError, setTermsError] = useState("");
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState("");
   const consentRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
 
   /** The one checkbox covers both ways to register (Google and e-mail); without it neither starts. */
   function blockWithoutTerms() {
@@ -73,27 +74,29 @@ export function RegisterForm({ nextPath, oauthError, portal, googlePendingEmail 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setSignInLinks("");
     if (!acceptTerms) { blockWithoutTerms(); return; }
+    if (busy) return;
     setBusy(true);
     try {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firstName, lastName, email, password, acceptTerms: true }),
+        credentials: "same-origin",
+        body: JSON.stringify({ email, password, acceptTerms: true }),
       });
       const data = await response.json().catch(() => ({}));
-      if (data.requestAccepted && data.verificationPath) {
-        const next = `?next=${encodeURIComponent(nextPath)}`;
-        router.replace(`${data.verificationPath}${next}`);
-        return;
-      }
+      // SIGNUP-SIMPLE-1: no code page. The server signed the customer in; continue where they were (nextPath is
+      // sanitized by the page, like the login form).
+      if (response.ok && data.signedIn === true) { finishAuthNavigation(nextPath); return; }
+      if (response.ok && data.registered === true) { setSignInLinks("login"); setError(SIGNUP_SIMPLE_TEXT.createdSignIn); setBusy(false); return; }
+      if (data.code === "EMAIL_TAKEN") setSignInLinks("login-reset");
       if (!response.ok) throw new Error(registrationErrorMessage(data, data.error || "Qeydiyyat tamamlanmadı."));
       setError("Qeydiyyat sorğusu tamamlanmadı. Yenidən cəhd edin.");
     } catch (reason) {
       setError(reason instanceof TypeError ? "Bağlantı xətası. Məlumatlar saxlanılmadı; yenidən cəhd edin." : reason instanceof Error ? reason.message : "Qeydiyyat tamamlanmadı.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   return <>
@@ -107,13 +110,12 @@ export function RegisterForm({ nextPath, oauthError, portal, googlePendingEmail 
       <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line"/><span>və ya e-poçtla</span><span className="h-px flex-1 bg-line"/></div>
     </div> : <GoogleOAuthButton intent="customer" mode="register" nextPath={nextPath} errorCode={oauthError} portal={portal} termsGate={{ accepted: acceptTerms, onBlocked: blockWithoutTerms }}/>}
     <form onSubmit={submit} className="mt-7 space-y-4">
-    <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
-      <Input id="register-first-name" label="Ad" required maxLength={80} value={firstName} onChange={(event) => setFirstName(event.target.value)}/>
-      <Input id="register-last-name" label="Soyad" required maxLength={80} value={lastName} onChange={(event) => setLastName(event.target.value)}/>
-    </div>
     <Input id="register-email" label="E-poçt" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)}/>
     <Input id="register-password" label="Şifrə" hint="Ən azı 12 simvol" type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)}/>
-    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    {error && <div role="alert" className="text-sm text-danger"><p>{error}</p>{signInLinks && <div className="flex flex-wrap gap-x-5">
+      <TextLink href={authTabHref("/login", nextPath)} className="inline-flex min-h-11 items-center font-semibold">Daxil ol</TextLink>
+      {signInLinks === "login-reset" && <TextLink href="/forgot-password" className="inline-flex min-h-11 items-center font-semibold">Şifrəmi unutdum</TextLink>}
+    </div>}</div>}
     <Button type="submit" size="lg" fullWidth loading={busy} loadingLabel="Hesab yaradılır…">Hesab yarat</Button>
     </form>
   </>;

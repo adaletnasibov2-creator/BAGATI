@@ -23,8 +23,12 @@ export function generateVerificationCode() {
   return randomInt(0, 1_000_000).toString().padStart(6, "0");
 }
 
+/**
+ * SIGNUP-SIMPLE-1 (owner decision 2026-12-16): only a seller must verify the e-mail before signing in. A customer may
+ * sign in and order without it; sending a seller application still needs it (lib/seller-application-service.ts).
+ */
 export function emailVerificationRequired(role: Role, emailVerifiedAt: Date | null) {
-  return role !== Role.ADMIN && emailVerifiedAt === null;
+  return role === Role.VENDOR && emailVerifiedAt === null;
 }
 
 export function mayUseVendorLogin(role: Role) {

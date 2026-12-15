@@ -19,3 +19,15 @@ export const VARIANTS_SIMPLE_TEXT = {
   noNumber: "Ən azı bir xanaya say yazın.", // S11
   total: (total: number) => `Cəmi ${total} ədəd`, // S12
 } as const;
+
+/**
+ * VARIANTS-SIMPLE-2: owner-approved texts P1-P5 (2026-12-15), word for word. The first stock of a product that has colours or
+ * sizes now (its own stock row): always shown and editable, never for sale, never in a total. Pinned by scripts/variants-simple-2.test.ts.
+ */
+export const PLAIN_STOCK_TEXT = {
+  title: "Əvvəlki say", // P1
+  help: "Bu say rəng və ölçüdən əvvəl yazılıb. İndi satılmır və cəmə düşmür. Aşağıdakı xanalara bölün, sonra bunu 0 edin.", // P2
+  setZero: "0 et", // P3
+  notForSale: "Satışda deyil", // P4 (stock page)
+  stockRow: "Əvvəlki say (rəngsiz, ölçüsüz)", // P5 (stock page)
+} as const;

@@ -339,7 +339,8 @@ test("(g) store page: the card comes right after the profile form, with the stor
   assert.equal(page.match(/<AdminStoreBranding /g)?.length, 1);
   // The store query already selected both fields; it is unchanged.
   const query = (source: string) => source.slice(source.indexOf("prisma.store.findUnique"), source.indexOf("if(!store)notFound()"));
-  assert.equal(query(page), query(atBase(STORE_PAGE)));
+  // VARIANTS-SIMPLE-2: the product list also reads which options are on sale (its stock column counts only those).
+  assert.equal(query(page).replace("include:{inventory:true,variants:{select:{id:true,isActive:true}}}", "include:{inventory:true}"), query(atBase(STORE_PAGE)));
   assert.match(query(page), /logoUrl:true,bannerUrl:true/);
   // No new visible text on the page itself.
   // Compared at this branch's own store-page commit (c8b7669), so a later approved text (PRODUCT-LIFECYCLE-1 T10) does

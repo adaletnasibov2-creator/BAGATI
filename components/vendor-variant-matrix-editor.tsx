@@ -27,7 +27,7 @@ import { optionProblems, type OptionField } from "@/lib/variant-form-check";
 import { addColour, addSize, categorySizeType, colourChips, sameColour, sameSize, SIZE_TYPES, sizeChips, sizeRanges, sizeTypeFor, withRange, wrongForShoes, type SizeType } from "@/lib/variant-size-sets";
 import { SIZE_1_TEXT } from "@/lib/size-requirement";
 import { ONE_SIZE_VALUE } from "@/lib/size-values";
-import { VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
+import { PLAIN_STOCK_TEXT as P, VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
 
 const chip = (chosen: boolean) => `inline-flex min-h-[46px] min-w-[46px] max-w-full items-center justify-center gap-2 break-words rounded-full border px-4 text-sm font-semibold transition-colors ${chosen ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`;
@@ -135,6 +135,18 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     {ownError && <div className="sm:col-span-2">{ownError}</div>}
   </div>;
 
+  // VARIANTS-SIMPLE-2: a saved product with options that still holds its first stock: shown and editable above the cards, sent as
+  // the same `quantity` field, never part of a total (buyers cannot buy it). It goes away once a 0 was saved.
+  const plainStock = !isNew && Number(ownStock.quantity) > 0 && <div data-plain-stock="" className={`${vendorNotice} grid gap-2`}>
+    <div className="flex flex-wrap items-center gap-3">
+      <label htmlFor="options-plain-stock" className="text-sm font-semibold text-fg">{P.title}</label>
+      <input id="options-plain-stock" name="quantity" aria-describedby="options-plain-stock-help" className={`${vendorInput} !w-24 !px-1 text-center !text-base`} type="text" inputMode="numeric" autoComplete="off" maxLength={7} aria-invalid={Boolean(ownError) || undefined} value={own.quantity} onChange={(event) => { const quantity = event.target.value; setOwn((current) => ({ ...current, quantity })); }}/>
+      <button type="button" disabled={own.quantity.trim() === "0"} onClick={() => { setOwn((current) => ({ ...current, quantity: "0" })); onChanged?.(); }} className="inline-flex min-h-11 items-center justify-center rounded-full border border-line-strong bg-white px-4 text-sm font-semibold text-fg transition-colors hover:border-primary disabled:opacity-50">{P.setZero}</button>
+    </div>
+    <p id="options-plain-stock-help">{P.help}</p>
+    {ownError}
+  </div>;
+
   // Always the newest values: the form calls it from its submit handler.
   const flush = useRef<() => boolean>(() => true);
   useEffect(() => {
@@ -172,7 +184,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   if (mode === "advanced") return <div className="grid gap-5" onKeyDown={onBlockKey}>
     {start.mode === "advanced" && <p className={vendorNotice}>Bu məhsulun seçimləri köhnə qaydada saxlanıb. Onları aşağıda əvvəlki kimi dəyişə bilərsiniz.</p>}
     {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
-    <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading} simpleOf={(rows) => fromAdvanced(rows, initial ?? [])} onSimple={(next) => { setState(next); setEnabled(true); setNote(null); setOther(null); setPickedType(null); setChosenType(null); setMode("simple"); }}/>
+    <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} plainStock={plainStock} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading} simpleOf={(rows) => fromAdvanced(rows, initial ?? [])} onSimple={(next) => { setState(next); setEnabled(true); setNote(null); setOther(null); setPickedType(null); setChosenType(null); setMode("simple"); }}/>
   </div>;
 
   /** The typed field or an own chip disappears: the keyboard stays in the step, on its "+ Başqa ..." button. */
@@ -316,6 +328,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
       </div>
       {grid.length > 0 && <section role="group" aria-labelledby="options-stock" className="grid min-w-0 gap-4 border-t border-line pt-5">
         <div className="grid gap-1"><h3 id="options-stock" className={stepTitle}>3. {T.howMany}</h3><p className={vendorHint}>{S.emptyMeans}</p></div>
+        {plainStock}
         {beforeLine(replaced.filter((item) => !colours.some((colour) => ofColour(item, colour))))}
         <div className="grid gap-3">{groups.map((group, at) => <div key={group.colour ? normalizeVariantText(group.colour) : "all"} data-colour-card={group.colour} className="grid min-w-0 gap-3 rounded-card border border-line bg-surface-page p-3">
           {group.colour && <VendorImageUploader storeId={storeId} name={null} label={`${group.colour} rəngin şəkilləri`} lineTitle={<><ColourDot colour={group.colour}/>{group.colour}</>} initialUrls={state.colourPhotos[group.colour] ?? []} onChange={(urls) => setState((current) => { const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [group.colour]: urls } }, storeId); return result.ok ? result.state : current; })} endpointUrl={assetsUrl} onUploading={onUploading}/>}
@@ -334,6 +347,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
           {extrasOpen && <OptionExtras groups={extraGroups} onText={onText}/>}
         </div>
       </section>}
+      {grid.length === 0 && plainStock}
       {grid.length === 0 && leavingLine}
       <button type="button" onClick={() => { setAdvancedInitial(toAdvancedInitial(state)); setMode("advanced"); }} className={link}>{T.toAdvanced}</button>
     </>}

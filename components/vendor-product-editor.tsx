@@ -117,7 +117,8 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     if (problem) { setError(problem); setErrorField("variants"); options.setShowProblems(true); setBusy(false); return; }
     const quantity = presentStockQuantity(form.quantity);
     const lowStockThreshold = presentStockQuantity(form.lowStockThreshold);
-    if (!variantsEnabled && quantity === null) { setError("Stok miqdarı boş qala bilməz. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir."); setErrorField("stock"); setBusy(false); return; }
+    // VARIANTS-SIMPLE-2: with options the form has this field only while the first stock is shown ("Əvvəlki say").
+    if ((!variantsEnabled || "quantity" in form) && quantity === null) { setError("Stok miqdarı boş qala bilməz. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir."); setErrorField("stock"); setBusy(false); return; }
     if (!variantsEnabled && lowStockThreshold === null) { setError("Az stok həddi tam ədəd olmalıdır."); setErrorField("stock"); setBusy(false); return; }
     // VARIANTS-FIX-1 F2 (T1): unticking a product that sells in options switches them all off; asked once the form is
     // otherwise valid (so the seller is not asked and then told to type the stock), right before the request.

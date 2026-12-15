@@ -28,8 +28,8 @@ function objectOptions(value: unknown): Record<string, string> {
 // ADMIN-PRODUCTS-3: assetsUrl (admin create form) routes the option-photo uploads to the admin store assets route.
 // VARIANTS-UX-1 commit 5: the advanced form of the "Rəng, ölçü və stok" block. `ownFields`: the product's own stock, shown while
 // the box is unticked (there is no separate "Anbar" block any more). A new option's stock starts empty and must be typed (D4).
-type Props = { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; ownFields?: ReactNode; startOn?: boolean; showProblems?: boolean; mainPrice?: number | null; onChanged?: () => void; onUploading?: (change: 1 | -1) => void; /** Commit 7: the same options in the simple form (null = they do not fit), and the way back to it (V31). */ simpleOf?: (rows: AdvancedRow[]) => SimpleState | null; onSimple?: (state: SimpleState) => void };
-export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, ownFields, startOn, showProblems = false, mainPrice = null, onChanged, onUploading, simpleOf, onSimple }: Props) {
+type Props = { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; ownFields?: ReactNode; /** VARIANTS-SIMPLE-2: the first stock, shown while the options are on. */ plainStock?: ReactNode; startOn?: boolean; showProblems?: boolean; mainPrice?: number | null; onChanged?: () => void; onUploading?: (change: 1 | -1) => void; /** Commit 7: the same options in the simple form (null = they do not fit), and the way back to it (V31). */ simpleOf?: (rows: AdvancedRow[]) => SimpleState | null; onSimple?: (state: SimpleState) => void };
+export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, ownFields, plainStock, startOn, showProblems = false, mainPrice = null, onChanged, onUploading, simpleOf, onSimple }: Props) {
   const initialRows = useMemo<Row[]>(() => initial.map(variant => ({
     id: variant.id, name: variant.name, sku: variant.sku || "", options: objectOptions(variant.options), isActive: variant.isActive !== false,
     price: variant.price == null ? "" : String(variant.price), discountPrice: variant.discountPrice == null ? "" : String(variant.discountPrice), images: variant.images || [],
@@ -117,6 +117,7 @@ export default function VendorVariantEditor({ initial, storeId, name = "variants
     <input type="hidden" name={name} value={payloadText}/>
     <input type="hidden" name={`${name}Enabled`} value={String(enabled)}/>
     <label className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-sm font-medium text-fg transition-colors ${enabled ? "border-primary bg-primary-subtle" : "border-line-strong bg-white hover:border-primary"}`}><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} className={vendorCheckbox}/> Məhsulun ölçü, rəng və ya başqa seçimləri var</label>
+    {enabled && plainStock}
     {simple && onSimple && <button type="button" onClick={() => onSimple(simple)} className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-full border border-line-strong bg-white px-4 text-sm font-semibold text-primary transition-colors hover:border-primary">{VARIANTS_UX_TEXT.toSimple}</button>}
     {enabled ? <>
     <div className="grid gap-3">{axes.map((axis, index) => {

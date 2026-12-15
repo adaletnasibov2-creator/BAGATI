@@ -7,6 +7,7 @@ import { changedStock } from "@/lib/stock-changes";
 import { Badge } from "@/components/ui/badge";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
+import { PLAIN_STOCK_TEXT } from "@/lib/variants-simple-text";
 import { rowStockLevel, STOCK_LEVEL_TEXT } from "@/lib/stock-level";
 
 type Adjustment = { id: string; delta: number; reason: string; createdAt: string };
@@ -59,16 +60,20 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
 
   // PRODUCT-LIFECYCLE-1 (G7): archived products are hidden here unless "Arxivdəkiləri göstər" is ticked.
   const shown = useMemo(() => showArchived ? rows : rows.filter((row) => row.product.status !== "ARCHIVED"), [rows, showArchived]);
+  // VARIANTS-SIMPLE-2: the first stock of a product that has options on sale: shown and editable, but buyers cannot buy it.
+  const withOptions = useMemo(() => new Set(rows.flatMap((row) => (row.variant?.isActive ? [row.productId] : []))), [rows]);
+  const isPlainLeft = useCallback((row: Row) => !row.variant && withOptions.has(row.productId), [withOptions]);
+  const isForSale = useCallback((row: Row) => !isSwitchedOff(row) && !isPlainLeft(row), [isPlainLeft]);
   // VARIANTS-FIX-1 F5: the stock row of a switched-off variant is kept as history (labelled T2); it is not for sale, so it
   // never counts as "Az qalıb" / "Stokda yoxdur" and the low / out filters do not list it.
-  const counts = useMemo(() => shown.reduce((acc, row) => { if (!isSwitchedOff(row)) acc[levelOf(row)]++; return acc; }, { ok: 0, low: 0, out: 0 } as Record<string, number>), [shown]);
+  const counts = useMemo(() => shown.reduce((acc, row) => { if (isForSale(row)) acc[levelOf(row)]++; return acc; }, { ok: 0, low: 0, out: 0 } as Record<string, number>), [shown, isForSale]);
   const visible = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("az-AZ");
     return shown
-      .filter((row) => !filter || (!isSwitchedOff(row) && levelOf(row) === filter))
+      .filter((row) => !filter || (isForSale(row) && levelOf(row) === filter))
       .filter((row) => !term || [row.product.name, row.product.sku, row.variant?.name, row.variant?.sku].some((value) => value?.toLocaleLowerCase("az-AZ").includes(term)))
       .sort((a, b) => ({ out: 0, low: 1, ok: 2 }[levelOf(a)] - { out: 0, low: 1, ok: 2 }[levelOf(b)]) || a.product.name.localeCompare(b.product.name, "az"));
-  }, [shown, search, filter]);
+  }, [shown, search, filter, isForSale]);
 
   async function save(event: FormEvent<HTMLFormElement>, row: Row) {
     event.preventDefault();
@@ -97,7 +102,7 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
 
   const label = (row: Row) => row.variant
     ? Object.entries(row.variant.options || {}).map(([key, value]) => `${key}: ${String(value)}`).join(" / ") || row.variant.name
-    : "Əsas məhsul";
+    : isPlainLeft(row) ? PLAIN_STOCK_TEXT.stockRow : "Əsas məhsul";
 
   return <div className="mt-5 space-y-4">
     <div className="grid gap-3 sm:grid-cols-3">
@@ -118,7 +123,7 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
         return <article key={row.id} className="rounded-2xl border border-[#e9e4da] bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0"><Link href={`/vendor/${storeId}/products/${row.productId}`} className="break-words font-semibold text-[#173c40] hover:underline">{row.product.name}</Link><p className="mt-1 break-words text-sm text-slate-600">{label(row)}</p><p className="mt-1 text-xs text-slate-500">Məhsul kodu: {row.variant?.sku || row.product.sku || "—"}</p></div>
-            <div className="flex flex-wrap gap-2">{row.product.status === "ARCHIVED" && <Badge tone="neutral">Arxivdə</Badge>}{isSwitchedOff(row) ? <Badge tone="neutral" data-variant-off="">{VARIANTS_FIX_1_TEXT.variantOff}</Badge> : <Badge tone={level === "out" ? "danger" : level === "low" ? "gold" : "primary"}>{level === "out" ? STOCK_LEVEL_TEXT.out : level === "low" ? STOCK_LEVEL_TEXT.low : "Mövcuddur"} · {available} ədəd satışa açıq</Badge>}</div>
+            <div className="flex flex-wrap gap-2">{row.product.status === "ARCHIVED" && <Badge tone="neutral">Arxivdə</Badge>}{isSwitchedOff(row) ? <Badge tone="neutral" data-variant-off="">{VARIANTS_FIX_1_TEXT.variantOff}</Badge> : isPlainLeft(row) ? <Badge tone="neutral" data-plain-stock-row="">{PLAIN_STOCK_TEXT.notForSale}</Badge> : <Badge tone={level === "out" ? "danger" : level === "low" ? "gold" : "primary"}>{level === "out" ? STOCK_LEVEL_TEXT.out : level === "low" ? STOCK_LEVEL_TEXT.low : "Mövcuddur"} · {available} ədəd satışa açıq</Badge>}</div>
           </div>
           <form key={`${row.id}:${row.quantity}:${row.lowStockThreshold}:${row.updatedAt ?? ""}`} onSubmit={(event) => void save(event, row)} className="mt-3 grid gap-2 sm:grid-cols-[120px_140px_1fr_auto] sm:items-end">
             <label className="grid gap-1 text-xs text-slate-500">Ümumi miqdar<input className={input} name="quantity" type="number" min={row.reserved} step="1" inputMode="numeric" defaultValue={row.quantity} required/></label>

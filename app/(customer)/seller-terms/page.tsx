@@ -3,7 +3,7 @@ import { TextLink } from "@/components/ui/text-link";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { LegalDocument } from "@/components/legal-document";
 
-// Seller agreement, final text of 2026-11-18 (owner, v2); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26); section 8 without an online return request and date 14 dekabr 2026 (LEGAL-RETURNS-1, owner decision 2026-12-14). Static text in code: no database read in this page.
+// Seller agreement, final text of 2026-11-18 (owner, v2); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26); section 8 without an online return request and date 14 dekabr 2026 (LEGAL-RETURNS-1, owner decision 2026-12-14); section 7: the courier is paid by the customer, date 15 dekabr 2026 (DELIVERY-OUT-OF-PAYMENT-1, owner decision 2026-12-15). Static text in code: no database read in this page.
 // Public since Phase B (consent checkboxes): indexed, linked from the footer and from /terms section 9.
 // Changing this text requires a new LEGAL_VERSIONS.SELLER_TERMS (lib/legal-versions.ts; scripts/legal-versions.test.ts).
 const title = "Satıcı şərtləri";
@@ -67,7 +67,7 @@ export default function SellerTermsPage() {
         <h2>7. Sifariş və çatdırılma</h2>
         <ul>
           <li>Sifariş gəldikdə vaxtında qəbul edib hazırlamaq lazımdır.</li>
-          <li>Çatdırılma haqqını, şərtlərini və üsulunu mağaza özü təyin edir və mağaza səhifəsində göstərir.</li>
+          <li>Çatdırılma şərtlərini və üsulunu mağaza özü təyin edir və mağaza səhifəsində göstərir. Çatdırılma haqqı saytda ödənilmir, müştəri onu kuryerə ödəyir.</li>
           <li>Stokda olmayan və ya səhv qiymətlə göstərilmiş məhsul üçün sifarişi alıcını xəbərdar etməklə ləğv etmək olar. Ödəniş edilibsə, məbləğ alıcıya qaytarılır.</li>
         </ul>
 
@@ -109,7 +109,7 @@ export default function SellerTermsPage() {
 
         <h2>14. Şərtlərin dəyişdirilməsi</h2>
         <p>Şərtləri yeniləyə bilərik. Əsaslı dəyişiklik barədə satıcılara e-poçtla xəbər verəcəyik. Yeni variant dərc olunandan sonra mağazanı istifadə etməyə davam etmək yeni şərtlərin qəbulu sayılır.</p>
-        <p>Son yenilənmə: 14 dekabr 2026.</p>
+        <p>Son yenilənmə: 15 dekabr 2026.</p>
         <p>Platformanı fərdi sahibkar Nəsibov Ədalət Şücaət oğlu (VÖEN 4202455532, Qazax şəhəri) idarə edir.</p>
   </LegalDocument>;
 }

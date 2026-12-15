@@ -39,7 +39,7 @@ test("/seller-terms: one h1 with the title, 14 section headings in order, the ow
   assert.equal(h2.length, 14);
   h2.forEach((heading, index) => assert.ok(heading.startsWith(`${index + 1}. `), `heading ${index + 1}: ${heading}`));
   const text = textOf(markup);
-  for (const fact of ["4202455532", "Nəsibov Ədalət Şücaət oğlu", "BASIC 20 AZN, PRO 50 AZN", "standart 10 %", "hazırda 500 AZN", "Son yenilənmə: 14 dekabr 2026."] /* LEGAL-RETURNS-1: owner-approved date (was 26 noyabr 2026) */) {
+  for (const fact of ["4202455532", "Nəsibov Ədalət Şücaət oğlu", "BASIC 20 AZN, PRO 50 AZN", "standart 10 %", "hazırda 500 AZN", "Son yenilənmə: 15 dekabr 2026.", "Çatdırılma şərtlərini və üsulunu mağaza özü təyin edir və mağaza səhifəsində göstərir. Çatdırılma haqqı saytda ödənilmir, müştəri onu kuryerə ödəyir."] /* DELIVERY-OUT-OF-PAYMENT-1: date and section 7; before that 14 dekabr 2026 (was 26 noyabr 2026) */) {
     assert.ok(text.includes(fact), `contains ${fact}`);
   }
 });

@@ -214,7 +214,7 @@ test("wizard: recognised columns are pre-selected and marked; every request send
   assert.match(wizard, /const isRecognised = \(key: string\) => Boolean\(mapping\[key\]\) && mapping\[key\] === recognised\[key\];/);
   assert.match(wizard, /setRecognised\(\{ \.\.\.guessImportMapping\(parsed\.headers\) \}\); setCategoryChoices\(\{\}\);/);
   assert.match(wizard, /const preparedRows = useCallback\(\(\) => withCategoryChoices\(prepareImportRows\(/);
-  assert.match(wizard, /setRecognised\(\{\}\); setCategoryChoices\(\{\}\); setMode\("create"\)/);
+  assert.match(wizard, /setRecognised\(\{\}\); setCategoryChoices\(\{\}\); setFileCategory\(""\); setMode\("create"\)/);
   assert.match(wizard, /useState<ImportMode>\("create"\)/, "the default stays \"Yalnız yeni məhsullar\"");
   const panel = read("components/import-category-choices.tsx");
   assert.equal(panel.match(/onChoices\(/g)?.length, 2, "only the two press handlers choose");

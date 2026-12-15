@@ -15,3 +15,11 @@ export const IMPORT_EASY_TEXT = {
   change: "Dəyiş", // D12
   notChosen: "Seçim etməsəniz, bu sətirlər əlavə olunmayacaq.", // D13
 } as const;
+
+/** SMALL-FOLLOWUPS-1: one category for a file without a category column; the owner-approved texts T1-T4 (2026-12-15), word for word. */
+export const IMPORT_FILE_CATEGORY_TEXT = {
+  title: "Bütün məhsullar üçün kateqoriya seçin", // T1
+  help: "Kateqoriya sütunu seçilməyib. Fayldakı bütün məhsullar bu kateqoriyaya əlavə olunacaq.", // T2
+  missing: "Davam etmək üçün kateqoriya seçin.", // T3
+  firstStep: "Kateqoriya sütunu yoxdursa, kateqoriyanı növbəti addımda seçəcəksiniz.", // T4
+} as const;

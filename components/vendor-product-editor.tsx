@@ -29,6 +29,12 @@ import { parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from 
 import { categoryIdRequiresSize, liveProductMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 
+/** The save answer has no order counts: the options keep the ones of the first load (a new option was never ordered). */
+type Counted = { variants?: Array<{ id: string; _count?: { orderItems: number } }> };
+function withOrderCounts<T extends Counted>(product: T, before: Counted | undefined): T {
+  const counts = new Map((before?.variants ?? []).map((variant) => [variant.id, variant._count]));
+  return { ...product, variants: (product.variants ?? []).map((variant) => ({ ...variant, _count: variant._count ?? counts.get(variant.id) })) };
+}
 const productStatusLabels: Record<string, string> = { DRAFT: "Qaralama", ACTIVE: "Aktiv", ARCHIVED: "Arxivdə" };
 const box = "rounded-card border border-line bg-white p-5 text-sm text-fg-secondary";
 // Which block an error belongs to, so the message shows next to it (the texts and checks are unchanged).
@@ -90,6 +96,8 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
   useEffect(() => { optionsErrorShown.current = errorField === "variants"; }, [errorField]);
   const onOptionsChanged = useCallback(() => { setDirty(true); setServerBlockers([]); if (optionsErrorShown.current) { setError(""); setErrorField(null); } recompute(); }, [recompute]);
   const flushOptions = useRef<(() => boolean) | null>(null);
+  // VARIANTS-SIMPLE-1: the one question about options with stock or old orders that this save would hide.
+  const confirmHidden = useRef<(() => Promise<boolean>) | null>(null);
   const onSubmit = (event: FormEvent<HTMLFormElement>) => { void save(event).finally(() => focusFirstProblem(formRef.current)); };
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -116,6 +124,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
     // D6: the seller publishes it here (status "Aktiv") and every option has 0: asked first (V22).
     if (!admin && form.status === "ACTIVE" && data?.product?.status !== "ACTIVE" && variantsEnabled && allOptionsZero(variants) && !window.confirm(VARIANTS_UX_TEXT.allZeroConfirm)) { setBusy(false); return; }
+    if (variantsEnabled && (await confirmHidden.current?.()) === false) { setBusy(false); return; }
     const images = String(form.images || "").split(/\n|,/).map(value => value.trim()).filter(Boolean);
     // VARIANTS-UX-1 commit 2: only a stock that was changed on this page is sent, with the number the page showed, so a
     // sale made meanwhile is never overwritten. SELLER-SAVE-1: an empty stock field is never sent.
@@ -137,7 +146,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
       if (!response.ok) { const text = result.error === "Məhsul yenilənə bilmədi" ? "Bu məhsulu yeniləmək mümkün olmadı. Məlumatları yoxlayın." : result.error || "Məhsul yenilənmədi"; setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : optionErrorField(text, variants, variantsEnabled) ?? fieldForServerError(text)); throw new Error(text); }
       setDirty(false); options.setShowProblems(false); setMessage("Məhsul məlumatları yadda saxlanıldı.");
       if (admin) { setReloadKey((key) => key + 1); router.refresh(); }
-      else setData((current:any)=>({...current,product:result.product}));
+      else setData((current:any)=>({...current,product:withOrderCounts(result.product,current.product)}));
     }
     catch(reason) { setError(reason instanceof Error ? reason.message : "Məhsul yenilənmədi"); }
     finally { setBusy(false); }
@@ -180,7 +189,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
         <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={product.discountPrice?String(Number(product.discountPrice)):""} aria-invalid={errorField==="price"||undefined} className={vendorInput}/></label>
         {inlineError("price") && <div className="sm:col-span-2">{inlineError("price")}</div>}
       </VendorFormSection>
-      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} isNew={false} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
+      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} isNew={false} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions} hideRef={confirmHidden}/>
       {termsRequired&&!admin&&<SellerTermsCard compact onAccepted={()=>{setTermsRequired(false);setError("")}}/>}
       <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers} awaitingApproval={!admin && data.awaitingApproval === true}/>
       <VendorStickyActions admin={Boolean(admin)} summary={options.summary && <OptionSummaryLine summary={options.summary}/>} status={<>{error&&!errorField&&<p role="alert" className={vendorFieldError}>{error}</p>}{error&&errorField&&<p aria-hidden="true" className="text-sm font-medium text-danger">{error}</p>}{message&&<p role="status" className="rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}</p>}{options.uploading&&<p role="status" className="text-sm font-medium text-gold-700">{VARIANTS_UX_TEXT.uploading}</p>}{dirty&&!error&&!message&&!options.uploading&&<p data-vendor-unsaved="" className="text-sm font-medium text-gold-700">{SELLER_PANEL_3_TEXT.unsaved}</p>}</>}>

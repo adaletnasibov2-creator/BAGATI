@@ -8,6 +8,7 @@ import { hasDuplicateNormalizedSkus, normalizeSku } from "@/lib/sku-normalizatio
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { isColourKey, isSizeKey, optionRecord } from "@/lib/variant-matrix";
 import { sameColour, sameSize, sortSizes } from "@/lib/variant-size-sets";
+import { VARIANTS_SIMPLE_TEXT } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 
 /** One row of the hidden `variants` JSON (price: a text when it is not readable). */
@@ -80,7 +81,7 @@ export const shownInBlock = (text: string) => text === VARIANTS_UX_TEXT.sizeNeed
 
 export type OptionSummary = { count: number; /** "Qara, Ağ" and "S, M" (then any other option). */ parts: string[]; total: number; withoutPhoto: string[] };
 
-/** V17 / V18: what the product will sell, from the switched-on rows. */
+/** S12 / V18: what the product will sell, from the switched-on rows. */
 export function optionSummary(rows: readonly OptionRow[]): OptionSummary {
   const active = rows.filter((row) => row.isActive !== false).map((row) => ({ ...row, options: optionRecord(row.options) }));
   const names = [...new Set(active.flatMap((row) => Object.keys(row.options)))];
@@ -95,10 +96,10 @@ export function optionSummary(rows: readonly OptionRow[]): OptionSummary {
   return { count: active.length, parts: values.map((list) => list.join(", ")).filter(Boolean), total: active.reduce((sum, row) => sum + (presentStockQuantity(row.quantity) ?? 0), 0), withoutPhoto };
 }
 
-/** V17 as one text (the screen reader's copy; the page shows the same words). */
+/** S12 as one text (the screen reader's copy; the page shows the same words); "" while nothing is on sale. */
 export function summaryText(summary: OptionSummary): string {
-  if (!summary.count) return VARIANTS_UX_TEXT.nothingChosen;
-  return [`${VARIANTS_UX_TEXT.summary(summary.count)} ${summary.parts.join(" × ")} · ${VARIANTS_UX_TEXT.summaryTotal(summary.total)}`, ...(summary.withoutPhoto.length ? [VARIANTS_UX_TEXT.withoutPhoto(summary.withoutPhoto.join(", "))] : [])].join(". ");
+  if (!summary.count) return "";
+  return [VARIANTS_SIMPLE_TEXT.total(summary.total), ...(summary.withoutPhoto.length ? [VARIANTS_UX_TEXT.withoutPhoto(summary.withoutPhoto.join(", "))] : [])].join(". ");
 }
 
 /** D6: V22 is asked when every switched-on option has a typed 0. */

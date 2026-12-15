@@ -6,9 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import {
-  hasActiveVariants, payloadRows, rebuild, sizeAutoOpenChange, startEditor,
-} from "../lib/variant-editor-state";
+import { hasActiveVariants, payloadRows, rebuild, sizeAutoOpenChange, startEditor, rowKey, typeStock } from "../lib/variant-editor-state";
 import { optionProblems } from "../lib/variant-form-check";
 import { assertUniqueVariantCombinations } from "../lib/product-variants";
 import type { ExistingVariant } from "../lib/variant-matrix";
@@ -86,7 +84,8 @@ test("F1 a new colour on a switched-off product is a new row; the old rows are s
   const result = rebuild(start.state, { colours: ["Mavi"] }, STORE);
   assert.ok(result.ok);
   if (!result.ok) return;
-  const rows = payloadRows(result.state);
+  // VARIANTS-SIMPLE-1: the new colour is an option once it has a number.
+  const rows = payloadRows(typeStock(result.state, { [rowKey(result.state.rows[0])]: "1" }, STORE));
   assert.deepEqual(rows.map((row) => [row.id ?? null, row.isActive]), [[null, true], ["v1", false]]);
 });
 

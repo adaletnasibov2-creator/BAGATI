@@ -7,20 +7,21 @@ import { addColour, addSize, categorySizeType, colourChips, colourDot, sizeChips
 import { VARIANTS_UX_TEXT as T } from "../lib/variants-ux-text";
 import { suggestedVariantValues } from "../lib/vendor-variant-suggestions";
 
+// VARIANTS-SIMPLE-1 took away V13-V15, V17, V25 and V30 (its own texts: scripts/variants-simple-1.test.ts).
 test("texts V1-V31 are exactly the approved ones", () => {
   const shown = [
     T.title, T.question, `${T.yes} / ${T.no}`, T.howMany, T.sizesTitle, Object.values(T.sizeTypes).join(" · "), T.range("S", "XL"), `${T.otherSize} · ${T.writeSize} · ${T.add}`, T.coloursTitle,
-    `${T.otherColour} · ${T.writeColour}`, T.noColourHint, `${T.addPhoto} · ${T.addMorePhotos}`, T.sameStock, T.sameStockHint, `${T.pickMissing} · ${T.pickDone} · ${T.missing}`,
-    `${T.extras} · ${T.extrasClose} · ${T.allPrice("25")}`, `${T.summary(12)} Qara, Ağ, Mavi × S, M, L, XL · ${T.summaryTotal(120)}`, T.nothingChosen, T.withoutPhoto("Mavi"), T.sizeNeeded, T.stockNeeded, T.stockChanged,
-    T.allZeroConfirm, T.duplicate("Mavi"), T.unusualSize("38-40"), T.otherTypeConfirm, T.notForShoes, T.tooMany("colour", 108), T.tooMany("size", 108), T.planLeft(150), T.uploading,
-    `${T.writeToAll} · ${T.writeToAllConfirm("10")}`, `${T.toAdvanced} · ${T.toSimple}`,
+    `${T.otherColour} · ${T.writeColour}`, T.noColourHint, `${T.addPhoto} · ${T.addMorePhotos}`,
+    `${T.extras} · ${T.extrasClose} · ${T.allPrice("25")}`, T.withoutPhoto("Mavi"), T.sizeNeeded, T.stockNeeded, T.stockChanged,
+    T.allZeroConfirm, T.duplicate("Mavi"), T.unusualSize("38-40"), T.notForShoes, T.tooMany("colour", 108), T.tooMany("size", 108), T.planLeft(150), T.uploading,
+    `${T.toAdvanced} · ${T.toSimple}`,
   ];
   assert.deepEqual(shown, [
     "Rəng, ölçü və stok", "Bu məhsulun bir neçə rəngi və ya ölçüsü var?", "Bəli / Xeyr", "Neçə ədəd var?", "Hansı ölçülər var?", "S, M, L · Ayaqqabı · Uşaq · Tək ölçü · Ölçü yoxdur", "S–XL hamısı", "+ Başqa ölçü · Ölçünü yazın · Əlavə et", "Hansı rənglər var?",
-    "+ Başqa rəng · Rəngi yazın", "Rəngi vacib deyilsə, boş saxlayın.", "Şəkil əlavə et · Yenə", "Hər birindən neçə ədəd var?", "Fərqli olanı aşağıda dəyişin. Bitibsə, 0 yazın.", "Olmayanı seç · Hazırdır · yoxdur",
-    "Fərqli qiymət və ya kod yaz · Bağla · Hamısı 25 ₼", "12 seçim: Qara, Ağ, Mavi × S, M, L, XL · cəmi 120 ədəd", "Hələ heç nə seçilməyib", "Şəkli yoxdur: Mavi", "Ən azı bir ölçü seçin. Ölçüsü yoxdursa, “Tək ölçü” seçin.", "Qırmızı xanalara neçə ədəd olduğunu yazın. Bitibsə, 0 yazın.", "Siz səhifədə olanda stok dəyişib (bəlkə satış olub). Səhifəni yeniləyin və stoku yenidən yazın.",
-    "Bütün seçimlərin stoku 0-dır. Müştərilər bu məhsulu ala bilməyəcək. Yenə də yayımlayaq?", "Mavi artıq seçilib.", "Bu ölçü siyahıda yoxdur: 38-40. Düzgündürsə, belə qala bilər.", "Seçdiyiniz ölçülər silinəcək. Davam edək?", "Bu ölçülər ayaqqabı üçün deyil. Yoxlayın.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu rənglə 108 olur.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu ölçü ilə 108 olur.", "Paketinizdə daha 150 seçim yeri qalıb.", "Şəkil yüklənir, gözləyin…",
-    "Hamısına yaz · Saxlanmış bütün stoklar 10 olacaq. Davam edək?", "Başqa seçim lazımdır (yaddaş, material) · Sadə formaya qayıt",
+    "+ Başqa rəng · Rəngi yazın", "Rəngi vacib deyilsə, boş saxlayın.", "Şəkil əlavə et · Yenə",
+    "Fərqli qiymət və ya kod yaz · Bağla · Hamısı 25 ₼", "Şəkli yoxdur: Mavi", "Ən azı bir ölçü seçin. Ölçüsü yoxdursa, “Tək ölçü” seçin.", "Qırmızı xanalara neçə ədəd olduğunu yazın. Bitibsə, 0 yazın.", "Siz səhifədə olanda stok dəyişib (bəlkə satış olub). Səhifəni yeniləyin və stoku yenidən yazın.",
+    "Bütün seçimlərin stoku 0-dır. Müştərilər bu məhsulu ala bilməyəcək. Yenə də yayımlayaq?", "Mavi artıq seçilib.", "Bu ölçü siyahıda yoxdur: 38-40. Düzgündürsə, belə qala bilər.", "Bu ölçülər ayaqqabı üçün deyil. Yoxlayın.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu rənglə 108 olur.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu ölçü ilə 108 olur.", "Paketinizdə daha 150 seçim yeri qalıb.", "Şəkil yüklənir, gözləyin…",
+    "Başqa seçim lazımdır (yaddaş, material) · Sadə formaya qayıt",
   ]);
 });
 
@@ -119,11 +120,11 @@ test("checks: the first reason and the red fields", () => {
   assert.deepEqual(wrong([row(null, "S", 1), row(null, "M", null, { isActive: false, price: "x" })]), [null, "", ""], "a switched-off row goes back as it was saved");
 });
 
-test("summary V17 / V18 and the all-zero question", () => {
+test("summary S12 / V18 and the all-zero question", () => {
   const rows = ["Qara", "Ağ", "Mavi"].flatMap((colour) => ["S", "M", "L", "XL"].map((size) => row(colour, size, 10, { images: colour === "Mavi" ? [] : ["x"] })));
   assert.deepEqual(optionSummary(rows), { count: 12, parts: ["Qara, Ağ, Mavi", "S, M, L, XL"], total: 120, withoutPhoto: ["Mavi"] });
-  assert.equal(summaryText(optionSummary(rows)), "12 seçim: Qara, Ağ, Mavi × S, M, L, XL · cəmi 120 ədəd. Şəkli yoxdur: Mavi");
-  assert.equal(summaryText(optionSummary([])), "Hələ heç nə seçilməyib");
+  assert.equal(summaryText(optionSummary(rows)), "Cəmi 120 ədəd. Şəkli yoxdur: Mavi");
+  assert.equal(summaryText(optionSummary([])), "");
   assert.equal(optionSummary([row("Qara", "S", 5), row("Qara", "M", 5, { isActive: false })]).count, 1);
   assert.deepEqual(optionSummary([{ options: { Yaddaş: "64 GB", Rəng: "Qara" }, quantity: null }]).parts, ["Qara", "64 GB"]);
   assert.equal(allOptionsZero([row("Qara", "S", 0), row("Qara", "M", 0)]), true);

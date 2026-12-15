@@ -2,7 +2,9 @@
 
 /**
  * VARIANTS-UX-1 commit 5: the "Rəng, ölçü və stok" block of the four product forms (seller and admin, new and edit).
- * One question, then three short steps: sizes, colours with their photos, how many pieces. It is the only place for stock:
+ * One question, then (VARIANTS-SIMPLE-1) colours, sizes, and one card per colour with its photos and a number box per size;
+ * an empty box = does not exist. Tapping never asks anything: what the save would hide stands under the cards, and the form
+ * asks once, at the save, only about options with stock or old orders (`hideRef`). It is the only place for stock:
  * without options it holds the product's own stock (form fields `quantity` / `lowStockThreshold`), with options the stock
  * of every option (hidden `variants` JSON, `variantsEnabled`), as the routes have always taken them.
  * Logic: lib/variant-editor-state.ts, lib/variant-size-sets.ts, lib/variant-form-check.ts. Texts: lib/variants-ux-text.ts.
@@ -12,18 +14,20 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { flushSync } from "react-dom";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import VendorVariantEditor from "@/components/vendor-variant-editor";
-import { ColourDot, OptionExtras, StockGroup, type ExtraGroup, type StockCell } from "@/components/vendor-variant-stock-grid";
+import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
+import { ColourDot, OptionExtras, SameStock, StockGroup, type ExtraGroup, type StockCell } from "@/components/vendor-variant-stock-grid";
 import { VendorFormSection, vendorFieldError, vendorHint, vendorInput, vendorLabel, vendorNotice } from "@/components/vendor-form";
 import { PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
-import { normalizeVariantText, type ExistingVariant } from "@/lib/variant-matrix";
+import { normalizeVariantText } from "@/lib/variant-matrix";
 import {
-  EMPTY_STATE, fromAdvanced, gridSize, hasActiveVariants, hidesSavedOptions, MAX_VARIANTS_PER_PRODUCT, payloadRows, rebuild, rowKey, setMissing, sizeAutoOpenChange, startEditor, stockText, toAdvancedInitial, writeStockToAll,
-  type RowText, type SimpleState,
+  bringBack, copyFirstColour, EMPTY_STATE, fromAdvanced, gridSize, hasActiveVariants, hiddenOptions, payloadRows, rebuild, rowKey, rowOn, sizeAutoOpenChange, standsFor, startEditor, stockText, toAdvancedInitial, typeStock,
+  type HiddenOption, type RowText, type SavedOption, type SimpleState,
 } from "@/lib/variant-editor-state";
 import { optionProblems, type OptionField } from "@/lib/variant-form-check";
 import { addColour, addSize, categorySizeType, colourChips, sameColour, sameSize, SIZE_TYPES, sizeChips, sizeRanges, sizeTypeFor, withRange, wrongForShoes, type SizeType } from "@/lib/variant-size-sets";
 import { SIZE_1_TEXT } from "@/lib/size-requirement";
 import { ONE_SIZE_VALUE } from "@/lib/size-values";
+import { VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
 
 const chip = (chosen: boolean) => `inline-flex min-h-[46px] min-w-[46px] max-w-full items-center justify-center gap-2 break-words rounded-full border px-4 text-sm font-semibold transition-colors ${chosen ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`;
@@ -32,13 +36,14 @@ const rangeChip = "inline-flex min-h-[46px] items-center justify-center rounded-
 const link = "min-h-11 justify-self-start px-1 text-left text-sm font-semibold text-primary underline underline-offset-2 hover:text-primary-hover";
 const stepTitle = "text-base font-semibold text-fg";
 const NO_FIELDS: ReadonlySet<OptionField> = new Set();
-/** Existing question before saved options are hidden (colour or size removed). */
-const hideConfirm = (value: string) => `${value} üçün variantlar saytdan gizlədiləcək. Köhnə sifarişlər dəyişməyəcək. Davam edək?`;
+/** Asked about at the save: it would really disappear, and it has stock or was ordered. */
+const matters = (item: HiddenOption) => item.gone && (item.stock > 0 || item.orders > 0);
 
 export type OwnStock = { quantity: string; threshold: string };
 type Note = { axis: "size" | "colour"; text: string; wrong: boolean } | null;
 type Props = {
-  initial: ExistingVariant[]; storeId: string; name?: string; categoryName?: string; assetsUrl?: string; requiresSize?: boolean;
+  /** `_count.orderItems`: how often a saved option was ordered (the edit pages send it). */
+  initial: SavedOption[]; storeId: string; name?: string; categoryName?: string; assetsUrl?: string; requiresSize?: boolean;
   /** A new product (or a copy): a size category opens the steps by itself and needs a size (V19). An edit follows the saved options. */
   isNew?: boolean;
   /** The product's own stock as loaded; a new product starts empty (D4) with the warning level 5. */
@@ -60,6 +65,8 @@ type Props = {
    * false = it could not be added (its message is on the page), so the save stops.
    */
   flushRef?: RefObject<(() => boolean) | null>;
+  /** The form calls this right before its request: false = the seller keeps what the save would hide (or looks again). */
+  hideRef?: RefObject<(() => Promise<boolean>) | null>;
 };
 
 /** Enter never saves the form from inside the block: it goes to the next stock field, and from the last one nowhere. */
@@ -72,20 +79,25 @@ function onBlockKey(event: KeyboardEvent<HTMLElement>) {
   if (fields.includes(target as HTMLInputElement) && next) { next.focus(); next.select(); }
 }
 
-export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading, codeTaken = false, flushRef }: Props) {
+export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading, codeTaken = false, flushRef, hideRef }: Props) {
   // Parsed once: the create form passes a new array on every render.
   const [start] = useState(() => startEditor(initial ?? []));
   const [mode, setMode] = useState<"simple" | "advanced">(start.mode);
-  const [advancedInitial, setAdvancedInitial] = useState<ExistingVariant[]>(start.mode === "advanced" ? start.initial : []);
+  const [advancedInitial, setAdvancedInitial] = useState<SavedOption[]>(start.mode === "advanced" ? start.initial : []);
   const [state, setState] = useState<SimpleState>(start.mode === "simple" ? start.state : EMPTY_STATE);
   const [hadActive] = useState(() => hasActiveVariants(initial ?? []));
   const [savedCount] = useState(() => (initial ?? []).filter((variant) => variant.id && variant.isActive !== false).length);
   const [enabled, setEnabled] = useState(hadActive);
   const [own, setOwn] = useState<OwnStock>(ownStock);
   const [pickedType, setPickedType] = useState<SizeType | null>(null);
+  /** The type whose sizes are chosen (null: read from the sizes). Opening another type changes nothing until one of its sizes is tapped. */
+  const [chosenType, setChosenType] = useState<SizeType | null>(null);
   const [note, setNote] = useState<Note>(null);
   const [other, setOther] = useState<{ axis: "size" | "colour"; text: string } | null>(null);
-  const [picking, setPicking] = useState<string | null>(null);
+  /** S11 is shown after a refused save; the saved options whose new boxes are red after "Saytda qalsın". */
+  const [noNumber, setNoNumber] = useState(false);
+  const [wanted, setWanted] = useState<readonly string[]>([]);
+  const { confirm, dialog } = useConfirmDialog();
   const [extras, setExtras] = useState(() => start.mode === "simple" && start.state.rows.some((row) => row.isActive && (row.price !== null || row.discountPrice !== null)));
 
   // A new product in a size category opens by itself; once the question was answered by hand nothing changes it again.
@@ -94,7 +106,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const [seenRequiresSize, setSeenRequiresSize] = useState(isNew ? false : requiresSize);
   if (isNew && requiresSize !== seenRequiresSize) {
     setSeenRequiresSize(requiresSize);
-    const change = sizeAutoOpenChange({ requiresSize, enabled, autoOpened, hadActive, userChose, anyActiveRow: state.rows.some((row) => row.isActive) });
+    const change = sizeAutoOpenChange({ requiresSize, enabled, autoOpened, hadActive, userChose, anyActiveRow: state.colours.length + state.sizes.length > 0 });
     if (change === "open") { setEnabled(true); setAutoOpened(true); } else if (change === "close") { setEnabled(false); setAutoOpened(false); }
   }
   // Another category: the size type follows it again as long as no size is chosen.
@@ -114,9 +126,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     reported.current = now; onChanged?.();
   }, [enabled, payloadText, onChanged]);
 
-  const onStock = useCallback((key: string, quantity: string) => setState((current) => ({ ...current, text: { ...current.text, [key]: { ...current.text[key], quantity } } })), []);
-  const onMissing = useCallback((key: string, missing: boolean) => setState((current) => setMissing(current, key, missing, storeId)), [storeId]);
-  const onPick = useCallback((colour: string) => setPicking((current) => (current === colour ? null : colour)), []);
+  const onStock = useCallback((key: string, quantity: string) => setState((current) => typeStock(current, { [key]: quantity }, storeId)), [storeId]);
   const onText = useCallback((keys: string[], values: RowText) => setState((current) => ({ ...current, text: keys.reduce((text, key) => ({ ...text, [key]: { ...text[key], ...values } }), current.text) })), []);
 
   const ownFields = <div className="grid gap-4 sm:grid-cols-2">
@@ -133,72 +143,89 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     return () => { flushRef.current = null; };
   }, [flushRef]);
   const pending = mode === "simple" && enabled && other?.text.trim() ? other : null;
+  const hidden = useMemo(() => (mode === "simple" && enabled ? hiddenOptions(state, initial ?? []) : []), [mode, enabled, state, initial]);
+  const numberMissing = mode === "simple" && enabled && grid.length > 0 && !grid.some(({ row, key }) => rowOn(state, row, key));
+  const ask = useRef<() => Promise<boolean>>(async () => true);
   useEffect(() => {
     flush.current = () => {
-      if (!pending) return true;
       let added = true;
-      flushSync(() => { added = addOther(true); });
+      if (pending) flushSync(() => { added = addOther(true); });
+      // A new product that needs a size and has none gets V19 from the form.
+      if (added && numberMissing && !(isNew && requiresSize && !state.sizes.length)) { setNoNumber(true); return false; }
       return added;
     };
+    ask.current = async () => {
+      const list = hidden.filter(matters);
+      if (!list.length) return true;
+      const message = [...list.map((item) => (item.stock > 0 ? S.hideStock(item.name, item.stock) : S.hideSold(item.name))), "", S.ordersKept].join("\n");
+      if (await confirm({ title: S.hideTitle, message, confirmLabel: S.hide, cancelLabel: S.keep })) return true;
+      restore(list); setWanted(list.map((item) => item.id));
+      return false;
+    };
   });
+  useEffect(() => {
+    if (!hideRef) return;
+    hideRef.current = () => ask.current();
+    return () => { hideRef.current = null; };
+  }, [hideRef]);
 
   if (mode === "advanced") return <div className="grid gap-5" onKeyDown={onBlockKey}>
     {start.mode === "advanced" && <p className={vendorNotice}>Bu məhsulun seçimləri köhnə qaydada saxlanıb. Onları aşağıda əvvəlki kimi dəyişə bilərsiniz.</p>}
     {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
-    <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading} simpleOf={(rows) => fromAdvanced(rows, initial ?? [])} onSimple={(next) => { setState(next); setEnabled(true); setNote(null); setOther(null); setPickedType(null); setMode("simple"); }}/>
+    <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading} simpleOf={(rows) => fromAdvanced(rows, initial ?? [])} onSimple={(next) => { setState(next); setEnabled(true); setNote(null); setOther(null); setPickedType(null); setChosenType(null); setMode("simple"); }}/>
   </div>;
 
   /** The typed field or an own chip disappears: the keyboard stays in the step, on its "+ Başqa ..." button. */
   function keepFocus(axis: "size" | "colour") { document.getElementById(`options-other-${axis}`)?.focus(); }
-  /** Applies a change; asks first when it hides saved options. `value`: the colour or size the question names. */
-  function apply(change: Partial<Pick<SimpleState, "colours" | "sizes">>, axis: "size" | "colour", value: string, asked = false): boolean {
+  function apply(change: Partial<Pick<SimpleState, "colours" | "sizes">>, axis: "size" | "colour"): boolean {
     const result = rebuild(state, change, storeId);
     if (!result.ok) {
       if (result.error === "TOO_MANY_VARIANTS") setNote({ axis, text: T.tooMany(axis, gridSize(change.colours ?? state.colours, change.sizes ?? state.sizes)), wrong: true });
       return false;
     }
-    if (!asked && hidesSavedOptions(state, result.state) && !window.confirm(hideConfirm(value))) return false;
-    setState(result.state); setNote(null); setPicking(null);
+    setState(result.state); setNote(null);
     return true;
   }
-  const colourList = state.colours.join(", "), sizeList = state.sizes.join(", ");
+  /** S7 / S10: these saved options are chosen again (with 100 combinations there may be no room: V27 says so). */
+  function restore(items: readonly HiddenOption[]) {
+    const next = bringBack(state, items, storeId);
+    if (next === null) { setNote({ axis: "colour", text: T.tooMany("colour", gridSize([...new Set([...state.colours, ...items.flatMap((item) => item.options[state.colourKey] ?? [])])], [...new Set([...state.sizes, ...items.flatMap((item) => item.options[state.sizeKey] ?? [])])])), wrong: true }); return; }
+    setState(next); setNote(null); setChosenType(null); setPickedType(null);
+  }
   function addTypedColour(raw: string): boolean {
     const result = addColour(state.colours, raw);
     if (result.status === "empty") return true;
     if (result.status === "duplicate") { setNote({ axis: "colour", text: T.duplicate(result.value), wrong: true }); return false; }
-    return apply({ colours: [...state.colours, result.value] }, "colour", sizeList);
+    return apply({ colours: [...state.colours, result.value] }, "colour");
   }
   function addTypedSize(raw: string): boolean {
     const result = addSize(state.sizes, raw);
     if (result.status === "empty") return true;
     if (result.status === "duplicate") { setNote({ axis: "size", text: T.duplicate(result.value), wrong: true }); return false; }
-    const replaces = result.status === "otherType";
-    if (replaces && !confirmSizeChange([result.value])) return false;
-    if (!apply({ sizes: replaces ? [result.value] : [...state.sizes, result.value] }, "size", colourList, replaces)) return false;
-    if (replaces) setPickedType(null);
+    if (!apply({ sizes: [...(result.status === "otherType" ? [] : sizesToKeep()), result.value] }, "size")) return false;
+    // A letter typed among shoe sizes: the open type follows the sizes again.
+    const fits = result.status !== "otherType" || openType === sizeTypeFor([result.value], categoryName, requiresSize);
+    if (!fits) setPickedType(null);
+    setChosenType(fits ? openType : null);
     if (!result.known) setNote({ axis: "size", text: T.unusualSize(result.value), wrong: false });
     return true;
   }
-  /** V25 for sizes chosen on this page; the existing question when saved options would be hidden. */
-  function confirmSizeChange(sizes: string[]): boolean {
-    if (!state.sizes.length) return true;
-    const result = rebuild(state, { sizes }, storeId);
-    return window.confirm(result.ok && hidesSavedOptions(state, result.state) ? hideConfirm(sizeList) : T.otherTypeConfirm);
-  }
+  /** D11: sizes of another type are not mixed in. They make way for the first size of the open type; what was saved is named under the cards. */
+  function sizesToKeep(): string[] { return openType === (chosenType ?? automaticType) ? state.sizes : []; }
   function chooseType(type: SizeType) {
     if (type === openType) return;
-    const sizes = type === "one" ? [ONE_SIZE_VALUE] : [];
-    if (!confirmSizeChange(sizes)) return;
-    if (apply({ sizes }, "size", sizeList, true)) { setPickedType(type); setOther(null); }
+    // "Tək ölçü" and "Ölçü yoxdur" are answers; the other types only show their sizes.
+    if ((type === "one" || type === "none") && apply({ sizes: type === "one" ? [ONE_SIZE_VALUE] : [] }, "size")) setChosenType(type);
+    setPickedType(type); setOther(null);
   }
   function toggleColour(label: string) {
     if (state.colours.includes(label)) {
-      if (apply({ colours: state.colours.filter((colour) => colour !== label) }, "colour", label) && !colourChips([]).some((item) => item.label === label)) keepFocus("colour");
-    } else if (!state.colours.some((colour) => sameColour(colour, label))) apply({ colours: [...state.colours, label] }, "colour", sizeList);
+      if (apply({ colours: state.colours.filter((colour) => colour !== label) }, "colour") && !colourChips([]).some((item) => item.label === label)) keepFocus("colour");
+    } else if (!state.colours.some((colour) => sameColour(colour, label))) apply({ colours: [...state.colours, label] }, "colour");
   }
   function toggleSize(label: string) {
     if (state.sizes.includes(label)) {
-      if (apply({ sizes: state.sizes.filter((size) => size !== label) }, "size", label) && !sizeChips(openType, [], kidsShoes).some((item) => item.label === label)) keepFocus("size");
+      if (apply({ sizes: state.sizes.filter((size) => size !== label) }, "size") && !sizeChips(openType, [], kidsShoes).some((item) => item.label === label)) keepFocus("size");
     } else if (!state.sizes.some((size) => sameSize(size, label))) addTypedSize(label);
   }
   /** `saving`: a value that is already chosen needs no message then, it is simply there. */
@@ -214,17 +241,24 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const automaticType = sizeTypeFor(state.sizes, categoryName, requiresSize);
   const openType: SizeType = pickedType !== null && !(pickedType === "none" && requiresSize) ? pickedType : automaticType;
   const types = SIZE_TYPES.filter((type) => type !== "none" || !requiresSize);
-  const problems = showProblems ? optionProblems(payload, { mainPrice, needsSize: isNew && requiresSize }) : null;
+  const problems = showProblems ? optionProblems(payload, { mainPrice, needsSize: isNew && requiresSize && !state.sizes.length }) : null;
   const wrongFields = new Map(problems?.text ? payload.map((row, index) => [rowKey(row), problems.fields[index]] as const) : []);
   const wrongOf = (key: string) => wrongFields.get(key) ?? NO_FIELDS;
   type GridRow = (typeof grid)[number];
-  const activeGrid = grid.filter(({ row }) => row.isActive);
+  const activeGrid = grid.filter(({ row, key }) => rowOn(state, row, key));
+  // "Saytda qalsın" on an option that now has sizes: the boxes that stand for it stay red until one of them has a number.
+  const unanswered = hidden.filter((item) => wanted.includes(item.id) && matters(item));
+  const wrongStock = (row: GridRow["row"], key: string) => wrongOf(key).has("quantity") || unanswered.some((item) => standsFor(row.options, item.options));
   const both = colours.length > 0 && sizes.length > 0;
-  const cell = ({ row, key }: GridRow, label: string): StockCell => ({ key, label, name: [row.options[state.colourKey], row.options[state.sizeKey]].filter(Boolean).join(", "), value: stockText(state, row, key), missing: !row.isActive, wrong: wrongOf(key).has("quantity") });
-  const groups = both
-    ? colours.map((colour, at) => ({ colour, cells: grid.slice(at * sizes.length, (at + 1) * sizes.length).map((item) => cell(item, item.row.options[state.sizeKey])) }))
-    : [{ colour: "", cells: activeGrid.map((item) => cell(item, item.row.options[state.colourKey] ?? item.row.options[state.sizeKey])) }];
-  const savedInGrid = activeGrid.some(({ row }) => row.id);
+  const cell = ({ row, key }: GridRow, label: string): StockCell => ({ key, label, name: [row.options[state.colourKey], row.options[state.sizeKey]].filter(Boolean).join(", "), value: stockText(state, row, key), wrong: wrongStock(row, key) });
+  const width = Math.max(sizes.length, 1);
+  const groups = (colours.length ? colours : [""]).map((colour, at) => ({ colour, cells: grid.slice(at * width, (at + 1) * width).map((item) => cell(item, item.row.options[state.sizeKey] ?? "")) }));
+  const writeAll = (cells: StockCell[], quantity: string) => setState((current) => typeStock(current, Object.fromEntries(cells.map((item) => [item.key, quantity])), storeId));
+  // S5: the saved stock of options that have other options now; by colour when they had one, else once above the cards.
+  const replaced = hidden.filter((item) => item.replaced && item.stock > 0);
+  const ofColour = (item: HiddenOption, colour: string) => colour !== "" && item.options[state.colourKey] !== undefined && normalizeVariantText(item.options[state.colourKey]) === normalizeVariantText(colour);
+  const beforeLine = (items: HiddenOption[]) => items.length > 0 && <p data-stock-before="" className={vendorNotice}>{S.before(items.reduce((sum, item) => sum + item.stock, 0))}</p>;
+  const leaving = hidden.filter((item) => !item.replaced);
 
   const extrasWrong = [...wrongFields.values()].some((fields) => fields.has("price") || fields.has("discountPrice") || fields.has("sku") || fields.has("lowStockThreshold"));
   const extrasOpen = extras || extrasWrong || codeTaken;
@@ -232,7 +266,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const common = (values: string[]) => (values.every((value) => value === values[0]) ? values[0] ?? "" : "");
   const extraGroups: ExtraGroup[] = !extrasOpen ? [] : both
     ? sizes.map((size, at) => {
-      const rows = grid.filter(({ row }, index) => row.isActive && index % sizes.length === at).map((item) => extraRow(item, item.row.options[state.colourKey]));
+      const rows = grid.filter(({ row, key }, index) => rowOn(state, row, key) && index % sizes.length === at).map((item) => extraRow(item, item.row.options[state.colourKey]));
       return { title: size, rows, shared: rows.length > 1 ? { name: rows.map((row) => row.name).join(", "), keys: rows.map((row) => row.key), price: common(rows.map((row) => row.price)), discountPrice: common(rows.map((row) => row.discountPrice)) } : null };
     }).filter((group) => group.rows.length > 0)
     : [{ title: "", shared: null, rows: activeGrid.map((item) => extraRow(item, item.row.options[state.colourKey] ?? item.row.options[state.sizeKey])) }];
@@ -246,6 +280,11 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   </div>;
   const openOther = (axis: "size" | "colour") => setOther((current) => (current?.axis === axis ? null : { axis, text: "" }));
 
+  const leavingLine = leaving.length > 0 && <div data-will-hide="" role="status" className={`${vendorNotice} grid gap-1`}>
+    <p className="break-words">{S.willHide(leaving.map((item) => item.name).join("; "))}</p>
+    <button type="button" onClick={() => restore(leaving)} className={link}>{S.bringBack}</button>
+  </div>;
+
   return <div className="min-w-0" onKeyDown={onBlockKey}><VendorFormSection title={T.title} bodyClassName="gap-6">
     <input type="hidden" name={name} value={payloadText}/>
     <input type="hidden" name={`${name}Enabled`} value={String(enabled)}/>
@@ -255,11 +294,18 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     </div>}
     {!enabled ? ownFields : <>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
+        <section role="group" aria-labelledby="options-colours" className="grid min-w-0 content-start gap-3">
+          <h3 id="options-colours" className={stepTitle}>1. {T.coloursTitle}</h3>
+          <div className="flex flex-wrap gap-2">{colourChips(state.colours).map((item) => <button key={item.label} type="button" aria-pressed={item.chosen} onClick={() => toggleColour(item.label)} className={chip(item.chosen)}><ColourDot colour={item.label}/>{item.label}</button>)}<button id="options-other-colour" type="button" aria-expanded={other?.axis === "colour"} onClick={() => openOther("colour")} className={chip(false)}>{T.otherColour}</button></div>
+          {otherField("colour", T.writeColour)}
+          {noteLine("colour")}
+          {!state.colours.length && <p className={vendorHint}>{T.noColourHint}</p>}
+        </section>
         <section role="group" aria-labelledby="options-sizes" className="grid min-w-0 content-start gap-3">
-          <h3 id="options-sizes" className={stepTitle}>1. {T.sizesTitle}</h3>
+          <h3 id="options-sizes" className={stepTitle}>2. {T.sizesTitle}</h3>
           <div role="group" aria-labelledby="options-sizes" className="grid grid-cols-2 gap-1.5 min-[480px]:grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))]">{types.map((type) => <button key={type} type="button" aria-pressed={openType === type} onClick={() => chooseType(type)} className={tab(openType === type)}>{T.sizeTypes[type]}</button>)}</div>
           {openType !== "none" && openType !== "one" && <>
-            {sizeRanges(openType, kidsShoes).length > 0 && <div className="flex flex-wrap gap-2">{sizeRanges(openType, kidsShoes).map(([first, last]) => <button key={first} type="button" onClick={() => apply({ sizes: withRange(state.sizes, openType, first, last, kidsShoes) }, "size", colourList)} className={rangeChip}>{T.range(first, last)}</button>)}</div>}
+            {sizeRanges(openType, kidsShoes).length > 0 && <div className="flex flex-wrap gap-2">{sizeRanges(openType, kidsShoes).map(([first, last]) => <button key={first} type="button" onClick={() => { if (apply({ sizes: withRange(sizesToKeep(), openType, first, last, kidsShoes) }, "size")) setChosenType(openType); }} className={rangeChip}>{T.range(first, last)}</button>)}</div>}
             <div className="flex flex-wrap gap-2">{sizeChips(openType, state.sizes, kidsShoes).map((item) => <button key={item.label} type="button" aria-pressed={item.chosen} onClick={() => toggleSize(item.label)} className={chip(item.chosen)}>{item.label}</button>)}<button id="options-other-size" type="button" aria-expanded={other?.axis === "size"} onClick={() => openOther("size")} className={chip(false)}>{T.otherSize}</button></div>
             {otherField("size", T.writeSize)}
           </>}
@@ -267,35 +313,30 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
           {wrongForShoes(state.sizes, categoryName) && <p role="status" className={vendorNotice}>{T.notForShoes}</p>}
           {problems?.sizeNeeded && <p data-problem="" role="alert" className={vendorFieldError}>{T.sizeNeeded}</p>}
         </section>
-        <section role="group" aria-labelledby="options-colours" className="grid min-w-0 content-start gap-3">
-          <h3 id="options-colours" className={stepTitle}>2. {T.coloursTitle}</h3>
-          <div className="flex flex-wrap gap-2">{colourChips(state.colours).map((item) => <button key={item.label} type="button" aria-pressed={item.chosen} onClick={() => toggleColour(item.label)} className={chip(item.chosen)}><ColourDot colour={item.label}/>{item.label}</button>)}<button id="options-other-colour" type="button" aria-expanded={other?.axis === "colour"} onClick={() => openOther("colour")} className={chip(false)}>{T.otherColour}</button></div>
-          {otherField("colour", T.writeColour)}
-          {noteLine("colour")}
-          {state.colours.length ? <div className="grid gap-2">{state.colours.map((colour) => <VendorImageUploader key={normalizeVariantText(colour)} storeId={storeId} name={null} label={`${colour} rəngin şəkilləri`} lineTitle={<><ColourDot colour={colour}/>{colour}</>} initialUrls={state.colourPhotos[colour] ?? []} onChange={(urls) => setState((current) => { const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [colour]: urls } }, storeId); return result.ok ? result.state : current; })} endpointUrl={assetsUrl} onUploading={onUploading}/>)}</div> : <p className={vendorHint}>{T.noColourHint}</p>}
-          {state.flaggedPhotos.length > 0 && <p role="status" className={vendorNotice}>Bu şəkil başqa saytdandır və yeni ölçüyə köçürülə bilməz. Şəkli yenidən yükləyin.</p>}
-        </section>
       </div>
       {grid.length > 0 && <section role="group" aria-labelledby="options-stock" className="grid min-w-0 gap-4 border-t border-line pt-5">
-        <h3 id="options-stock" className={stepTitle}>3. {T.howMany}</h3>
-        <div className="grid gap-2">
-          <div className="flex flex-wrap items-center gap-3 rounded-control bg-primary-subtle p-3">
-            <label htmlFor="options-same-stock" className="flex-[1_1_11rem] text-sm font-semibold text-fg">{T.sameStock}</label>
-            <input id="options-same-stock" data-stock-input="" className={`${vendorInput} !w-28 text-center !text-lg font-semibold`} type="text" inputMode="numeric" autoComplete="off" enterKeyHint="next" maxLength={7} value={state.same} onChange={(event) => { const same = event.target.value; setState((current) => ({ ...current, same })); }}/>
-            {savedInGrid && <button type="button" disabled={!state.same.trim()} onClick={() => { if (window.confirm(T.writeToAllConfirm(state.same.trim()))) setState(writeStockToAll); }} className={`${chip(false)} disabled:opacity-50`}>{T.writeToAll}</button>}
-          </div>
-          <p className={vendorHint}>{T.sameStockHint}</p>
-        </div>
-        <div className={both ? "grid gap-4 lg:grid-cols-2 lg:gap-x-8" : "grid gap-4"}>{groups.map((group) => <StockGroup key={group.colour || "all"} colour={group.colour} cells={group.cells} canPick={both && (state.sizes.length > 1 || state.colours.length > 1)} picking={picking === group.colour} onStock={onStock} onMissing={onMissing} onPick={onPick}/>)}</div>
-        {problems?.text === T.stockNeeded && <p data-problem="" role="alert" className={vendorFieldError}>{T.stockNeeded}</p>}
+        <div className="grid gap-1"><h3 id="options-stock" className={stepTitle}>3. {T.howMany}</h3><p className={vendorHint}>{S.emptyMeans}</p></div>
+        {beforeLine(replaced.filter((item) => !colours.some((colour) => ofColour(item, colour))))}
+        <div className="grid gap-3">{groups.map((group, at) => <div key={group.colour ? normalizeVariantText(group.colour) : "all"} data-colour-card={group.colour} className="grid min-w-0 gap-3 rounded-card border border-line bg-surface-page p-3">
+          {group.colour && <VendorImageUploader storeId={storeId} name={null} label={`${group.colour} rəngin şəkilləri`} lineTitle={<><ColourDot colour={group.colour}/>{group.colour}</>} initialUrls={state.colourPhotos[group.colour] ?? []} onChange={(urls) => setState((current) => { const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [group.colour]: urls } }, storeId); return result.ok ? result.state : current; })} endpointUrl={assetsUrl} onUploading={onUploading}/>}
+          {beforeLine(replaced.filter((item) => ofColour(item, group.colour)))}
+          <StockGroup colour={group.colour} cells={group.cells} onStock={onStock}/>
+          {group.cells.length > 1 && <SameStock colour={group.colour} onWrite={(quantity) => writeAll(group.cells, quantity)}/>}
+          {at === 0 && groups.length > 1 && group.cells.some((item) => item.value.trim()) && <button type="button" onClick={() => setState((current) => typeStock(current, copyFirstColour(current), storeId))} className={link}>{S.copyToColours}</button>}
+        </div>)}</div>
+        {state.flaggedPhotos.length > 0 && <p role="status" className={vendorNotice}>Bu şəkil başqa saytdandır və yeni ölçüyə köçürülə bilməz. Şəkli yenidən yükləyin.</p>}
+        {(problems?.text === T.stockNeeded || unanswered.length > 0) && <p data-problem="" role="alert" className={vendorFieldError}>{T.stockNeeded}</p>}
+        {noNumber && numberMissing && !unanswered.length && <p data-problem="" role="alert" className={vendorFieldError}>{S.noNumber}</p>}
+        {leavingLine}
         {planLeft !== null && planLeft < 200 && <p role="status" className={vendorNotice}>{T.planLeft(planLeft)}</p>}
         <div className="grid gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><button type="button" aria-expanded={extrasOpen} onClick={() => setExtras(!extrasOpen)} className={link}>{extrasOpen ? T.extrasClose : T.extras}</button>{samePrice && <span className="text-sm text-fg-muted">{T.allPrice(Number.isInteger(mainPrice) ? String(mainPrice) : mainPrice!.toFixed(2))}</span>}</div>
           {extrasOpen && <OptionExtras groups={extraGroups} onText={onText}/>}
         </div>
       </section>}
+      {grid.length === 0 && leavingLine}
       <button type="button" onClick={() => { setAdvancedInitial(toAdvancedInitial(state)); setMode("advanced"); }} className={link}>{T.toAdvanced}</button>
     </>}
     {error}
-  </VendorFormSection></div>;
+  </VendorFormSection>{dialog}</div>;
 }

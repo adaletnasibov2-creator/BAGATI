@@ -20,7 +20,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const admin = await requireRole("ADMIN");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403, headers: NO_STORE });
   const { productId } = await params;
-  const product = await prisma.product.findUnique({ where: { id: productId }, include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true, _count: { select: { orderItems: true } } } });
+  const product = await prisma.product.findUnique({ where: { id: productId }, include: { category: true, brand: true, variants: { include: { inventory: true, _count: { select: { orderItems: true } } } }, inventory: true, _count: { select: { orderItems: true } } } });
   if (!product) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404, headers: NO_STORE });
   const [categories, brands] = await Promise.all([
     // Active categories, plus the product's own (even if inactive now) so the picker can show it (as the seller GET).

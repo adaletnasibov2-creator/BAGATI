@@ -21,7 +21,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { storeId, productId } = await params;
   const access = await requireStoreAccess(storeId);
   if (!hasVendorProductStoreAccess(access)) return NextResponse.json({ error: "Mağazaya giriş icazəsi yoxdur" }, { status: 403 });
-  const product = await db.product.findFirst({ where: { id: productId, storeId: access.storeId }, include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true, _count: { select: { orderItems: true } } } });
+  const product = await db.product.findFirst({ where: { id: productId, storeId: access.storeId }, include: { category: true, brand: true, variants: { include: { inventory: true, _count: { select: { orderItems: true } } } }, inventory: true, _count: { select: { orderItems: true } } } });
   if (!product) return NextResponse.json({ error: "Məhsul tapılmadı" }, { status: 404 });
   const [categories, brands, store] = await Promise.all([
     // Active categories, plus the product's own (even if inactive now) so the picker can show it.

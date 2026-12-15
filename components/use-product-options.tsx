@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { parsePriceInput } from "@/lib/product-entry-p3";
 import { optionSummary, summaryText, type OptionRow, type OptionSummary } from "@/lib/variant-form-check";
+import { VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
 
 type View = { summary: OptionSummary | null; mainPrice: number | null };
@@ -42,7 +43,7 @@ export function focusFirstProblem(form: HTMLFormElement | null) {
   }, 0);
 }
 
-/** V17 / V18 in the save bar. The screen reader gets a copy that waits until the typing stops. */
+/** S12 / V18 in the save bar. The screen reader gets a copy that waits until the typing stops. */
 export function OptionSummaryLine({ summary }: { summary: OptionSummary | null }) {
   const text = summary ? summaryText(summary) : "";
   const [spoken, setSpoken] = useState("");
@@ -50,9 +51,9 @@ export function OptionSummaryLine({ summary }: { summary: OptionSummary | null }
     const timer = window.setTimeout(() => setSpoken(text), 1200);
     return () => window.clearTimeout(timer);
   }, [text]);
-  if (!summary) return null;
+  if (!summary?.count) return null;
   return <div data-options-summary="" className="min-w-0 text-sm text-fg">
-    <p aria-hidden="true" className="line-clamp-3 break-words">{summary.count ? <><b>{T.summary(summary.count)}</b> {summary.parts.join(" × ")} · <b>{T.summaryTotal(summary.total)}</b></> : T.nothingChosen}</p>
+    <p aria-hidden="true" className="font-semibold">{S.total(summary.total)}</p>
     {summary.withoutPhoto.length > 0 && <p aria-hidden="true" className="line-clamp-2 break-words font-medium text-gold-700">{T.withoutPhoto(summary.withoutPhoto.join(", "))}</p>}
     <p aria-live="polite" className="sr-only">{spoken}</p>
   </div>;

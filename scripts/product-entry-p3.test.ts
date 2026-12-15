@@ -63,10 +63,10 @@ test("price inputs: 12,50 and 12.50 are the same; 1,250 and 1.250 alone are REFU
 });
 
 test("variant editor JSON: '12,5' is 12.5 (before: NaN, sent as null = silently the product price)", () => {
-  const row = { name: "Qırmızı / M", sku: null, options: { Rəng: "Qırmızı", Ölçü: "M" }, isActive: true, price: 30, discountPrice: null, images: [], quantity: 1, lowStockThreshold: 5 };
+  const row = { id: "v1", name: "Qırmızı / M", sku: null, options: { Rəng: "Qırmızı", Ölçü: "M" }, isActive: true, price: 30, discountPrice: null, images: [], quantity: 1, lowStockThreshold: 5 };
   const key = rowKey(row as never);
-  assert.equal(payloadRows({ rows: [row], text: {} } as never)[0].price, 30, "untouched row keeps its stored price");
-  const typed = (price: string, discountPrice = "") => payloadRows({ rows: [row], text: { [key]: { price, discountPrice } } } as never)[0];
+  assert.equal(payloadRows({ rows: [row], text: {}, colours: ["Qırmızı"], sizes: ["M"] } as never)[0].price, 30, "untouched row keeps its stored price");
+  const typed = (price: string, discountPrice = "") => payloadRows({ rows: [row], text: { [key]: { price, discountPrice } }, colours: ["Qırmızı"], sizes: ["M"] } as never)[0];
   assert.deepEqual([typed("12,5").price, typed("12.50").price, typed("").price, typed("1,250").price, typed("40", "35,5").discountPrice], [12.5, 12.5, null, "1,250", 35.5]);
   assert.match(read("components/vendor-variant-editor.tsx"), /price: variantPriceValue\(row\.price\), discountPrice: variantPriceValue\(row\.discountPrice\),/);
   for (const path of ["components/vendor-variant-matrix-editor.tsx", "components/vendor-variant-editor.tsx"]) {
@@ -192,10 +192,10 @@ test("admin GET for the editor: admin only, no-store, the seller GET's shape; ad
   const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function PATCH"));
   assert.ok(get.indexOf('requireRole("ADMIN")') < get.indexOf("prisma.product.findUnique"), "admin check first");
   assert.match(get, /status: 403, headers: NO_STORE/);
-  assert.match(get, /include: \{ category: true, brand: true, variants: \{ include: \{ inventory: true \} \}, inventory: true, _count: \{ select: \{ orderItems: true \} \} \}/);
+  assert.match(get, /include: \{ category: true, brand: true, variants: \{ include: \{ inventory: true, _count: \{ select: \{ orderItems: true \} \} \} \}, inventory: true, _count: \{ select: \{ orderItems: true \} \} \}/);
   assert.match(get, /return NextResponse\.json\(\{ product, categories: categoriesWithOtherLast\(categories\), brands \}, \{ headers: NO_STORE \}\);/);
   const seller = read("app/api/vendor/[storeId]/products/[productId]/route.ts");
-  assert.ok(seller.includes("include: { category: true, brand: true, variants: { include: { inventory: true } }, inventory: true, _count: { select: { orderItems: true } } }"), "same include as the seller GET");
+  assert.ok(seller.includes("include: { category: true, brand: true, variants: { include: { inventory: true, _count: { select: { orderItems: true } } } }, inventory: true, _count: { select: { orderItems: true } } }"), "same include as the seller GET");
   // The PATCH and its logic (no status change, audit ADMIN_PRODUCT_UPDATE, stock reasons, blockers) are not changed.
   assert.equal(route.slice(route.indexOf("export async function PATCH")), atBase("app/api/admin/products/[productId]/route.ts").slice(atBase("app/api/admin/products/[productId]/route.ts").indexOf("export async function PATCH")));
   // Pinned to this task's own commit (SIZE-1 S3 later changed the category selects of some of these files).

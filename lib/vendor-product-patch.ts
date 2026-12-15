@@ -193,7 +193,10 @@ export async function updateVendorProduct(
     return quantity;
   });
   const ownStock = product.inventory.find((row) => row.variantId === null)?.quantity;
-  if (values.variantsEnabled === false && ownStock !== undefined && stockToStore(values, ownStock) === "CHANGED") {
+  // VARIANTS-SIMPLE-2: the first stock of a product with options ("Əvvəlki say" in the form): only when the form changed it,
+  // which it says with the number it showed. Never for sale; the same rule against a change in between.
+  const changesPlainStock = values.variantsEnabled !== false && ownStock !== undefined && values.quantity !== undefined && values.seenQuantity !== undefined;
+  if ((values.variantsEnabled === false || changesPlainStock) && ownStock !== undefined && stockToStore(values, ownStock) === "CHANGED") {
     throw new VendorProductPatchError("STOCK_CHANGED");
   }
   const candidateVariants = values.variants === undefined
@@ -340,6 +343,14 @@ export async function updateVendorProduct(
     }
   }
 
+  if (changesPlainStock) {
+    const { id, reserved, quantity: previous } = product.inventory.find((item) => item.variantId === null)!, quantity = values.quantity!;
+    if (quantity < reserved) throw new VendorProductPatchError("STOCK_BELOW_RESERVED");
+    if (quantity !== previous) {
+      await tx.inventory.update({ where: { id }, data: { quantity } });
+      await tx.inventoryAdjustment.create({ data: { inventoryId: id, actorUserId: input.actorUserId, delta: quantity - previous, previousQuantity: previous, newQuantity: quantity, reason: reasons.standardChanged } });
+    }
+  }
   if (values.variantsEnabled === false) {
     const existingStock = await tx.inventory.findFirst({ where: { productId: product.id, variantId: null } });
     const quantity = values.quantity ?? existingStock?.quantity ?? 0;

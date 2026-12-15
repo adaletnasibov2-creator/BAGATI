@@ -15,10 +15,11 @@ export { PUBLIC_PRODUCT_BATCH_MAX_IDS };
 /** The include of GET /api/products/[id]; both endpoints use this constant. */
 export const publicProductDetailInclude = {
   store: { select: { id: true, name: true, slug: true, city: { select: { name: true } } } },
-  variants: { where: { isActive: true } },
+  // VARIANTS-SIMPLE-2: the stock rows with their option, so the card counts only what can be bought (lib/stock-level.ts).
+  variants: { where: { isActive: true }, include: { inventory: { select: { quantity: true, reserved: true, lowStockThreshold: true } } } },
   category: true,
   brand: true,
-  inventory: { select: { quantity: true, reserved: true } },
+  inventory: { where: { variantId: null }, select: { variantId: true, quantity: true, reserved: true, lowStockThreshold: true } },
 } satisfies Prisma.ProductInclude;
 
 export type PublicProductDetail = Prisma.ProductGetPayload<{ include: typeof publicProductDetailInclude }>;

@@ -8,6 +8,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { adminProductSearchWhere } from "@/lib/admin-list-where";
 import { escapeAdminReportCsvCell } from "@/lib/admin-report-csv";
+import { productStockSummary } from "@/lib/stock-level";
 import { ADMIN_LIST_EXPORT_MAX_ROWS, capRows } from "@/lib/admin-power-1";
 
 export type ProductExportFilters = { q?: string; storeId?: string; categoryId?: string; status?: "DRAFT" | "ACTIVE" | "ARCHIVED" };
@@ -30,8 +31,8 @@ const exportSelect = {
   id: true, name: true, sku: true, description: true, price: true, discountPrice: true, status: true, images: true,
   category: { select: { name: true } },
   store: { select: { name: true } },
-  inventory: { select: { quantity: true } },
-  variants: { select: { name: true, sku: true, options: true, price: true, discountPrice: true, isActive: true, inventory: { select: { quantity: true } } } },
+  inventory: { select: { variantId: true, quantity: true, reserved: true, lowStockThreshold: true } },
+  variants: { select: { name: true, sku: true, options: true, price: true, discountPrice: true, isActive: true, inventory: { select: { quantity: true, reserved: true, lowStockThreshold: true } } } },
 } as const;
 type ExportProduct = Prisma.ProductGetPayload<{ select: typeof exportSelect }>;
 type Db = Pick<PrismaClient, "product">;
@@ -76,7 +77,8 @@ export function productExportLine(product: ExportProduct): string {
     product.price.toString(),
     product.discountPrice?.toString() ?? "",
     product.status,
-    String(product.inventory.reduce((sum, item) => sum + item.quantity, 0)),
+    // VARIANTS-SIMPLE-2: what can be bought, like every other total (not the first stock or switched-off options).
+    String(productStockSummary(product).available),
     JSON.stringify(product.images),
     JSON.stringify(variants),
   ].map(escapeAdminReportCsvCell).join(",");

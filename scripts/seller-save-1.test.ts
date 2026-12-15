@@ -99,7 +99,7 @@ test("a product WITH an own stock row: the same body as before, only an unchange
 });
 
 test("without options an empty stock is still stopped in the form, before the body is built", () => {
-  const check = editor.indexOf("if (!variantsEnabled && quantity === null) { setError("), threshold = editor.indexOf("if (!variantsEnabled && lowStockThreshold === null) { setError(");
+  const check = editor.indexOf('if ((!variantsEnabled || "quantity" in form) && quantity === null) { setError('), threshold = editor.indexOf("if (!variantsEnabled && lowStockThreshold === null) { setError(");
   assert.ok(check > 0 && threshold > check && threshold < editor.indexOf("const payload = admin"));
 });
 

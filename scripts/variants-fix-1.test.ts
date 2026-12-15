@@ -296,9 +296,11 @@ test("F5 Anbar: a switched-off variant's stock row shows T2 and is not counted o
   assert.equal(VARIANTS_FIX_1_TEXT.variantOff, "Seçim söndürülüb");
   const panel = read("components/vendor-inventory-panel.tsx");
   assert.match(panel, /function isSwitchedOff\(row: Row\) \{\r?\n\s+return Boolean\(row\.variant && !row\.variant\.isActive\);/);
-  assert.match(panel, /\{isSwitchedOff\(row\) \? <Badge tone="neutral" data-variant-off="">\{VARIANTS_FIX_1_TEXT\.variantOff\}<\/Badge> : <Badge tone=\{level === "out"/, "T2 instead of the sale badge");
-  assert.match(panel, /if \(!isSwitchedOff\(row\)\) acc\[levelOf\(row\)\]\+\+;/, "counters skip it");
-  assert.match(panel, /\.filter\(\(row\) => !filter \|\| \(!isSwitchedOff\(row\) && levelOf\(row\) === filter\)\)/, "low / out filters skip it");
+  assert.match(panel, /\{isSwitchedOff\(row\) \? <Badge tone="neutral" data-variant-off="">\{VARIANTS_FIX_1_TEXT\.variantOff\}<\/Badge> : isPlainLeft\(row\) \? <Badge tone="neutral" data-plain-stock-row="">\{PLAIN_STOCK_TEXT\.notForSale\}<\/Badge> : <Badge tone=\{level === "out"/, "T2 instead of the sale badge");
+  // VARIANTS-SIMPLE-2: isForSale also leaves out the first stock of a product with options.
+  assert.ok(panel.includes("const isForSale = useCallback((row: Row) => !isSwitchedOff(row) && !isPlainLeft(row), [isPlainLeft]);"));
+  assert.match(panel, /if \(isForSale\(row\)\) acc\[levelOf\(row\)\]\+\+;/, "counters skip it");
+  assert.match(panel, /\.filter\(\(row\) => !filter \|\| \(isForSale\(row\) && levelOf\(row\) === filter\)\)/, "low / out filters skip it");
   assert.doesNotMatch(panel, /Satışdan çıxarılıb/, "replaced by the approved T2 (no second label for the same state)");
   // The API already sends variant.isActive for every stock row.
   assert.match(read("app/api/vendor/[storeId]/[section]/route.ts"), /variant:\{select:\{id:true,name:true,sku:true,options:true,isActive:true\}\}/);
@@ -380,10 +382,10 @@ test("D2 the stock field is empty when the product has no own stock row, so unti
   const editor = read("components/vendor-product-editor.tsx");
   assert.ok(editor.includes('ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }}'));
   // An empty field with the box unticked keeps today's message (no silent 0).
-  assert.match(editor, /if \(!variantsEnabled && quantity === null\) \{ setError\("Stok miqdarı boş qala bilməz\. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir\."\);/);
+  assert.match(editor, /if \(\(!variantsEnabled \|\| "quantity" in form\) && quantity === null\) \{ setError\("Stok miqdarı boş qala bilməz\. Sıfır yazmaq olar, boş sahə isə mövcud stoku silmir\."\);/);
   // T1 is asked only once the form is otherwise valid: after the stock checks, before the request.
   const confirmAt = editor.indexOf("needsUntickConfirm(data");
-  assert.ok(editor.indexOf("if (!variantsEnabled && quantity === null)") < confirmAt);
+  assert.ok(editor.indexOf('if ((!variantsEnabled || "quantity" in form) && quantity === null)') > 0 && editor.indexOf('if ((!variantsEnabled || "quantity" in form) && quantity === null)') < confirmAt);
   assert.ok(editor.indexOf("const problem = variantsEnabled") > 0 && editor.indexOf("const problem = variantsEnabled") < confirmAt);
   assert.ok(confirmAt < editor.indexOf('fetch(admin?.saveUrl ?? url, { method: "PATCH"'));
 });

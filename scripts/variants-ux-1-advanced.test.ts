@@ -24,8 +24,9 @@ test("simple -> advanced -> simple: nothing is lost, also an empty stock and old
   const back = fromAdvanced(advanced(toAdvancedInitial(state)), COLOURS);
   assert.ok(back);
   assert.deepEqual(payloadRows(back), payloadRows(state));
+  // VARIANTS-SIMPLE-1: an empty stock comes back as an empty box, with its colour and size still chosen.
   const fresh = fromAdvanced([{ name: "Qara / S", sku: "", options: { Rəng: "Qara", Ölçü: "S" }, isActive: true, price: "", discountPrice: "", images: [], quantity: "", threshold: "5" }], []);
-  assert.deepEqual(payloadRows(fresh!).map((row) => [row.name, row.quantity]), [["Qara / S", null]]);
+  assert.deepEqual([fresh!.colours, fresh!.sizes, payloadRows(fresh!)], [["Qara"], ["S"], []]);
 });
 
 test("what was typed in the advanced form comes along; a switched-off saved row goes back as it was saved", () => {

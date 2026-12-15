@@ -1,11 +1,13 @@
 /**
  * Pure state of the "Rəng, ölçü və stok" block (components/vendor-variant-matrix-editor.tsx). Client-safe (no server
  * imports). Builds on lib/variant-matrix.ts; the payload is the hidden `variants` JSON the create / edit routes accept.
- * SELLER-VARIANTS-2 made the colour x size model; VARIANTS-UX-1 commit 5 changed three things:
- *  - a new option has NO stock until it is typed (its own field, or the one number for all): an empty one is null and the
- *    form refuses it (D4); a saved option shows its saved stock;
- *  - a combination that does not exist ("yoxdur") is simply not sent; a saved one is switched off, never deleted. So a
- *    product with a missing combination (for example from an Excel group) opens in the simple form too;
+ * SELLER-VARIANTS-2 made the colour x size model. VARIANTS-SIMPLE-1, one number box per colour and size:
+ *  - an empty box of a combination that is not on sale means "does not exist": it is not sent (a saved switched-off one goes
+ *    back as it was saved). A typed number, also 0, puts it on sale. So a product with a missing combination (for example
+ *    from an Excel group) opens here too;
+ *  - a saved option on sale shows its saved stock; an emptied box is null and the form refuses it. A stock is never changed
+ *    unless a number is typed;
+ *  - a saved option whose colour or size was taken away is switched off, never deleted (hiddenOptions names it);
  *  - the sizes are kept in order (S, M, L / 38, 40). Saved values are never rewritten.
  */
 import { presentStockQuantity } from "@/lib/stock-quantity";
@@ -25,12 +27,10 @@ export type SimpleState = {
   colours: string[];
   sizes: string[];
   colourPhotos: Record<string, string[]>;
-  /** Grid rows first (colour-major; a row without id that is off = a combination that does not exist), then saved rows outside the grid (off). */
+  /** Grid rows first (colour-major; which of them are on sale: rowOn), then saved rows outside the grid (off). */
   rows: VariantPayloadRow[];
   /** Typed values per row, keyed by rowKey. */
   text: Record<string, RowText>;
-  /** The one number for all (V13): the stock of every unsaved option that has no own typed stock. */
-  same: string;
   /** Saved ids this editor switched off because their colour/size was removed (switched on again if re-added). */
   autoOff: string[];
   flaggedPhotos: FlaggedPhoto[];
@@ -38,7 +38,7 @@ export type SimpleState = {
 
 export type EditorStart = { mode: "simple"; state: SimpleState } | { mode: "advanced"; initial: ExistingVariant[] };
 
-export const EMPTY_STATE: SimpleState = { colourKey: DEFAULT_COLOUR_KEY, sizeKey: DEFAULT_SIZE_KEY, colours: [], sizes: [], colourPhotos: {}, rows: [], text: {}, same: "", autoOff: [], flaggedPhotos: [] };
+export const EMPTY_STATE: SimpleState = { colourKey: DEFAULT_COLOUR_KEY, sizeKey: DEFAULT_SIZE_KEY, colours: [], sizes: [], colourPhotos: {}, rows: [], text: {}, autoOff: [], flaggedPhotos: [] };
 
 export const rowKey = (row: Pick<VariantPayloadRow, "options" | "name">) => combinationKey(row.options, row.name);
 
@@ -76,7 +76,7 @@ function axisKeys(rows: readonly VariantPayloadRow[]): { colourKey: string | nul
 
 /**
  * Saved variants -> the simple state, or the advanced editor with the same variants.
- * Colours and sizes come from the switched-on rows. A combination of them without a row is "yoxdur"; saved rows outside
+ * Colours and sizes come from the switched-on rows. A combination of them without a row has an empty box; saved rows outside
  * the grid (a removed colour or size) are kept aside, switched off, and come back when their colour / size is added again.
  * Every saved row off (VARIANTS-FIX-1 F1: the product has no options any more): the block starts empty and the rows wait aside.
  * Advanced: other options (memory, material), two spellings of an option name, options on only some rows, the same
@@ -108,8 +108,7 @@ export function startEditor(initial: ExistingVariant[]): EditorStart {
   if (!active.length) return { mode: "simple", state: { ...state, rows: aside.map((row) => ({ ...row, isActive: false })) } };
   const built = buildVariants({ colours, sizes, colourKey, sizeKey, previousRows: [...grid, ...aside], isOwnedImage: () => true });
   if (!built.ok) return advanced;
-  const known = new Set(grid.map(rowKey));
-  return { mode: "simple", state: { ...state, rows: built.rows.map((row) => (row.id || known.has(rowKey(row)) ? row : { ...row, isActive: false })) } };
+  return { mode: "simple", state: { ...state, rows: built.rows } };
 }
 
 export const gridSize = (colours: string[], sizes: string[]) => (colours.length || sizes.length ? Math.max(colours.length, 1) * Math.max(sizes.length, 1) : 0);
@@ -142,53 +141,93 @@ export function rebuild(state: SimpleState, change: Partial<Pick<SimpleState, "c
   return { ok: true, state: { ...state, colours, sizes, colourPhotos, rows, autoOff: [...autoOff], flaggedPhotos: built.flaggedPhotos } };
 }
 
-/** Saved switched-on options that the change would hide: the seller is asked first (the existing question). */
-export function hidesSavedOptions(before: SimpleState, after: SimpleState): boolean {
-  const on = new Set(after.rows.filter((row) => row.id && row.isActive).map((row) => row.id));
-  return before.rows.some((row) => row.id && row.isActive && !on.has(row.id));
-}
+const typedStock = (state: Pick<SimpleState, "text">, key: string) => state.text[key]?.quantity ?? "";
+/** Is this row of the grid on sale? A saved one until it is switched off; any other one as soon as a number is typed. */
+export const rowOn = (state: Pick<SimpleState, "text">, row: VariantPayloadRow, key = rowKey(row)) => Boolean(row.id && row.isActive) || typedStock(state, key).trim() !== "";
 
-/** V15: this combination does not exist (or exists again, with its colour's photos). A saved option is switched off / on; an unsaved one is just not sent. */
-export function setMissing(state: SimpleState, key: string, missing: boolean, storeId: string): SimpleState {
-  const next = { ...state, rows: state.rows.map((row) => (rowKey(row) === key && row.isActive === missing ? { ...row, isActive: !missing } : row)) };
+/** The text of the number box: what was typed, else the saved stock of an option on sale, else empty. `key`: its rowKey, when known. */
+export const stockText = (state: Pick<SimpleState, "text">, row: VariantPayloadRow, key = rowKey(row)) => state.text[key]?.quantity ?? (row.id && row.isActive ? String(row.quantity) : "");
+
+/** Numbers typed (or written by a helper) into boxes. A combination that comes on sale this way gets the photos of its colour. */
+export function typeStock(state: SimpleState, typed: Readonly<Record<string, string>>, storeId: string): SimpleState {
+  const text = { ...state.text };
+  for (const [key, quantity] of Object.entries(typed)) text[key] = { ...text[key], quantity };
+  const next = { ...state, text };
+  if (!gridRows(state).some((row) => { const key = rowKey(row); return key in typed && rowOn(next, row, key) && !rowOn(state, row, key); })) return next;
   const built = rebuild(next, {}, storeId);
   return built.ok ? built.state : next;
 }
 
-/** The stock field of an option: what was typed, else the saved stock, else (a new option) the one number for all. `key`: its rowKey, when known. */
-export const stockText = (state: Pick<SimpleState, "text" | "same">, row: VariantPayloadRow, key = rowKey(row)) => state.text[key]?.quantity ?? (row.id ? String(row.quantity) : state.same);
+/** S4: the numbers of the first colour for the same sizes of every other colour; its empty boxes change nothing. */
+export function copyFirstColour(state: SimpleState): Record<string, string> {
+  const rows = gridRows(state), width = Math.max(state.sizes.length, 1);
+  return Object.fromEntries(rows.flatMap((row, index) => {
+    const value = stockText(state, rows[index % width]).trim();
+    return index >= width && value ? [[rowKey(row), value]] : [];
+  }));
+}
 
-/** V30 "Hamısına yaz": the number goes into every option of the grid, the saved ones too. */
-export function writeStockToAll(state: SimpleState): SimpleState {
-  const text = { ...state.text };
-  for (const row of gridRows(state)) if (row.isActive) text[rowKey(row)] = { ...text[rowKey(row)], quantity: state.same };
-  return { ...state, text };
+/** An option that was on sale when the page was opened and will not be after the save. */
+export type HiddenOption = { id: string; name: string; options: Record<string, string>; stock: number; orders: number; /** Its colour (or size) is still chosen, only with other options now ("Qara" -> "Qara / S"): its stock is typed again. */ replaced: boolean; /** Nothing on sale stands for it any more. */ gone: boolean };
+export type SavedOption = ExistingVariant & { _count?: { orderItems?: number } | null };
+
+/** A row with more or fewer options that shares its colour or size with a saved one: "Qara / S" stands for the old "Qara". */
+export function standsFor(other: Record<string, string>, saved: Record<string, string>): boolean {
+  const keys = Object.keys(saved), shared = keys.filter((key) => key in other);
+  return shared.length > 0 && Object.keys(other).length !== keys.length && shared.every((key) => same(other[key], saved[key]));
+}
+
+/**
+ * What the save would hide. `replaced` rows are not a loss by themselves: the block asks for their numbers again (S5). Only
+ * a `gone` one with stock or old orders is asked about, once, at the save (S8). Nothing is ever deleted.
+ */
+export function hiddenOptions(state: SimpleState, saved: readonly SavedOption[]): HiddenOption[] {
+  const grid = gridRows(state), onSale = grid.filter((row) => rowOn(state, row)), ids = new Set(onSale.map((row) => row.id));
+  return saved.filter((variant) => variant.id && variant.isActive !== false && !ids.has(variant.id)).map((variant) => {
+    const row = toPayloadRow(variant), keys = Object.keys(row.options);
+    const replaces = (other: VariantPayloadRow) => standsFor(other.options, row.options);
+    const value = (wanted: (key: string) => boolean) => keys.filter(wanted).map((key) => row.options[key]);
+    return {
+      id: variant.id!, name: [...value(isColourKey), ...value(isSizeKey)].join(", ") || row.name, options: row.options, stock: row.quantity, orders: variant._count?.orderItems ?? 0,
+      replaced: grid.some(replaces), gone: !onSale.some(replaces),
+    };
+  });
+}
+
+/** S7 / S10 "keep": the colours and sizes of these options are chosen again, so the saved options come back as they were; null = more than 100 combinations. */
+export function bringBack(state: SimpleState, hidden: readonly HiddenOption[], storeId: string): SimpleState | null {
+  const add = (list: string[], key: string) => unique([...list, ...hidden.flatMap((item) => (item.options[key] === undefined ? [] : [item.options[key]]))]);
+  const built = rebuild(state, { colours: add(state.colours, state.colourKey), sizes: add(state.sizes, state.sizeKey) }, storeId);
+  return built.ok ? built.state : null;
 }
 
 export type OptionPayloadRow = Omit<VariantPayloadRow, "quantity" | "lowStockThreshold" | "price" | "discountPrice"> & { quantity: number | null; lowStockThreshold: number | null; price: number | null | string; discountPrice: number | null | string };
 
 /**
  * Rows -> the hidden `variants` JSON. PRODUCT-ENTRY-P3: typed prices are read with the form price rules; a text that is not
- * a price stays text, so the form refuses it. A switched-off saved row goes back exactly as it was saved.
+ * a price stays text, so the form refuses it. A switched-off saved row goes back exactly as it was saved; a combination that
+ * was never saved and has no number is not sent.
  */
-export function payloadRows(state: Pick<SimpleState, "rows" | "text" | "same">): OptionPayloadRow[] {
+export function payloadRows(state: Pick<SimpleState, "rows" | "text" | "colours" | "sizes">): OptionPayloadRow[] {
+  const inGrid = gridSize(state.colours, state.sizes);
   const price = (value: string | undefined, saved: number | null) => (value === undefined ? saved : variantPriceValue(value));
-  return state.rows.filter((row) => row.id || row.isActive).map((row) => {
+  return state.rows.flatMap((row, index) => {
     // One key per row: this runs on every typed digit, for up to 100 options.
-    const text = row.isActive ? state.text[rowKey(row)] ?? {} : {};
-    const quantity = text.quantity ?? (row.id ? String(row.quantity) : state.same);
-    return {
+    const key = rowKey(row), on = index < inGrid && rowOn(state, row, key);
+    if (!row.id && !on) return [];
+    const text = on ? state.text[key] ?? {} : {};
+    return [{
       ...(row.id ? { id: row.id } : {}),
       name: row.name.trim(),
       sku: text.sku === undefined ? row.sku : text.sku.trim() || null,
       options: row.options,
-      isActive: row.isActive,
+      isActive: on,
       price: price(text.price, row.price),
       discountPrice: price(text.discountPrice, row.discountPrice),
       images: row.images,
-      quantity: row.isActive ? presentStockQuantity(quantity) : row.quantity,
+      quantity: on ? presentStockQuantity(stockText(state, row, key)) : row.quantity,
       lowStockThreshold: text.threshold === undefined ? row.lowStockThreshold : presentStockQuantity(text.threshold),
-    };
+    }];
   });
 }
 
@@ -212,9 +251,14 @@ export function sizeAutoOpenChange(input: { requiresSize: boolean; enabled: bool
   return null;
 }
 
-/** Simple -> advanced: the advanced editor starts from these rows (its `initial` shape), nothing lost; an empty stock stays empty. */
-export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text" | "same">): ExistingVariant[] {
-  return payloadRows(state).map(({ quantity, lowStockThreshold, ...row }) => ({ ...row, inventory: [{ ...(quantity === null ? {} : { quantity }), ...(lowStockThreshold === null ? {} : { lowStockThreshold }) }] }));
+/**
+ * Simple -> advanced: the advanced editor starts from these rows (its `initial` shape), nothing lost. When no number was typed
+ * yet, every chosen combination goes along with an empty stock.
+ */
+export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text" | "colours" | "sizes">): ExistingVariant[] {
+  const rows = payloadRows(state);
+  const chosen = rows.some((row) => row.isActive) ? [] : state.rows.slice(0, gridSize(state.colours, state.sizes)).filter((row) => !row.id).map((row) => ({ ...row, isActive: true, quantity: null }));
+  return [...chosen, ...rows].map(({ quantity, lowStockThreshold, ...row }) => ({ ...row, inventory: [{ ...(quantity === null ? {} : { quantity }), ...(lowStockThreshold === null ? {} : { lowStockThreshold }) }] }));
 }
 
 /** A row of the advanced form (every value as typed). */

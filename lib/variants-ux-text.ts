@@ -1,6 +1,7 @@
 /**
  * VARIANTS-UX-1: owner-approved texts V1-V31 (2026-12-06, D13, exactly as written in release-output/variants-ux-1-phase0.md
  * section 6; the examples' values are filled in). Do not add a text here without the owner's approval.
+ * VARIANTS-SIMPLE-1 took away V13-V15, V17, V25 and V30 with the parts that showed them (lib/variants-simple-text.ts).
  */
 export const VARIANTS_UX_TEXT = {
   /** V1: title of the block (also in the advanced form; owner, 2026-12-07). */
@@ -31,22 +32,10 @@ export const VARIANTS_UX_TEXT = {
   /** V12 */
   addPhoto: "Şəkil əlavə et",
   addMorePhotos: "Yenə",
-  /** V13 */
-  sameStock: "Hər birindən neçə ədəd var?",
-  /** V14 */
-  sameStockHint: "Fərqli olanı aşağıda dəyişin. Bitibsə, 0 yazın.",
-  /** V15 */
-  pickMissing: "Olmayanı seç",
-  pickDone: "Hazırdır",
-  missing: "yoxdur",
   /** V16 */
   extras: "Fərqli qiymət və ya kod yaz",
   extrasClose: "Bağla",
   allPrice: (price: string) => `Hamısı ${price} ₼`,
-  /** V17 */
-  summary: (count: number) => `${count} seçim:`,
-  summaryTotal: (total: number) => `cəmi ${total} ədəd`,
-  nothingChosen: "Hələ heç nə seçilməyib",
   /** V18 */
   withoutPhoto: (colours: string) => `Şəkli yoxdur: ${colours}`,
   /** V19 */
@@ -61,8 +50,6 @@ export const VARIANTS_UX_TEXT = {
   duplicate: (value: string) => `${value} artıq seçilib.`,
   /** V24 */
   unusualSize: (value: string) => `Bu ölçü siyahıda yoxdur: ${value}. Düzgündürsə, belə qala bilər.`,
-  /** V25 */
-  otherTypeConfirm: "Seçdiyiniz ölçülər silinəcək. Davam edək?",
   /** V26 */
   notForShoes: "Bu ölçülər ayaqqabı üçün deyil. Yoxlayın.",
   /** V27 */
@@ -71,9 +58,6 @@ export const VARIANTS_UX_TEXT = {
   planLeft: (count: number) => `Paketinizdə daha ${count} seçim yeri qalıb.`,
   /** V29 */
   uploading: "Şəkil yüklənir, gözləyin…",
-  /** V30 */
-  writeToAll: "Hamısına yaz",
-  writeToAllConfirm: (stock: string) => `Saxlanmış bütün stoklar ${stock} olacaq. Davam edək?`,
   /** V31 */
   toAdvanced: "Başqa seçim lazımdır (yaddaş, material)",
   toSimple: "Sadə formaya qayıt",

@@ -66,14 +66,13 @@ test("SIZE-1 S4: the 100-option limit: all colours x clothes is allowed, two mor
   assert.ok(read("components/vendor-variant-matrix-editor.tsx").includes('if (result.error === "TOO_MANY_VARIANTS") setNote({ axis, text: T.tooMany('), "V27 next to the chips");
 });
 
-test("SIZE-1 S4: another size type removes unsaved rows and switches saved ones off (never dropped), after the existing question", () => {
+test("SIZE-1 S4: another size type removes unsaved rows and switches saved ones off (never dropped); the save asks", () => {
   const saved: ExistingVariant[] = [{ id: "v-s", name: "S", options: { Ölçü: "S" }, isActive: true, inventory: [{ quantity: 1, lowStockThreshold: 5 }] }];
   let state = must(rebuild((startEditor(saved) as { state: SimpleState }).state, { sizes: CLOTHES }, STORE));
   state = must(rebuild(state, { sizes: ["Tək ölçü"] }, STORE));
   assert.deepEqual(state.rows.map((row) => [row.name, row.isActive, row.id ?? null]), [["Tək ölçü", true, null], ["S", false, "v-s"]]);
-  const editor = read("components/vendor-variant-matrix-editor.tsx");
-  assert.ok(editor.includes("if (!asked && hidesSavedOptions(state, result.state) && !window.confirm(hideConfirm(value))) return false;"));
-  assert.ok(editor.includes("üçün variantlar saytdan gizlədiləcək. Köhnə sifarişlər dəyişməyəcək. Davam edək?"));
+  // VARIANTS-SIMPLE-1 (owner, 2026-12-15): no question per tap any more; scripts/variants-simple-1.test.ts has the one at the save.
+  assert.ok(!read("components/vendor-variant-matrix-editor.tsx").includes("window.confirm"));
 });
 
 const render = (initial: ExistingVariant[], requiresSize?: boolean, isNew = true) =>
@@ -89,10 +88,10 @@ test("SIZE-1 S4: a category without the tick starts with the question, answered 
   assert.equal(render([]), render([], false));
 });
 
-test("SIZE-1 S4: a new product in a size category: the steps at once, sizes before colours, no question, no 'Ölçü yoxdur'", () => {
+test("SIZE-1 S4: a new product in a size category: the steps at once, colours before sizes, no question, no 'Ölçü yoxdur'", () => {
   const html = render([], true);
   assert.ok(!html.includes(T.question));
-  assert.ok(html.indexOf("options-sizes") > 0 && html.indexOf("options-sizes") < html.indexOf("options-colours"), "sizes first");
+  assert.ok(html.indexOf("options-colours") > 0 && html.indexOf("options-colours") < html.indexOf("options-sizes"), "colours first (VARIANTS-SIMPLE-1)");
   assert.equal(hidden(html), "true", "nothing chosen yet: the form asks for a size (V19) instead of saving a silent 0");
   for (const text of ["S–XL hamısı", "XS–XXXL hamısı", T.sizeTypes.one, T.otherSize]) assert.ok(html.includes(`>${text}</button>`), text);
   assert.ok(!html.includes(T.sizeTypes.none));

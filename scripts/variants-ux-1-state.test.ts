@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import VendorVariantMatrixEditor from "../components/vendor-variant-matrix-editor";
 import { OptionSummaryLine } from "../components/use-product-options";
 import { duplicatePrefill } from "../lib/seller-panel-3";
-import { gridRows, payloadRows, rebuild, rowKey, setMissing, startEditor, stockText, writeStockToAll, type SimpleState } from "../lib/variant-editor-state";
+import { copyFirstColour, gridRows, payloadRows, rebuild, rowKey, startEditor, stockText, typeStock, type SimpleState } from "../lib/variant-editor-state";
 import { optionProblems, optionSummary } from "../lib/variant-form-check";
 import type { ExistingVariant } from "../lib/variant-matrix";
 import { VARIANTS_UX_TEXT as T } from "../lib/variants-ux-text";
@@ -35,49 +35,52 @@ test("old spellings: opening and sending an old product changes nothing (qara, g
   assert.deepEqual(byId(more), byId(sent));
 });
 
-test("a missing combination opens in the simple form, is not sent and can be added", () => {
+test("a missing combination opens in the simple form with an empty box, is not sent, and comes on sale with a number", () => {
   let state = open([saved("a", "Qara", "S", 5, { images: [photo(1)] }), saved("b", "Qara", "M", 6, { images: [photo(1)] }), saved("c", "Ağ", "S", 7, { images: [photo(2)] })]);
   assert.deepEqual([state.colours, state.sizes], [["Qara", "Ağ"], ["S", "M"]]);
-  assert.deepEqual(gridRows(state).map((row) => [row.name, row.isActive]), [["Qara / S", true], ["Qara / M", true], ["Ağ / S", true], ["Ağ / M", false]]);
+  assert.deepEqual(gridRows(state).map((row) => stockText(state, row)), ["5", "6", "7", ""]);
   assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=6", "Ağ / S=7"], "no row is made for Ağ / M");
   const key = rowKey(gridRows(state)[3]);
-  state = setMissing(state, key, false, STORE);
-  assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=6", "Ağ / S=7", "Ağ / M=null"], "it exists now and its stock must be typed");
+  state = typeStock(state, { [key]: "0" }, STORE);
+  assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=6", "Ağ / S=7", "Ağ / M=0"], "a typed 0 is a real answer: it exists and is sold out");
   assert.deepEqual(payloadRows(state)[3].images, [photo(2)], "with the photos of its colour");
-  state = setMissing(state, key, true, STORE);
+  state = typeStock(state, { [key]: "" }, STORE);
   assert.equal(payloadRows(state).length, 3);
 });
 
-test("'yoxdur' for a saved option: switched off with its saved values, never deleted; typed values of it are not sent", () => {
-  let state = open([saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7), saved("d", "Ağ", "M", 8)]);
-  const key = rowKey(gridRows(state)[3]);
-  state = { ...state, text: { [key]: { quantity: "", price: "x" } } };
-  state = setMissing(state, key, true, STORE);
-  const row = payloadRows(state).find((item) => item.id === "d")!;
-  assert.deepEqual([row.isActive, row.quantity, row.price], [false, 8, null]);
-  // Reopened after the save: still "yoxdur" inside the grid.
-  assert.deepEqual(gridRows(open([saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7), saved("d", "Ağ", "M", 8, { isActive: false })])).map((item) => item.isActive), [true, true, true, false]);
+test("a saved switched-off option inside the grid: an empty box, sent back as it was saved; a number switches it on", () => {
+  const initial = [saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7), saved("d", "Ağ", "M", 8, { isActive: false })];
+  let state = open(initial);
+  const key = rowKey(gridRows(state)[3]), row = () => payloadRows(state).find((item) => item.id === "d")!;
+  assert.deepEqual([stockText(state, gridRows(state)[3]), row().isActive, row().quantity], ["", false, 8]);
+  state = { ...state, text: { [key]: { price: "x" } } };
+  assert.deepEqual([row().isActive, row().quantity, row().price], [false, 8, null], "typed extras of an option that is not on sale are not sent");
+  state = typeStock(state, { [key]: "2" }, STORE);
+  assert.deepEqual([row().isActive, row().quantity], [true, 2]);
 });
 
-test("stock: a new option is empty until it is typed; the one number fills new and untouched options only", () => {
+test("stock: a new option is empty until it is typed; an emptied saved box is asked for; the first colour can be copied", () => {
   let state = change(open([saved("a", "Qara", "S", 5)]), { sizes: ["S", "M", "L"] });
-  assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=null", "Qara / L=null"]);
-  state = { ...state, same: "10" };
-  assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=10", "Qara / L=10"], "the saved stock is not touched");
-  state = { ...state, text: { [rowKey(gridRows(state)[2])]: { quantity: "3" } } };
-  state = { ...change(state, { colours: ["Qara", "Ağ"] }), same: "12" };
-  assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=12", "Qara / L=3", "Ağ / S=12", "Ağ / M=12", "Ağ / L=12"], "a colour added later gets the number too");
-  assert.deepEqual(stocks(writeStockToAll(state)), ["Qara / S=12", "Qara / M=12", "Qara / L=12", "Ağ / S=12", "Ağ / M=12", "Ağ / L=12"], "V30 writes to the saved ones too");
-  for (const bad of ["", "1.5", "-1", "abc"]) assert.equal(payloadRows({ ...state, same: bad })[1].quantity, null, bad);
-  assert.equal(payloadRows({ ...state, same: "0" })[1].quantity, 0, "a typed 0 is a real answer");
+  assert.deepEqual(stocks(state), ["Qara / S=5"]);
+  const key = (index: number) => rowKey(gridRows(state)[index]);
+  state = typeStock(state, { [key(1)]: "10" }, STORE);
+  state = change(state, { colours: ["Qara", "Ağ"] });
+  assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=10"], "a colour added later starts empty");
+  state = typeStock(state, copyFirstColour(state), STORE);
+  assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=10", "Ağ / S=5", "Ağ / M=10"], "the empty L copies nothing");
+  for (const bad of ["", "1.5", "-1", "abc"]) {
+    const sent = payloadRows(typeStock(state, { [key(0)]: bad }, STORE))[0];
+    assert.deepEqual([sent.id, sent.isActive, sent.quantity], ["a", true, null], `"${bad}" is never saved as 0 and never hides the option`);
+  }
+  assert.equal(optionProblems(payloadRows(typeStock(state, { [key(0)]: "" }, STORE)), { mainPrice: 20, needsSize: false }).text, T.stockNeeded);
 });
 
 test("a copy has empty stock fields and no ids; a missing combination stays missing", () => {
   const source = { name: "K", description: null, categoryId: null, brandId: null, price: "20", discountPrice: null, images: [], variants: [saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7)].map((variant) => ({ ...variant, options: variant.options as unknown, isActive: true, price: null, discountPrice: null, images: [] })) };
   const state = open(duplicatePrefill(source).variants);
-  assert.deepEqual(stocks(state), ["Qara / S=null", "Qara / M=null", "Ağ / S=null"]);
-  assert.ok(payloadRows(state).every((row) => !("id" in row)));
-  assert.equal(optionProblems(payloadRows(state), { mainPrice: 20, needsSize: false }).text, T.stockNeeded);
+  assert.deepEqual([state.colours, state.sizes, stocks(state)], [["Qara", "Ağ"], ["S", "M"], []]);
+  const typed = payloadRows(typeStock(state, { [rowKey(gridRows(state)[0])]: "3" }, STORE));
+  assert.deepEqual(typed.map((row) => [row.name, row.quantity, "id" in row]), [["Qara / S", 3, false]]);
   assert.ok(gridRows(state).every((row) => stockText(state, row) === ""));
 });
 
@@ -96,18 +99,15 @@ test("markup: a saved product shows its chips with dots, one photo line per colo
   const html = block([saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7)], { isNew: false, mainPrice: 25 });
   assert.equal(tags(html, "button").filter((button) => button.includes('aria-pressed="true"')).length, 6, "Bəli, S M L type, S, M, Qara, Ağ");
   assert.equal(html.split("data-colour-photos").length - 1, 2);
-  assert.deepEqual([...html.matchAll(/aria-label="([^"]*: Neçə ədəd var\?)"/g)].map((match) => match[1]), ["Qara, S: Neçə ədəd var?", "Qara, M: Neçə ədəd var?", "Ağ, S: Neçə ədəd var?"]);
-  assert.ok(html.includes(`>${T.missing}</span>`) && html.includes(T.writeToAll) && html.includes("Hamısı 25 ₼"));
+  assert.deepEqual([...html.matchAll(/aria-label="([^"]*: Neçə ədəd var\?)"/g)].map((match) => match[1]), ["Qara, S: Neçə ədəd var?", "Qara, M: Neçə ədəd var?", "Ağ, S: Neçə ədəd var?", "Ağ, M: Neçə ədəd var?"]);
+  assert.ok(html.includes("Hamısı 25 ₼"));
   assert.ok(!html.includes('name="quantity"'), "no second place for stock");
   assert.ok(!/Satışda aktiv|Tətbiq et|Daha çox|variant/.test(html.replace(/name="variants[^"]*"|&quot;|value="[^"]*"/g, "")), "old words are gone");
 });
 
 test("markup: wrong fields are red only after a refused save; V19 / V20 stand in their step; extras open on an error inside", () => {
-  const initial = [saved("a", "Qara", "S", 5)].map(({ id: _id, ...variant }) => { void _id; return { ...variant, inventory: [{ lowStockThreshold: 5 }] }; });
-  assert.ok(!block(initial).includes("aria-invalid"));
-  const html = block(initial, { showProblems: true });
-  assert.equal(tags(html, "input").filter((input) => input.includes('aria-invalid="true"')).length, 1);
-  assert.ok(html.includes(T.stockNeeded));
+  // V20 (an emptied saved box) needs typing: checked in the browser run of VARIANTS-SIMPLE-1.
+  assert.ok(!block([saved("a", "Qara", "S", 5, { discountPrice: 40 })], { isNew: false, mainPrice: 25 }).includes("aria-invalid"));
   assert.ok(block([], { requiresSize: true, showProblems: true }).includes(T.sizeNeeded.replace(/“|”/g, (quote) => quote)));
   const discount = block([saved("a", "Qara", "S", 5, { discountPrice: 40 })], { isNew: false, showProblems: true, mainPrice: 25 });
   assert.ok(discount.includes(T.extrasClose) && discount.includes('aria-invalid="true"'));
@@ -128,7 +128,7 @@ test("markup: V28 only for a seller near the limit; V26 for letters in a shoe ca
 
 test("summary in the save bar: the words on the page, a delayed copy for the screen reader", () => {
   const html = renderToStaticMarkup(createElement(OptionSummaryLine, { summary: optionSummary(payloadRows({ ...open([saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6)]) })) }));
-  assert.ok(html.includes("<b>2 seçim:</b> Qara × S, M · <b>cəmi 11 ədəd</b>"));
+  assert.ok(html.includes(">Cəmi 11 ədəd</p>") && !html.includes("seçim"));
   assert.ok(html.includes("Şəkli yoxdur: Qara"));
   assert.match(html, /<p aria-live="polite" class="sr-only"><\/p>/);
   assert.equal(renderToStaticMarkup(createElement(OptionSummaryLine, { summary: null })), "");

@@ -13,6 +13,8 @@ export function customerOrderConfirmedPayload(order: { id: string; total: unknow
   return {
     orderRef: order.id,
     total: Number(order.total),
+    // DELIVERY-OUT-OF-PAYMENT-1: the total is the goods only (T1 line). Rows queued before have no flag and no such line.
+    deliveryNotIncluded: true,
     itemLines: orderEmailItemLines(order.storeOrders.flatMap((storeOrder) => storeOrder.items)),
   };
 }

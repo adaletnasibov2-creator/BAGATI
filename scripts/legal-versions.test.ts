@@ -19,9 +19,19 @@ import { LEGAL_DOCUMENT_KEYS, LEGAL_VERSIONS, type LegalDocumentKey } from "../l
 (globalThis as { React?: typeof React }).React = React;
 
 const VERSIONED_TEXT: Record<LegalDocumentKey, { version: string; sha256: string; route: string; Page: () => React.ReactElement }> = {
-  CUSTOMER_TERMS: { version: "2026-12-14", sha256: "f4aad17874d22e55e7012f1ce8f6ae178ee7062e928ecc2adfaa1550e04cc409", route: "/terms", Page: TermsPage },
+  CUSTOMER_TERMS: { version: "2026-12-15", sha256: "a1d29d9f834746c7ea74f0cd5b1a3761cc2dc772089c5177fcb44c4120356d25", route: "/terms", Page: TermsPage },
   SELLER_TERMS: { version: "2026-12-14", sha256: "a9390e0f68daeb1b614760d9c514f9e4385414ac638581381f25ec5676eec16e", route: "/seller-terms", Page: SellerTermsPage },
 };
+// DELIVERY-OUT-OF-PAYMENT-1 (owner decision 2026-12-15): /terms only, one bullet of section 3 and one of section 5, and the
+// date. The 2026-12-14 text is rebuilt below and proven by its old hash, so nothing else changed.
+const TERMS_2026_12_14 = {
+  sha256: "f4aad17874d22e55e7012f1ce8f6ae178ee7062e928ecc2adfaa1550e04cc409",
+  changes: [
+    ["Sifariş verdikdə görünən qiymət və ümumi məbləğ sifarişdə dərhal qeyd olunur və sonradan dəyişdirilmir. Çatdırılma haqqı bu məbləğə daxil deyil.", "Sifariş verdikdə görünən qiymət, çatdırılma haqqı və ümumi məbləğ sifarişdə dərhal qeyd olunur və sonradan dəyişdirilmir."],
+    ["Çatdırılma şərtləri və üsulu hər mağazanın özünə məxsusdur. Çatdırılma haqqı saytda ödənilmir: mağaza sizinlə əlaqə saxlayır və çatdırılma haqqı varsa, onu kuryerin tarifinə uyğun kuryerə ödəyirsiniz.", "Çatdırılma haqqı, şərtləri və üsulu hər mağazanın özünə məxsusdur və mağaza səhifəsində və səbətdə göstərilir."],
+    ["Son yenilənmə: 15 dekabr 2026.", "Son yenilənmə: 14 dekabr 2026."],
+  ],
+} as const;
 // LEGAL-RETURNS-1 (owner decision 2026-12-14): the site has no online return request. /terms section 6: one bullet
 // replaced; /seller-terms section 8: the first sentence of one bullet replaced; "Son yenilənmə" became 14 dekabr 2026.
 // The texts of version 2026-11-26 and their hashes are kept here; the tests below prove this is the only difference.
@@ -91,9 +101,25 @@ test("a one-character change is detected (the hash really covers the text)", () 
   assert.notEqual(sha256(text.replace("standart 10 %", "standart 12 %")), VERSIONED_TEXT.SELLER_TERMS.sha256);
 });
 
-/** Today's text turned back into version 2026-11-26: the old return bullet and the old date put back in their places. */
-function text20261126(key: LegalDocumentKey): string {
+/** Today's text turned back into version 2026-12-14 (only /terms changed after it). */
+function text20261214(key: LegalDocumentKey): string {
   let text = textOf(renderToStaticMarkup(createElement(VERSIONED_TEXT[key].Page)));
+  if (key !== "CUSTOMER_TERMS") return text;
+  for (const [current, old] of TERMS_2026_12_14.changes) {
+    assert.equal(text.split(current).length, 2, `appears exactly once: ${current}`);
+    assert.ok(!text.includes(old), `gone: ${old}`);
+    text = text.replace(current, old);
+  }
+  return text;
+}
+
+test("CUSTOMER_TERMS 2026-12-14 -> 2026-12-15: only the two approved delivery bullets and the date changed", () => {
+  assert.equal(sha256(text20261214("CUSTOMER_TERMS")), TERMS_2026_12_14.sha256);
+});
+
+/** That text turned back into version 2026-11-26: the old return bullet and the old date put back in their places. */
+function text20261126(key: LegalDocumentKey): string {
+  let text = text20261214(key);
   const { before, now } = VERSION_2026_11_26[key];
   for (const [current, old] of [[now, before], [`Son yenilənmə: ${CURRENT_DATE}.`, `Son yenilənmə: ${DATE_2026_11_26}.`]]) {
     assert.equal(text.split(current).length, 2, `${key}: appears exactly once: ${current}`);
@@ -104,7 +130,7 @@ function text20261126(key: LegalDocumentKey): string {
 }
 
 for (const key of LEGAL_DOCUMENT_KEYS) {
-  test(`${key} 2026-11-26 -> ${VERSIONED_TEXT[key].version}: only the approved return bullet and the date changed`, () => {
+  test(`${key} 2026-11-26 -> 2026-12-14: only the approved return bullet and the date changed`, () => {
     assert.equal(sha256(text20261126(key)), VERSION_2026_11_26[key].sha256);
   });
 }

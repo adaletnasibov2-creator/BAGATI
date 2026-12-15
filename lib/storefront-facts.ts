@@ -2,21 +2,7 @@
  * STORE-FRONT-1: the facts the public store page shows in its trust strip and header, as pure functions of the store's
  * own data. Each returns null when there is nothing true to say, and the page then shows nothing for it.
  */
-import { priceAmount } from "@/lib/price";
 import { STOREFRONT_TEXT } from "@/lib/storefront-text";
-
-/**
- * Delivery card (V1 / V2), the same rule as checkout (lib/delivery.ts calculateStoreDelivery): delivery is free when
- * the store subtotal reaches the free-delivery amount. Fee 0 or amount 0 means always free (V2). Unreadable values:
- * null (no card).
- */
-export function storeDeliveryLine(deliveryFee: unknown, freeDeliveryThreshold: unknown): string | null {
-  const fee = priceAmount(deliveryFee);
-  const threshold = priceAmount(freeDeliveryThreshold);
-  if (fee === null || threshold === null || Number(fee) < 0 || Number(threshold) < 0) return null;
-  if (Number(fee) === 0 || Number(threshold) === 0) return STOREFRONT_TEXT.deliveryFree;
-  return STOREFRONT_TEXT.deliveryWithThreshold(fee, threshold);
-}
 
 const AZ_MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avqust", "sentyabr", "oktyabr", "noyabr", "dekabr"] as const;
 const BAKU_MONTH = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Baku", year: "numeric", month: "numeric" });

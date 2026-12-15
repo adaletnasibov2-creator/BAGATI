@@ -851,7 +851,7 @@ test("(i) cart and checkout pages: the sentence at the store group, only when th
   assert.match(api, /const storeGoodsLimit = activeStoreGoodsLimit\(Boolean\(readEpointConfig\(\)\)\);\n\s*return NextResponse\.json\(\{ \.\.\.\(storeGoodsLimit \? \{ storeGoodsLimit \} : \{\}\), cart: \{/);
   const cart = read("components/cart-page-client.tsx");
   assert.match(cart, /setGoodsLimit\(typeof data\.storeGoodsLimit === "string" \? data\.storeGoodsLimit : null\);/);
-  assert.match(cart, /\{goodsLimit && isOverStoreGoodsLimitCents\(group\.delivery\.subtotalCents, goodsLimit\) && <p data-cart-store-over-limit="" role="alert" className="[^"]*">\{storeGoodsLimitMessage\(goodsLimit\)\}<\/p>\}/);
+  assert.match(cart, /\{goodsLimit && isOverStoreGoodsLimitCents\(group\.goodsCents, goodsLimit\) && <p data-cart-store-over-limit="" role="alert" className="[^"]*">\{storeGoodsLimitMessage\(goodsLimit\)\}<\/p>\}/);
   assert.match(cart, /const canCheckout = itemsOrderable && !overLimit;/);
   // The existing stock sentence keeps its own condition (it is not shown for the limit).
   assert.match(cart, /\{!itemsOrderable && <p role="alert" className="mt-2 text-xs font-medium text-danger">Mövcud olmayan/);
@@ -862,7 +862,7 @@ test("(i) cart and checkout pages: the sentence at the store group, only when th
   const form = read("components/checkout-form.tsx");
   assert.match(form, /\{goodsLimit&&store\.overGoodsLimit&&<p data-checkout-store-over-limit="" role="alert" className="[^"]*">\{storeGoodsLimitMessage\(goodsLimit\)\}<\/p>\}/);
   assert.match(form, /const overGoodsLimit=Boolean\(goodsLimit\)&&stores\.some\(store=>store\.overGoodsLimit\);/);
-  assert.match(form, /disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\|\|overGoodsLimit\}/);
+  assert.match(form, /disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\|\|overGoodsLimit\|\|deliveryUnconfirmed\}/);
   // The sentence is written once in the whole tree (lib), and the pages add no literal text of their own for it.
   for (const [name, source] of [["cart", cart], ["form", form], ["page", page], ["api", api]] as const) assert.doesNotMatch(source, /500 ₼|çox ola bilməz|sayını azaldın/, name);
   assert.equal(cart.match(/storeGoodsLimitMessage\(/g)?.length, 1);
@@ -886,7 +886,7 @@ test("(j) the payment row keeps the store's Epoint ID of order time; a missing o
   assert.equal(plain[0].splitUser, null);
   // The order route reads the store's ID in the cart query and hands the map to the row builder, inside the transaction.
   const route = read("app/api/orders/route.ts");
-  assert.match(route, /store:\{select:\{id:true,name:true,freeDeliveryThreshold:true,deliveryFee:true,epointSplitUser:true,vendor:/);
+  assert.match(route, /store:\{select:\{id:true,name:true,freeDeliveryThreshold:true,epointSplitUser:true,vendor:/);
   assert.match(route, /const splitUsers=new Map<string,unknown>\(storeOrders\.map\(group=>\[group\.storeId,group\.lines\[0\]\.item\.product\.store\.epointSplitUser\]\)\);/);
   assert.match(route, /await tx\.payment\.createMany\(\{data:storeOrderPaymentRows\(created\.id,created\.storeOrders,orderCreatedAt,splitUsers\)\}\);/);
   // The ID never goes back to the browser: the response is still the order id only.

@@ -9,10 +9,9 @@ import { resolve } from "node:path";
 import test from "node:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Prisma } from "@prisma/client";
 import { PILOT_READY_TEXT } from "../lib/pilot-ready-text";
 import { JsonLdScript } from "../components/json-ld-script";
-import { storeBreadcrumbs, storeDeliveryLine, storeSinceLine, verifiedSellerLine } from "../lib/storefront-facts";
+import { storeBreadcrumbs, storeSinceLine, verifiedSellerLine } from "../lib/storefront-facts";
 import { STOREFRONT_TEXT } from "../lib/storefront-text";
 import { serializeJsonLd, storeJsonLd } from "../lib/structured-data";
 
@@ -28,8 +27,7 @@ const loadBranding = async () => (await import("../components/storefront-brandin
 
 test("texts V1-V15: exactly the owner-approved wording", () => {
   const T = STOREFRONT_TEXT;
-  assert.equal(T.deliveryWithThreshold("3.00", "30.00"), "Çatdırılma: 3.00 ₼ · 30.00 ₼-dan pulsuz"); // V1
-  assert.equal(T.deliveryFree, "Pulsuz çatdırılma"); // V2
+  // V1, V2 moved to lib/delivery-text.ts with new words (DELIVERY-OUT-OF-PAYMENT-1; pinned in scripts/delivery-out-1.test.ts).
   assert.equal(T.since("noyabr 2026"), "BAGATI-da: noyabr 2026"); // V3 (owner decision: no suffix)
   assert.equal(T.call, "Zəng et"); // V4
   assert.equal(T.share, "Paylaş"); // V5
@@ -45,7 +43,7 @@ test("texts V1-V15: exactly the owner-approved wording", () => {
   assert.equal(T.qrDownload, "QR kodu yüklə"); // V14
   assert.equal(T.whatsapp, "WhatsApp ilə yaz"); // V15
   assert.deepEqual(Object.keys(T).sort(), [
-    "call", "deliveryFree", "deliveryWithThreshold", "linkCopied", "mapWrongHost", "qrDownload", "qrTitle",
+    "call", "linkCopied", "mapWrongHost", "qrDownload", "qrTitle",
     "share", "since", "social", "socialFields", "socialHint", "socialWrongHost", "verifiedSeller", "whatsapp",
   ]);
 });
@@ -64,16 +62,6 @@ test("product page map link opens with noopener noreferrer", () => {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Trust strip facts
-
-test("delivery line: checkout rule; fee 0 or amount 0 is free; bad values show nothing", () => {
-  assert.equal(storeDeliveryLine(new Prisma.Decimal("3"), new Prisma.Decimal("30")), "Çatdırılma: 3.00 ₼ · 30.00 ₼-dan pulsuz");
-  assert.equal(storeDeliveryLine("2.5", "45.90"), "Çatdırılma: 2.50 ₼ · 45.90 ₼-dan pulsuz");
-  assert.equal(storeDeliveryLine(new Prisma.Decimal("0.00"), new Prisma.Decimal("30.00")), "Pulsuz çatdırılma", "store default fee 0");
-  assert.equal(storeDeliveryLine("4", "0"), "Pulsuz çatdırılma", "amount 0: every order reaches it");
-  for (const [fee, threshold] of [[null, "30"], ["3", null], ["x", "30"], ["-1", "30"], ["3", "-5"], [undefined, undefined]]) {
-    assert.equal(storeDeliveryLine(fee, threshold), null, `${fee}/${threshold}`);
-  }
-});
 
 test("since line: month and year in Baku time from a fixed list", () => {
   assert.equal(storeSinceLine(new Date("2026-11-15T10:00:00Z")), "BAGATI-da: noyabr 2026");
@@ -103,26 +91,26 @@ test("verified seller line: only for a verified VÖEN with a legal name; never t
   assert.doesNotMatch(read("components/storefront-trust.tsx"), /voen/i, "the strip never receives the number");
 });
 
-test("trust strip: two equal cards when both facts exist, one full-width card, nothing when none; no link", async () => {
+test("trust strip: two equal cards with a verified seller, else one full-width delivery card; no link", async () => {
   const StorefrontTrust = await loadTrust();
-  const full = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: "Pulsuz çatdırılma", verifiedSeller: "Satıcı: A MMC · VÖEN təsdiqlənib" } }));
+  // DELIVERY-OUT-OF-PAYMENT-1: the delivery card is always there (the owner's sentence T1), with the store's rule when it has one.
+  const rule = "50.00 ₼ və yuxarı sifarişdə çatdırılma pulsuzdur";
+  const full = renderToStaticMarkup(h(StorefrontTrust, { info: { deliveryRule: rule, verifiedSeller: "Satıcı: A MMC · VÖEN təsdiqlənib" } }));
   assert.match(full, /^<ul data-store-trust="" class="mt-4 grid grid-cols-\[minmax\(0,1fr\)\] gap-3 sm:grid-cols-2">/, "phones: one column; from 640 px: two equal columns");
-  assert.match(full, /data-store-trust-delivery=""[\s\S]*Pulsuz çatdırılma/);
+  assert.ok(full.includes(`>${rule}</span>`) && full.includes("Çatdırılma ödənişə daxil deyil."));
   assert.match(full, /data-store-trust-seller=""[\s\S]*VÖEN təsdiqlənib/);
-  assert.doesNotMatch(full, /<a |href=|Qaytarılma|ödəniş/);
+  assert.doesNotMatch(full, /<a |href=|Qaytarılma/);
   assert.equal(full.match(/<li /g)?.length, 2);
-  const onlyDelivery = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: "Pulsuz çatdırılma", verifiedSeller: null } }));
+  const onlyDelivery = renderToStaticMarkup(h(StorefrontTrust, { info: { deliveryRule: null, verifiedSeller: null } }));
   assert.match(onlyDelivery, /^<ul data-store-trust="" class="mt-4 grid grid-cols-\[minmax\(0,1fr\)\] gap-3 ">/, "a single card spans the row");
-  assert.doesNotMatch(onlyDelivery, /Satıcı:|data-store-trust-seller|sm:grid-cols-2/);
-  const onlySeller = renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: null, verifiedSeller: "Satıcı: A MMC · VÖEN təsdiqlənib" } }));
-  assert.equal(onlySeller.match(/<li /g)?.length, 1);
-  assert.equal(renderToStaticMarkup(h(StorefrontTrust, { info: { delivery: null, verifiedSeller: null } })), "");
+  assert.ok(onlyDelivery.includes("Çatdırılma ödənişə daxil deyil."));
+  assert.doesNotMatch(onlyDelivery, /pulsuz|Satıcı:|data-store-trust-seller|sm:grid-cols-2/, "no promise when the store has no limit");
 });
 
 test("store page: trust strip under the header from the store's own fields; since line in the header", async () => {
   const page = read("app/(customer)/stores/[storeId]/page.tsx");
-  for (const field of ["deliveryFee: true,", "freeDeliveryThreshold: true,", "createdAt: true,"]) assert.ok(page.includes(field), field);
-  assert.match(page, /delivery: storeDeliveryLine\(store\.deliveryFee, store\.freeDeliveryThreshold\),/);
+  for (const field of ["freeDeliveryThreshold: true,", "createdAt: true,"]) assert.ok(page.includes(field), field);
+  assert.match(page, /deliveryRule: deliveryRuleLine\(store\.freeDeliveryThreshold\),/);
   assert.match(page, /since: storeSinceLine\(store\.createdAt\),/);
   assert.ok(page.indexOf("<StorefrontTrust") > page.indexOf("} satisfies StorefrontBrand}/>"), "after the header");
   const StorefrontBranding = await loadBranding();
@@ -575,9 +563,10 @@ test("nothing else changes: only the store page, the seller profile and the admi
     "components/admin-store-policies.tsx", "components/storefront-policies.tsx", "components/vendor-store-policy-fields.tsx",
     "components/vendor-store-profile-editor.tsx", "lib/store-policy.ts",
   ]);
+  // DELIVERY-OUT-OF-PAYMENT-1: the product page also shows the store's own delivery note (text only).
   assert.deepEqual(files, [
-    "app/(customer)/stores/[storeId]/page.tsx", "app/admin/_sections/store-detail.tsx", "app/api/vendor/[storeId]/[section]/route.ts",
-    "components/admin-store-policies.tsx", "components/storefront-policies.tsx", "components/vendor-store-policy-fields.tsx",
+    "app/(customer)/products/[productId]/page.tsx", "app/(customer)/stores/[storeId]/page.tsx", "app/admin/_sections/store-detail.tsx", "app/api/vendor/[storeId]/[section]/route.ts",
+    "components/admin-store-policies.tsx", "components/product-variant-purchase.tsx", "components/storefront-policies.tsx", "components/vendor-store-policy-fields.tsx",
     "components/vendor-store-profile-editor.tsx", "lib/store-policy.ts",
   ]);
   const sql = read("prisma/migrations/20261212130000_store_policy_texts/migration.sql").split("\n").filter((line) => line.trim() && !line.startsWith("--"));

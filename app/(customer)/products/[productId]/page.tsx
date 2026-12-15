@@ -1,3 +1,5 @@
+import { deliveryRuleLine } from "@/lib/delivery-text";
+import { publicStorePolicyText } from "@/lib/store-policy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cache, Fragment } from "react";
@@ -45,7 +47,7 @@ type ProductRecord = {
     longitude: number | null;
     mapUrl: string | null;
     contactPhone: string | null;
-    deliveryFee: Prisma.Decimal;
+    deliveryNote: string | null;
     freeDeliveryThreshold: Prisma.Decimal;
     city: { name: string };
   };
@@ -83,7 +85,7 @@ const getPublicProductRecord = cache((productId: string) =>
           mapUrl: true,
           // PILOT-READY-1: the store page already shows this number; here it only becomes the WhatsApp link (mobile only).
           contactPhone: true,
-          deliveryFee: true,
+          deliveryNote: true,
           freeDeliveryThreshold: true,
           city: { select: { name: true } },
         },
@@ -235,8 +237,8 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
           id: product.store.id,
           name: product.store.name,
           city: product.store.city.name,
-          deliveryFee: product.store.deliveryFee.toFixed(2),
-          freeDeliveryThreshold: product.store.freeDeliveryThreshold.toFixed(2),
+          deliveryRule: deliveryRuleLine(product.store.freeDeliveryThreshold),
+          deliveryNote: publicStorePolicyText(product.store.deliveryNote),
         }}
         category={publicCategory ? {
           name: publicCategory.name,

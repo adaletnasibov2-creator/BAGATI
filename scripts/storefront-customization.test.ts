@@ -113,7 +113,7 @@ test("store, product-detail, and checkout queries do not implicitly select pendi
   assert.match(storefrontPage, /select:\s*\{\s*id:\s*true,\s*name:\s*true/);
   assert.match(productDetailPage, /store:\s*\{\s*select:\s*\{\s*id:\s*true,\s*name:\s*true/);
   assert.doesNotMatch(productDetailPage, /store:\s*\{\s*include:/);
-  assert.match(checkoutPage, /store:\s*\{\s*select:\s*\{\s*id:\s*true,\s*name:\s*true,\s*freeDeliveryThreshold:true,deliveryFee:true/);
+  assert.match(checkoutPage, /store:\s*\{\s*select:\s*\{\s*id:\s*true,\s*name:\s*true,\s*freeDeliveryThreshold:true,deliveryNote:true/);
   assert.doesNotMatch(checkoutPage, /store:\s*\{\s*include:/);
 });
 

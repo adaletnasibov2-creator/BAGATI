@@ -27,8 +27,9 @@ import StorefrontBranding, { type StorefrontBrand } from "@/components/storefron
 import { isSellerVoenVerified } from "@/lib/voen-verification";
 import StorefrontContact from "@/components/storefront-contact";
 import StorefrontTrust from "@/components/storefront-trust";
+import { deliveryRuleLine } from "@/lib/delivery-text";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
-import { storeBreadcrumbs, storeDeliveryLine, storeSortChip, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
+import { storeBreadcrumbs, storeSortChip, storeSinceLine, verifiedSellerLine } from "@/lib/storefront-facts";
 import { breadcrumbJsonLd, storeJsonLd } from "@/lib/structured-data";
 import { JsonLdScript } from "@/components/json-ld-script";
 import { publicStoreSocialLinks } from "@/lib/store-social-links";
@@ -75,8 +76,7 @@ const storeSelect = {
   // STORE-HOURS: information only (line + dot in the header).
   openingTime: true,
   closingTime: true,
-  // STORE-FRONT-1: trust strip delivery card (same rule as checkout) and the "since" line in the header.
-  deliveryFee: true,
+  // STORE-FRONT-1: trust strip delivery card (the store's rule as text) and the "since" line in the header.
   freeDeliveryThreshold: true,
   createdAt: true,
   // STORE-FRONT-1 commit 7: optional social links (icons in the header action bar, re-checked on display).
@@ -337,7 +337,7 @@ export default async function StorefrontPage({
       hours: storeHoursOf(store),
     } satisfies StorefrontBrand}/>
     <StorefrontTrust info={{
-      delivery: storeDeliveryLine(store.deliveryFee, store.freeDeliveryThreshold),
+      deliveryRule: deliveryRuleLine(store.freeDeliveryThreshold),
       verifiedSeller: verifiedSellerLine(sellerVerified, store.vendor.legalName),
     }}/>
 

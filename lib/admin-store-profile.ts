@@ -34,7 +34,6 @@ export type AdminStoreProfileView = {
   contactPhone: string | null;
   contactEmail: string | null;
   freeDeliveryThreshold: number | null;
-  deliveryFee: number | null;
   latitude: number | null;
   longitude: number | null;
   mapUrl: string | null;
@@ -50,7 +49,7 @@ export type AdminStoreProfileView = {
 
 type StoreRecord = {
   id: string; name: string; vendorId: string; cityId: string; address?: string | null; logoUrl?: string | null;
-  contactPhone?: string | null; contactEmail?: string | null; freeDeliveryThreshold?: unknown; deliveryFee?: unknown;
+  contactPhone?: string | null; contactEmail?: string | null; freeDeliveryThreshold?: unknown;
   latitude?: unknown; longitude?: unknown; mapUrl?: string | null; description?: string | null; status: string;
   legalInfoApproved: boolean;
   vendor?: { sellerType?: string | null; legalName?: string | null; voen?: string | null; legalAddress?: string | null } | null;
@@ -68,7 +67,6 @@ export function toAdminStoreProfileView(store: StoreRecord): AdminStoreProfileVi
     contactPhone: store.contactPhone ?? null,
     contactEmail: store.contactEmail ?? null,
     freeDeliveryThreshold: decimalNumber(store.freeDeliveryThreshold),
-    deliveryFee: decimalNumber(store.deliveryFee),
     latitude: decimalNumber(store.latitude),
     longitude: decimalNumber(store.longitude),
     mapUrl: store.mapUrl ?? null,

@@ -99,7 +99,7 @@ test("the store view passed to the client form holds only plain values (Decimal 
     ...({ products: [{ price: new Prisma.Decimal("9.99") }], createdAt: new Date() } as object),
   } as Parameters<typeof toAdminStoreProfileView>[0]);
   assert.equal(view.freeDeliveryThreshold, 30);
-  assert.equal(view.deliveryFee, 2.5);
+  assert.equal("deliveryFee" in view, false, "DELIVERY-OUT-OF-PAYMENT-1: no delivery fee reaches the admin form");
   assert.equal(view.latitude, 40.4093);
   assert.equal(view.longitude, null);
   assert.equal(view.hasActiveGrant, true);

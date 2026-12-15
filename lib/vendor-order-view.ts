@@ -141,7 +141,8 @@ export function destructiveLabel(status: string): string {
   return status === "CANCELLED" ? "Sifarişi ləğv et" : statusLabel(status);
 }
 
-/** Store total = this store's items + this store's delivery fee (never another store's part). */
+/** Store total = this store's items (never another store's part). An order from before DELIVERY-OUT-OF-PAYMENT-1 may carry
+ *  a stored delivery fee and keeps the total it was placed with; on every new order that fee is 0. */
 export function storeOrderTotal(order: { subtotal: number | string | { toString(): string }; deliveryFee?: number | string | { toString(): string } | null }): number {
   return Number(order.subtotal) + Number(order.deliveryFee ?? 0);
 }

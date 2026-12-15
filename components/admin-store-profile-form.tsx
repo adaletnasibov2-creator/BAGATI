@@ -1,5 +1,6 @@
 "use client";
 
+import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import AdminMutationForm from "@/components/admin-mutation-form";
 import AdminStoreArchiveAction from "@/components/admin-store-archive-action";
 import AdminStoreReviewActions from "@/components/admin-store-review-actions";
@@ -25,8 +26,7 @@ export default function AdminStoreProfileForm({ store, vendorOptions, cityOption
         { name: "cityId", label: "Şəhər", type: "select", value: store.cityId, required: true, options: cityOptions },
         { name: "address", label: "Ünvan", value: store.address },
         { name: "contactPhone", label: "WhatsApp / telefon (məs. 055 123 45 67)", value: store.contactPhone },
-        { name: "freeDeliveryThreshold", label: "Pulsuz çatdırılma həddi (AZN)", type: "number", min: "0", max: "9999999999.99", step: "0.01", value: store.freeDeliveryThreshold },
-        { name: "deliveryFee", label: "Həddən aşağı çatdırılma haqqı (AZN)", type: "number", min: "0", max: "9999999999.99", step: "0.01", value: store.deliveryFee },
+        { name: "freeDeliveryThreshold", label: "Pulsuz çatdırılma həddi (AZN)", type: "number", min: "0", max: "9999999999.99", step: "0.01", value: store.freeDeliveryThreshold, hint: `${DELIVERY_TEXT.fieldsHint} ${DELIVERY_TEXT.fieldsZeroHint}` },
         { name: "contactEmail", label: "Bildiriş e-poçtu (alıcılara göstərilmir)", type: "email", value: store.contactEmail },
         { name: "latitude", label: "Enlik", type: "number", min: "-90", max: "90", value: store.latitude },
         { name: "longitude", label: "Uzunluq", type: "number", min: "-180", max: "180", value: store.longitude },

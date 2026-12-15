@@ -15,6 +15,7 @@
  * - Flood cap: in-process, per seller account and trusted IP (the admin export's budget). No audit row: the seller
  *   exports their own orders (an audit label would be a new admin text; see the task report).
  */
+import { hasStoredDeliveryFee } from "@/lib/delivery-text";
 import { NextResponse } from "next/server";
 import { buildAdminListCsv, bakuDateKey } from "@/lib/admin-power-1";
 import type { AdminReportCsvRow } from "@/lib/admin-report-csv";
@@ -80,7 +81,7 @@ export function sellerOrdersCsvRows(orders: readonly SellerExportOrder[], max = 
   for (const order of orders) {
     const buyer = sellerOrderBuyer(order.order);
     const head = [orderNumber(order.order.id), formatOrderDateTime(order.createdAt), statusLabel(order.status)] as const;
-    const tail = [priceAmount(storeOrderTotal(order)) ?? "", buyer.name, buyer.phone, buyer.address, priceAmount(order.deliveryFee ?? 0) ?? ""] as const;
+    const tail = [priceAmount(storeOrderTotal(order)) ?? "", buyer.name, buyer.phone, buyer.address, hasStoredDeliveryFee(order.deliveryFee) ? priceAmount(order.deliveryFee) ?? "" : ""] as const;
     const lines: AdminReportCsvRow[] = (order.items.length ? order.items : [null]).map((item) => item
       ? [...head, item.productName, orderLineVariantText(item), item.quantity, priceAmount(item.unitPrice) ?? "", ...tail]
       : [...head, "", "", "", "", ...tail]);

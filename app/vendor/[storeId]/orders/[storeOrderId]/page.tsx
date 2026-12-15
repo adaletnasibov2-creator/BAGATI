@@ -1,4 +1,6 @@
-﻿import { Fragment } from "react";
+﻿import { confirmedDeliveryStoreOrderIds } from "@/lib/delivery-confirmation";
+import { DELIVERY_TEXT, hasStoredDeliveryFee } from "@/lib/delivery-text";
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ImageOff, MessageCircle, PackageCheck, Phone, Truck } from "lucide-react";
@@ -62,6 +64,8 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
   // customer order is never shown here. An older order (one order-level payment) is judged as before: any PAID row, so
   // a paid order whose store order is cancelled needs a manual refund.
   const paid = isStoreOrderPaid(order.order.payments, order.id);
+  // DELIVERY-OUT-OF-PAYMENT-1: the customer ticked "I will pay the courier" for THIS store order at checkout.
+  const deliveryConfirmed = (await confirmedDeliveryStoreOrderIds(db, [order.id])).has(order.id);
   const openRequest = order.cancellationRequests[0] ?? null;
   // The only stored moment of a cancellation: an approved request's decision time (status strip; never guessed).
   const approvedCancellation = order.status === "CANCELLED"
@@ -148,9 +152,11 @@ export default async function VendorOrderDetail({ params }: { params: Promise<{ 
             })}</ul>
             <dl className="mt-4 space-y-2 rounded-control bg-surface-page p-4 text-sm">
               <div className="flex justify-between gap-3"><dt className="text-fg-secondary">Məhsulların cəmi</dt><dd className="tabular-nums">{formatPrice(order.subtotal)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-fg-secondary">Çatdırılma haqqı</dt><dd className="tabular-nums">{formatPrice(order.deliveryFee ?? 0)}</dd></div>
+              {hasStoredDeliveryFee(order.deliveryFee) && <div className="flex justify-between gap-3"><dt className="text-fg-secondary">Çatdırılma haqqı</dt><dd className="tabular-nums">{formatPrice(order.deliveryFee)}</dd></div>}
               <div className="flex justify-between gap-3 border-t border-line pt-2 text-base font-semibold text-fg"><dt>Mağaza sifarişinin cəmi</dt><dd className="tabular-nums">{formatPrice(storeOrderTotal(order))}</dd></div>
             </dl>
+            {!hasStoredDeliveryFee(order.deliveryFee) && <p data-delivery-notice="" className="mt-3 text-sm leading-6 text-fg-secondary">{DELIVERY_TEXT.sellerNotice}</p>}
+            {deliveryConfirmed && <p data-delivery-confirmed="" className="mt-1 text-sm font-medium leading-6 text-fg">{DELIVERY_TEXT.confirmedSeller}</p>}
           </section>
 
         </div>

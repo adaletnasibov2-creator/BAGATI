@@ -17,6 +17,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { enqueueEmail } from "@/lib/email-outbox";
 import type { EmailPayload } from "@/lib/email-templates";
+import { hasStoredDeliveryFee } from "@/lib/delivery-text";
 import { orderLineVariantText } from "@/lib/order-line-variant";
 
 type Amount = Prisma.Decimal | number | string;
@@ -69,8 +70,8 @@ export function sellerOrderEmailPayload(order: { id: string }, storeOrder: Selle
     orderRef: sellerOrderNumber(order.id),
     storeOrderRef: storeOrder.id,
     itemLines,
-    subtotal: money(subtotal),
-    deliveryFee: money(deliveryFee),
+    // DELIVERY-OUT-OF-PAYMENT-1: only an older order with a stored fee still has the two lines "Ara cəm" and "Çatdırılma".
+    ...(hasStoredDeliveryFee(deliveryFee) ? { subtotal: money(subtotal), deliveryFee: money(deliveryFee) } : {}),
     total: money(subtotal + deliveryFee),
     panelUrl: absoluteSiteUrl(`/vendor/${storeOrder.storeId}/orders/${storeOrder.id}`, base) ?? "",
   };

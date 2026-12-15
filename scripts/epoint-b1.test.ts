@@ -146,10 +146,10 @@ test("(b) order creation: no whole-order Payment any more; one createMany of per
   const at = (text: string) => { const index = route.indexOf(text); assert.ok(index >= 0, text); return index; };
   const create = at("const created=await tx.order.create("), rows = at("await tx.payment.createMany("), email = at("CUSTOMER_ORDER_CONFIRMED"), end = at("isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted");
   assert.ok(create < rows && rows < email && email < end);
-  // The store orders still snapshot the commission rate and keep their delivery fee; the order total is unchanged.
-  assert.match(route, /commissionRateSnapshot:commissionRates\.get\(group\.storeId\)\?\?null,deliveryFee:group\.deliveryFee/);
-  assert.match(route, /const total=subtotal\.add\(totalDeliveryFee\);/);
-  assert.match(route, /data:\{userId:user\.id,status:"PENDING",subtotal,deliveryFee:totalDeliveryFee,total,addressSnapshot,/);
+  // The store orders still snapshot the commission rate. DELIVERY-OUT-OF-PAYMENT-1: the fee columns are 0, total = goods.
+  assert.match(route, /commissionRateSnapshot:commissionRates\.get\(group\.storeId\)\?\?null,deliveryFee:noDeliveryFee/);
+  assert.match(route, /const total=subtotal,noDeliveryFee=new Prisma\.Decimal\(0\);/);
+  assert.match(route, /data:\{userId:user\.id,status:"PENDING",subtotal,deliveryFee:noDeliveryFee,total,addressSnapshot,/);
   // Stock, seller notification, seller e-mails and push are untouched.
   for (const text of ['FROM "Inventory" WHERE "id" = $1 FOR UPDATE', "VENDOR_NOTIFICATION_TITLES.newOrder", "void queueSellerNewOrderEmails(prisma,order as SellerOrderEmailOrder)", "scheduleNewOrderPushes(order as SellerOrderEmailOrder);"]) at(text);
 });

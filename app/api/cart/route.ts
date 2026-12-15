@@ -5,6 +5,8 @@ import { resolvePublicProductEligibility } from "@/lib/store-eligibility";
 import { calculateVariantEffectivePrice } from "@/lib/product-variants";
 import { cartItemAvailability } from "@/lib/cart-item-availability";
 import { readEpointConfig } from "@/lib/payments/epoint-config";
+import { deliveryRuleLine } from "@/lib/delivery-text";
+import { publicStorePolicyText } from "@/lib/store-policy";
 import { activeStoreGoodsLimit } from "@/lib/payments/store-goods-limit";
 
 export async function GET() {
@@ -15,8 +17,8 @@ export async function GET() {
     where: { userId: user.id },
     include: { items: { include: {
       product: { include: {
-        // CART-DELIVERY: the two delivery settings, so the cart shows the same delivery as the checkout (read-only).
-        store: { select: { id: true, name: true, cityId: true, deliveryFee: true, freeDeliveryThreshold: true } },
+        // DELIVERY-OUT-OF-PAYMENT-1: only to write the store's free-delivery rule as text.
+        store: { select: { id: true, name: true, cityId: true, freeDeliveryThreshold: true, deliveryNote: true } },
         inventory: true,
         variants: { select: { id: true, productId: true, isActive: true } },
         promotionProducts: { where: { promotion: { isActive: true, startsAt: { lte: now }, endsAt: { gte: now } } }, include: { promotion: true } },
@@ -34,7 +36,7 @@ export async function GET() {
     const regular = Number(item.variant?.price ?? item.product.price);
     const priceValid = Number.isFinite(regular) && regular > 0 && effective.unitPrice.gt(0) && effective.unitPrice.lte(effective.basePrice);
     const { available, purchasable, unavailableReason } = cartItemAvailability({ productId: item.productId, variantId: item.variantId, variants: item.product.variants, inventory: item.product.inventory, quantity: item.quantity, eligible: eligibleProductIds.has(item.productId), priceValid });
-    const customerProduct = { ...item.product, store: { ...item.product.store, deliveryFee: item.product.store.deliveryFee.toFixed(2), freeDeliveryThreshold: item.product.store.freeDeliveryThreshold.toFixed(2) } };
+    const customerProduct = { ...item.product, store: { id: item.product.store.id, name: item.product.store.name, cityId: item.product.store.cityId, deliveryRule: deliveryRuleLine(item.product.store.freeDeliveryThreshold), deliveryNote: publicStorePolicyText(item.product.store.deliveryNote) } };
     delete customerProduct.sku;
     const customerVariant = item.variant ? { ...item.variant } : null;
     if (customerVariant) delete customerVariant.sku;

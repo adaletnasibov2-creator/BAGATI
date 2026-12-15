@@ -101,23 +101,18 @@ test("no locale/Intl money formatting in customer and seller screens (its text d
   }
 });
 
-test("cart, checkout, card and order pages use the helper; PULSUZ rules unchanged", () => {
+test("cart, checkout, card and order pages use the helper", () => {
   const cart = read("components/cart-page-client.tsx");
   assert.match(cart, /const money = \(value: number\) => formatPrice\(value\);/);
-  assert.match(cart, /\{group\.delivery\.freeDelivery \? "PULSUZ" : money\(group\.delivery\.deliveryFeeCents \/ 100\)\}/);
-  assert.match(cart, /\{centsToFixed\(group\.delivery\.freeDeliveryThresholdCents\)\} ₼ və yuxarı sifarişlərdə çatdırılma pulsuzdur\./);
-  assert.match(cart, /Pulsuz çatdırılmaya \{centsToFixed\(remainingForFreeDeliveryCents\(group\.delivery\)!\)\} ₼ qaldı/);
   const form = read("components/checkout-form.tsx");
-  assert.match(form, /\{store\.freeDelivery\?"PULSUZ":formatPrice\(store\.deliveryFee\)\}/);
-  assert.match(form, /showFreeDeliveryThresholdNote\(\{freeDelivery:store\.freeDelivery,deliveryFeeCents:Math\.round\(store\.deliveryFee\*100\)\}\)&&/, "threshold sentence rule unchanged");
-  for (const pin of ["{formatPrice(item.lineTotal)}", "{formatPrice(item.basePrice*item.quantity)}", "Məhsullar: {formatPrice(store.subtotal)}", "Mağaza cəmi: {formatPrice(store.storeTotal)}"]) assert.ok(form.includes(pin), pin);
+  for (const pin of ["{formatPrice(item.lineTotal)}", "{formatPrice(item.basePrice*item.quantity)}", "Məhsullar: {formatPrice(store.subtotal)}"]) assert.ok(form.includes(pin), pin);
   const card = read("components/product-card.tsx");
   assert.match(card, /\{formatPrice\(price\)\}/);
   assert.match(card, /\{formatPrice\(originalPrice\)\}/);
   const customer = read("app/(customer)/orders/[orderId]/page.tsx");
-  for (const pin of ["Məhsullar: {formatPrice(group.subtotal)} · Çatdırılma: {formatPrice(group.deliveryFee ?? 0)} · Mağaza cəmi: {formatPrice(Number(group.subtotal)+Number(group.deliveryFee ?? 0))}", "{formatPrice(order.total)}", "{formatPrice(item.lineTotal)}"]) assert.ok(customer.includes(pin), pin);
+  for (const pin of ["Məhsullar: {formatPrice(group.subtotal)} · Çatdırılma: {formatPrice(group.deliveryFee)} · Mağaza cəmi: {formatPrice(Number(group.subtotal)+Number(group.deliveryFee))}", "{formatPrice(order.total)}", "{formatPrice(item.lineTotal)}"]) assert.ok(customer.includes(pin), pin);
   const seller = read("app/vendor/[storeId]/orders/[storeOrderId]/page.tsx");
-  for (const pin of ["{formatPrice(order.subtotal)}", "{formatPrice(order.deliveryFee ?? 0)}", "{formatPrice(storeOrderTotal(order))}"]) assert.ok(seller.includes(pin), pin);
+  for (const pin of ["{formatPrice(order.subtotal)}", "{formatPrice(order.deliveryFee)}", "{formatPrice(storeOrderTotal(order))}"]) assert.ok(seller.includes(pin), pin);
   const dashboard = read("app/vendor/[storeId]/page.tsx");
   for (const pin of ["value: formatPrice(salesAmount)", "{formatPrice(order.subtotal)}", "{formatPrice(product.price)} <Badge"]) assert.ok(dashboard.includes(pin), pin);
 });
@@ -128,7 +123,7 @@ test("seller input labels: (AZN) -> (₼) only where the product forms already s
   assert.match(read("lib/product-entry-p3.ts"), /price: "Qiymət \(₼\)",/);
   assert.match(read("components/vendor-campaign-manager.tsx"), /<option value="FIXED">Sabit məbləğ \(₼\)<\/option>/);
   assert.match(read("components/vendor-campaign-manager.tsx"), /"Endirim məbləği \(₼\)"/);
-  assert.match(read("components/vendor-store-profile-editor.tsx"), /Pulsuz çatdırılma həddi \(₼\)<input[\s\S]*Həddən aşağı çatdırılma haqqı \(₼\)<input/);
+  assert.match(read("components/vendor-store-profile-editor.tsx"), /Pulsuz çatdırılma həddi \(₼\)<input/);
 });
 
 // ---------------------------------------------------------------- kept as code, texts, untouched files

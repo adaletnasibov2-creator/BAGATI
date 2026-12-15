@@ -1,5 +1,6 @@
 "use client";
 
+import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -39,7 +40,7 @@ type ProductVariantPurchaseProps = {
   basePrice: string;
   unitPrice: string;
   campaignName: string | null;
-  store: { id: string; name: string; city: string; deliveryFee: string; freeDeliveryThreshold: string };
+  store: { id: string; name: string; city: string; deliveryRule: string | null; deliveryNote: string | null };
   category: { name: string; href: string } | null;
   sku: string | null;
   /** SIGNUP-EASY-2: true only for a signed-in CUSTOMER (server-decided); only then is a remembered item added. */
@@ -189,7 +190,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
           {price}
           {priceIsDiscounted && <Badge tone="gold" size="md">{currentCampaign ? `Kampaniya: ${currentCampaign}` : "Endirim"}</Badge>}
         </div>
-        <p className="mt-2 text-xs text-fg-muted">Yekun çatdırılma haqqı sifariş zamanı hesablanır.</p>
+        <p data-delivery-notice="" className="mt-2 text-xs leading-5 text-fg-muted">{DELIVERY_TEXT.notice}</p>
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -214,7 +215,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
       </Link>
       {storeWhatsAppUrl && <a href={storeWhatsAppUrl} target="_blank" rel="noopener noreferrer" data-store-whatsapp="" className={cx(buttonClass({ variant: "secondary", size: "md", fullWidth: true }), "mt-3")}><WhatsAppMark size={20}/>{PILOT_READY_TEXT.contactWhatsApp}</a>}
       <div className="mt-4 grid gap-3 text-sm text-fg-secondary">
-        <div className="flex items-start gap-3"><Truck aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-primary"/><p>Çatdırılma haqqı <strong className="font-semibold text-fg">{store.deliveryFee} ₼</strong>; mağaza sifarişlərində <strong className="font-semibold text-fg">{store.freeDeliveryThreshold} ₼</strong>-dan etibarən pulsuzdur.</p></div>
+        {(store.deliveryRule || store.deliveryNote) && <div className="flex items-start gap-3"><Truck aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-primary"/><div className="min-w-0">{store.deliveryRule && <p data-delivery-rule="">{store.deliveryRule}</p>}{store.deliveryNote && <p data-delivery-note="" className={cx("whitespace-pre-line break-words text-xs text-fg-muted [overflow-wrap:anywhere]", store.deliveryRule && "mt-1")}>{store.deliveryNote}</p>}</div></div>}
         <Link href="/delivery-returns" className={cx("flex min-h-11 items-center gap-3 rounded-control font-medium text-primary hover:text-primary-hover", focusRing)}><PackageCheck aria-hidden="true" size={18} className="shrink-0"/><span>Çatdırılma şərtləri</span></Link>
       </div>
     </section>

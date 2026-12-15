@@ -1,4 +1,6 @@
 /** Sifariş (/admin/orders/:id). Moved unchanged from app/admin/[...section]/page.tsx. */
+import { confirmedDeliveryStoreOrderIds } from "@/lib/delivery-confirmation";
+import { DELIVERY_TEXT, hasStoredDeliveryFee } from "@/lib/delivery-text";
 import { notFound } from "next/navigation";
 import { allowedAdminOrderTransitions } from "@/lib/order-fulfillment";
 import { prisma } from "@/lib/prisma";
@@ -34,6 +36,7 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
    },
   });
   if (!order) notFound();
+  const deliveryConfirmed = await confirmedDeliveryStoreOrderIds(prisma, order.storeOrders.map((group: any) => group.id));
   // Formatted address; the coordinates stay masked (not in the HTML) until revealed, which is audited.
   const delivery = readAddressSnapshot(order.addressSnapshot);
   const allowedOrderStatuses = allowedAdminOrderTransitions(order.storeOrders.map((group: any) => group.status));
@@ -55,7 +58,7 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
     <section className={card}>
      <h2 className="font-semibold">Cəmlər və çatdırılma</h2>
      <p className="mt-3 text-sm">Ara cəm: {formatPrice(order.subtotal)}</p>
-     <p className="mt-1 text-sm">Çatdırılma haqqı: {formatPrice(order.deliveryFee)}</p>
+     {hasStoredDeliveryFee(order.deliveryFee) && <p className="mt-1 text-sm">Çatdırılma haqqı: {formatPrice(order.deliveryFee)}</p>}
      <p className="mt-1 text-sm font-semibold">Cəmi: {formatPrice(order.total)}</p>
      <p className="mt-4 text-sm">Çatdırılma: {order.delivery ? `${order.delivery.status} · ${order.delivery.carrier || "Daşıyıcı təyin edilməyib"} · ${order.delivery.trackingCode || "İzləmə kodu yoxdur"}` : "Çatdırılma qeydi yoxdur"}</p>
     </section>
@@ -71,6 +74,7 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
       {group.deliveryCarrier ? ` · ${group.deliveryCarrier}` : ""}
       {group.deliveryTrackingCode ? ` · İzləmə: ${group.deliveryTrackingCode}` : ""}
      </p>
+     {deliveryConfirmed.has(group.id) && <p data-delivery-confirmed="" className="mt-1 text-sm font-medium text-fg">{DELIVERY_TEXT.confirmedSeller}</p>}
      {group.deliveryNote && <p className="mt-1 text-sm text-fg-secondary">{group.deliveryNote}</p>}
      <p className="mt-1 text-xs text-fg-secondary">Satıcı: {group.store.vendor.displayName} · {group.store.vendor.user.email}</p>
      <AdminShipmentStatusControl storeOrderId={group.id} shipmentStatus={group.shipmentStatus} orderStatus={group.status} />

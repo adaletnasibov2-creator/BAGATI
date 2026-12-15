@@ -3,7 +3,7 @@ import { TextLink } from "@/components/ui/text-link";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { LegalDocument } from "@/components/legal-document";
 
-// Legal page, final text of 2026-11-17 (owner); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26); section 6 without an online return request and date 14 dekabr 2026 (LEGAL-RETURNS-1, owner decision 2026-12-14). Static text in code: no database read in this page.
+// Legal page, final text of 2026-11-17 (owner); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26); section 6 without an online return request and date 14 dekabr 2026 (LEGAL-RETURNS-1, owner decision 2026-12-14); sections 3 and 5: delivery is not part of the payment, date 15 dekabr 2026 (DELIVERY-OUT-OF-PAYMENT-1, owner decision 2026-12-15). Static text in code: no database read in this page.
 const title = "İstifadə şərtləri";
 const description = "BAGATI alıcılarla mağazaları bir araya gətirən platformadır; məhsulu müvafiq mağaza satdığı üçün alış-veriş müqaviləsi siz və mağaza arasında bağlanır.";
 
@@ -35,7 +35,7 @@ export default function TermsPage() {
         <h2>3. Sifariş və qiymət</h2>
         <ul>
           <li>Saytdakı qiymətlər Azərbaycan manatı ilə (AZN) göstərilir.</li>
-          <li>Sifariş verdikdə görünən qiymət, çatdırılma haqqı və ümumi məbləğ sifarişdə dərhal qeyd olunur və sonradan dəyişdirilmir.</li>
+          <li>Sifariş verdikdə görünən qiymət və ümumi məbləğ sifarişdə dərhal qeyd olunur və sonradan dəyişdirilmir. Çatdırılma haqqı bu məbləğə daxil deyil.</li>
           <li>Bir səbətdə bir neçə mağazanın məhsulu ola bilər. Hər mağaza üçün ayrı sifariş yaradılır və ayrıca çatdırılır.</li>
           <li>Stokda olmayan və ya səhv qiymətlə göstərilən məhsul üçün mağaza sifarişi əvvəlcədən xəbərdar etməklə ləğv edə bilər; ödəniş edilibsə, ödədiyiniz məbləğ geri qaytarılır.</li>
         </ul>
@@ -50,7 +50,7 @@ export default function TermsPage() {
 
         <h2>5. Çatdırılma</h2>
         <ul>
-          <li>Çatdırılma haqqı, şərtləri və üsulu hər mağazanın özünə məxsusdur və mağaza səhifəsində və səbətdə göstərilir.</li>
+          <li>Çatdırılma şərtləri və üsulu hər mağazanın özünə məxsusdur. Çatdırılma haqqı saytda ödənilmir: mağaza sizinlə əlaqə saxlayır və çatdırılma haqqı varsa, onu kuryerin tarifinə uyğun kuryerə ödəyirsiniz.</li>
           <li>Sifarişin vəziyyətini hesabınızdakı „Sifarişlərim“ bölməsindən izləyə bilərsiniz.</li>
           <li>Düzgün ünvan və telefon nömrəsi yazmaq sizin məsuliyyətinizdir.</li>
         </ul>
@@ -88,7 +88,7 @@ export default function TermsPage() {
         <p>Bu şərtlərə Azərbaycan Respublikasının qanunvericiliyi tətbiq olunur. Problem yaranarsa, əvvəl <TextLink href="/contact">Əlaqə</TextLink> üzrə bizə yazın; razılaşma baş tutmasa, mübahisə qanunvericilikdə nəzərdə tutulan qaydada həll olunur.</p>
 
         <h2>12. Şərtlərin dəyişdirilməsi</h2>
-        <p>Şərtləri vaxtaşırı yeniləyə bilərik. Yeni variant bu səhifədə dərc olunan andan qüvvəyə minir. Son yenilənmə: 14 dekabr 2026.</p>
+        <p>Şərtləri vaxtaşırı yeniləyə bilərik. Yeni variant bu səhifədə dərc olunan andan qüvvəyə minir. Son yenilənmə: 15 dekabr 2026.</p>
         <p>Platformanı fərdi sahibkar Nəsibov Ədalət Şücaət oğlu (VÖEN 4202455532, Qazax şəhəri) idarə edir.</p>
   </LegalDocument>;
 }

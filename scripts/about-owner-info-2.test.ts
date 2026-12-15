@@ -146,7 +146,7 @@ test("(d) the operator sentence is byte-identical to main and is the last paragr
     const doc = body(html(page.name as PageName));
     assert.ok(doc.endsWith(`<p>${sentence}</p>`), `${page.name}: rendered last`);
     // "Son yenilənmə" stays right before it (LEGAL-RETURNS-1: 14 dekabr 2026 on /terms and /seller-terms).
-    const date = page.name === "privacy" ? "26 noyabr 2026" : "14 dekabr 2026";
+    const date = page.name === "privacy" ? "26 noyabr 2026" : page.name === "terms" ? "15 dekabr 2026" : "14 dekabr 2026"; // DELIVERY-OUT-OF-PAYMENT-1: /terms 15 dekabr
     assert.ok(doc.slice(0, -`<p>${sentence}</p>`.length).endsWith(`Son yenilənmə: ${date}.</p>`), `${page.name}: date line before it`);
   }
 });

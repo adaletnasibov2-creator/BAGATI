@@ -90,10 +90,10 @@ test("wizard: kept as before: mode select, 'Tələb olunur', N9, N3 + disabled '
   const source = wizard();
   const step1 = source.slice(source.indexOf("{step === 1 && <>"), source.indexOf("{step === 2 && <>"));
   assert.match(step1, /<label className="mt-4 grid max-w-xl gap-1 text-sm">İdxal rejimi<select/);
-  assert.match(step1, /\{\["name", "price", "category"\]\.includes\(key\) && <span className="text-xs text-red-700">Tələb olunur<\/span>\}/);
+  assert.match(step1, /\{\["name", "price", "category"\]\.includes\(key\) && !\(key === "category" && wholeFileCategory && fileCategory\) && <span className="text-xs text-red-700">Tələb olunur<\/span>\}/);
   assert.match(step1, /\{nothingGuessed\(mapping\) && <p role="status"[^>]*>\{UPLOAD_CHECK_TEXT\.headerRowHint\}<\/p>\}/);
   assert.match(step1, /\{duplicateColumn && <p id="import-duplicate-column" role="alert"/);
-  assert.match(step1, /disabled=\{busy \|\| Boolean\(duplicateColumn\)\}/);
+  assert.match(step1, /disabled=\{busy \|\| Boolean\(duplicateColumn\) \|\| categoryMissing\}/); // SMALL-FOLLOWUPS-1: also without a category
   assert.match(step1, />Başqa fayl seç<\/button>/);
   // The ZIP summary sits after the (maybe hidden) field list and is not inside it.
   const fieldsEnd = step1.indexOf("</select></label>)}</div>}");

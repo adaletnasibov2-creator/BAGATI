@@ -7,9 +7,11 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { CATEGORY_TEXTS_PER_REQUEST, categoryTexts } from "@/lib/import-category-choice";
-import { IMPORT_EASY_TEXT as T } from "@/lib/import-easy-text";
+import { IMPORT_FIELD_HEADERS } from "@/lib/catalog-import-mapping";
+import { IMPORT_EASY_TEXT as T, IMPORT_FILE_CATEGORY_TEXT } from "@/lib/import-easy-text";
 import type { UnknownCategory } from "@/lib/import-category-match";
 
+const select = "min-h-11 w-full rounded-xl border border-[#ded9cf] bg-white px-3 py-2.5 text-sm";
 const button = "min-h-11 rounded-xl border border-[#173c40] px-3 py-2 text-left text-sm font-semibold text-[#173c40]";
 
 export function ImportCategoryChoices({ rows, column, paths, choices, onChoices }: { rows: readonly Record<string, string>[]; column: string; paths: readonly string[]; choices: Readonly<Record<string, string>>; onChoices: (choices: Record<string, string>) => void }) {
@@ -45,9 +47,19 @@ export function ImportCategoryChoices({ rows, column, paths, choices, onChoices 
         ? <div className="flex flex-wrap items-center gap-3"><span role="status" className="text-[#173c40]">{T.chosen(choices[item.text])}</span><button type="button" className="min-h-11 text-sm font-semibold text-[#173c40] underline" onClick={() => choose(item.text, "")}>{T.change}</button></div>
         : <>
           {item.suggestions.length > 0 && <div className="flex flex-wrap items-center gap-2"><span>{T.maybe}</span>{item.suggestions.map((path) => <button key={path} type="button" className={button} onClick={() => choose(item.text, path)}>{path}</button>)}</div>}
-          <label className="grid max-w-md gap-1" htmlFor={`import-category-${index}`}>{T.otherCategory}<select id={`import-category-${index}`} value="" onChange={(event) => choose(item.text, event.target.value)} className="min-h-11 w-full rounded-xl border border-[#ded9cf] bg-white px-3 py-2.5 text-sm"><option value="">{T.choose}</option>{paths.map((path) => <option key={path} value={path}>{path}</option>)}</select></label>
+          <label className="grid max-w-md gap-1" htmlFor={`import-category-${index}`}>{T.otherCategory}<select id={`import-category-${index}`} value="" onChange={(event) => choose(item.text, event.target.value)} className={select}><option value="">{T.choose}</option>{paths.map((path) => <option key={path} value={path}>{path}</option>)}</select></label>
         </>}
     </li>)}</ul>
     {open && <p className="text-sm text-slate-600">{T.notChosen}</p>}
+  </section>;
+}
+
+/** SMALL-FOLLOWUPS-1: no category column: one category for every product of the file. Nothing is chosen until the seller does it. */
+export function ImportFileCategory({ paths, value, onValue }: { paths: readonly string[]; value: string; onValue: (path: string) => void }) {
+  return <section className="mt-5 grid gap-3 rounded-xl border border-[#ded9cf] bg-[#f8f7f4] p-4 text-sm" aria-labelledby="import-file-category-title" data-import-file-category="">
+    <div><h3 id="import-file-category-title" className="text-base font-semibold">{IMPORT_FILE_CATEGORY_TEXT.title}</h3><p className="mt-1 text-slate-600">{IMPORT_FILE_CATEGORY_TEXT.help}</p></div>
+    {value
+      ? <div className="flex flex-wrap items-center gap-3"><span role="status" className="break-words text-[#173c40]">{T.chosen(value)}</span><button type="button" className="min-h-11 font-semibold text-[#173c40] underline" onClick={() => onValue("")}>{T.change}</button></div>
+      : <label className="grid max-w-md gap-1" htmlFor="import-file-category">{IMPORT_FIELD_HEADERS.category}<select id="import-file-category" value="" onChange={(event) => onValue(event.target.value)} className={select}><option value="">{T.choose}</option>{paths.map((path) => <option key={path} value={path}>{path}</option>)}</select></label>}
   </section>;
 }

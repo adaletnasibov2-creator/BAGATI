@@ -7,8 +7,8 @@
  *  - Apply and undo work in steps of about 100 rows (whole products), one ReadCommitted transaction each: first the batch
  *    row FOR UPDATE (a second tab waits and then finds the next rows, so no row is written twice), then the locks in the
  *    order of checkout: Product rows in id order (FOR UPDATE when its price may change, else FOR SHARE), then the stock
- *    rows in id order FOR UPDATE. The state is read again under these locks; a row that is not exactly as it was in the
- *    preview (undo: as the update left it) is skipped.
+ *    rows in id order FOR UPDATE. The state is read again under these locks; a row is skipped when a value it changes is not
+ *    exactly as it was in the preview (undo: as the update left it).
  *  - Stock goes through updateStockRow (lib/vendor-stock-update.ts), the same function as the "Anbar qalığı" page, with
  *    the number the seller saw. Prices: price and discountPrice of Product / ProductVariant, nothing else. No status, no
  *    new row, no delete of a product anywhere in this file.
@@ -344,7 +344,7 @@ async function writeStep(tx: Tx, input: { storeId: string; actorUserId: string; 
     if (byProduct.get(id)!.some(pairChanged)) await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${id} AND "storeId" = ${input.storeId} FOR UPDATE`;
     else await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "id" = ${id} AND "storeId" = ${input.storeId} FOR SHARE`;
   }
-  // Every stock row of the batch rows, also when only the price changes: the preview's stock number is compared too.
+  // Every stock row of the batch rows, so a step always takes the same locks; a price-only row neither compares nor writes it.
   const inventoryIds = input.rows.flatMap((row) => (row.inventoryId ? [row.inventoryId] : []));
   if (inventoryIds.length) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Inventory" WHERE "id" = ANY(${inventoryIds}::text[]) ORDER BY "id" FOR UPDATE`);
   const products = await loadProducts(tx, input.storeId, productIds);

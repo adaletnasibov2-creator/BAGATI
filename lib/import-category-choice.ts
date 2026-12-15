@@ -25,3 +25,19 @@ export function withCategoryChoices(rows: Record<string, string>[], column: stri
     return chosen ? { ...row, [column]: chosen } : row;
   });
 }
+
+/** SMALL-FOLLOWUPS-1: the reserved column with the one category the seller chose for a file without a category column. */
+export const IMPORT_FILE_CATEGORY_COLUMN = "__bagati_import_category";
+
+/**
+ * One category for the whole file: only without a category column and only for new products. An update writes the category
+ * it receives, so one category for an update file would move every existing product there (owner decision 2026-12-15).
+ */
+export function needsFileCategory(mapping: Readonly<Record<string, string>>, mode: string): boolean {
+  return mode === "create" && !mapping.category;
+}
+
+/** What is sent, with the chosen category on every row like a filled column; the server checks it like any other category. */
+export function withFileCategory(sent: { rows: Record<string, string>[]; mapping: Record<string, string> }, path: string): { rows: Record<string, string>[]; mapping: Record<string, string> } {
+  return { rows: sent.rows.map((row) => ({ ...row, [IMPORT_FILE_CATEGORY_COLUMN]: path })), mapping: { ...sent.mapping, category: IMPORT_FILE_CATEGORY_COLUMN } };
+}

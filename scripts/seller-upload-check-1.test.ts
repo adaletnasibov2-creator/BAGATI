@@ -447,7 +447,7 @@ test("wizard: N7 in the help text for both modes, N11 for the admin, N9 when not
   assert.match(wizard, /başqa saytlardakı şəkil linkləri qəbul edilmir\." : ADMIN_IMPORT_IMAGE_ERROR\}/);
   assert.match(wizard, /\{nothingGuessed\(mapping\) && <p role="status"[^>]*>\{UPLOAD_CHECK_TEXT\.headerRowHint\}<\/p>\}/);
   assert.match(wizard, /\{duplicateColumn && <p id="import-duplicate-column" role="alert"[^>]*>\{duplicateColumnMessage\(duplicateColumn\)\}<\/p>\}/);
-  assert.match(wizard, /disabled=\{busy \|\| Boolean\(duplicateColumn\)\}[^>]*onClick=\{\(\) => void validate\(\)\}/);
+  assert.match(wizard, /disabled=\{busy \|\| Boolean\(duplicateColumn\) \|\| categoryMissing\}[^>]*onClick=\{\(\) => void validate\(\)\}/);
   assert.match(wizard, /setMapping\(\{ \.\.\.guessImportMapping\(parsed\.headers\) \}\)/);
   assert.doesNotMatch(wizard, /function guess\(/, "the old loose guess is gone");
 });

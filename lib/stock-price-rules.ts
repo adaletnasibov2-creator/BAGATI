@@ -11,6 +11,9 @@
  *  - When ALL sizes/colours on sale stood at the product's price and the file moves all of them to the same new price, the
  *    PRODUCT's price is changed (scope PRODUCT): product cards, sorting and filters use it. Otherwise only the named
  *    sizes/colours change (scope VARIANT).
+ *  - "Still as in the preview" looks only at what the row itself changes (SMALL-FOLLOWUPS-1): the stock number for a row
+ *    that changes the stock, the price and discount (one pair, see above) for a row that changes one of them, both for a row
+ *    that changes both. A sale therefore never stops a price-only row, and such a row never writes the stock.
  */
 import { Prisma } from "@prisma/client";
 import { looksLikeDateText, parseImportInteger, parseImportNumberCell, parseImportPrice } from "@/lib/catalog-import-values";
@@ -182,26 +185,29 @@ const oldPair = (row: SavedRow): PricePair => ({ price: row.oldPrice!, discountP
 const newPair = (row: SavedRow): PricePair => ({ price: row.newPrice!, discountPrice: row.newDiscountPrice });
 const ownPair = (row: SavedRow): OwnPrice => ({ price: row.ownPrice, discountPrice: row.ownDiscountPrice });
 
-/** Same status, same stock number, same prices as `expected` (rule 3: anything else is left alone). */
-function stillHolds(product: ProductState, row: SavedRow, quantity: number | null, pair: PricePair, own: OwnPrice | null): boolean {
+/** What this row changes still holds the given values: `quantity` and `price` are only compared when the row changes them. */
+function stillHolds(product: ProductState, row: SavedRow, quantity: number | null, price: () => PricePair, own: OwnPrice | null): boolean {
   const variant = row.variantId ? product.variants.find((item) => item.id === row.variantId) : null;
-  if (row.variantId ? !variant?.isActive : product.variants.some((item) => item.isActive) && quantityChanged(row)) return false;
-  const stock = product.inventory.find((item) => item.variantId === row.variantId);
-  if ((stock?.quantity ?? null) !== quantity || (row.inventoryId !== null && stock?.id !== row.inventoryId)) return false;
-  return samePair(buyerPair(product, variant ?? null), pair) && (!variant || !own || sameOwn(variant, own));
+  if (row.variantId && !variant?.isActive) return false;
+  if (quantityChanged(row)) {
+    if (!row.variantId && product.variants.some((item) => item.isActive)) return false;
+    const stock = product.inventory.find((item) => item.variantId === row.variantId);
+    if (!stock || stock.id !== row.inventoryId || stock.quantity !== quantity) return false;
+  }
+  return !pairChanged(row) || (samePair(buyerPair(product, variant ?? null), price()) && (!variant || !own || sameOwn(variant, own)));
 }
 
 const activeIds = (product: ProductState) => product.variants.filter((variant) => variant.isActive).map((variant) => variant.id).sort().join();
 
 /**
- * The writes for the rows of ONE product, decided on its state under the row locks. A row that is not exactly as it was in
- * the preview is skipped. The rows that move the product's own price together (scope PRODUCT of sizes/colours) are applied
+ * The writes for the rows of ONE product, decided on its state under the row locks. A row is skipped when a value it would
+ * change is not exactly as it was in the preview. The rows that move the product's own price together (scope PRODUCT of sizes/colours) are applied
  * together or not at all.
  */
 export function planApply<Row extends SavedRow>(product: ProductState | null, rows: readonly Row[]): ProductPlan<Row> {
   const plan: ProductPlan<Row> = { applied: [], skipped: [], stock: [], product: null, variants: [] };
   if (!product || product.status === "ARCHIVED") return { ...plan, skipped: [...rows] };
-  const holds = (row: Row) => stillHolds(product, row, row.oldQuantity, oldPair(row), ownPair(row));
+  const holds = (row: Row) => stillHolds(product, row, row.oldQuantity, () => oldPair(row), ownPair(row));
   const together = rows.filter((row) => row.variantId !== null && row.priceScope === "PRODUCT");
   const togetherOk = together.every(holds) && (!together.length || (
     activeIds(product) === together.map((row) => row.variantId!).sort().join()
@@ -223,19 +229,14 @@ export function planApply<Row extends SavedRow>(product: ProductState | null, ro
 }
 
 /**
- * The undo of the applied rows of ONE product: a row that no longer holds exactly what the update left there (a sale, a
- * changed price, another file) is skipped; the others get their old stock and price back.
+ * The undo of the applied rows of ONE product: only what the row changed goes back, and only while it still is what the
+ * update wrote (otherwise the row is skipped: the stock it set was sold since, its price was changed again, another file).
  */
 export function planUndo<Row extends SavedRow>(product: ProductState | null, rows: readonly Row[]): ProductPlan<Row> {
   const plan: ProductPlan<Row> = { applied: [], skipped: [], stock: [], product: null, variants: [] };
   if (!product || product.status === "ARCHIVED") return { ...plan, skipped: [...rows] };
-  // The product's own price as the update left it: needed for a size/colour whose row changed only its stock.
   const productRow = rows.find((row) => row.variantId === null && pairChanged(row));
-  const expected = (row: Row): PricePair => {
-    if (pairChanged(row)) return newPair(row);
-    return row.variantId !== null && productRow ? buyerPair(newPair(productRow), ownPair(row)) : oldPair(row);
-  };
-  const holds = (row: Row) => stillHolds(product, row, row.newQuantity ?? row.oldQuantity, expected(row), null);
+  const holds = (row: Row) => stillHolds(product, row, row.newQuantity, () => newPair(row), null);
   const together = rows.filter((row) => row.variantId !== null && row.priceScope === "PRODUCT");
   const restored = together.length ? oldPair(together[0]) : productRow ? oldPair(productRow) : null;
   const others = new Set(together.map((row) => row.variantId!));

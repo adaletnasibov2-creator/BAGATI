@@ -60,8 +60,9 @@ test("texts: exactly the owner-approved list (a changed word changes this hash a
     "Stok və qiymət yenilə", "Boş xana heç nəyi dəyişmir. Stok üçün 0 yazsanız, məhsul stokda olmayacaq.", "Endirimi silmək üçün endirim xanasına 0 yazın.",
     "Dəyişiklikləri tətbiq et ({1})", "{1} sətir dəyişəcək. Davam edilsin?", "Hazırdır. Dəyişdi: {1}. Toxunulmadı: {2}.", "Son yeniləməni geri qaytar", "Faylla yeniləndi (№ {1})",
     "Yoxlamadan sonra bu məhsul dəyişib (məsələn, satılıb). Ona toxunulmadı.", "Yeniləmədən sonra bu məhsul dəyişib. Ona toxunulmadı.",
+    "Bu faylla dəyişən qiymət və stok əvvəlki halına qayıdacaq. Onlar sonradan yenə dəyişibsə, toxunulmayacaq. Davam edilsin?",
   ]) assert.ok(approved.includes(line), line);
-  assert.equal(createHash("sha256").update(approved.join("\n")).digest("hex").slice(0, 16), "cc94bd3e34e91690");
+  assert.equal(createHash("sha256").update(approved.join("\n")).digest("hex").slice(0, 16), "09c4c867b2883268");
   for (const line of approved) { assert.ok(line.trim(), "no empty text"); assert.doesNotMatch(line, /undefined|\[object/); }
   assert.deepEqual([...T.headers], ["Məhsul kodu", "Məhsulun adı", "Ölçü / rəng", "Qiymət (AZN)", "Endirimli qiymət (AZN)", "Anbar qalığı", "BAGATI ID (dəyişməyin)"]);
   assert.ok(T.ownFile.includes("15 000") && T.tooManyRows.includes("15 000") && STOCK_PRICE_MAX_ROWS === 15_000 && STOCK_PRICE_MAX_FILE_BYTES === 10 * 1024 * 1024);
@@ -313,12 +314,95 @@ test("changed in between: a sale, a price edit, an archive, a switched-off size:
   skipped({ ...before, status: "ARCHIVED" });
   skipped(null);
   assert.equal(planApply(before, rows).applied.length, 1);
-  // Also a row that only changes the price is skipped after a sale (owner rule 3).
-  const priceOnly = preview(before, [[null, { price: dec(50) }]]);
-  assert.equal(planApply({ ...before, inventory: [{ ...before.inventory[0], quantity: 4 }] }, priceOnly).skipped.length, 1);
   const two = sized(variant("a"), variant("b"));
   const off = { ...two, variants: [two.variants[0], { ...two.variants[1], isActive: false }] };
   assert.deepEqual(planApply(off, preview(two, [["a", { stock: 1 }], ["b", { stock: 1 }]])).skipped.map((row) => row.variantId), ["b"]);
+});
+
+// SMALL-FOLLOWUPS-1: a row is compared only on what it changes itself.
+const stockNow = (product: ProductState, quantity: number): ProductState => ({ ...product, inventory: product.inventory.map((row) => ({ ...row, quantity })) });
+
+test("a price-only row ignores sales and never writes the stock; its own price and discount are still compared", () => {
+  const before = simple();
+  // The same stock number typed again is no stock change.
+  for (const values of [{ price: dec(50) }, { price: dec(50), stock: 5 }]) {
+    const rows = preview(before, [[null, values]]), sold = stockNow(before, 2);
+    const plan = planApply(sold, rows);
+    assert.deepEqual([plan.applied.length, plan.stock], [1, []]);
+    const after = write(sold, plan);
+    assert.ok(after.price.eq(50) && after.inventory[0].quantity === 2);
+    for (const other of [{ price: dec(41) }, { discountPrice: null }]) assert.equal(planApply({ ...sold, ...other }, rows).skipped.length, 1, "the price or the discount was edited");
+    const soldAgain = stockNow(after, 0);
+    const undo = planUndo(soldAgain, rows);
+    assert.deepEqual([undo.applied.length, undo.stock], [1, []]);
+    assert.equal(snapshot(write(soldAgain, undo)), snapshot(stockNow(before, 0)), "the old price is back, the sales stay");
+    for (const other of [{ price: dec(51) }, { discountPrice: null }]) assert.equal(planUndo({ ...soldAgain, ...other }, rows).skipped.length, 1, "the new price was edited");
+  }
+});
+
+test("a stock-only row ignores a price edit and keeps it; a sale since the preview (or the update) still skips it", () => {
+  for (const [before, id] of [[simple(), null], [sized(variant("a"), variant("b")), "a"]] as const) {
+    const rows = preview(before, [[id, { stock: 9 }]]), edited = { ...before, price: dec(44), discountPrice: null };
+    assert.equal(planApply(stockNow(before, 4), rows).skipped.length, 1, "sold after the preview");
+    const plan = planApply(edited, rows);
+    assert.deepEqual([plan.applied.length, plan.product, plan.variants], [1, null, []]);
+    const after = write(edited, plan);
+    assert.ok(after.price.eq(44));
+    assert.equal(planUndo(stockNow(after, 8), rows).skipped.length, 1, "sold after the update");
+    const repriced = { ...after, price: dec(60) };
+    assert.equal(snapshot(write(repriced, planUndo(repriced, rows))), snapshot({ ...before, price: dec(60), discountPrice: null }));
+  }
+});
+
+test("a row that changes both compares both, in the apply and in the undo", () => {
+  const before = simple(), rows = preview(before, [[null, { stock: 9, price: dec(50) }]]);
+  const after = write(before, planApply(before, rows));
+  for (const other of [stockNow(after, 8), { ...after, price: dec(51) }]) {
+    const undo = planUndo(other, rows);
+    assert.deepEqual([undo.applied.length, undo.stock.length, undo.product], [0, 0, null]);
+  }
+});
+
+test("a whole-product price of price-only rows survives sales of its sizes, in the apply and in the undo", () => {
+  const before = sized(variant("a"), variant("b"));
+  const rows = preview(before, [["a", { price: dec(45) }], ["b", { price: dec(45) }]]);
+  assert.deepEqual(rows.map((row) => row.priceScope), ["PRODUCT", "PRODUCT"]);
+  const sold = stockNow(before, 1), after = write(sold, planApply(sold, rows));
+  assert.ok(after.price.eq(45) && after.inventory.every((row) => row.quantity === 1));
+  const soldOut = stockNow(after, 0);
+  assert.equal(snapshot(write(soldOut, planUndo(soldOut, rows))), snapshot(stockNow(before, 0)));
+});
+
+test("1 000 random products with sales before the apply and before the undo: price-only rows always go through, a sold stock is never written", () => {
+  let seed = 11;
+  const random = (max: number) => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((seed / 2_147_483_648) * max); };
+  const sell = (product: ProductState): ProductState => ({ ...product, inventory: product.inventory.map((row) => ({ ...row, quantity: Math.max(0, row.quantity - random(2)) })) });
+  const quantityOf = (product: ProductState, row: SavedRow) => product.inventory.find((item) => item.variantId === row.variantId)!.quantity;
+  const changesStock = (row: SavedRow) => row.newQuantity !== null && row.newQuantity !== row.oldQuantity;
+  let priceOnly = 0, refused = 0;
+  for (let round = 0; round < 1000; round++) {
+    const ids = [["a"], ["a", "b"], []][random(3)];
+    const made = ids.length ? sized(...ids.map((id) => variant(id))) : simple();
+    const before = { ...made, inventory: made.inventory.map((row) => ({ ...row, quantity: 1 + random(6) })) };
+    // Every row its own price: the rows are judged one by one (no whole-product price).
+    const rows = preview(before, (ids.length ? ids : [null]).map((id, at) => [id, { ...(random(3) ? { price: dec(50 + at) } : {}), ...(random(2) ? { stock: 7 + random(3) } : {}) }]));
+    for (const row of rows) row.priceScope = null;
+    const start = sell(before), plan = planApply(start, rows), after = write(start, plan); // write() checks that every stock write starts from today's number
+    for (const row of rows) {
+      const sold = changesStock(row) && quantityOf(start, row) !== row.oldQuantity;
+      assert.equal(plan.skipped.includes(row), sold, `round ${round}`);
+      assert.equal(quantityOf(after, row), sold || !changesStock(row) ? quantityOf(start, row) : row.newQuantity, `round ${round}`);
+      if (!changesStock(row)) priceOnly++;
+      if (sold) refused++;
+    }
+    const later = sell(after), undo = planUndo(later, plan.applied), end = write(later, undo);
+    for (const row of plan.applied) {
+      const sold = changesStock(row) && quantityOf(later, row) !== row.newQuantity;
+      assert.equal(undo.skipped.includes(row), sold, `round ${round}`);
+      assert.equal(quantityOf(end, row), sold || !changesStock(row) ? quantityOf(later, row) : row.oldQuantity, `round ${round}`);
+    }
+  }
+  assert.ok(priceOnly > 200 && refused > 200, `${priceOnly} price-only rows, ${refused} rows stopped by a sale`);
 });
 
 test("a whole-product price is applied for all its sizes or for none", () => {
@@ -340,8 +424,8 @@ test("undo: what changed since is left alone, the rest goes back", () => {
   const undone = write(sold, plan);
   assert.equal(undone.inventory[0].quantity, 9, "the sale is never overwritten");
   assert.equal(undone.variants[1].price, null);
-  // The product's price was edited since: "b" cannot simply go back to following it.
-  assert.deepEqual(planUndo({ ...after, price: dec(44) }, rows).skipped.map((row) => row.variantId), ["a", "b"]);
+  // The product's price was edited since: "b" cannot simply go back to following it; "a" changed only its stock.
+  assert.deepEqual(planUndo({ ...after, price: dec(44) }, rows).skipped.map((row) => row.variantId), ["b"]);
 });
 
 test("1 500 random products: after the apply every buyer pair and stock is the previewed one, and the undo restores the exact state", () => {

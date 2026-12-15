@@ -250,7 +250,7 @@ test("(e) route: POST only, capped body, per-admin limiter scope, CSRF, one tran
 test("(e) store page shows the form once; the form posts to the route and confirms before every write", () => {
   const page = read(STORE_PAGE);
   assert.equal(page.match(/<AdminStoreEpointId storeId=\{store\.id\} value=\{store\.epointSplitUser\}\/>/g)?.length, 1);
-  assert.match(page, /deliveryFee:true,epointSplitUser:true,city:/);
+  assert.match(page, /freeDeliveryThreshold:true,epointSplitUser:true,city:/);
   const form = read(FORM);
   assert.match(form, /^"use client";/);
   assert.match(form, /fetch\(`\/api\/admin\/stores\/\$\{encodeURIComponent\(storeId\)\}\/epoint-id`, \{ method: "POST"/);

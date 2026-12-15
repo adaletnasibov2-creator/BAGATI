@@ -328,5 +328,5 @@ test("(G8) the owner's line: goods paid online, delivery to the courier", () => 
 test("(G8) the order page renders the line under each store's amounts, decided on the server", () => {
   const page = read("app/(customer)/orders/[orderId]/page.tsx");
   assert.match(page, /const epointEnabled=Boolean\(readEpointConfig\(\)\);/);
-  assert.match(page, /Mağaza cəmi: \{formatPrice\(Number\(group\.subtotal\)\+Number\(group\.deliveryFee \?\? 0\)\)\}<\/p>\{\/\* EPOINT-FIX-1 \(G8\)[^}]*\*\/\}\{onlineSplitLine\(epointEnabled,order\.payments,group\)&&<p data-order-online-split="" className="mt-1">\{onlineSplitLine\(epointEnabled,order\.payments,group\)\}<\/p>\}/);
+  assert.match(page, /\{deliveryConfirmed\.has\(group\.id\)&&<p data-delivery-confirmed=""[^>]*>\{DELIVERY_TEXT\.confirmedCustomer\}<\/p>\}\{\/\* EPOINT-FIX-1 \(G8\)[^}]*\*\/\}\{onlineSplitLine\(epointEnabled,order\.payments,group\)&&<p data-order-online-split="" className="mt-1">\{onlineSplitLine\(epointEnabled,order\.payments,group\)\}<\/p>\}/);
 });

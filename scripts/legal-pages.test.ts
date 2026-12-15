@@ -127,7 +127,9 @@ test("revision of 2026-11-18: wording matches what the code does today", () => {
     "Qaytarma şərtləri mağazalar üzrə fərqlənə bilər. Alışdan əvvəl mağazadan soruşun və ya mağaza ilə mesajlaşın.",
     "Qəbul edilmiş qaytarmada ödənilmiş məbləğ geri qaytarılır. Qaytarma üsulu və müddəti ödəniş üsulundan, ödəniş xidmətindən və bankdan asılıdır.",
     "Qaytarma və dəyişdirmə şərtlərini hər mağaza öz səhifəsində yazır. Malı qəbzlə birlikdə mağazaya özünüz aparırsınız.", // LEGAL-RETURNS-1
-    "Son yenilənmə: 14 dekabr 2026.", // LEGAL-RETURNS-1: owner-approved date (was 26 noyabr 2026)
+    "Son yenilənmə: 15 dekabr 2026.", // DELIVERY-OUT-OF-PAYMENT-1 (was 14 dekabr 2026)
+    "Sifariş verdikdə görünən qiymət və ümumi məbləğ sifarişdə dərhal qeyd olunur və sonradan dəyişdirilmir. Çatdırılma haqqı bu məbləğə daxil deyil.",
+    "Çatdırılma şərtləri və üsulu hər mağazanın özünə məxsusdur. Çatdırılma haqqı saytda ödənilmir: mağaza sizinlə əlaqə saxlayır və çatdırılma haqqı varsa, onu kuryerin tarifinə uyğun kuryerə ödəyirsiniz.",
   ]) assert.ok(terms.includes(sentence), sentence);
   // LEGAL-RETURNS-1: no legal or information page describes an online return request any more.
   for (const text of [about, terms, privacy, textOf(html(ContactPage)), textOf(html(SellerTermsPage))]) assert.doesNotMatch(text, /qaytar(ma|ılma) (sorğu|müraciət)/iu);

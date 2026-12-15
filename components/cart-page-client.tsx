@@ -8,7 +8,8 @@ import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ButtonLink, buttonClass } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
-import { centsToFixed, lineTotalCents, remainingForFreeDeliveryCents, showFreeDeliveryThresholdNote, storeDeliveryCents, type StoreDeliveryCents } from "@/lib/delivery-cents";
+import { lineTotalCents } from "@/lib/delivery-cents";
+import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import { notifyCartChanged } from "@/lib/cart-events";
 import { formatPrice } from "@/lib/price";
 import { isOverStoreGoodsLimitCents, storeGoodsLimitMessage } from "@/lib/payments/store-goods-limit";
@@ -18,7 +19,7 @@ type CartItem = {
   variant: { name: string; options?: Record<string, unknown>; images?: string[] } | null;
   available: number; effectivePrice: string; effectiveBasePrice: string; activePromotionName: string | null;
   purchasable: boolean; unavailableReason: string | null;
-  product: { name: string; price: string; images: string[]; store: { id: string; name: string; cityId: string; deliveryFee: string; freeDeliveryThreshold: string }; inventory: { variantId: string | null; quantity: number; reserved: number }[] };
+  product: { name: string; price: string; images: string[]; store: { id: string; name: string; cityId: string; deliveryRule: string | null; deliveryNote: string | null }; inventory: { variantId: string | null; quantity: number; reserved: number }[] };
 };
 type Cart = { id: string; items: CartItem[] } | null;
 /** Loading and loaded cart share this box: the same padding and a minimum height, so the footer does not jump. */
@@ -42,19 +43,16 @@ export function CartPageClient() {
     finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, []);
-  // CART-DELIVERY: per store the same delivery as the checkout and the order (lib/delivery-cents.ts = the rules of
-  // calculateStoreDelivery, in whole cents). Totals cover every item shown, also unavailable ones, exactly like the
-  // checkout page; ordering stays blocked until those are removed or fixed.
+  // DELIVERY-OUT-OF-PAYMENT-1: totals are the goods only; a store's delivery rule is text. Totals cover every item shown,
+  // also unavailable ones, exactly like the checkout page; ordering stays blocked until those are removed or fixed.
   const groups = useMemo(() => {
     const map = new Map<string, { store: CartItem["product"]["store"]; items: CartItem[] }>();
     for (const item of cart?.items ?? []) { const group = map.get(item.product.store.id) ?? { store: item.product.store, items: [] }; group.items.push(item); map.set(item.product.store.id, group); }
-    return [...map.values()].map((group): { store: CartItem["product"]["store"]; items: CartItem[]; delivery: StoreDeliveryCents } => ({ ...group, delivery: storeDeliveryCents(group.items.reduce((sum, item) => sum + lineTotalCents(item.effectivePrice, item.quantity), 0), { deliveryFee: group.store.deliveryFee, freeDeliveryThreshold: group.store.freeDeliveryThreshold }) }));
+    return [...map.values()].map((group): { store: CartItem["product"]["store"]; items: CartItem[]; goodsCents: number } => ({ ...group, goodsCents: group.items.reduce((sum, item) => sum + lineTotalCents(item.effectivePrice, item.quantity), 0) }));
   }, [cart]);
-  const subtotalCents = groups.reduce((sum, group) => sum + group.delivery.subtotalCents, 0);
-  const deliveryCents = groups.reduce((sum, group) => sum + group.delivery.deliveryFeeCents, 0);
-  const totalCents = subtotalCents + deliveryCents;
+  const totalCents = groups.reduce((sum, group) => sum + group.goodsCents, 0);
   const itemsOrderable = (cart?.items ?? []).every(item => item.purchasable && item.available >= item.quantity);
-  const overLimit = groups.some(group => isOverStoreGoodsLimitCents(group.delivery.subtotalCents, goodsLimit));
+  const overLimit = groups.some(group => isOverStoreGoodsLimitCents(group.goodsCents, goodsLimit));
   const canCheckout = itemsOrderable && !overLimit;
 
   async function update(item: CartItem, quantity?: number) {
@@ -109,24 +107,23 @@ export function CartPageClient() {
             <div className="hidden items-center gap-4 sm:flex"><QuantityControl item={item} available={available} busy={busy === item.id} onUpdate={update}/><span className="w-28 text-right font-semibold text-fg">{money(current * item.quantity)}</span><RemoveButton item={item} busy={busy === item.id} onUpdate={update}/></div>
           </li>;
         })}</ul>
-        {goodsLimit && isOverStoreGoodsLimitCents(group.delivery.subtotalCents, goodsLimit) && <p data-cart-store-over-limit="" role="alert" className="border-t border-line bg-danger-subtle px-5 py-3 text-sm font-medium text-danger">{storeGoodsLimitMessage(goodsLimit)}</p>}
-        {/* Delivery of this store: the checkout's texts and numbers (the fee, or none once the store's own threshold is reached). */}
+        {goodsLimit && isOverStoreGoodsLimitCents(group.goodsCents, goodsLimit) && <p data-cart-store-over-limit="" role="alert" className="border-t border-line bg-danger-subtle px-5 py-3 text-sm font-medium text-danger">{storeGoodsLimitMessage(goodsLimit)}</p>}
+        {/* DELIVERY-OUT-OF-PAYMENT-1: the store's own delivery rule and note as information, and its goods total. */}
         <div data-cart-store-delivery="" className="border-t border-line bg-surface-page px-5 py-4 text-sm">
-          <div className="flex justify-between gap-3 text-fg-secondary"><span>Çatdırılma</span><b className="text-fg">{group.delivery.freeDelivery ? "PULSUZ" : money(group.delivery.deliveryFeeCents / 100)}</b></div>
-          {showFreeDeliveryThresholdNote(group.delivery) && <p className="mt-1 text-xs text-fg-muted">{centsToFixed(group.delivery.freeDeliveryThresholdCents)} ₼ və yuxarı sifarişlərdə çatdırılma pulsuzdur.</p>}
-          {/* CART-POLISH: the gap to the store's own threshold (threshold minus store subtotal, in cents); hidden when delivery is already free, the fee is 0 or nothing is left. */}
-          {remainingForFreeDeliveryCents(group.delivery) !== null && <p data-cart-free-delivery-remaining="" className="mt-1 text-xs font-medium text-primary">Pulsuz çatdırılmaya {centsToFixed(remainingForFreeDeliveryCents(group.delivery)!)} ₼ qaldı</p>}
-          <p className="mt-2 flex justify-between gap-3 border-t border-line pt-2 font-semibold text-fg"><span>Mağaza cəmi:</span><span>{money(group.delivery.storeTotalCents / 100)}</span></p>
+          {group.store.deliveryRule && <p data-delivery-rule="" className="text-fg-secondary">{group.store.deliveryRule}</p>}
+          {group.store.deliveryNote && <p data-delivery-note="" className="mt-1 whitespace-pre-line break-words text-xs text-fg-muted [overflow-wrap:anywhere]">{group.store.deliveryNote}</p>}
+          <p className={cx("flex justify-between gap-3 font-semibold text-fg", (group.store.deliveryRule || group.store.deliveryNote) && "mt-2 border-t border-line pt-2")}><span>Mağaza cəmi:</span><span>{money(group.goodsCents / 100)}</span></p>
         </div></section>)}</div>
       <aside className="h-fit space-y-4 lg:sticky lg:top-36">
         <section data-cart-summary="" className="rounded-card border border-line bg-white p-5 shadow-card sm:p-6">
           <h2 className="font-display text-h3 text-fg">Sifariş xülasəsi</h2>
           <p className="mt-3 text-sm text-fg-muted">{groups.length} mağazadan məhsullar</p>
           <dl className="mt-4 space-y-2.5 text-sm text-fg-secondary">
-            <div className="flex justify-between gap-3"><dt>Ara cəm</dt><dd className="font-medium text-fg">{money(subtotalCents / 100)}</dd></div>
-            <div className="flex justify-between gap-3"><dt>Çatdırılma</dt><dd className="font-medium text-fg">{money(deliveryCents / 100)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>Ara cəm</dt><dd className="font-medium text-fg">{money(totalCents / 100)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{DELIVERY_TEXT.summaryLabel}</dt><dd className="font-medium text-fg">{DELIVERY_TEXT.summaryValue}</dd></div>
             <div className="flex justify-between gap-3 border-t border-line pt-4 text-lg font-semibold text-fg"><dt>Cəmi</dt><dd>{money(totalCents / 100)}</dd></div>
           </dl>
+          <p data-delivery-notice="" className="mt-3 text-xs leading-5 text-fg-muted">{DELIVERY_TEXT.notice}</p>
           <Link aria-disabled={!canCheckout} href={canCheckout ? "/checkout" : "/cart"} className={`mt-5 ${buttonClass({ size: "lg", fullWidth: true })}`} onClick={event => { if (!canCheckout) event.preventDefault(); }}>Sifarişi rəsmiləşdir</Link>
           {!itemsOrderable && <p role="alert" className="mt-2 text-xs font-medium text-danger">Mövcud olmayan və ya stoku dəyişmiş məhsulları silin və ya miqdarını yeniləyin.</p>}
           <Link href="/products" className={cx("mt-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium text-fg-secondary hover:text-primary", focusRing)}>Alış-verişə davam et</Link>

@@ -42,7 +42,8 @@ test("CSV: BOM, English column names, one row per line, Baku time, status label,
     // never runs it. This includes the phone in its page form "+994 …" (Excel would read it as a formula).
     '"#1111BBBB","30.11.2026, 14:05","Yeni","Yay donu","Qırmızı / M",2,"20.00","53.00","\'=HYPERLINK(""http://evil"")","\'+994 55 761 43 32","Nizami küç. 5, mən. 12, Bakı, AZ1000","3.00"',
     '"#1111BBBB","30.11.2026, 14:05","Yeni","\'+Kəmər","",1,"10.00","53.00","\'=HYPERLINK(""http://evil"")","\'+994 55 761 43 32","Nizami küç. 5, mən. 12, Bakı, AZ1000","3.00"',
-    '"#2222DDDD","30.11.2026, 00:30","Çatdırıldı","Fincan","",1,"12.50","12.50","Aysel","\'+994 10 333 44 55","Xətai pr. 1, Bakı","0.00"',
+    // DELIVERY-OUT-OF-PAYMENT-1: no stored fee (every new order) = an empty cell, never "0.00"; an older fee stays.
+    '"#2222DDDD","30.11.2026, 00:30","Çatdırıldı","Fincan","",1,"12.50","12.50","Aysel","\'+994 10 333 44 55","Xətai pr. 1, Bakı",""',
   ].join("\r\n") + "\r\n");
   assert.deepEqual([...SELLER_ORDERS_EXPORT_HEADERS], ["order_number", "date_baku", "status", "product", "variant", "quantity", "unit_price", "total", "buyer_name", "phone", "delivery_address", "delivery_fee"]);
   assert.doesNotMatch(csv, /40\.4|49\.8|@|evil"\)"[^"]/, "no map pin, no e-mail");

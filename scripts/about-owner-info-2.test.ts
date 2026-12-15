@@ -145,8 +145,8 @@ test("(d) the operator sentence is byte-identical to main and is the last paragr
     assert.match(now, new RegExp(`\\n        <p>${sentence.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</p>\\n  </LegalDocument>;`), `${page.name}: last paragraph`);
     const doc = body(html(page.name as PageName));
     assert.ok(doc.endsWith(`<p>${sentence}</p>`), `${page.name}: rendered last`);
-    // "Son yenilənmə" stays right before it (LEGAL-RETURNS-1: 14 dekabr 2026 on /terms and /seller-terms).
-    const date = page.name === "privacy" ? "26 noyabr 2026" : "14 dekabr 2026";
+    // "Son yenilənmə" stays right before it (DELIVERY-OUT-OF-PAYMENT-1: 15 dekabr 2026 on /terms and /seller-terms).
+    const date = page.name === "privacy" ? "26 noyabr 2026" : "15 dekabr 2026";
     assert.ok(doc.slice(0, -`<p>${sentence}</p>`.length).endsWith(`Son yenilənmə: ${date}.</p>`), `${page.name}: date line before it`);
   }
 });

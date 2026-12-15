@@ -29,7 +29,7 @@ export const STORE_ORDER_PAY_TEXT = {
 export const CHECKOUT_EPOINT_TEXT = {
   confirm: "Sifarişi təsdiqlə",
   busy: "Sifariş göndərilir",
-  step4: "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz.",
+  step4: "Ödəniş hər mağaza üçün ayrıca edilir.",
   /** EPOINT-F (owner-approved): the step-4 heading and the small state pill, also only while Epoint is enabled. */
   heading: "Ödəniş",
   selected: "Ödəniş seçilib",

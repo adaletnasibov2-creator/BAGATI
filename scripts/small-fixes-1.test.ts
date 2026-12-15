@@ -7,7 +7,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { orderCreateResponse } from "../lib/order-create-response";
-import { remainingForFreeDeliveryCents, showFreeDeliveryThresholdNote, storeDeliveryCents } from "../lib/delivery-cents";
 import { canonicalMetadata, categorySharePreviewMetadata, DEFAULT_SHARE_IMAGE, homeSharePreviewMetadata, sharePreviewMetadata, shareImage } from "../lib/share-preview";
 
 const root = join(__dirname, "..");
@@ -47,38 +46,12 @@ test("A: the route returns orderCreateResponse(order); order creation, seller em
 // ---------------------------------------------------------------------------------------------------------------
 // B: fee-0 stores
 
-test("B: the threshold sentence needs a fee above 0 and delivery not free yet", () => {
-  // fee 0, under the threshold: "Çatdırılma AZN 0.00" stays, the sentence is hidden, no remaining line.
-  const feeZero = storeDeliveryCents(2000, { deliveryFee: "0.00", freeDeliveryThreshold: "100.00" });
-  assert.equal(feeZero.freeDelivery, false);
-  assert.equal(feeZero.deliveryFeeCents, 0);
-  assert.equal(showFreeDeliveryThresholdNote(feeZero), false);
-  assert.equal(remainingForFreeDeliveryCents(feeZero), null);
-  // no fee set: the temporary 0.00 default behaves the same.
-  assert.equal(showFreeDeliveryThresholdNote(storeDeliveryCents(1000, { deliveryFee: null, freeDeliveryThreshold: null })), false);
-  // fee > 0, under the threshold: the sentence stays (and the remaining line).
-  const paid = storeDeliveryCents(4000, { deliveryFee: "5.00", freeDeliveryThreshold: "100.00" });
-  assert.equal(showFreeDeliveryThresholdNote(paid), true);
-  assert.equal(remainingForFreeDeliveryCents(paid), 6000);
-  // threshold reached: free delivery, no sentence (PULSUZ is shown instead, as before).
-  const free = storeDeliveryCents(10000, { deliveryFee: "5.00", freeDeliveryThreshold: "100.00" });
-  assert.equal(free.freeDelivery, true);
-  assert.equal(showFreeDeliveryThresholdNote(free), false);
-});
-
-test("B: cart and checkout use the helper; fee 0 still shows the amount (no PULSUZ); no new text", () => {
-  const cart = read("components/cart-page-client.tsx");
-  assert.match(cart, /\{showFreeDeliveryThresholdNote\(group\.delivery\) && <p className="mt-1 text-xs text-fg-muted">\{centsToFixed\(group\.delivery\.freeDeliveryThresholdCents\)\} ₼ və yuxarı sifarişlərdə çatdırılma pulsuzdur\.<\/p>\}/); // PRICE-SYMBOL-1: unit is ₼ (was AZN)
-  // PULSUZ only from freeDelivery (threshold reached), never from a 0 fee.
-  assert.match(cart, /\{group\.delivery\.freeDelivery \? "PULSUZ" : money\(group\.delivery\.deliveryFeeCents \/ 100\)\}/);
-  const form = read("components/checkout-form.tsx");
-  assert.match(form, /\{showFreeDeliveryThresholdNote\(\{freeDelivery:store\.freeDelivery,deliveryFeeCents:Math\.round\(store\.deliveryFee\*100\)\}\)&&<p className="mt-1 text-xs text-fg-muted">\{store\.freeDeliveryThreshold\.toFixed\(2\)\} ₼ və yuxarı sifarişlərdə çatdırılma pulsuzdur\.<\/p>\}/);
-  assert.match(form, /\{store\.freeDelivery\?"PULSUZ":formatPrice\(store\.deliveryFee\)\}/); // PRICE-SYMBOL-1: fee 0 still shows the amount ("0.00 ₼") via lib/price.ts
-  // The "pulsuz" counts stay as pinned in design-t6 / cart-polish-share (no text added or removed).
+test("B: no screen computes or shows a delivery fee any more (DELIVERY-OUT-OF-PAYMENT-1)", () => {
   const count = (source: string) => (source.match(/pulsuz/gi) ?? []).length;
-  assert.equal(count(cart), 3);
-  assert.equal(count(form), 3);
-  assert.equal(count(read("lib/delivery-cents.ts")), 0);
+  for (const path of ["components/cart-page-client.tsx", "components/checkout-form.tsx", "lib/delivery-cents.ts"]) {
+    assert.equal(count(read(path)), 0, path);
+    assert.doesNotMatch(read(path), /deliveryFee|freeDelivery\b/, path);
+  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------

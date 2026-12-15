@@ -5,7 +5,6 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolvePublicProductEligibility } from "@/lib/store-eligibility";
-import { calculateStoreDelivery } from "@/lib/delivery";
 import { createOrderAddressSnapshot } from "@/lib/order-address-snapshot";
 import { readOrderCoordinates } from "@/lib/delivery-location";
 import { calculateVariantEffectivePrice, orderVariantSnapshot, quantityAfterSale, resolveVariantInventory } from "@/lib/product-variants";
@@ -16,6 +15,8 @@ import { scheduleNewOrderPushes } from "@/lib/seller-push-runtime";
 import { stockAlertCrossing, stockAlertNotification, VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
 import { listCustomerOrderPage, parseCustomerOrderPageSize } from "@/lib/customer-order-pagination";
 import { commissionRatesForNewOrder } from "@/lib/order-commission";
+import { checkDeliveryConfirmations, DELIVERY_CONFIRM_REQUIRED, deliveryConfirmationAuditRows } from "@/lib/delivery-confirmation";
+import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import { storeOrderPaymentRows } from "@/lib/payments/store-order-payments";
 import { readEpointConfig } from "@/lib/payments/epoint-config";
 import { sellerOrderVisibilityOn } from "@/lib/payments/seller-order-visibility";
@@ -32,7 +33,7 @@ import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 const db: any = prisma;
 // acceptTerms: the checkout checkbox, shown only while the current customer terms are not accepted. The server decides
 // from the database (customerTermsGate); the flag alone never skips the check.
-const schema = z.object({ addressId: z.string().min(1), expectedPrices: z.array(z.object({ cartItemId: z.string().min(1), unitPrice: z.number().positive() })).max(500).optional(), acceptTerms: z.boolean().optional() });
+const schema = z.object({ addressId: z.string().min(1), expectedPrices: z.array(z.object({ cartItemId: z.string().min(1), unitPrice: z.number().positive() })).max(500).optional(), acceptTerms: z.boolean().optional(), deliveryConfirmations: z.array(z.object({ storeId: z.string().min(1).max(80), goods: z.string().max(20), limit: z.string().max(20) })).max(100).optional() });
 export async function GET(request: NextRequest) {
  const user=await requireRole("CUSTOMER"); if(!user)return NextResponse.json({error:"Authentication required"},{status:401});
  const pageSize = parseCustomerOrderPageSize(request.nextUrl.searchParams.get("pageSize"));
@@ -94,7 +95,7 @@ export async function POST(request:NextRequest) {
    // that comes later waits for this order, sees its order line and archives instead (lib/product-removal.ts).
    const cartRows:{productId:string;storeId:string|null}[]=await tx.$queryRawUnsafe('SELECT DISTINCT ci."productId", p."storeId" FROM "CartItem" ci JOIN "Cart" c ON c."id" = ci."cartId" LEFT JOIN "Product" p ON p."id" = ci."productId" WHERE c."userId" = $1',user.id);
    const lockedProductIds=await lockCartProducts(tx,cartRows);
-    const cart=await tx.cart.findUnique({where:{userId:user.id},include:{items:{include:{variant:true,product:{include:{store:{select:{id:true,name:true,freeDeliveryThreshold:true,deliveryFee:true,epointSplitUser:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},inventory:true,variants:{select:{id:true,productId:true,isActive:true}},promotionProducts:{where:{promotion:{isActive:true,startsAt:{lte:now},endsAt:{gte:now}}},include:{promotion:true}}}}}}}}).catch(cartReadRace);
+    const cart=await tx.cart.findUnique({where:{userId:user.id},include:{items:{include:{variant:true,product:{include:{store:{select:{id:true,name:true,freeDeliveryThreshold:true,epointSplitUser:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},inventory:true,variants:{select:{id:true,productId:true,isActive:true}},promotionProducts:{where:{promotion:{isActive:true,startsAt:{lte:now},endsAt:{gte:now}}},include:{promotion:true}}}}}}}}).catch(cartReadRace);
    const items:any[]=cart?.items??[];if(!items.length)throw new Error("CART_EMPTY");
    // A line added meanwhile (another tab; adding does not lock the cart row) is locked and checked the same way.
    await lockCartProducts(tx,items.filter((item)=>!lockedProductIds.has(item.product.id)).map((item)=>({productId:item.product.id,storeId:item.product.store.id})),lockedProductIds);
@@ -112,6 +113,10 @@ export async function POST(request:NextRequest) {
    // order = one payment of its goods; delivery is never counted). Checked before any stock row is locked. Epoint off: no check.
    const goodsLimit=activeStoreGoodsLimit(Boolean(readEpointConfig()));
    if(goodsLimit){const goodsByStore=new Map<string,Prisma.Decimal>();for(const line of normalized){const storeId=line.item.product.store.id;goodsByStore.set(storeId,(goodsByStore.get(storeId)??new Prisma.Decimal(0)).add(line.lineTotal));}if([...goodsByStore.values()].some(goods=>isOverStoreGoodsLimit(goods.toFixed(2),goodsLimit)))throw new Error(STORE_GOODS_LIMIT_CODE);}
+   // DELIVERY-OUT-OF-PAYMENT-1: a store whose goods are below its free-delivery limit needs the customer's tick ("I will pay
+   // the courier") with the numbers of now; checked before any stock row is locked. It never changes an amount.
+   const goodsOfStores=new Map<string,{storeId:string;subtotal:Prisma.Decimal;freeDeliveryThreshold:unknown}>();for(const line of normalized){const store=line.item.product.store;const row=goodsOfStores.get(store.id)??{storeId:store.id,subtotal:new Prisma.Decimal(0),freeDeliveryThreshold:store.freeDeliveryThreshold};row.subtotal=row.subtotal.add(line.lineTotal);goodsOfStores.set(store.id,row);}
+   const deliveryConfirmed=checkDeliveryConfirmations([...goodsOfStores.values()],parsed.data.deliveryConfirmations??[]);if(!deliveryConfirmed)throw new Error(DELIVERY_CONFIRM_REQUIRED);
    // Lock inventory rows in a stable order to reduce checkout deadlocks.
    normalized.sort((a:any,b:any)=>a.inventoryId.localeCompare(b.inventoryId));
    const stockAlerts:{userId:string;storeId:string;title:string;body:string}[]=[];
@@ -125,22 +130,25 @@ export async function POST(request:NextRequest) {
     if(crossing&&vendorUserId)stockAlerts.push({userId:vendorUserId,storeId:row.item.product.store.id,...stockAlertNotification(crossing,row.item.variant?.name?`${row.item.product.name} (${row.item.variant.name})`:row.item.product.name,Math.max(0,current.quantity-row.item.quantity-current.reserved))});
    }
    const groups=new Map<string,any[]>();for(const row of normalized){const storeId=row.item.product.store.id;groups.set(storeId,[...(groups.get(storeId)??[]),row]);}
-    const storeOrders=[...groups.entries()].map(([storeId,lines])=>{const store=lines[0].item.product.store;const storeSubtotal=lines.reduce((sum:Prisma.Decimal,row:any)=>sum.add(row.lineTotal),new Prisma.Decimal(0));const delivery=calculateStoreDelivery(storeSubtotal,{freeDeliveryThreshold:store.freeDeliveryThreshold,deliveryFee:store.deliveryFee});return {storeId,subtotal:storeSubtotal,deliveryFee:delivery.deliveryFee,storeTotal:storeSubtotal.add(delivery.deliveryFee),lines};});
+    const storeOrders=[...groups.entries()].map(([storeId,lines])=>{const storeSubtotal=lines.reduce((sum:Prisma.Decimal,row:any)=>sum.add(row.lineTotal),new Prisma.Decimal(0));return {storeId,subtotal:storeSubtotal,lines};});
     // EPOINT-B3: each store's Epoint ID as it is now, snapshotted on that store order's Payment (never refuses the order).
     const splitUsers=new Map<string,unknown>(storeOrders.map(group=>[group.storeId,group.lines[0].item.product.store.epointSplitUser]));
     const orderCreatedAt=new Date();
     // Store rule ?? default commission setting ?? null, read inside this transaction and snapshotted once (lib/order-commission.ts).
     const commissionRates = await commissionRatesForNewOrder(tx, storeOrders.map((group:any)=>group.storeId), orderCreatedAt);
     const subtotal=storeOrders.reduce((sum,group)=>sum.add(group.subtotal),new Prisma.Decimal(0));
-    const totalDeliveryFee=storeOrders.reduce((sum,group)=>sum.add(group.deliveryFee),new Prisma.Decimal(0));
-    const total=subtotal.add(totalDeliveryFee);
+    // DELIVERY-OUT-OF-PAYMENT-1 (owner rule): an order is worth its goods and nothing else. The customer pays the courier;
+    // no delivery amount is known, read or stored here: the two deliveryFee columns are 0 on every new order.
+    const total=subtotal,noDeliveryFee=new Prisma.Decimal(0);
     const addressSnapshot=createOrderAddressSnapshot({...address,phone:orderPhone},coordinatePin.selected);
-     const created=await tx.order.create({data:{userId:user.id,status:"PENDING",subtotal,deliveryFee:totalDeliveryFee,total,addressSnapshot,storeOrders:{create:storeOrders.map(group=>({storeId:group.storeId,status:"NEW",createdAt:orderCreatedAt,subtotal:group.subtotal,commissionRateSnapshot:commissionRates.get(group.storeId)??null,deliveryFee:group.deliveryFee,items:{create:group.lines.map((row:any)=>({productId:row.item.productId,variantId:row.item.variantId,...orderVariantSnapshot(row.item.variant),productName:row.item.product.name,sku:row.item.variant?.sku??row.item.product.sku,unitPrice:row.unitPrice,quantity:row.item.quantity,lineTotal:row.lineTotal}))}}))}},include:{storeOrders:{include:{store:{select:{id:true,name:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},items:true}},payments:true}});
+     const created=await tx.order.create({data:{userId:user.id,status:"PENDING",subtotal,deliveryFee:noDeliveryFee,total,addressSnapshot,storeOrders:{create:storeOrders.map(group=>({storeId:group.storeId,status:"NEW",createdAt:orderCreatedAt,subtotal:group.subtotal,commissionRateSnapshot:commissionRates.get(group.storeId)??null,deliveryFee:noDeliveryFee,items:{create:group.lines.map((row:any)=>({productId:row.item.productId,variantId:row.item.variantId,...orderVariantSnapshot(row.item.variant),productName:row.item.product.name,sku:row.item.variant?.sku??row.item.product.sku,unitPrice:row.unitPrice,quantity:row.item.quantity,lineTotal:row.lineTotal}))}}))}},include:{storeOrders:{include:{store:{select:{id:true,name:true,vendor:{select:{user:{select:{id:true,email:true}}}}}},items:true}},payments:true}});
    // EPOINT-B1: one PENDING Payment per store order, GOODS ONLY (amount = that store order's subtotal; delivery is never
    // part of an Epoint payment), with the expected split snapshot or the refusal code (lib/payments/store-order-payments.ts,
-   // which never throws). Same transaction as the order, so orders stay "Ödəniş gözləyir". Order.total is unchanged.
+   // which never throws). Same transaction as the order, so orders stay "Ödəniş gözləyir".
    // EPOINT-B3: each row also keeps the store's Epoint ID of this moment (Payment.splitUser; NULL when the store has none).
    await tx.payment.createMany({data:storeOrderPaymentRows(created.id,created.storeOrders,orderCreatedAt,splitUsers)});
+   // DELIVERY-OUT-OF-PAYMENT-1: the confirmations, one audit row per store order, in this same transaction.
+   for(const data of deliveryConfirmationAuditRows(user.id,created.id,created.storeOrders,deliveryConfirmed))await tx.auditLog.create({data});
    const customer=await tx.user.findUnique({where:{id:user.id},select:{email:true}});
    if(customer)await enqueueEmail(tx,{eventKey:`order-confirmed:${created.id}:${customer.email}`,recipient:customer.email,template:"CUSTOMER_ORDER_CONFIRMED",payload:customerOrderConfirmedPayload(created)}); // SIZE-2 S7b-2: + product lines
    for(const storeOrder of created.storeOrders){
@@ -148,7 +156,7 @@ export async function POST(request:NextRequest) {
     const sellerUserId=storeOrder.store.vendor.user.id;
     // EPOINT-HARDEN-1 addendum: with Epoint on the seller hears of the order only when its payment is confirmed
     // ("Sifariş ödənildi", lib/payment-paid-notices.ts); nothing at creation. Epoint off: unchanged.
-    if(sellerUserId&&!sellerNoticeAtPayment)await tx.notification.create({data:{userId:sellerUserId,storeId:storeOrder.storeId,title:VENDOR_NOTIFICATION_TITLES.newOrder,body:`Sifariş #${created.id.slice(-8).toUpperCase()} · ${storeOrder.items.length} məhsul · ${(Number(storeOrder.subtotal)+Number(storeOrder.deliveryFee)).toFixed(2)} AZN. Sifarişi təsdiqləyin və ya rədd edin.`}});
+    if(sellerUserId&&!sellerNoticeAtPayment)await tx.notification.create({data:{userId:sellerUserId,storeId:storeOrder.storeId,title:VENDOR_NOTIFICATION_TITLES.newOrder,body:`Sifariş #${created.id.slice(-8).toUpperCase()} · ${storeOrder.items.length} məhsul · ${Number(storeOrder.subtotal).toFixed(2)} AZN. Sifarişi təsdiqləyin və ya rədd edin.`}});
    }
    for(const alert of stockAlerts)await tx.notification.create({data:alert});
    if(cart)await tx.cartItem.deleteMany({where:{cartId:cart.id,id:{in:items.map((item)=>item.id)}}});return created; // only the lines this order read (ReadCommitted: a line added meanwhile stays)
@@ -171,7 +179,7 @@ export async function POST(request:NextRequest) {
   // Retries used up: the same 409 as before (also for the P2010/40001 form, which returned 500 before SCALE-FIX-1).
   if(isOrderSerializationConflict(error))return NextResponse.json({error:"Sifariş zamanı uyğunluq və ya stok məlumatları dəyişdi. Səbəti yeniləyib yenidən cəhd edin.",code:"TRANSACTION_CONFLICT"},{status:409});
   const code=error instanceof Error?error.message:"ERROR";
-  const messages:Record<string,string>={SESSION_EXPIRED:"Sessiya bitib. Yenidən daxil olun.",ADDRESS_INVALID:"Çatdırılma ünvanı tapılmadı və ya şəhər artıq aktiv deyil.",PHONE_INVALID:AZ_PHONE_ERROR,CART_EMPTY:"Səbət boşdur.",[STORE_GOODS_LIMIT_CODE]:storeGoodsLimitMessage(),STORE_UNAVAILABLE:"Səbətdəki mağazalardan biri hazırda sifariş qəbul etmir. Səbəti yeniləyin.",PRODUCT_UNAVAILABLE:"Məhsul artıq satışda deyil. Səbəti yeniləyin.",VARIANT_INVALID:"Seçilmiş variant artıq mövcud deyil.",PRICE_INVALID:"Məhsulun qiyməti dəyişib və ya yanlışdır. Səbəti yeniləyin.",PRICE_CHANGED:"Məhsulun qiyməti dəyişib. Səbəti və sifariş məbləğini yeniləyin.",STOCK_CHANGED:"Stok dəyişib. Səbəti yeniləyib yenidən yoxlayın.",...ORDER_STOCK_ERROR_MESSAGES};
+  const messages:Record<string,string>={SESSION_EXPIRED:"Sessiya bitib. Yenidən daxil olun.",ADDRESS_INVALID:"Çatdırılma ünvanı tapılmadı və ya şəhər artıq aktiv deyil.",PHONE_INVALID:AZ_PHONE_ERROR,CART_EMPTY:"Səbət boşdur.",[STORE_GOODS_LIMIT_CODE]:storeGoodsLimitMessage(),[DELIVERY_CONFIRM_REQUIRED]:DELIVERY_TEXT.confirmRequired,STORE_UNAVAILABLE:"Səbətdəki mağazalardan biri hazırda sifariş qəbul etmir. Səbəti yeniləyin.",PRODUCT_UNAVAILABLE:"Məhsul artıq satışda deyil. Səbəti yeniləyin.",VARIANT_INVALID:"Seçilmiş variant artıq mövcud deyil.",PRICE_INVALID:"Məhsulun qiyməti dəyişib və ya yanlışdır. Səbəti yeniləyin.",PRICE_CHANGED:"Məhsulun qiyməti dəyişib. Səbəti və sifariş məbləğini yeniləyin.",STOCK_CHANGED:"Stok dəyişib. Səbəti yeniləyib yenidən yoxlayın.",...ORDER_STOCK_ERROR_MESSAGES};
   const status=code==="CART_EMPTY"||code==="STOCK_CHANGED"?409:code==="ADDRESS_INVALID"?404:code==="PHONE_INVALID"?422:code==="SESSION_EXPIRED"?401:code in messages?409:500;
   // SEC-FIX-1 L4: only a known code is sent back; anything else (raw error text) becomes "ERROR".
   const publicCode=publicOrderErrorCode(code,messages);

@@ -1,3 +1,4 @@
+import { NEW_STORE_FREE_DELIVERY_LIMIT } from "@/lib/delivery-text";
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import bcrypt from "bcryptjs";
@@ -112,6 +113,7 @@ export async function POST(request: NextRequest) {
             vendorId: vendorProfileId,
             cityId: values.cityId,
             name: values.storeName,
+            freeDeliveryThreshold: NEW_STORE_FREE_DELIVERY_LIMIT,
             slug: `${base}-${crypto.randomUUID().slice(0, 8)}`,
             description: values.storeDescription || null,
             address: values.storeAddress || null,

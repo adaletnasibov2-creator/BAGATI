@@ -87,7 +87,7 @@ test("checkout: the pin is optional and never blocks ordering (no confirm step);
   assert.match(placeOrder, /if\(!selected\)\{setError\("Çatdırılma ünvanı seçin\."\);return\}/);
   assert.match(placeOrder, /if\(termsRequired&&!acceptTerms\)\{setTermsError\(TERMS_ERROR\);[^}]*return\}/);
   assert.doesNotMatch(beforeRequest, /location/, "the map pin never stops the order");
-  assert.match(placeOrder, /body:JSON\.stringify\(\{addressId:selected,latitude:location\?\.latitude\?\?null,longitude:location\?\.longitude\?\?null,expectedPrices,\.\.\.\(termsRequired&&acceptTerms\?\{acceptTerms:true\}:\{\}\)\}\)/);
+  assert.match(placeOrder, /body:JSON\.stringify\(\{addressId:selected,latitude:location\?\.latitude\?\?null,longitude:location\?\.longitude\?\?null,expectedPrices,\.\.\.\(termsRequired&&acceptTerms\?\{acceptTerms:true\}:\{\}\),\.\.\.\(deliveryToConfirm\.length\?\{deliveryConfirmations:/); // + the delivery ticks (DELIVERY-OUT-OF-PAYMENT-1)
   assert.equal(form.match(/<DeliveryLocationPicker /g)?.length, 2);
   assert.match(form, /Əlavə məlumat \(bina, mərtəbə, giriş\)<input value=\{line2\}/);
 });

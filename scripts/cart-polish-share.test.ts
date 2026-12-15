@@ -6,9 +6,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { Prisma } from "@prisma/client";
-import { calculateStoreDelivery } from "../lib/delivery";
-import { centsToFixed, remainingForFreeDeliveryCents, storeDeliveryCents, toCents } from "../lib/delivery-cents";
 import { cartItemAvailability, CART_UNAVAILABLE_REASONS } from "../lib/cart-item-availability";
 import { absoluteImageUrl, DEFAULT_SHARE_IMAGE, shareImage, sharePreviewMetadata } from "../lib/share-preview";
 
@@ -36,7 +33,7 @@ test("partial stock: 'Mövcud stok: N' while some stock is left; 'Stokda yoxdur'
 test("cart card: the top 'Mağaza üzrə cəm' line is gone; 'Mağaza cəmi:' with delivery stays; checkout keeps both cart links", () => {
   const cart = read("components/cart-page-client.tsx");
   assert.doesNotMatch(cart, /Mağaza üzrə cəm/);
-  assert.match(cart, /<span>Mağaza cəmi:<\/span><span>\{money\(group\.delivery\.storeTotalCents \/ 100\)\}<\/span>/);
+  assert.match(cart, /<span>Mağaza cəmi:<\/span><span>\{money\(group\.goodsCents \/ 100\)\}<\/span>/);
   const form = read("components/checkout-form.tsx");
   assert.ok(form.includes(">Səbətə keç</Link>") && form.includes(">Səbətə qayıt</Link>"));
 });
@@ -44,44 +41,10 @@ test("cart card: the top 'Mağaza üzrə cəm' line is gone; 'Mağaza cəmi:' wi
 // ---------------------------------------------------------------------------------------------------------------
 // ITEM 2: "Pulsuz çatdırılmaya {amount} AZN qaldı"
 
-test("remaining to free delivery: threshold minus store subtotal in cents, hidden when free, fee 0 or nothing left", () => {
-  const remaining = (subtotal: string, threshold: string | null, fee: string | null) => remainingForFreeDeliveryCents(storeDeliveryCents(toCents(subtotal)!, { freeDeliveryThreshold: threshold, deliveryFee: fee }));
-  assert.equal(remaining("99.99", "100.00", "5.00"), 1, "one cent below");
-  assert.equal(remaining("40.00", "100.00", "5.00"), 6000, "far below");
-  assert.equal(remaining("0.00", "50.00", "4.00"), 5000, "empty store part");
-  assert.equal(remaining("33.33", "50.00", "4.00"), 1667, "2-decimal prices, no float drift");
-  assert.equal(remaining("29.99", null, "3.50"), 1, "default threshold 30.00");
-  assert.equal(remaining("100.00", "100.00", "5.00"), null, "equal to the threshold = free = hidden");
-  assert.equal(remaining("120.00", "100.00", "5.00"), null, "above = hidden");
-  assert.equal(remaining("40.00", "100.00", "0.00"), null, "fee 0 = nothing to save = hidden");
-  assert.equal(remaining("40.00", "100.00", null), null, "no fee set (0.00) = hidden");
-  assert.equal(remaining("0.00", "0.00", "5.00"), null, "threshold 0 = always free");
-  assert.equal(centsToFixed(remaining("40.00", "100.00", "5.00")!), "60.00");
-});
-
-test("remaining amount = threshold − subtotal from the same result the totals use (and the server agrees it is not free)", () => {
-  let seed = 7;
-  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  for (let run = 0; run < 1000; run++) {
-    const subtotal = (Math.floor(next() * 30000) / 100).toFixed(2), threshold = (Math.floor(next() * 30000) / 100).toFixed(2), fee = next() < 0.2 ? "0.00" : (Math.floor(next() * 1500) / 100).toFixed(2);
-    const delivery = storeDeliveryCents(toCents(subtotal)!, { freeDeliveryThreshold: threshold, deliveryFee: fee });
-    const server = calculateStoreDelivery(subtotal, { freeDeliveryThreshold: threshold, deliveryFee: fee });
-    const value = remainingForFreeDeliveryCents(delivery);
-    if (value === null) {
-      assert.ok(server.freeDelivery || server.deliveryFee.eq(0), `run ${run}: hidden only when free or fee 0`);
-    } else {
-      assert.equal(server.freeDelivery, false, `run ${run}`);
-      assert.ok(server.deliveryFee.gt(0), `run ${run}`);
-      assert.equal(centsToFixed(value), new Prisma.Decimal(threshold).sub(subtotal).toFixed(2), `run ${run}: ${threshold} − ${subtotal}`);
-      assert.equal(value, delivery.freeDeliveryThresholdCents - delivery.subtotalCents);
-    }
-  }
-});
-
-test("cart shows the line only from the helper, in the site's '{amount} ₼' format (PRICE-SYMBOL-1); pulsuz count pinned", () => {
+test("the 'Pulsuz çatdırılmaya … qaldı' line is gone: the cart shows the store's rule as text (DELIVERY-OUT-OF-PAYMENT-1)", () => {
   const cart = read("components/cart-page-client.tsx");
-  assert.match(cart, /\{remainingForFreeDeliveryCents\(group\.delivery\) !== null && <p data-cart-free-delivery-remaining=""[^>]*>Pulsuz çatdırılmaya \{centsToFixed\(remainingForFreeDeliveryCents\(group\.delivery\)!\)\} ₼ qaldı<\/p>\}/); // PRICE-SYMBOL-1: unit is ₼ (was AZN)
-  assert.equal((cart.match(/pulsuz/gi) ?? []).length, 3, "PULSUZ, the threshold sentence and the remaining line; nothing else");
+  assert.doesNotMatch(cart, /qaldı|PULSUZ|data-cart-free-delivery-remaining/);
+  assert.match(cart, /\{group\.store\.deliveryRule && <p data-delivery-rule=""/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

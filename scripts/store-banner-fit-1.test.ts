@@ -269,7 +269,7 @@ test("(e) no other new visible text: changed files add only reused words; new fi
   // (it already existed in the admin upload()) and class lists.
   for (const path of [SELLER, ADMIN, PAGE]) {
     // STORE-FRONT-1 redesigns the public header (PAGE) on purpose: read it as this task merged it (2bb8984).
-    const now = path === PAGE ? git("show", `2bb8984:${PAGE}`).replace(/\r\n/g, "\n") : read(path);
+    const now = path === PAGE ? git("show", `2bb8984:${PAGE}`).replace(/\r\n/g, "\n") : path === SELLER ? git("show", `e5f9bd9:${SELLER}`).replace(/\r\n/g, "\n") : read(path); // SELLER: DELIVERY-OUT-OF-PAYMENT-1 changed its delivery card later
     const diff = multisetDiff(visibleStrings(atBase(path)), visibleStrings(now));
     const added = diff.added.filter((text) => !isClassList(text) && text !== "Şəkil faylı 5 MB-dan böyük olmamalıdır.");
     const removed = diff.removed.filter((text) => !isClassList(text));

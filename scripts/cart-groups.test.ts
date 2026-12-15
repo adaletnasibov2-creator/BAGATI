@@ -9,7 +9,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { Prisma } from "@prisma/client";
-import { calculateStoreDelivery } from "../lib/delivery";
 import { calculateEffectivePrice } from "../lib/promotion-pricing";
 
 const root = join(__dirname, "..");
@@ -22,39 +21,29 @@ test("cart page: one card per store (store link, its items, the store's item sub
   assert.match(cart, /<Link href=\{`\/stores\/\$\{group\.store\.id\}`\}[^>]*>\{group\.store\.name\}<\/Link>/);
   // CART-POLISH (owner decision): the top "Mağaza üzrə cəm" line is removed; each card ends with "Mağaza cəmi:".
   assert.doesNotMatch(cart, /Mağaza üzrə cəm/);
-  assert.match(cart, /<span>Mağaza cəmi:<\/span><span>\{money\(group\.delivery\.storeTotalCents \/ 100\)\}<\/span>/);
+  assert.match(cart, /<span>Mağaza cəmi:<\/span><span>\{money\(group\.goodsCents \/ 100\)\}<\/span>/);
   assert.match(cart, /\{groups\.length\} mağazadan məhsullar<\/p>/);
   // Updated consciously by CART-DELIVERY (owner decision 2026-11-20): the cart now shows each store's delivery and a
   // total including delivery, /api/cart returns the two delivery settings, and the misleading note
   // "Çatdırılma xərci ünvan və sifariş təsdiqi mərhələsində dəqiqləşdiriləcək." is gone (scripts/cart-delivery.test.ts).
   assert.doesNotMatch(cart, /Çatdırılma xərci ünvan və sifariş təsdiqi mərhələsində dəqiqləşdiriləcək\./);
-  assert.match(read("app/api/cart/route.ts"), /store: \{ select: \{ id: true, name: true, cityId: true, deliveryFee: true, freeDeliveryThreshold: true \} \}/);
+  // DELIVERY-OUT-OF-PAYMENT-1 (owner rule 2026-12-15): the total is the goods only again; the fee is not even read.
+  assert.doesNotMatch(read("app/api/cart/route.ts"), /deliveryFee/);
 });
 
-test("checkout page and order creation use the same price and delivery helpers, grouped by store", () => {
+test("checkout page and order creation use the same price helper, grouped by store; delivery is never part of an amount", () => {
   const page = read("app/(customer)/checkout/page.tsx");
   const route = read("app/api/orders/route.ts");
   for (const [name, source] of [["checkout page", page], ["POST /api/orders", route]] as const) {
     assert.match(source, /calculateVariantEffectivePrice\(\{productPrice:/, `${name}: effective unit price`);
-    assert.match(source, /calculateStoreDelivery\([a-zA-Z.]*ubtotal,\{freeDeliveryThreshold:[a-z.]*\.freeDeliveryThreshold[^,]*,deliveryFee:[a-z.]*\.deliveryFee/, `${name}: per-store delivery`);
+    assert.doesNotMatch(source, /calculateStoreDelivery|store\.deliveryFee|deliveryFee:true/, `${name}: no delivery fee`);
   }
-  assert.match(page, /storeTotal:group\.subtotal\.add\(delivery\.deliveryFee\)\.toNumber\(\)/);
-  assert.match(route, /return \{storeId,subtotal:storeSubtotal,deliveryFee:delivery\.deliveryFee,storeTotal:storeSubtotal\.add\(delivery\.deliveryFee\),lines\};/);
+  assert.match(page, /const total=stores\.reduce\(\(sum,store\)=>sum\+store\.subtotal,0\);/);
+  assert.match(route, /return \{storeId,subtotal:storeSubtotal,lines\};/);
+  assert.match(route, /const total=subtotal,noDeliveryFee=new Prisma\.Decimal\(0\);/);
   const form = read("components/checkout-form.tsx");
-  assert.match(form, /Mağaza cəmi: \{formatPrice\(store\.storeTotal\)\}/); // PRICE-SYMBOL-1: "42.90 ₼" via lib/price.ts (was "… AZN")
-  assert.match(form, /<CartSummary subtotal=\{subtotal\.toFixed\(2\)\} deliveryFee=\{deliveryTotal\.toFixed\(2\)\} total=\{total\.toFixed\(2\)\} totalLabel="Sifarişin cəmi"\/>/);
-});
-
-test("the numbers of the browser check: 3 stores, fee / free threshold per store, grand total", () => {
-  const stores = [
-    { subtotal: "520.00", deliveryFee: "5.00", freeDeliveryThreshold: "100.00" },
-    { subtotal: "35.00", deliveryFee: "4.00", freeDeliveryThreshold: "50.00" },
-    { subtotal: "18.00", deliveryFee: "3.00", freeDeliveryThreshold: "200.00" },
-  ].map((store) => calculateStoreDelivery(store.subtotal, store));
-  assert.deepEqual(stores.map((store) => [store.deliveryFee.toFixed(2), store.freeDelivery]), [["0.00", true], ["4.00", false], ["3.00", false]]);
-  const total = stores.reduce((sum, store) => sum.add(store.subtotal).add(store.deliveryFee), new Prisma.Decimal(0));
-  assert.equal(total.toFixed(2), "580.00", "what the page showed and the server stored (573 + 7)");
-  assert.equal(calculateStoreDelivery("100.00", { freeDeliveryThreshold: "100.00", deliveryFee: "5.00" }).deliveryFee.toFixed(2), "0.00", "free from the threshold itself");
+  assert.match(form, /Məhsullar: \{formatPrice\(store\.subtotal\)\}/); // PRICE-SYMBOL-1: "42.90 ₼" via lib/price.ts (was "… AZN")
+  assert.match(form, /<CartSummary subtotal=\{total\.toFixed\(2\)\} total=\{total\.toFixed\(2\)\} totalLabel="Sifarişin cəmi"\/>/);
 });
 
 test("campaign prices are rounded to 2 decimals, so the cart's 2-decimal price equals the unit price the order stores", () => {

@@ -122,9 +122,11 @@ test("/vendor/login and the legal pages are byte-identical to main", () => {
     // the three legal pages; previous file hashes: terms d9eee922…, privacy 3d645770…, seller-terms 028f51c7….
     // LEGAL-RETURNS-1 (owner decision 2026-12-14): one return bullet, the date and the header comment; previous file
     // hashes: terms d607e7a3…, seller-terms 20c42fbb….
-    "app/(customer)/terms/page.tsx": "9e1b5410928373fd6a5c643ee21cb8237e8f5f2acd8a3b87a94896670b804aab",
+    // DELIVERY-OUT-OF-PAYMENT-1 (owner decision 2026-12-15): two delivery bullets of /terms, one of /seller-terms,
+    // the dates and the header comments; previous file hashes: terms 9e1b5410…, seller-terms 71bab581….
+    "app/(customer)/terms/page.tsx": "c978484621bed6fa8034125bbf6974178d13463ec306c060779836f364ab7533",
     "app/(customer)/privacy/page.tsx": "8756371ad6d92ce5a855f232e41b7dd418b61e891b23b641d4a9cc007266825c",
-    "app/(customer)/seller-terms/page.tsx": "71bab5812f7a3ed0a368597af45452c2540f1b5d20a301b73cdee397646fff29",
+    "app/(customer)/seller-terms/page.tsx": "da8bc34ab3b00a72af0d80269ff6608e21f06f573449effed663fa46da420ef1",
   };
   for (const [path, hash] of Object.entries(pinned)) assert.equal(sha256(read(path)), hash, path);
   assert.doesNotMatch(read("app/vendor/login/page.tsx"), /PublicTheme|font-display/);

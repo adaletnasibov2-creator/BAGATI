@@ -34,6 +34,8 @@ const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\
 const D = (value: string) => new Prisma.Decimal(value);
 const NOW = Date.parse("2026-12-01T10:00:00.000Z");
 const BASE_COMMIT = "acc0136";
+/** The checkout form right before DELIVERY-OUT-OF-PAYMENT-1 (main e5f9bd9), which rewrote its delivery step on purpose. */
+const checkoutBeforeDeliveryOut = () => execFileSync("git", ["show", "e5f9bd9:components/checkout-form.tsx"], { cwd: root, encoding: "utf8" }).replace(/\r\n/g, "\n");
 const old = (path: string) => { try { return execFileSync("git", ["show", `${BASE_COMMIT}:${path}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).replace(/\r\n/g, "\n"); } catch { return null; } };
 
 // Throwaway values made at run time: no key-like text lives in this file.
@@ -403,7 +405,7 @@ export function withoutSize1S1(source: string): string {
     .replace("{/* EPOINT-HARDEN-1 (G8): only while Epoint is enabled, delivery fee above 0, goods payable online. */}{checkoutOnlineSplitLine(epointEnabled,store)&&<p data-checkout-online-split=\"\" className=\"mt-1 text-xs text-fg-secondary\">{checkoutOnlineSplitLine(epointEnabled,store)}</p>}", "");
 }
 function renderCheckout(epointEnabled: boolean) {
-  const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled };
+  const props = { addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryRule: null, deliveryNote: null, confirmDelivery: null, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], total: 20, customerName: "Aysel", email: "a@example.test", epointEnabled };
   return renderToStaticMarkup(h(AppRouterContext.Provider, { value: fakeRouter as never }, h(CheckoutForm, props)));
 }
 
@@ -411,7 +413,7 @@ test("(8) checkout: with Epoint ON exactly the three approved texts; with Epoint
   assert.deepEqual(CHECKOUT_EPOINT_TEXT, {
     confirm: "Sifarişi təsdiqlə",
     busy: "Sifariş göndərilir",
-    step4: "Ödəniş hər mağaza üçün ayrıca edilir. Çatdırılma haqqı ödənişə daxil deyil: mağazanın şərtinə görə mağaza qarşılayır və ya kuryerə ödəyirsiniz.",
+    step4: "Ödəniş hər mağaza üçün ayrıca edilir.", // DELIVERY-OUT-OF-PAYMENT-1: was longer
     // EPOINT-F: two more owner-approved ON-only texts (step-4 heading, state pill); OFF stays byte-identical below.
     heading: "Ödəniş",
     selected: "Ödəniş seçilib",
@@ -426,7 +428,7 @@ test("(8) checkout: with Epoint ON exactly the three approved texts; with Epoint
   assert.ok(!off.includes(CHECKOUT_EPOINT_TEXT.step4));
   // ON and OFF differ only where intended: replacing the step-4 sentence and the header line gives the same markup.
   // Byte-identical OFF: main's component with only the three expressions and the import swapped back IS this file.
-  const now = withoutSize1S1(read("components/checkout-form.tsx")), before = old("components/checkout-form.tsx");
+  const now = withoutSize1S1(checkoutBeforeDeliveryOut()), before = old("components/checkout-form.tsx");
   if (before) {
     const restored = now
       .replace("import { CHECKOUT_EPOINT_TEXT, startStoreOrderPayment, STORE_ORDER_PAY_TEXT } from \"@/lib/payments/store-order-pay\";", "import { startStoreOrderPayment, STORE_ORDER_PAY_TEXT } from \"@/lib/payments/store-order-pay\";")

@@ -186,12 +186,13 @@ test("checkout: four step sections, shared inputs, consent wording and handling 
   assert.match(form, /data-checkout-summary=""/);
   // CART-DELIVERY: also disabled while any item cannot be ordered (the same notes as the cart).
   // EPOINT-B3 (E): and while a store group is above the Epoint limit (only while Epoint is enabled).
-  assert.match(form, /<button type="button" onClick=\{placeOrder\} disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\|\|overGoodsLimit\}/);
+  assert.match(form, /<button type="button" onClick=\{placeOrder\} disabled=\{busy\|\|!stores\.length\|\|!selected\|\|hasUnavailable\|\|overGoodsLimit\|\|deliveryUnconfirmed\}/); // + a store's delivery tick (DELIVERY-OUT-OF-PAYMENT-1)
   // The legal checkbox component itself is not touched (wording stays exactly as it is).
   assert.doesNotMatch(read("components/legal-consent-checkbox.tsx"), /DESIGN-T6/);
-  const summary = renderToStaticMarkup(h(CartSummary, { subtotal: "20.00", deliveryFee: "3.00", total: "23.00", totalLabel: "Sifarişin cəmi" }));
+  const summary = renderToStaticMarkup(h(CartSummary, { subtotal: "20.00", total: "20.00", totalLabel: "Sifarişin cəmi" }));
   assert.match(summary, /Ara cəm<\/dt><dd class="font-medium text-fg">20\.00 ₼/);
-  assert.match(summary, /Sifarişin cəmi<\/dt><dd>23\.00 ₼/);
+  assert.match(summary, /Sifarişin cəmi<\/dt><dd>20\.00 ₼/);
+  assert.match(summary, /Çatdırılma<\/dt><dd class="font-medium text-fg">Daxil deyil/); // DELIVERY-OUT-OF-PAYMENT-1
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -205,21 +206,9 @@ test("site rules: no online/card payment, free-delivery or rating claims added; 
   }
   // Free delivery: only the existing, conditional sentences (store threshold, or the fee that comes out at 0).
   const freeMentions = (source: string) => (source.match(/pulsuz/gi) ?? []).length;
-  assert.equal(freeMentions(read("components/product-variant-purchase.tsx")), 1);
-  assert.match(read("components/product-variant-purchase.tsx"), /<strong className="font-semibold text-fg">\{store\.freeDeliveryThreshold\} ₼<\/strong>-dan etibarən pulsuzdur\./);
-  assert.equal(freeMentions(read("components/checkout-form.tsx")), 3);
-  for (const path of ["components/product-gallery.tsx", "app/(customer)/products/[productId]/page.tsx", "app/(customer)/checkout/page.tsx"]) assert.equal(freeMentions(read(path)), 0, path);
-  // CART-DELIVERY (owner decision 2026-11-20): the cart shows the checkout's two conditional delivery texts, only from
-  // the store's real threshold: "PULSUZ" when it is reached, the threshold sentence when a fee applies.
-  const cart = read("components/cart-page-client.tsx");
-  // CART-POLISH (owner-approved text): + "Pulsuz çatdırılmaya {amount} AZN qaldı", shown only while a fee applies and
-  // the store's own threshold is not reached (remainingForFreeDeliveryCents). Counted in source incl. comments.
-  assert.equal(freeMentions(cart), 3, "components/cart-page-client.tsx");
-  assert.match(cart, /\{remainingForFreeDeliveryCents\(group\.delivery\) !== null && <p[^>]*>Pulsuz çatdırılmaya \{centsToFixed\(remainingForFreeDeliveryCents\(group\.delivery\)!\)\} ₼ qaldı<\/p>\}/); // PRICE-SYMBOL-1: unit is ₼ (was AZN)
-  assert.match(cart, /\{group\.delivery\.freeDelivery \? "PULSUZ" : money\(group\.delivery\.deliveryFeeCents \/ 100\)\}/);
-  // SMALL-FIXES-1 B (owner decision): the threshold sentence needs a fee above 0 too (showFreeDeliveryThresholdNote);
-  // a fee-0 store keeps "AZN 0.00" without the sentence. The word count above is unchanged.
-  assert.match(cart, /\{showFreeDeliveryThresholdNote\(group\.delivery\) && <p[^>]*>\{centsToFixed\(group\.delivery\.freeDeliveryThresholdCents\)\} ₼ və yuxarı sifarişlərdə çatdırılma pulsuzdur\.<\/p>\}/); // PRICE-SYMBOL-1: unit is ₼ (was AZN)
+  // DELIVERY-OUT-OF-PAYMENT-1 (owner rule 2026-12-15): the one sentence lives in lib/delivery-text.ts
+  // (from the store's own limit, only when it is above 0); these screens have no "free" word of their own.
+  for (const path of ["components/product-variant-purchase.tsx", "components/checkout-form.tsx", "components/cart-page-client.tsx", "components/product-gallery.tsx", "app/(customer)/products/[productId]/page.tsx", "app/(customer)/checkout/page.tsx"]) assert.equal(freeMentions(read(path)), 0, path);
   // Ratings: the buy box and the gallery have none; the only stars on the product page are the existing review list.
   for (const path of ["components/product-variant-purchase.tsx", "components/product-gallery.tsx", "components/cart-page-client.tsx", "components/checkout-form.tsx"]) assert.doesNotMatch(read(path), /rating|review|★/i, path);
   // REVIEWS-1 (owner rule 5): was "cards stay without ratings"; now one star, only with a rating from real reviews.

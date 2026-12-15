@@ -89,7 +89,7 @@ async function session(p: PrismaClient, userId: string) {
 async function makeStore(p: PrismaClient) {
   const b = await base(p); const tag = randomUUID().slice(0, 8);
   const seller = await p.user.create({ data: { email: `seller-${tag}@plc1.invalid`, passwordHash: "x", role: "VENDOR", emailVerifiedAt: new Date(), vendorProfile: { create: { displayName: `Mağaza ${tag}`, sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: `Satıcı ${tag}`, voen: "1234567890", legalAddress: "Bakı" } } }, include: { vendorProfile: true } });
-  const store = await p.store.create({ data: { vendorId: seller.vendorProfile!.id, cityId: b.cityId, name: `Mağaza ${tag}`, slug: `store-${tag}`, status: "ACTIVE", origin: "SELLER_SUBMITTED", isActive: true, legalInfoApproved: true, deliveryFee: 0, contactPhone: "+994501112233", address: "Bakı",
+  const store = await p.store.create({ data: { vendorId: seller.vendorProfile!.id, cityId: b.cityId, name: `Mağaza ${tag}`, slug: `store-${tag}`, status: "ACTIVE", origin: "SELLER_SUBMITTED", isActive: true, legalInfoApproved: true, deliveryFee: 0, freeDeliveryThreshold: 0, contactPhone: "+994501112233", address: "Bakı",
     subscription: { create: { planId: b.planId, status: "ACTIVE", startedAt: hoursAgo(480), currentPeriodStart: hoursAgo(480), currentPeriodEnd: hoursAgo(-240), accessSource: "ADMIN_MANUAL" } } } });
   return { store, sellerId: seller.id };
 }

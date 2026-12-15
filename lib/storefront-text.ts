@@ -4,10 +4,7 @@
  * changes everywhere. Brand names (Instagram, Facebook, TikTok, WhatsApp) are not translated.
  */
 export const STOREFRONT_TEXT = {
-  /** V1: trust strip, delivery card, when the store charges delivery below a free-delivery amount. */
-  deliveryWithThreshold: (fee: string, threshold: string) => `Çatdırılma: ${fee} ₼ · ${threshold} ₼-dan pulsuz`,
-  /** V2: trust strip, delivery card, when delivery is always free (fee 0 or free-delivery amount 0). */
-  deliveryFree: "Pulsuz çatdırılma",
+  // V1, V2 (delivery card) moved to lib/delivery-text.ts (DELIVERY-OUT-OF-PAYMENT-1).
   /** V3: header line, month and year the store joined (Baku time). Owner decision: no case suffix after the year. */
   since: (monthYear: string) => `BAGATI-da: ${monthYear}`,
   /** V4: action bar, phone button. */

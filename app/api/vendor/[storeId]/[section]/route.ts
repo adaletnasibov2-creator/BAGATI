@@ -85,7 +85,7 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
     where:{id:storeId},
     select:{
      id:true,name:true,slug:true,description:true,logoUrl:true,cityId:true,address:true,latitude:true,longitude:true,mapUrl:true,
-     contactPhone:true,contactEmail:true,freeDeliveryThreshold:true,deliveryFee:true,status:true,isActive:true,
+     contactPhone:true,contactEmail:true,freeDeliveryThreshold:true,status:true,isActive:true,
      legalInfoApproved:true,reviewNote:true,openingTime:true,closingTime:true,
      instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,
      returnPolicy:true,deliveryNote:true,
@@ -377,7 +377,6 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
     contactPhone:optionalAzPhoneSchema.optional(),
     contactEmail:z.string().trim().email().max(254).optional().or(z.literal("")),
     freeDeliveryThreshold:deliveryAmountSchema.optional(),
-    deliveryFee:deliveryAmountSchema.optional(),
     sellerType:z.enum(["INDIVIDUAL_ENTREPRENEUR","REGISTERED_COMPANY"]).nullable().optional().or(z.literal("")),
     legalName:z.string().trim().max(200).nullable().optional(),
     voen:z.string().trim().max(32).nullable().optional(),

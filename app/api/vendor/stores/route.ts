@@ -1,3 +1,4 @@
+import { NEW_STORE_FREE_DELIVERY_LIMIT } from "@/lib/delivery-text";
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { z } from "zod";
@@ -69,6 +70,8 @@ export async function POST(request: NextRequest) {
           vendorId: profile.id,
           cityId: city.id,
           name: data.name,
+          // DELIVERY-OUT-OF-PAYMENT-1: no free-delivery promise until the seller writes a limit (the column default is 30.00).
+          freeDeliveryThreshold: NEW_STORE_FREE_DELIVERY_LIMIT,
           slug,
           description: data.description || null,
           address: data.address || null,

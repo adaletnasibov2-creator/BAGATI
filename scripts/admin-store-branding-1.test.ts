@@ -22,6 +22,8 @@ import { ADMIN_STORE_BRANDING_TEXT } from "../lib/admin-store-branding-text";
 import { AUDIT_ACTION_LABELS } from "../lib/audit-action-labels";
 
 const root = resolve(__dirname, "..");
+/** DELIVERY-OUT-OF-PAYMENT-1 removed the delivery fee from these files on purpose: compare the version right before it. */
+const beforeDeliveryOut = (path: string) => execFileSync("git", ["show", `e5f9bd9:${path}`], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).replace(/\r\n/g, "\n");
 const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 const ROUTE = "app/api/admin/stores/[storeId]/branding/route.ts";
 const LIB = "lib/admin-store-branding.ts";
@@ -340,7 +342,7 @@ test("(g) store page: the card comes right after the profile form, with the stor
   // The store query already selected both fields; it is unchanged.
   const query = (source: string) => source.slice(source.indexOf("prisma.store.findUnique"), source.indexOf("if(!store)notFound()"));
   // VARIANTS-SIMPLE-2: the product list also reads which options are on sale (its stock column counts only those).
-  assert.equal(query(page).replace("include:{inventory:true,variants:{select:{id:true,isActive:true}}}", "include:{inventory:true}"), query(atBase(STORE_PAGE)));
+  assert.equal(query(beforeDeliveryOut(STORE_PAGE)).replace("include:{inventory:true,variants:{select:{id:true,isActive:true}}}", "include:{inventory:true}"), query(atBase(STORE_PAGE)));
   assert.match(query(page), /logoUrl:true,bannerUrl:true/);
   // No new visible text on the page itself.
   // Compared at this branch's own store-page commit (c8b7669), so a later approved text (PRODUCT-LIFECYCLE-1 T10) does
@@ -414,7 +416,8 @@ const PROFILE_FORM = "components/admin-store-profile-form.tsx";
 const RESOURCE_ROUTE = "app/api/admin/[...resource]/route.ts";
 
 test("(h) profile form: the 'Logo HTTPS linki' field is gone, nothing else changed", () => {
-  const form = read(PROFILE_FORM);
+  assert.doesNotMatch(read(PROFILE_FORM), /logoUrl|Logo HTTPS/);
+  const form = beforeDeliveryOut(PROFILE_FORM);
   assert.doesNotMatch(form, /logoUrl|Logo HTTPS/);
   assert.match(atBase(PROFILE_FORM), /\{ name: "logoUrl", label: "Logo HTTPS linki", type: "url", value: store\.logoUrl \},\n/);
   assert.equal(form, atBase(PROFILE_FORM).replace(/ {8}\{ name: "logoUrl", label: "Logo HTTPS linki", type: "url", value: store\.logoUrl \},\n/, ""));
@@ -424,7 +427,8 @@ test("(h) profile form: the 'Logo HTTPS linki' field is gone, nothing else chang
 test("(h) generic store PATCH: logoUrl is no longer in the schema (zod drops it), nothing else in the store block changed", () => {
   // The PATCH store block: from its status refusal to the commissions block.
   const block = (source: string) => { const start = source.indexOf('"status" in body) return NextResponse.json({ error: "Mağaza statusu yalnız'); return source.slice(start, source.indexOf('if (section === "commissions") {', start)); };
-  const now = block(read(RESOURCE_ROUTE)), before = block(atBase(RESOURCE_ROUTE));
+  assert.doesNotMatch(block(read(RESOURCE_ROUTE)), /logoUrl: z/);
+  const now = block(beforeDeliveryOut(RESOURCE_ROUTE)), before = block(atBase(RESOURCE_ROUTE));
   assert.ok(now.length > 1000 && before.length > 1000, "store PATCH block found");
   assert.match(before, /logoUrl: z\.string\(\)\.url\(\)\.max\(1000\)\.nullable\(\)\.optional\(\)\.refine\(\(value\) => !value \|\| value\.startsWith\("https:\/\/"\)\), /);
   const schema = now.slice(now.indexOf("const parsed = z.object("), now.indexOf(".safeParse(body);"));

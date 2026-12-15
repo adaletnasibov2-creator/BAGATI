@@ -1,3 +1,4 @@
+import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import type { SendMailOptions } from "nodemailer";
 import { ORDER_NOTIFY_TEXT as NOTIFY } from "@/lib/order-notify-text";
 import { PAYMENT_PAID_TEXT } from "@/lib/payment-paid-text";
@@ -184,9 +185,10 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
         `Sifariş №${value(payload, "orderRef")}`,
         "Məhsullar:",
         ...value(payload, "itemLines").split("\n").filter(Boolean).map((line) => `• ${line}`),
-        `Ara cəm: ${azn(payload, "subtotal")}`,
-        `Çatdırılma: ${azn(payload, "deliveryFee")}`,
-        `Mağaza cəmi: ${azn(payload, "total")}`,
+        // DELIVERY-OUT-OF-PAYMENT-1: no fee in the payload = goods only; older rows keep their three lines.
+        ...(payload.deliveryFee === undefined
+          ? [`Mağaza cəmi: ${azn(payload, "total")}`, DELIVERY_TEXT.sellerNotice]
+          : [`Ara cəm: ${azn(payload, "subtotal")}`, `Çatdırılma: ${azn(payload, "deliveryFee")}`, `Mağaza cəmi: ${azn(payload, "total")}`]),
         "Alıcının məlumatlarını və sifarişin təfərrüatını satıcı panelində görə bilərsiniz.",
       ];
       const panelUrl = safeLink(value(payload, "panelUrl"));
@@ -249,6 +251,7 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
       `Sifariş #${shortOrderRef(value(payload, "orderRef"))} yaradıldı.`,
       ...(payload.itemLines === undefined ? [] : ["Məhsullar:", ...value(payload, "itemLines").split("\n").filter(Boolean).map((line) => `• ${line}`)]),
       `Məbləğ: ${azn(payload, "total")}`,
+      ...(payload.deliveryNotIncluded === true ? [DELIVERY_TEXT.notice] : []),
       "Sifarişinizin statusu dəyişdikdə sizə məlumat göndəriləcək.",
     ]; break;
     case "ORDER_STATUS": subject = "Sifariş statusu yeniləndi"; lines = [`Sifariş #${shortOrderRef(value(payload, "orderRef"))} — ${value(payload, "storeName", "Mağaza")}.`, `Yeni status: ${orderStatus(value(payload, "status"))}.`, ...(value(payload, "reason") === ORDER_EXPIRED_UNPAID_REASON ? ["Ödəniş vaxtında tamamlanmadığı üçün sifariş avtomatik ləğv edildi."] : [])]; break;

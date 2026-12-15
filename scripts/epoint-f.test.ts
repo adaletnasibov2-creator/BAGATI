@@ -39,6 +39,8 @@ const root = resolve(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const BASE_COMMIT = "9791355";
+/** The checkout form right before DELIVERY-OUT-OF-PAYMENT-1 (main e5f9bd9), which rewrote its delivery step on purpose. */
+const checkoutBeforeDeliveryOut = () => execFileSync("git", ["show", "e5f9bd9:components/checkout-form.tsx"], { cwd: root, encoding: "utf8" }).replace(/\r\n/g, "\n");
 const old = (path: string) => { try { return execFileSync("git", ["show", `${BASE_COMMIT}:${path}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).replace(/\r\n/g, "\n"); } catch { return null; } };
 const D = (value: string) => new Prisma.Decimal(value);
 const NOW = new Date("2026-12-01T10:00:00.000Z");
@@ -488,7 +490,7 @@ test("(9) REFUNDED is no longer refund needed: the B2 reader and the refunds lis
 
 // ------------------------------------------------------------------------------------------------ (10) checkout
 
-const props = (epointEnabled: boolean) => ({ addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryFee: 4, freeDelivery: false, freeDeliveryThreshold: 100, storeTotal: 24, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], subtotal: 20, deliveryTotal: 4, total: 24, customerName: "Aysel", email: "a@example.test", epointEnabled });
+const props = (epointEnabled: boolean) => ({ addresses: [], cities: [{ id: "c1", name: "Bakı" }], stores: [{ id: "s1", name: "Mağaza A", cityId: "c1", cityName: "Bakı", subtotal: 20, deliveryRule: null, deliveryNote: null, confirmDelivery: null, items: [{ id: "i1", productId: "p1", unavailableReason: null, name: "Məhsul", quantity: 1, unitPrice: 20, basePrice: 20, campaignName: null, lineTotal: 20 }] }], total: 20, customerName: "Aysel", email: "a@example.test", epointEnabled });
 const renderCheckout = (on: boolean) => renderToStaticMarkup(h(AppRouterContext.Provider, { value: fakeRouter as never }, h(CheckoutForm, props(on))));
 
 test("(10) checkout: ON shows \"Ödəniş\" and \"Ödəniş seçilib\"; OFF is byte-identical to main", () => {
@@ -501,7 +503,7 @@ test("(10) checkout: ON shows \"Ödəniş\" and \"Ödəniş seçilib\"; OFF is b
   assert.ok(!off.includes("Ödəniş seçilib"));
   // Byte-identical OFF: main's component with only F's two ON expressions swapped back IS this file.
   // SIZE-1 S1 (a later task) added the chosen variant line to the checkout review: undone before comparing.
-  const now = read("components/checkout-form.tsx")
+  const now = checkoutBeforeDeliveryOut()
     .replace("import { orderLineVariantText } from \"@/lib/order-line-variant\";\n", "")
     .replace("variantName?:string|null;variantOptions?:unknown;", "")
     .replace("{/* SIZE-1 S1: the chosen variant (size, colour), as in the cart */}{orderLineVariantText(item)&&<small data-checkout-item-variant=\"\" className=\"block text-xs text-fg-muted\">{orderLineVariantText(item)}</small>}", "")

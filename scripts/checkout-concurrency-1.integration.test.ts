@@ -84,7 +84,7 @@ async function base(p: PrismaClient) {
 async function makeStore(p: PrismaClient, opts: { deliveryFee?: number; threshold?: number; commission?: number } = {}) {
   const b = await base(p); const tag = randomUUID().slice(0, 8);
   const seller = await p.user.create({ data: { email: `seller-${tag}@cc1.invalid`, passwordHash: "x", role: "VENDOR", emailVerifiedAt: new Date(), vendorProfile: { create: { displayName: `Mağaza ${tag}`, sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: `Satıcı ${tag}`, voen: String(1_000_000_000 + Math.floor(Math.random() * 8_999_999_999)).slice(0, 10), legalAddress: "Bakı" } } }, include: { vendorProfile: true } });
-  const store = await p.store.create({ data: { vendorId: seller.vendorProfile!.id, cityId: b.cityId, name: `Mağaza ${tag}`, slug: `store-${tag}`, status: "ACTIVE", origin: "SELLER_SUBMITTED", isActive: true, legalInfoApproved: true, deliveryFee: opts.deliveryFee ?? 4, freeDeliveryThreshold: opts.threshold ?? 100,
+  const store = await p.store.create({ data: { vendorId: seller.vendorProfile!.id, cityId: b.cityId, name: `Mağaza ${tag}`, slug: `store-${tag}`, status: "ACTIVE", origin: "SELLER_SUBMITTED", isActive: true, legalInfoApproved: true, deliveryFee: opts.deliveryFee ?? 4, freeDeliveryThreshold: opts.threshold ?? 0, // DELIVERY-OUT-OF-PAYMENT-1: the fee must never be used; limit 0 = no tick
     subscription: { create: { planId: b.planId, status: "ACTIVE", startedAt: hoursAgo(480), currentPeriodStart: hoursAgo(480), currentPeriodEnd: hoursAgo(-240), accessSource: "ADMIN_MANUAL" } } } });
   if (opts.commission !== undefined) await p.commission.create({ data: { storeId: store.id, rate: opts.commission, startsAt: hoursAgo(48) } });
   return store;
@@ -149,7 +149,7 @@ const orderCheck = async (p: PrismaClient, orderId: string) => {
     for (const i of so.items) assert.ok(i.unitPrice.mul(i.quantity).eq(i.lineTotal), "line = unit x qty");
     subtotal = subtotal.add(so.subtotal); fees = fees.add(so.deliveryFee);
   }
-  assert.ok(o.subtotal.eq(subtotal) && o.deliveryFee.eq(fees) && o.total.eq(subtotal.add(fees)), "order totals");
+  assert.ok(o.subtotal.eq(subtotal) && o.deliveryFee.eq(0) && fees.eq(0) && o.total.eq(subtotal), "order totals = goods only");
   // EPOINT-B1: one PENDING Payment per store order, goods only (was one whole-order Payment with amount = total).
   assert.equal(o.payments.length, o.storeOrders.length, "one payment per store order");
   for (const so of o.storeOrders) {
@@ -181,7 +181,7 @@ test("(a) throughput: N customers, different products, same store, all at once",
       if (r.status === 201) {
         const o = await orderCheck(p, r.orderId!);
         assert.equal(o.storeOrders.length, 1); assert.equal(Number(o.storeOrders[0].commissionRateSnapshot), 0.1, "commission snapshot");
-        assert.equal(Number(o.storeOrders[0].deliveryFee), 4, "delivery fee below the free threshold");
+        assert.equal(Number(o.storeOrders[0].deliveryFee), 0, "the store's fee is never added");
         assert.equal(inventory.quantity, 49);
         assert.equal(await p.cartItem.count({ where: { cart: { userId: customers[i].id } } }), 0);
       } else {
@@ -276,7 +276,7 @@ test("(e) I3 price and campaign changes: before checkout -> PRICE_CHANGED; mid-c
     assert.equal(r.status, 201);
     const o = await orderCheck(p, r.orderId!);
     assert.equal(Number(o.storeOrders[0].items[0].unitPrice), 10, "the price the customer agreed to");
-    assert.equal(Number(o.total), 10 * 2 + 4);
+    assert.equal(Number(o.total), 10 * 2);
   }
   // Campaign: activated before checkout -> PRICE_CHANGED; activated mid-checkout -> the agreed (non-campaign) price.
   for (const when of ["before", "mid"] as const) {
@@ -329,7 +329,7 @@ test("(f) I5 store paused: before checkout -> refused; mid-checkout -> consisten
 
 test("(g) I4 multi-store cart: one order with two store orders; a stock failure in one store rolls back everything", { skip: !only.has("g") }, async (t) => {
   const p = await client(t); if (!p) return;
-  const s1 = await makeStore(p, { deliveryFee: 4, threshold: 100 }), s2 = await makeStore(p, { deliveryFee: 3, threshold: 5 });
+  const s1 = await makeStore(p, { deliveryFee: 4, threshold: 0 }), s2 = await makeStore(p, { deliveryFee: 3, threshold: 0 });
   const [p1] = await makeProducts(p, s1.id, 1, 10, 10), [p2] = await makeProducts(p, s2.id, 1, 1, 10);
   const out: Record<string, unknown> = {};
   // Success: one order, two store orders, per-store delivery (store 2 is above its free threshold).
@@ -340,7 +340,7 @@ test("(g) I4 multi-store cart: one order with two store orders; a stock failure 
     assert.equal(r.status, 201);
     const o = await orderCheck(p, r.orderId!);
     assert.equal(o.storeOrders.length, 2);
-    assert.deepEqual(o.storeOrders.map((so) => Number(so.deliveryFee)).sort(), [0, 4]);
+    assert.deepEqual(o.storeOrders.map((so) => Number(so.deliveryFee)).sort(), [0, 0]);
   }
   // Failure: the last unit of p2 is taken while the checkout holds p1's lock -> STOCK_CHANGED, nothing written.
   {
@@ -363,8 +363,8 @@ test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, ove
   const p = await client(t); if (!p) return;
   // A: goods 20.00 + 4.00 delivery, 10 %. B: goods 80.00, free delivery, 15 %. C: goods 600.00 (over 500), 10 %.
   // D: goods 10.00 + 4.00 delivery, no commission rule and no default rate.
-  const sA = await makeStore(p, { deliveryFee: 4, threshold: 100, commission: 0.1 }), sB = await makeStore(p, { deliveryFee: 3, threshold: 5, commission: 0.15 });
-  const sC = await makeStore(p, { deliveryFee: 4, threshold: 100, commission: 0.1 }), sD = await makeStore(p, { deliveryFee: 4, threshold: 100 });
+  const sA = await makeStore(p, { deliveryFee: 4, threshold: 0, commission: 0.1 }), sB = await makeStore(p, { deliveryFee: 3, threshold: 0, commission: 0.15 });
+  const sC = await makeStore(p, { deliveryFee: 4, threshold: 0, commission: 0.1 }), sD = await makeStore(p, { deliveryFee: 4, threshold: 0 });
   const [pA] = await makeProducts(p, sA.id, 1, 5, 20), [pB] = await makeProducts(p, sB.id, 1, 5, 80), [pC] = await makeProducts(p, sC.id, 1, 5, 600), [pD] = await makeProducts(p, sD.id, 1, 5, 10);
   // EPOINT-B3: the stores' Epoint IDs at order time. A: public-key form, B: numeric user ID, C: a malformed value
   // (cannot come from the admin form; written directly to prove it never breaks an order), D: none.
@@ -383,10 +383,10 @@ test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, ove
   };
   const rows = { A: row(sA.id), B: row(sB.id), C: row(sC.id), D: row(sD.id) };
   assert.deepEqual(rows, {
-    A: ["20.00", "4.00", "18.00", "2.00", "0.1000", null, "PENDING", null],
+    A: ["20.00", "0.00", "18.00", "2.00", "0.1000", null, "PENDING", null],
     B: ["80.00", "0.00", "68.00", "12.00", "0.1500", null, "PENDING", null],
     C: ["600.00", "0.00", null, null, null, "OVER_LIMIT", "PENDING", null],
-    D: ["10.00", "4.00", null, null, null, "NO_COMMISSION_RATE", "PENDING", null],
+    D: ["10.00", "0.00", null, null, null, "NO_COMMISSION_RATE", "PENDING", null],
   });
   // EPOINT-B3: each payment row keeps its store's Epoint ID of order time; malformed or missing -> NULL, order still placed.
   const splitUser = (storeId: string) => o.payments.find((candidate) => candidate.storeOrderId === o.storeOrders.find((so) => so.storeId === storeId)!.id)!.splitUser;
@@ -394,10 +394,10 @@ test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, ove
   // A later change of the store's ID does not touch the existing payment.
   await p.store.update({ where: { id: sA.id }, data: { epointSplitUser: "i000000099" } });
   assert.equal((await p.payment.findFirstOrThrow({ where: { orderId: o.id, storeOrder: { storeId: sA.id } } })).splitUser, "i000000002");
-  // Order money is exactly as before: total = goods + delivery; the payments cover the goods only.
-  assert.deepEqual([o.subtotal.toFixed(2), o.deliveryFee.toFixed(2), o.total.toFixed(2)], ["710.00", "8.00", "718.00"]);
+  // DELIVERY-OUT-OF-PAYMENT-1: total = goods = payments; no delivery anywhere.
+  assert.deepEqual([o.subtotal.toFixed(2), o.deliveryFee.toFixed(2), o.total.toFixed(2)], ["710.00", "0.00", "710.00"]);
   const paid = o.payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0));
-  assert.ok(paid.eq("710.00") && o.total.sub(paid).eq(o.deliveryFee), "total minus payments = delivery");
+  assert.ok(paid.eq("710.00") && o.total.sub(paid).eq(o.deliveryFee), "the payments cover the whole total");
   assert.equal(new Set(o.payments.map((payment) => payment.createdAt.getTime())).size, 4, "payment rows never share a timestamp");
   assert.equal(await p.payment.count({ where: { orderId: o.id, storeOrderId: null } }), 0, "no whole-order payment any more");
   // Stock went down once per product, exactly as before.

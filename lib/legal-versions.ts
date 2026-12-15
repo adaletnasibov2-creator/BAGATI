@@ -12,9 +12,12 @@
 // the "Son yenilənmə" date changed on both pages; previous versions were CUSTOMER_TERMS 2026-11-17, SELLER_TERMS 2026-11-18.
 // 2026-12-14 (LEGAL-RETURNS-1, owner decision): one bullet of /terms section 6 and one of /seller-terms section 8 no longer
 // describe an online return request, and the "Son yenilənmə" date changed; previous versions were 2026-11-26 for both.
+// 2026-12-15 (DELIVERY-OUT-OF-PAYMENT-1, owner decision): one bullet of /terms section 3, one of /terms section 5 and one of
+// /seller-terms section 7 say that delivery is not part of the order amount and is paid to the courier, and the "Son yenilənmə"
+// date changed; previous versions were 2026-12-14 for both.
 export const LEGAL_VERSIONS = {
-  CUSTOMER_TERMS: "2026-12-14",
-  SELLER_TERMS: "2026-12-14",
+  CUSTOMER_TERMS: "2026-12-15",
+  SELLER_TERMS: "2026-12-15",
 } as const;
 
 export type LegalDocumentKey = keyof typeof LEGAL_VERSIONS;

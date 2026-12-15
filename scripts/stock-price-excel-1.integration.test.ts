@@ -6,6 +6,7 @@
  *   (c) sales while the file is applied: 20 buyers at once, several rounds; no oversell, no lost sale. NO ORDER is placed
  *       anywhere in this file: a "sale" is checkout's own stock part (the same locks, order and conditional decrement as
  *       app/api/orders/route.ts; a check below fails when those statements change there), in parallel transactions
+ *       SMALL-FOLLOWUPS-1: the same 20 buyers against a file that changes only the price: always applied, and its undo too
  *   (d) two tabs press apply (and undo) together: every row is written once
  *   (e) undo after a sale skips that row; an older update cannot be undone; 24 hours
  *   (f) a half applied update: a new file is refused, "stop" keeps what is done, the rest is untouched
@@ -278,6 +279,44 @@ async function saleRace(p: PrismaClient, round: number): Promise<boolean> {
   assert.equal(end, 0);
   return result.appliedRows > 0;
 }
+
+test("(c2) sales while a price-only file is applied and undone: the price always goes through, the stock is only sold", async (t) => {
+  const p = await client(t); if (!p) return;
+  for (let round = 0; round < RACE_DELAYS.length; round++) await priceRace(p, round);
+});
+async function priceRace(p: PrismaClient, round: number) {
+  const seller = await makeSeller(p), product = await makeProduct(p, seller.storeId, { stock: 30 });
+  // The unchanged stock number next to the new price, like in an edited download.
+  const path = await upload(seller, [{ n: 2, id: product.id, price: "55", stock: "30" }]);
+  assert.equal(await sell(p, seller, [unit(product)]), "sold");
+  const [fileDelay, saleDelay] = RACE_DELAYS[round];
+  let left = 29;
+  for (const [action, price] of [["apply", 55], ["undo", 40]] as const) {
+    const [result, ...orders] = await Promise.all([after(fileDelay, () => finish(seller, path, action)), ...Array.from({ length: 20 }, () => after(saleDelay, () => sell(p, seller, [unit(product)])))]);
+    const sold = orders.filter((answer) => answer === "sold").length;
+    assert.ok(orders.every((answer) => answer === "sold" || answer === "out"), JSON.stringify(orders));
+    assert.equal(sold, Math.min(20, left), `${action}: nothing oversold, nothing refused that was there`);
+    left -= sold;
+    assert.deepEqual(action === "apply" ? [result.appliedRows, result.skippedRows] : [result.undoneRows, result.undoSkippedRows], [1, 0], action);
+    const now = await p.product.findUniqueOrThrow({ where: { id: product.id }, include: { inventory: true } });
+    assert.ok(now.price.eq(price) && now.inventory[0].quantity === left, action);
+  }
+  const { rows } = await assertChain(p, product.inventory[0].id, 30);
+  assert.ok(rows.every((row) => row.reason === "Customer order stock deduction"), "the file wrote no stock line");
+}
+
+test("(c3) one file, three kinds of rows, all sold after the preview: only the price-only row is written", async (t) => {
+  const p = await client(t); if (!p) return;
+  const seller = await makeSeller(p);
+  const [price, stock, both] = await Promise.all(Array.from({ length: 3 }, () => makeProduct(p, seller.storeId, { stock: 5 })));
+  const path = await upload(seller, [{ n: 2, id: price.id, price: "50" }, { n: 3, id: stock.id, stock: "9" }, { n: 4, id: both.id, stock: "9", price: "50" }]);
+  for (const product of [price, stock, both]) assert.equal(await sell(p, seller, [unit(product)]), "sold");
+  const result = await finish(seller, path, "apply");
+  assert.deepEqual([result.appliedRows, result.skippedRows], [1, 2]);
+  const now = await p.product.findMany({ where: { storeId: seller.storeId }, include: { inventory: true } });
+  const state = (id: string) => { const row = now.find((item) => item.id === id)!; return [Number(row.price), row.inventory[0].quantity]; };
+  assert.deepEqual([state(price.id), state(stock.id), state(both.id)], [[50, 4], [40, 4], [40, 4]]);
+});
 
 test("(d) two tabs apply and undo together: every row is written exactly once", async (t) => {
   const p = await client(t); if (!p) return;

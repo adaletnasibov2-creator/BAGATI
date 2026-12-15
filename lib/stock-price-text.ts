@@ -2,6 +2,7 @@
  * STOCK-PRICE-EXCEL-1: every visible text of "Stok və qiymət yenilə", word for word as the owner approved them on
  * 2026-12-14 (A1-A28, B1-B24, C1-C21), and the reason of a refused or skipped row. Pinned by
  * scripts/stock-price-excel-1.test.ts. The existing texts reused here keep their own source. Pure (no React, no database).
+ * SMALL-FOLLOWUPS-1: the owner approved a new C8 on 2026-12-15.
  */
 import { IMPORT_MERGED_CELL_ERROR, IMPORT_PRICE_FORMAT_ERROR, IMPORT_STOCK_FORMAT_ERROR, importExcelDateError } from "@/lib/catalog-import-values";
 import { VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
@@ -58,7 +59,7 @@ export const STOCK_PRICE_TEXT = {
   stop: "Dayandır", // C5
   undo: "Son yeniləməni geri qaytar", // C6
   undoUntil: (time: string) => `${time} tarixinədək geri qaytara bilərsiniz.`, // C7
-  undoConfirm: "Əvvəlki qiymət və stok qayıdacaq. Sonradan dəyişən məhsullara toxunulmayacaq. Davam edilsin?", // C8
+  undoConfirm: "Bu faylla dəyişən qiymət və stok əvvəlki halına qayıdacaq. Onlar sonradan yenə dəyişibsə, toxunulmayacaq. Davam edilsin?", // C8
   undoYes: "Bəli, geri qaytar", // C9
   undoing: (done: number, total: number) => `Geri qaytarılır: ${done} / ${total}. Səhifəni bağlamayın.`, // C10
   undone: (restored: number, untouched: number) => `Geri qaytarıldı: ${restored}. Toxunulmadı: ${untouched}.`, // C11

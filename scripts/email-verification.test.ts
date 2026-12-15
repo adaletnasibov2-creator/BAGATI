@@ -64,9 +64,9 @@ describe("email verification security", () => {
     assert.equal(emailResendWindowExpired(new Date(now.getTime() - 86_400_000), now), true);
   });
 
-  it("requires CUSTOMER and VENDOR verification but preserves ADMIN and verified logins", () => {
+  it("requires VENDOR verification only (SIGNUP-SIMPLE-1: customers sign in without a code); ADMIN unchanged", () => {
     const verifiedAt = new Date("2026-10-06T12:00:00.000Z");
-    assert.equal(emailVerificationRequired("CUSTOMER", null), true);
+    assert.equal(emailVerificationRequired("CUSTOMER", null), false);
     assert.equal(emailVerificationRequired("VENDOR", null), true);
     assert.equal(emailVerificationRequired("ADMIN", null), false);
     assert.equal(emailVerificationRequired("CUSTOMER", verifiedAt), false);

@@ -45,17 +45,15 @@ test("the email is a bound parameter, never SQL text; _ and % are ordinary chara
   assert.doesNotMatch(calls[0].sql, /LIKE/i);
 });
 
-test("register: both lookups use the index probe; rate limits first; same acknowledgement for new and existing", () => {
+test("register: the lookup is the index probe; rate limits first; an existing account is refused (SIGNUP-SIMPLE-1)", () => {
   const route = read("app/api/auth/register/route.ts");
   assert.doesNotMatch(route, /mode: "insensitive"/);
-  assert.equal((route.match(/await findRegistrationUser\(email\)/g) ?? []).length, 2, "first lookup and the duplicate-email retry");
+  assert.equal((route.match(/await emailHasAccount\(email\)/g) ?? []).length, 1);
   assert.match(route, /findUserIdsByNormalizedEmail\(prisma, email\)/);
-  assert.match(route, /select: \{ id: true, passwordHash: true, role: true, emailVerifiedAt: true \}/);
-  assert.ok(route.indexOf("consumeAuthProcessRateLimit(") < route.indexOf("await findRegistrationUser(email)"));
-  assert.ok(route.indexOf("await consumeAuthRateLimit(") < route.indexOf("await findRegistrationUser(email)"));
-  // Existing account → the same acknowledgement as a new account (anti-enumeration), and a lookup failure → 503.
-  assert.match(route, /if \(exists\) \{[\s\S]*?return registrationAcknowledgement\(userId, "CUSTOMER", "\/verify-email"\);/);
-  assert.match(route, /catch \(error\) \{ logAuthFailure\("customer_registration_lookup", error\); return NextResponse\.json\([^;]*status: 503/);
+  assert.ok(route.indexOf("consumeAuthProcessRateLimit(") < route.indexOf("await emailHasAccount(email)"));
+  assert.ok(route.indexOf("await consumeAuthRateLimit(") < route.indexOf("await emailHasAccount(email)"));
+  assert.match(route, /if \(await emailHasAccount\(email\)\) return emailTaken\(\);/);
+  assert.match(route, /logAuthFailure\("customer_registration_lookup", error\);\s*return unavailable\(\);/);
   assert.match(route, /const email = parsed\.data\.email\.toLowerCase\(\);/);
 });
 

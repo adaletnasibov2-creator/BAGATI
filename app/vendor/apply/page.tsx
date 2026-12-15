@@ -6,11 +6,13 @@ import { prisma } from "@/lib/prisma";
 import VendorApplyForm, { type VendorApplyDefaults } from "@/components/vendor-apply-form";
 import VendorApplyWithdraw from "@/components/vendor-apply-withdraw";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
 import { formatBakuDateTime } from "@/lib/admin-audit-log";
 import { reapplyRulesFrom, SELLER_APPLICATION_STATUS_LABELS, SELLER_TYPE_LABELS, sellerApplicationLimitTexts, type SellerApplicationStatus } from "@/lib/seller-application";
 import { loadSellerApplicationLimits } from "@/lib/settings/limits";
 import { applicantState } from "@/lib/seller-application-service";
 import { sellerApplicationTone } from "@/lib/vendor-status-tone";
+import { SIGNUP_SIMPLE_TEXT } from "@/lib/signup-simple-text";
 
 export const dynamic = "force-dynamic";
 
@@ -59,12 +61,15 @@ export default async function VendorApplyPage() {
   // Wait and count come from the settings engine (defaults 24 hours and 3 per 30 days); texts are built from them.
   const limits = await loadSellerApplicationLimits();
   const texts = sellerApplicationLimitTexts(limits);
-  const [profile, state, categories] = await Promise.all([
+  const [profile, state, categories, account] = await Promise.all([
     prisma.customerProfile.findUnique({ where: { userId: user.id }, select: { firstName: true, lastName: true, phone: true } }),
     applicantState(prisma, user.id, new Date(), reapplyRulesFrom(limits)),
     // SELLER-APPLY-1: "Nə satırsınız?" offers the active TOP-LEVEL categories (the server accepts only these).
     prisma.category.findMany({ where: { parentId: null, isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    // SIGNUP-SIMPLE-1: customers sign in without a code; the application (checked again on the server) still needs it.
+    prisma.user.findUnique({ where: { id: user.id }, select: { emailVerifiedAt: true } }),
   ]);
+  const emailVerified = Boolean(account?.emailVerifiedAt);
   const { latest, decision } = state;
   const previous = latest && latest.status !== "PENDING" ? latest : null;
   const defaults: VendorApplyDefaults = {
@@ -124,7 +129,12 @@ export default async function VendorApplyPage() {
         </section>}
 
         {latest?.status !== "PENDING" && latest?.status !== "APPROVED" && (decision.allowed
-          ? <VendorApplyForm defaults={defaults} categories={categories} />
+          ? emailVerified
+            ? <VendorApplyForm defaults={defaults} categories={categories} />
+            : <section className={card} data-vendor-apply-verify="">
+              <p className="text-sm leading-6 text-fg">{SIGNUP_SIMPLE_TEXT.applyNeedsEmail}</p>
+              <ButtonLink href="/verify-email?next=%2Fvendor%2Fapply" className="mt-4">{SIGNUP_SIMPLE_TEXT.verifyEmailButton}</ButtonLink>
+            </section>
           : waitUntil && <section className={card} role="status">
             <div className="flex items-start gap-3">
               <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gold-100 text-gold-700 ring-1 ring-inset ring-gold-200"><Clock3 size={20}/></span>

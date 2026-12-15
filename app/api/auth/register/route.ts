@@ -5,43 +5,34 @@ import { prisma } from "@/lib/prisma";
 import { findUserIdsByNormalizedEmail } from "@/lib/login-user-lookup";
 import { logAuthFailure } from "@/lib/auth-logging";
 import { registerSchema } from "@/lib/validation";
-import { enqueueVerificationEmail } from "@/lib/email-outbox";
-import { registrationAcknowledgement } from "@/lib/registration-response";
-import { isDuplicateEmailError, resumableRegistrationUserId } from "@/lib/registration-errors";
+import { attachDeviceCookie, createSession } from "@/lib/auth";
+import { isDuplicateEmailError } from "@/lib/registration-errors";
 import { authRateLimitKey, consumeAuthProcessRateLimit, consumeAuthRateLimit, REGISTRATION_IP_RATE_LIMIT, REGISTRATION_RATE_LIMIT } from "@/lib/auth-rate-limit";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
-import {
-  EMAIL_CODE_TTL_MS,
-  generateVerificationCode,
-  hashVerificationCode,
-} from "@/lib/email-verification";
+import { clearEmailVerificationContext } from "@/lib/email-verification";
 import { withSecurityTelemetry } from "@/lib/security-monitoring/runtime";
 import { recordAcceptance } from "@/lib/legal-acceptance";
 import { LEGAL_GATE_MESSAGES, TERMS_REQUIRED } from "@/lib/legal-gates";
+import { SIGNUP_SIMPLE_TEXT } from "@/lib/signup-simple-text";
 
-/**
- * Resume path (an unverified account re-registering with the same password): the person ticked the box again, so
- * the acceptance is recorded for that account. A failure is logged and never changes the acknowledgement (which
- * must look the same for new and existing addresses); the checkout gate asks again if no row was written.
- */
-async function recordResumedAcceptance(userId: string | null) {
-  if (!userId) return;
-  try {
-    await prisma.$transaction((tx) => recordAcceptance(tx, { userId, document: "CUSTOMER_TERMS", source: "REGISTER_EMAIL" }));
-  } catch (error) {
-    logAuthFailure("customer_registration_terms_resume", error);
-  }
+/** True when ANY account (customer, seller or admin) has this email: one probe of the unique index on lower(btrim(email)). */
+async function emailHasAccount(email: string) {
+  return (await findUserIdsByNormalizedEmail(prisma, email)).length > 0;
 }
 
+const noStore = { "Cache-Control": "no-store" };
+const unavailable = () => NextResponse.json({ error: "Qeydiyyat xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: noStore });
+const tooMany = () => NextResponse.json({ error: SIGNUP_SIMPLE_TEXT.tooManyAttempts }, { status: 429, headers: noStore });
 /**
- * The account for this email, if any: one probe of the unique index on lower(btrim(email)) (SCALE-FIX-3, A8 follow-up;
- * it was an ILIKE scan), then the row by id with the fields the resume path needs.
+ * The same answer for every existing account: its role, state and whether the typed password fits are never revealed,
+ * and nobody is signed in to an existing account from here (that is the login's job, with its own limits).
  */
-async function findRegistrationUser(email: string) {
-  const [id] = await findUserIdsByNormalizedEmail(prisma, email);
-  return id ? prisma.user.findUnique({ where: { id }, select: { id: true, passwordHash: true, role: true, emailVerifiedAt: true } }) : null;
-}
+const emailTaken = () => NextResponse.json({ error: SIGNUP_SIMPLE_TEXT.emailTaken, code: "EMAIL_TAKEN" }, { status: 409, headers: noStore });
 
+/**
+ * SIGNUP-SIMPLE-1 (owner decision 2026-12-16): creates a CUSTOMER from e-mail + password and signs them in at once. No
+ * code and no code e-mail; emailVerifiedAt stays empty. The rate limits come before the first account lookup.
+ */
 async function handlePOST(request: NextRequest) {
   let data: unknown;
   try {
@@ -63,7 +54,7 @@ async function handlePOST(request: NextRequest) {
 
   const email = parsed.data.email.toLowerCase();
   if (!consumeAuthProcessRateLimit("registration", 120, 60_000)) {
-    return registrationAcknowledgement(null, "CUSTOMER", "/verify-email");
+    return tooMany();
   }
   try {
     const emailAllowed = await consumeAuthRateLimit(
@@ -77,55 +68,52 @@ async function handlePOST(request: NextRequest) {
       REGISTRATION_IP_RATE_LIMIT.limit,
       REGISTRATION_IP_RATE_LIMIT.windowMs,
     );
-    if (!emailAllowed || !ipAllowed) return registrationAcknowledgement(null, "CUSTOMER", "/verify-email");
+    if (!emailAllowed || !ipAllowed) return tooMany();
   } catch (error) {
     logAuthFailure("customer_registration_rate_limit", error);
-    return NextResponse.json({ error: "Qeydiyyat xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    return unavailable();
   }
-  let exists;
-  try { exists = await findRegistrationUser(email); }
-  catch (error) { logAuthFailure("customer_registration_lookup", error); return NextResponse.json({ error: "Qeydiyyat xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: { "Cache-Control": "no-store" } }); }
-  if (exists) {
-    const userId = await resumableRegistrationUserId(exists, parsed.data.password, "CUSTOMER");
-    await recordResumedAcceptance(userId);
-    return registrationAcknowledgement(userId, "CUSTOMER", "/verify-email");
+  try {
+    if (await emailHasAccount(email)) return emailTaken();
+  } catch (error) {
+    logAuthFailure("customer_registration_lookup", error);
+    return unavailable();
   }
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
-  const code = generateVerificationCode();
-  const now = new Date();
-  const codeHash = hashVerificationCode(code);
-  let user;
-  try { user = await prisma.$transaction(async (tx) => {
-    const created = await tx.user.create({
-      data: {
-        email, passwordHash, role: "CUSTOMER", emailVerifiedAt: null,
-        customerProfile: { create: { firstName: parsed.data.firstName, lastName: parsed.data.lastName } },
-        cart: { create: {} },
-        emailVerification: { create: { codeHash, expiresAt: new Date(now.getTime() + EMAIL_CODE_TTL_MS), lastSentAt: now, resendWindowStartedAt: now } },
-      },
-      select: { id: true, email: true, role: true },
+  let user: { id: string };
+  try {
+    user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email, passwordHash, role: "CUSTOMER", emailVerifiedAt: null,
+          // The name is asked at checkout (recipient) or on the profile page, not here.
+          customerProfile: { create: {} },
+          cart: { create: {} },
+        },
+        select: { id: true },
+      });
+      // Same transaction as the account: no account without its acceptance row, and no row without the account.
+      await recordAcceptance(tx, { userId: created.id, document: "CUSTOMER_TERMS", source: "REGISTER_EMAIL" });
+      return created;
     });
-    await enqueueVerificationEmail(tx, { userId: created.id, recipient: created.email, codeHash, code, expiresAt: new Date(now.getTime() + EMAIL_CODE_TTL_MS) });
-    // Same transaction as the account: no account without its acceptance row, and no row without the account.
-    await recordAcceptance(tx, { userId: created.id, document: "CUSTOMER_TERMS", source: "REGISTER_EMAIL" });
-    return created;
-  }); } catch (error) {
-    if (isDuplicateEmailError(error)) {
-      try {
-        const existing = await findRegistrationUser(email);
-        const userId = await resumableRegistrationUserId(existing, parsed.data.password, "CUSTOMER");
-        await recordResumedAcceptance(userId);
-        return registrationAcknowledgement(userId, "CUSTOMER", "/verify-email");
-      } catch (lookupError) {
-        logAuthFailure("customer_registration_duplicate_lookup", lookupError);
-        return NextResponse.json({ error: "Qeydiyyat xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-      }
-    }
+  } catch (error) {
+    if (isDuplicateEmailError(error)) return emailTaken(); // a parallel request created it first
     logAuthFailure("customer_registration_create", error);
-    return NextResponse.json({ error: "Qeydiyyatı tamamlamaq mümkün olmadı. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ error: "Qeydiyyatı tamamlamaq mümkün olmadı. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: noStore });
   }
 
-  return registrationAcknowledgement(user.id, user.role, "/verify-email");
+  try {
+    const session = await createSession(user.id);
+    const response = NextResponse.json({ registered: true, signedIn: true }, { status: 201, headers: noStore });
+    response.cookies.set(session);
+    attachDeviceCookie(response, session); // DEVICES-1
+    await clearEmailVerificationContext(response);
+    return response;
+  } catch (error) {
+    // The account exists: the form asks the person to sign in.
+    logAuthFailure("customer_registration_session", error);
+    return NextResponse.json({ registered: true, signedIn: false }, { status: 201, headers: noStore });
+  }
 }
 
 /** Security Center telemetry: status and duration counted under "auth.register" (never affects the response). */

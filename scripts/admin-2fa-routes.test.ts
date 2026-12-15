@@ -103,6 +103,7 @@ test("only reviewed code paths create sessions; customer, vendor and Google logi
     "app/api/auth/google/complete-register/route.ts", // SIGNUP-EASY-2: creates only new CUSTOMER accounts, never signs in an existing (ADMIN) one
     "app/api/auth/google/link/route.ts",
     "app/api/auth/login/route.ts",
+    "app/api/auth/register/route.ts", // SIGNUP-SIMPLE-1: only the CUSTOMER account it has just created, never an existing one
     "app/api/auth/vendor-login/route.ts",
   ]);
   assert.match(read("app/api/auth/login/route.ts"), /if \(user\.role !== "CUSTOMER"\)/);

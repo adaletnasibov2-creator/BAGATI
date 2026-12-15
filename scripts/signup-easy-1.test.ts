@@ -183,7 +183,7 @@ test("R2: the session is created only after every check and the committed transa
   assert.equal(lib.split("deps.createSession(").length - 1, 1, "one call site");
   const route = read("app/api/auth/verify-email/route.ts");
   // DEVICES-1 adds the device cookie helper after createSession.
-  assert.match(route, /return handleVerifyEmail\(request, \{\r?\n\s+db: prisma,\r?\n\s+readContext: readEmailVerificationContext,\r?\n\s+clearContext: clearEmailVerificationContext,\r?\n\s+createSession,\r?\n(\s+attachDeviceCookie, \/\/ DEVICES-1\r?\n)?\s+enqueueEmail,\r?\n\s+\}\);/);
+  assert.match(route, /return handleVerifyEmail\(request, \{\r?\n\s+db: prisma,\r?\n\s+readContext: currentEmailVerificationSubject,\r?\n\s+clearContext: clearEmailVerificationContext,\r?\n\s+createSession,\r?\n(\s+attachDeviceCookie, \/\/ DEVICES-1\r?\n)?\s+enqueueEmail,\r?\n\s+\}\);/);
 });
 
 test("R2: the form sends next only for customers, follows only a safe server destination, and keeps the seller path", () => {

@@ -126,7 +126,7 @@ test("A8 follow-up: register, forgot-password and existing-account use the norma
       assert.equal(await tokens(googleOnly.id), 0);
     });
 
-    await t.test("register: an existing address (any casing) gets the new-account acknowledgement and no second account", async () => {
+    await t.test("register: an existing address (any casing) is refused (SIGNUP-SIMPLE-1) and gets no second account", async () => {
       const post = async (email: string) => {
         const response = await register(new NextRequest("http://127.0.0.1:3000/api/auth/register", {
           method: "POST", headers: { "content-type": "application/json" },
@@ -136,8 +136,9 @@ test("A8 follow-up: register, forgot-password and existing-account use the norma
       };
       const existing = await post(mixed.toUpperCase());
       const fresh = await post(`fresh-${tag}@verify.invalid`);
-      assert.deepEqual(existing, fresh, "same answer for an existing and a new address");
-      assert.equal(existing.status, 202);
+      assert.deepEqual([existing.status, existing.body.code], [409, "EMAIL_TAKEN"]);
+      // Outside a Next request there is no cookie store, so the account is created but not signed in.
+      assert.deepEqual(fresh, { status: 201, body: { registered: true, signedIn: false } });
       const normalizedCount = async (email: string) => (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "User" WHERE lower(btrim("email")) = lower(btrim(${email}))`)[0].n;
       assert.equal(await normalizedCount(mixed), 1, "no second account for the existing address");
       const created = await prisma.user.findUnique({ where: { email: `fresh-${tag}@verify.invalid` }, select: { id: true } });

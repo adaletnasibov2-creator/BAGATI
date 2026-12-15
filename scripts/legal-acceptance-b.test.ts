@@ -48,15 +48,14 @@ test("register schema: acceptTerms must be exactly true", () => {
   assert.equal(registerSchema.safeParse({ ...base, acceptTerms: true }).success, true);
 });
 
-test("register route: TERMS_REQUIRED message, acceptance inside the account transaction and on both resume paths", () => {
+test("register route: TERMS_REQUIRED message, acceptance inside the account transaction", () => {
   const route = read("app/api/auth/register/route.ts");
   assert.match(route, /issue\.path\[0\] === "acceptTerms"/);
   assert.match(route, /LEGAL_GATE_MESSAGES\.registerTerms, code: TERMS_REQUIRED/);
-  const transaction = route.slice(route.indexOf("user = await prisma.$transaction(async (tx) => {"), route.indexOf("}); } catch (error) {"));
+  const transaction = route.slice(route.indexOf("user = await prisma.$transaction(async (tx) => {"), route.indexOf("return created;"));
   assert.match(transaction, /tx\.user\.create\(/);
   assert.match(transaction, /await recordAcceptance\(tx, \{ userId: created\.id, document: "CUSTOMER_TERMS", source: "REGISTER_EMAIL" \}\);/);
-  assert.equal(route.match(/await recordResumedAcceptance\(userId\);\n\s*return registrationAcknowledgement\(userId, "CUSTOMER", "\/verify-email"\);/g)?.length, 2, "both resume paths record");
-  assert.match(route, /if \(!userId\) return;/, "nothing is recorded for an address that is not resumable");
+  assert.equal(route.match(/recordAcceptance\(/g)?.length, 1, "SIGNUP-SIMPLE-1: nothing is recorded for an existing account");
   assert.doesNotMatch(route, /x-forwarded-for|user-agent|userAgent/i, "no IP or user agent stored with the acceptance");
 });
 

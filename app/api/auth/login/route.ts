@@ -11,7 +11,7 @@ import { clearAuthRateLimit, consumeAuthRateLimit, LOGIN_RATE_LIMIT, loginRateLi
 import { equalizeLoginTiming } from "@/lib/login-timing";
 import { auditAdminLoginFailure } from "@/lib/admin-login-audit";
 import { loginSchema } from "@/lib/validation";
-import { attachEmailVerificationContext, clearEmailVerificationContext, createEmailVerificationContext, emailVerificationRequired } from "@/lib/email-verification";
+import { clearEmailVerificationContext } from "@/lib/email-verification";
 import { captureApplicationSecurityEvent } from "@/lib/security-events";
 import { applyGoogleLink, expiredGoogleLinkCookie } from "@/lib/google-link";
 import { withSecurityTelemetry } from "@/lib/security-monitoring/runtime";
@@ -74,17 +74,7 @@ async function handlePOST(request: NextRequest) {
   try { await clearAuthRateLimit(rateKey); }
   catch (error) { logAuthFailure("login_rate_limit_clear", error); }
 
-  if (emailVerificationRequired(user.role, user.emailVerifiedAt)) {
-    const context = await createEmailVerificationContext(user.id, user.role);
-    const verificationPath = "/verify-email";
-    const response = NextResponse.json(
-      { error: "Email ünvanınızı təsdiqləyin.", requiresEmailVerification: true, verificationPath },
-      { status: 403 },
-    );
-    await attachEmailVerificationContext(response, context);
-    return response;
-  }
-
+  // SIGNUP-SIMPLE-1: a customer signs in without a verified e-mail (the seller login still asks for the code).
   let googleLink: string | null = null;
   let clearGoogleLink = false;
   try {

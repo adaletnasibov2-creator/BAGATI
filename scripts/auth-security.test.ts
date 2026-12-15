@@ -6,9 +6,8 @@ import { authRateLimitKey, consumeAuthProcessRateLimit, LOGIN_RATE_LIMIT, OAUTH_
 import { getPublicAppUrl, generatePasswordResetToken, hashPasswordResetToken, PASSWORD_RESET_TTL_MS, passwordResetTokenIsUsable } from "../lib/password-reset";
 import { buildTransactionalEmail } from "../lib/email-templates";
 import { loginSchema } from "../lib/validation";
-import { registrationAcknowledgement } from "../lib/registration-response";
 import { verificationResendAcknowledgement } from "../lib/verification-resend-response";
-import { isDuplicateEmailError, resumableRegistrationUserId } from "../lib/registration-errors";
+import { isDuplicateEmailError } from "../lib/registration-errors";
 import { shouldReloadForAuthBroadcast } from "../lib/auth-client";
 import { createRequire } from "node:module";
 import { AUTH_SESSION_COOKIE, expiredSessionCookie, readSessionClaims } from "../lib/auth";
@@ -52,7 +51,7 @@ test("each login endpoint verifies a password and enforces its intended role bef
   assert.match(customer, /user\.role !== "CUSTOMER"/);
   assert.match(vendor, /mayUseVendorLogin\(user\.role\)/);
   assert.match(admin, /user\.role !== "ADMIN"/);
-  assert.match(customer, /emailVerificationRequired\(user\.role, user\.emailVerifiedAt\)/);
+  assert.doesNotMatch(customer, /emailVerificationRequired|requiresEmailVerification/, "SIGNUP-SIMPLE-1: customers sign in without a code");
   assert.match(vendor, /emailVerificationRequired\(user\.role, user\.emailVerifiedAt\)/);
   assert.doesNotMatch(customer, /enqueueVerificationEmail|sendVerificationEmail|forgot-password/);
   assert.doesNotMatch(vendor, /enqueueVerificationEmail|sendVerificationEmail|forgot-password/);
@@ -172,50 +171,25 @@ test("a re-parsed logout cookie still expires in the past", () => {
   assert.equal(lostExpiry?.expires, undefined);
 });
 
-test("new and duplicate registrations receive the same non-enumerating acknowledgement", async () => {
+test("registration: limits before any lookup, one answer for every existing account; resend never tells", async () => {
   process.env.SESSION_SECRET = "auth-test-session-secret-with-more-than-32-characters";
-  const duplicate = await registrationAcknowledgement(null, "CUSTOMER", "/verify-email");
-  const created = await registrationAcknowledgement("database-user-id", "CUSTOMER", "/verify-email");
-  assert.equal(duplicate.status, 202);
-  assert.equal(created.status, 202);
-  assert.deepEqual(await duplicate.json(), await created.json());
-  assert.equal(duplicate.headers.get("cache-control"), "no-store");
-  assert.equal(duplicate.cookies.has("bagati_email_verification"), true);
-  assert.equal(created.cookies.has("bagati_email_verification"), true);
   const [customer, vendor] = await Promise.all([source("app/api/auth/register/route.ts"), source("app/api/auth/vendor-register/route.ts")]);
   assert.match(vendor, /status: 410/);
-  for (const route of [customer]) {
-    assert.match(route, /registerSchema\.safeParse|vendorRegisterSchema\.safeParse/);
-    assert.match(route, /enqueueVerificationEmail\(tx/);
-    assert.match(route, /isDuplicateEmailError\(error\)/);
-    assert.match(route, /resumableRegistrationUserId/);
-    assert.match(route, /registrationAcknowledgement\(userId/);
-    assert.match(route, /consumeAuthProcessRateLimit\("registration"/);
-    assert.match(route, /consumeAuthRateLimit/);
-    assert.match(route, /trustedCloudflareClientIp\(request\.headers\)/);
-    assert.match(route, /registrationAcknowledgement\(null/);
-    // The lookup is an index probe since SCALE-FIX-3 (A8 follow-up; was an ILIKE findFirst); still after the rate limit.
-    assert.ok(route.indexOf("consumeAuthProcessRateLimit(") < route.indexOf("await findRegistrationUser(email)"));
-  }
+  assert.match(customer, /registerSchema\.safeParse/);
+  assert.match(customer, /consumeAuthProcessRateLimit\("registration", 120, 60_000\)/);
+  assert.match(customer, /trustedCloudflareClientIp\(request\.headers\)/);
+  // SIGNUP-SIMPLE-1: no code, so a taken e-mail must be said; role, state and password fit are not. The behaviour is
+  // tested in scripts/signup-simple-1.test.ts.
+  assert.equal(customer.match(/emailTaken\(\)/g)?.length, 2, "the first lookup and the parallel-request conflict");
+  assert.match(customer, /isDuplicateEmailError\(error\)\) return emailTaken\(\)/);
+  assert.doesNotMatch(customer, /bcrypt\.compare|enqueueVerificationEmail/);
+  const lookup = customer.indexOf("await emailHasAccount(email)");
+  assert.ok(lookup > customer.indexOf("consumeAuthProcessRateLimit(\"registration\"") && lookup > customer.indexOf("if (!emailAllowed || !ipAllowed)"));
   const [queuedResend, absentResend] = [verificationResendAcknowledgement(), verificationResendAcknowledgement()];
   assert.equal(queuedResend.status, absentResend.status);
   assert.deepEqual(await queuedResend.json(), await absentResend.json());
   const resendRoute = await source("app/api/auth/resend-verification/route.ts");
   assert.equal((resendRoute.match(/verificationResendAcknowledgement\(\)/g) ?? []).length >= 5, true);
-});
-
-test("duplicate registration resumes only a matching unverified account with its password", async () => {
-  const password = "Valid-Auth-Test-Password!";
-  const account = {
-    id: "unverified-customer",
-    passwordHash: await bcrypt.hash(password, 4),
-    role: "CUSTOMER" as const,
-    emailVerifiedAt: null,
-  };
-  assert.equal(await resumableRegistrationUserId(account, password, "CUSTOMER"), account.id);
-  assert.equal(await resumableRegistrationUserId(account, "wrong-password", "CUSTOMER"), null);
-  assert.equal(await resumableRegistrationUserId(account, password, "VENDOR"), null);
-  assert.equal(await resumableRegistrationUserId({ ...account, emailVerifiedAt: new Date() }, password, "CUSTOMER"), null);
 });
 
 test("only an email uniqueness conflict is treated as duplicate registration", () => {

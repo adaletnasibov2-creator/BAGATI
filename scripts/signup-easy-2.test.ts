@@ -589,7 +589,8 @@ test("texts: no other new visible Azerbaijani text (scan of every changed applic
     for (const fragment of added) {
       let rest = fragment;
       // STORE-FRONT-1 (owner-approved product page labels, 2026-12-12): "Çatdırılma şərtləri", "Çatdırılma məlumatı".
-      for (const text of [T1_START.trim(), T1_END, T2, T3, T4, ...REUSED, "Çatdırılma şərtləri", "Çatdırılma məlumatı"]) rest = rest.split(text).join("");
+      // SIGNUP-SIMPLE-1 reuses the login page's link "Şifrəmi unutdum" on /register.
+      for (const text of [T1_START.trim(), T1_END, T2, T3, T4, ...REUSED, "Çatdırılma şərtləri", "Çatdırılma məlumatı", "Şifrəmi unutdum"]) rest = rest.split(text).join("");
       assert.doesNotMatch(rest, AZ, `${path}: new Azerbaijani text: ${fragment}`);
     }
   }

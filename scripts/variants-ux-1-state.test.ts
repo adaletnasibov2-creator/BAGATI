@@ -97,7 +97,7 @@ const tags = (html: string, name: string) => html.match(new RegExp(`<${name}\\b[
 
 test("markup: a saved product shows its chips with dots, one photo line per colour, one named stock field per option", () => {
   const html = block([saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7)], { isNew: false, mainPrice: 25 });
-  assert.equal(tags(html, "button").filter((button) => button.includes('aria-pressed="true"')).length, 6, "Bəli, S M L type, S, M, Qara, Ağ");
+  assert.equal(tags(html, "button").filter((button) => button.includes('aria-pressed="true"')).length, 4, "S M L type, S, M and the one main colour, Qara (PRODUCT-FORM-SIMPLE-1)");
   assert.equal(html.split("data-colour-photos").length - 1, 2);
   assert.deepEqual([...html.matchAll(/aria-label="([^"]*: Neçə ədəd var\?)"/g)].map((match) => match[1]), ["Qara, S: Neçə ədəd var?", "Qara, M: Neçə ədəd var?", "Ağ, S: Neçə ədəd var?", "Ağ, M: Neçə ədəd var?"]);
   assert.ok(html.includes("Hamısı 25 ₼"));

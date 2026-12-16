@@ -128,9 +128,8 @@ test("switching to advanced keeps every row: today's editor gets the same varian
 const render = (initial: ExistingVariant[]) => renderToStaticMarkup(createElement(VendorVariantMatrixEditor, { initial, storeId: "store-1" }));
 const hiddenPayload = (html: string) => JSON.parse((/name="variants" value="([^"]*)"/.exec(html)?.[1] ?? "[]").replace(/&quot;/g, "\"").replace(/&amp;/g, "&"));
 
-test("render: a new product starts with the question answered 'Xeyr', an empty stock field and an empty payload", () => {
+test("render: a new product starts with nothing chosen, an empty stock field and an empty payload", () => {
   const html = render([]);
-  assert.ok(html.includes("Bu məhsulun bir neçə rəngi və ya ölçüsü var?"));
   const own = (field: string) => /value="([^"]*)"/.exec((html.match(/<input[^>]*>/g) ?? []).find((input) => input.includes(`name="${field}"`)) ?? "")?.[1];
   assert.deepEqual([own("quantity"), own("lowStockThreshold")], ["", "5"]);
   assert.ok(html.includes('name="variantsEnabled" value="false"'));
@@ -141,7 +140,7 @@ test("render: a saved 2x3 product opens in simple mode with colours, photos per 
   const initial = ["Qara", "Ağ"].flatMap((colour, c) => ["S", "M", "L"].map((size, s) => saved(`v${c}${s}`, colour, size)));
   const html = render(initial);
   // VARIANTS-UX-1: the new steps (the texts themselves are checked in scripts/variants-ux-1-logic.test.ts).
-  for (const text of ["1. Hansı rənglər var?", "2. Hansı ölçülər var?", "3. Neçə ədəd var?", "Qara rəngin şəkilləri", "Ağ rəngin şəkilləri", "Hamısına eyni say", "Bütün rənglərə də yaz", "Fərqli qiymət və ya kod yaz", "Başqa seçim lazımdır (yaddaş, material)"]) assert.ok(html.includes(text), text);
+  for (const text of ["Məhsulun rəngi", "Məhsulun ölçüləri", "Neçə ədəd var?", "Qara rəngin şəkilləri", "Ağ rəngin şəkilləri", "Hamısına eyni say", "Bütün rənglərə də yaz", "Fərqli qiymət və ya kod yaz"]) assert.ok(html.includes(text), text);
   assert.ok(html.includes('aria-pressed="true"'), "selected chips are announced");
   assert.ok(!html.includes("Variant kombinasiyalarını yarat"), "no 'create combinations' button");
   assert.deepEqual(hiddenPayload(html), oldEditorPayload(initial));

@@ -175,13 +175,14 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
       <label className={`${vendorLabel} sm:col-span-2`}>Təsvir<textarea name="description" maxLength={5000} rows={4} defaultValue={prefill?.description ?? ""} className={vendorTextarea}/></label>
       {!categories.length && !admin && <p className={`${vendorNotice} sm:col-span-2`}>Aktiv kateqoriya yoxdur. Kateqoriya yaratmaq üçün adminlə əlaqə saxlayın. Məhsulu qaralama kimi saxlaya bilərsiniz.</p>}
     </VendorFormSection>
+    {/* PRODUCT-FORM-SIMPLE-1: right after the product's own fields, the only place that asks for colour, size and stock. */}
+    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
     <VendorFormSection title={P3.priceSection} bodyClassName="sm:grid-cols-2">
       <label className={vendorLabel}>{P3.price}<input name="price" type="text" required inputMode="decimal" autoComplete="off" defaultValue={prefill?.price ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>
       <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={prefill?.discountPrice ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>
       <p className={`${vendorHint} sm:col-span-2`}>Endirimli qiymət əsas qiymətdən aşağı olmalıdır.</p>
       {inlineError("price") && <div className="sm:col-span-2">{inlineError("price")}</div>}
     </VendorFormSection>
-    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
     {!canSell && !admin && <DraftOnlyNotice sale={sale}/>}
     {termsRequired && !admin && <SellerTermsCard compact onAccepted={() => { setTermsRequired(false); setError(""); }}/>}
     <VendorPublishChecklist blockers={blockers} serverBlockers={serverBlockers} awaitingApproval={!admin && Boolean(sale?.awaitingApproval)}/>

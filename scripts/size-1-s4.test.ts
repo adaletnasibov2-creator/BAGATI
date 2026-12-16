@@ -2,7 +2,7 @@
  * SIZE-1 S4: the shared option block (seller + admin forms) in a size category. VARIANTS-UX-1 replaced the screen: a new
  * product in a size category shows the steps at once, with the sizes first, and the one-tap ranges took the place of
  * "Hamısını seç" / "Seçilənləri sil" (owner D10). What stayed from SIZE-1: rows are built like single taps, saved rows are
- * kept, the 100 limit, a category without the tick starts with the question. Also the admin sticky bar (4 px sideways scroll at 1366 px).
+ * kept, the 100 limit. PRODUCT-FORM-SIMPLE-1 took the question away: the steps are always there. Also the admin sticky bar (4 px sideways scroll at 1366 px).
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -63,7 +63,7 @@ test("SIZE-1 S4: the 100-option limit: all colours x clothes is allowed, two mor
   const state = must(rebuild(empty(), { colours: COLOURS, sizes: CLOTHES }, STORE));
   assert.equal(state.rows.length, 84);
   assert.deepEqual(rebuild(state, { sizes: [...state.sizes, "36", "38"] }, STORE), { ok: false, error: "TOO_MANY_VARIANTS" });
-  assert.ok(read("components/vendor-variant-matrix-editor.tsx").includes('if (result.error === "TOO_MANY_VARIANTS") setNote({ axis, text: T.tooMany('), "V27 next to the chips");
+  assert.ok(read("components/vendor-variant-matrix-editor.tsx").includes('if (result.error === "TOO_MANY_VARIANTS") setNote({ place, text: T.tooMany('), "V27 next to the chips");
 });
 
 test("SIZE-1 S4: another size type removes unsaved rows and switches saved ones off (never dropped); the save asks", () => {
@@ -79,18 +79,17 @@ const render = (initial: ExistingVariant[], requiresSize?: boolean, isNew = true
   renderToStaticMarkup(createElement(VendorVariantMatrixEditor, { initial, storeId: STORE, isNew, ...(requiresSize === undefined ? {} : { requiresSize }) }));
 const hidden = (html: string) => /name="variantsEnabled" value="(true|false)"/.exec(html)?.[1];
 
-test("SIZE-1 S4: a category without the tick starts with the question, answered 'Xeyr'", () => {
+test("SIZE-1 S4: a category without the tick: nothing chosen = no options, one plain stock", () => {
   for (const html of [render([]), render([], false)]) {
     assert.equal(hidden(html), "false");
-    assert.ok(html.includes(T.question) && html.includes('name="quantity"'));
-    assert.ok(!html.includes("options-sizes"), "steps closed");
+    assert.ok(html.includes("options-sizes") && html.includes('name="quantity"'));
   }
   assert.equal(render([]), render([], false));
 });
 
-test("SIZE-1 S4: a new product in a size category: the steps at once, colours before sizes, no question, no 'Ölçü yoxdur'", () => {
+test("SIZE-1 S4: a new product in a size category: the steps at once, colours before sizes, no plain stock, no 'Ölçü yoxdur'", () => {
   const html = render([], true);
-  assert.ok(!html.includes(T.question));
+  assert.ok(!html.includes('name="quantity"'));
   assert.ok(html.indexOf("options-colours") > 0 && html.indexOf("options-colours") < html.indexOf("options-sizes"), "colours first (VARIANTS-SIMPLE-1)");
   assert.equal(hidden(html), "true", "nothing chosen yet: the form asks for a size (V19) instead of saving a silent 0");
   for (const text of ["S–XL hamısı", "XS–XXXL hamısı", T.sizeTypes.one, T.otherSize]) assert.ok(html.includes(`>${text}</button>`), text);
@@ -103,7 +102,7 @@ test("SIZE-1 S4: an edited product follows its saved options in a size category 
   assert.equal(hidden(render(saved, true, false)), "true");
   const without = render([], true, false);
   assert.equal(hidden(without), "false");
-  assert.ok(without.includes(T.question) && without.includes('name="quantity"'));
+  assert.ok(without.includes('name="quantity"'));
 });
 
 test("SIZE-1 S4: forms pass the tick; admin sticky bar has no xl pull, the seller one is unchanged", () => {

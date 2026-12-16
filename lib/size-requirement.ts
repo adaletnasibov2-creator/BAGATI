@@ -15,8 +15,8 @@ export const SIZE_1_TEXT = {
   categoryRequiresSize: "Ölçü tələb olunur",
   /** Z2: hint under Z1. */
   categoryRequiresSizeHint: "Bu kateqoriyada məhsul yalnız hər variantın ölçüsü göstərildikdə yayımlanır. Alt kateqoriyalara da aiddir.",
-  /** Z3: publish blocker + checklist, the product has no (active) variants. PRODUCT-FORM-SIMPLE-1: the block's new name V1 (owner, 2026-12-16). */
-  noVariants: "Bu kateqoriyada ölçü göstərilməlidir. “Rəng və ölçü” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).",
+  /** Z3: publish blocker + checklist, the product has no (active) variants. PRODUCT-FORM-SIMPLE-2: the block's name T1 (owner, 2026-12-16). */
+  noVariants: "Bu kateqoriyada ölçü göstərilməlidir. “Rəng, ölçü və stok” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).",
   /** Z4: publish blocker + checklist, one variant without a size. */
   variantWithoutSize: (variant: string) => `${variant} variantının ölçüsü göstərilməyib.`,
   /** Z5: form hint at the variant block in a size category. */

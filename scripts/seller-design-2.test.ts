@@ -64,8 +64,9 @@ test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and
   // section title is the approved "Qiymət" (lib/product-entry-p3.ts), between the same neighbours.
   // VARIANTS-UX-1 (D3): "Anbar" is gone; the block "Rəng və ölçü" is the one place for stock. PRODUCT-FORM-SIMPLE-1 (owner,
   // 2026-12-16): it stands right after the product's own fields, before the price.
-  assert.deepEqual(sectionTitles(form), ["Şəkillər", "Ümumi məlumat"]);
-  assert.ok(form.indexOf('title="Ümumi məlumat"') < form.indexOf("<VendorVariantMatrixEditor storeId") && form.indexOf("<VendorVariantMatrixEditor storeId") < form.indexOf("title={P3.priceSection}"));
+  // PRODUCT-FORM-SIMPLE-2 (owner, 2026-12-16): one order: general, the block (T1 "Rəng, ölçü və stok"), photos, price.
+  assert.deepEqual(sectionTitles(form), ["Ümumi məlumat", "Şəkillər"]);
+  assert.ok(form.indexOf('title="Ümumi məlumat"') < form.indexOf("<VendorVariantMatrixEditor storeId") && form.indexOf("<VendorVariantMatrixEditor storeId") < form.indexOf('title="Şəkillər"') && form.indexOf('title="Şəkillər"') < form.indexOf("title={P3.priceSection}"));
   assert.match(read("components/vendor-variant-matrix-editor.tsx"), /<VendorFormSection title=\{T\.title\}/);
   assert.match(read("components/vendor-variant-editor.tsx"), /<VendorFormSection title=\{VARIANTS_UX_TEXT\.title\}/);
   const bar = form.slice(form.indexOf("<VendorStickyActions"), form.indexOf("</VendorStickyActions>"));
@@ -84,8 +85,9 @@ test("Məhsul əlavə et: five sections and a sticky bar with Qaralama saxla and
 test("Məhsulu redaktə et: the same sections; sticky bar keeps its own save and archive buttons", () => {
   const editor = read("components/vendor-product-editor.tsx");
   // SELLER-PANEL-3: photos come first (mobile-first order); the same four sections (PRODUCT-ENTRY-P3 G1: "Qiymət").
-  assert.deepEqual(sectionTitles(editor), ["Şəkillər", "Ümumi məlumat"]);
-  assert.ok(editor.indexOf('title="Ümumi məlumat"') < editor.indexOf("<VendorVariantMatrixEditor key") && editor.indexOf("<VendorVariantMatrixEditor key") < editor.indexOf("title={P3.priceSection}"));
+  // PRODUCT-FORM-SIMPLE-2: the same order as the new-product form.
+  assert.deepEqual(sectionTitles(editor), ["Ümumi məlumat", "Şəkillər"]);
+  assert.ok(editor.indexOf('title="Ümumi məlumat"') < editor.indexOf("<VendorVariantMatrixEditor key") && editor.indexOf("<VendorVariantMatrixEditor key") < editor.indexOf('title="Şəkillər"') && editor.indexOf('title="Şəkillər"') < editor.indexOf("title={P3.priceSection}"));
   const bar = editor.slice(editor.indexOf("<VendorStickyActions"), editor.indexOf("</VendorStickyActions>"));
   assert.match(bar, /\{busy\?"Yadda saxlanılır…":"Dəyişiklikləri yadda saxla"\}/);
   assert.match(bar, /onClick=\{\(\)=>void archive\(\)\}[^>]*>Məhsulu arxivlə<\/button>/);

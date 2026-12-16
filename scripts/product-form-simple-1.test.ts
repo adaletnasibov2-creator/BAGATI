@@ -39,9 +39,10 @@ const block = (initial: SavedOption[], props: Partial<React.ComponentProps<typeo
 const sends = (html: string) => /name="variantsEnabled" value="(true|false)"/.exec(html)?.[1];
 
 test("texts: exactly as approved on 2026-12-16", () => {
+  // PRODUCT-FORM-SIMPLE-2 T1 (owner, 2026-12-16): the block's title is now "Rəng, ölçü və stok", and Z3 names it.
   assert.deepEqual([T.title, ...Object.values(F), T.toAdvanced, SIZE_1_TEXT.noVariants], [
-    "Rəng və ölçü", "Məhsulun rəngi", "Məhsulun ölçüləri", "Rəngi və ya ölçüsü yoxdursa, boş saxlayın.", "Başqa rəngi də varsa, əlavə edin. Ölçülər hazır gələcək.", "+ Başqa rəng əlavə et", "Bu rəngi çıxar",
-    "Yaddaş və ya material əlavə et", "Bu kateqoriyada ölçü göstərilməlidir. “Rəng və ölçü” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).",
+    "Rəng, ölçü və stok", "Məhsulun rəngi", "Məhsulun ölçüləri", "Rəngi və ya ölçüsü yoxdursa, boş saxlayın.", "Başqa rəngi də varsa, əlavə edin. Ölçülər hazır gələcək.", "+ Başqa rəng əlavə et", "Bu rəngi çıxar",
+    "Yaddaş və ya material əlavə et", "Bu kateqoriyada ölçü göstərilməlidir. “Rəng, ölçü və stok” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).",
   ]);
 });
 

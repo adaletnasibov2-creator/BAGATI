@@ -95,7 +95,7 @@ export async function resolveEnrollmentActor(request: NextRequest): Promise<Enro
 export async function assertEnrollmentPassword(request: NextRequest, actor: EnrollmentActor, password: unknown) {
   if (actor.via !== "session") return;
   const user = await prisma.user.findUnique({ where: { id: actor.userId }, select: { passwordHash: true } });
-  const { default: bcrypt } = await import("bcryptjs");
+  const { priorityBcrypt: bcrypt } = await import("@/lib/password-hash");
   const check = await checkCurrentPassword({
     consumeAttempt: () => consumeAuthRateLimit(passwordCheckRateLimitKey("admin-2fa-enroll", actor.userId), PASSWORD_CHECK_RATE_LIMIT.limit, PASSWORD_CHECK_RATE_LIMIT.windowMs),
     compare: async () => Boolean(user) && typeof password === "string" && password.length > 0 && password.length <= 128 && await bcrypt.compare(password, user!.passwordHash),
@@ -268,7 +268,7 @@ async function registerFailure(request: NextRequest, userId: string, method: "to
 export async function disableTwoFactor(request: NextRequest, userId: string, keepSessionId: string | null, input: { password: unknown; code?: unknown; recoveryCode?: unknown }) {
   if (isAdmin2faRequired()) throw new Admin2faError("REQUIRED");
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
-  const { default: bcrypt } = await import("bcryptjs");
+  const { priorityBcrypt: bcrypt } = await import("@/lib/password-hash");
   // SEC-FIX-1 L3: count the attempt before bcrypt (the code step after it has its own limits).
   const check = await checkCurrentPassword({
     consumeAttempt: () => consumeAuthRateLimit(passwordCheckRateLimitKey("admin-2fa-disable", userId), PASSWORD_CHECK_RATE_LIMIT.limit, PASSWORD_CHECK_RATE_LIMIT.windowMs),

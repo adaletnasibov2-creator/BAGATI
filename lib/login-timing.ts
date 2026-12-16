@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import bcrypt from "bcryptjs";
+import bcrypt, { priorityBcrypt } from "@/lib/password-hash";
 
 /** Same cost as every stored password hash (register, reset, password change, admin tools). */
 export const LOGIN_DUMMY_BCRYPT_COST = 12;
@@ -8,7 +8,7 @@ let dummyHash: Promise<string> | null = null;
 
 /** A bcrypt hash of a random value nobody knows, made once per process. */
 export function loginDummyHash(): Promise<string> {
-  dummyHash ??= bcrypt.hash(randomBytes(24).toString("base64url"), LOGIN_DUMMY_BCRYPT_COST);
+  dummyHash ??= priorityBcrypt.hash(randomBytes(24).toString("base64url"), LOGIN_DUMMY_BCRYPT_COST);
   return dummyHash;
 }
 
@@ -19,5 +19,11 @@ export function loginDummyHash(): Promise<string> {
  */
 export async function equalizeLoginTiming(password: string): Promise<false> {
   await bcrypt.compare(password, await loginDummyHash());
+  return false;
+}
+
+/** The same for the admin login, whose real check goes first in the queue (lib/password-hash.ts): both take the same way. */
+export async function equalizeAdminLoginTiming(password: string): Promise<false> {
+  await priorityBcrypt.compare(password, await loginDummyHash());
   return false;
 }

@@ -4,7 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { logAuthFailure } from "@/lib/auth-logging";
-import { authRateLimitKey, consumeAuthRateLimit, PASSWORD_RESET_RATE_LIMIT } from "@/lib/auth-rate-limit";
+import { authRateLimitKey, consumeAuthRateLimit, PASSWORD_RESET_IP_RATE_LIMIT, PASSWORD_RESET_RATE_LIMIT, PASSWORD_RESET_UNKNOWN_ADDRESS_RATE_LIMIT, UNKNOWN_ADDRESS } from "@/lib/auth-rate-limit";
+import { rateLimitedResponse } from "@/lib/rate-limit-response";
+import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 import { prisma } from "@/lib/prisma";
 import { findUserIdsByNormalizedEmail } from "@/lib/login-user-lookup";
 import { generatePasswordResetToken, getPublicAppUrl, hashPasswordResetToken, PASSWORD_RESET_TTL_MS } from "@/lib/password-reset";
@@ -26,6 +28,11 @@ async function handlePOST(request: NextRequest) {
   const email = parsed.data.email.trim().toLowerCase();
   try {
     const publicUrl = getPublicAppUrl();
+    // SPEED-AND-HARDEN-1: one person must not make us write to many customers. Counted for every request, so the answer says
+    // nothing about an account; before the e-mail's own limit, so a refused request does not use up somebody else's.
+    const clientIp = trustedCloudflareClientIp(request.headers);
+    const addressLimit = clientIp ? PASSWORD_RESET_IP_RATE_LIMIT : PASSWORD_RESET_UNKNOWN_ADDRESS_RATE_LIMIT;
+    if (!await consumeAuthRateLimit(authRateLimitKey("password-reset", clientIp ? `ip:${clientIp}` : UNKNOWN_ADDRESS), addressLimit.limit, addressLimit.windowMs)) return rateLimitedResponse(addressLimit.windowMs / 1000);
     const rateKey = authRateLimitKey("password-reset", email);
     if (!await consumeAuthRateLimit(rateKey, PASSWORD_RESET_RATE_LIMIT.limit, PASSWORD_RESET_RATE_LIMIT.windowMs)) {
       return NextResponse.json(genericResponse, { status: 202, headers: { "Cache-Control": "no-store" } });

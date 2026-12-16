@@ -20,7 +20,8 @@ test("admin vendor creation endpoint is ADMIN-only and validates on the server",
 });
 
 test("admin vendor creation hashes the password and never stores plaintext", () => {
-  assert.match(vendorRoute, /import bcrypt from "bcryptjs"/);
+  // SPEED-AND-HARDEN-1: bcryptjs itself, beside the main thread (lib/password-hash.ts).
+  assert.match(vendorRoute, /import \{ priorityBcrypt as bcrypt \} from "@\/lib\/password-hash"/);
   assert.match(vendorRoute, /const passwordHash = await bcrypt\.hash\(values\.password, 12\)/);
   assert.doesNotMatch(vendorRoute, /passwordHash:\s*values\.password/);
 });

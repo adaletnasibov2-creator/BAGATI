@@ -6,7 +6,7 @@ import { publicProductVisibilityWhere, publicStoreVisibilityWhere } from "@/lib/
 import { ProductGrid, type DisplayProduct } from "@/components/product-grid";
 import { productCardScalarSelect, productCardStockSelect, productCardStoreSelect } from "@/lib/product-card-select";
 import { loadProductRatings } from "@/lib/product-ratings";
-import { DEALS_CAMPAIGN_PRODUCT_LIMIT, dealsCampaignHref, dealsCampaignParam, groupDealsCampaignProducts } from "@/lib/deals-campaigns";
+import { DEALS_CAMPAIGN_PRODUCT_LIMIT, DEALS_PRODUCT_LIMIT, dealsCampaignHref, dealsCampaignParam, groupDealsCampaignProducts } from "@/lib/deals-campaigns";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ async function loadDeals(city: string | undefined, campaignId: string | null, no
   const eligibleCampaigns = campaigns.filter((campaign) => campaign.storeId && eligibleCampaignStoreIds.has(campaign.storeId));
   const deals: DisplayProduct[] = eligibleCandidates.filter((product: any) => product.discountPrice !== null && Number(product.discountPrice) > 0 && Number(product.discountPrice) < Number(product.price));
   const { groups, promotedIds } = groupDealsCampaignProducts(eligibleCampaigns, now, campaignId ? null : DEALS_CAMPAIGN_PRODUCT_LIMIT);
-  const manualDeals = deals.filter(product => !promotedIds.has(product.id));
+  const manualDeals = deals.filter(product => !promotedIds.has(product.id)).slice(0, DEALS_PRODUCT_LIMIT);
   return { eligibleCampaigns, groups, manualDeals };
 }
 

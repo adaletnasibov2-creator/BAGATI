@@ -109,6 +109,7 @@ const APPROVED: Record<string, string> = {
   "lib/google-oauth.ts#reportedConfigIssues": "log de-dupe",
   "lib/email.ts#smtpTrustedCertificates": "config read once",
   "lib/login-timing.ts#dummyHash": "constant-time dummy hash",
+  "lib/password-hash.ts#globalThis": "password worker threads and their queue (SPEED-AND-HARDEN-1); one thread per process when there are several",
   "lib/security-events.ts#lastMismatchEventAt": "event de-dupe: up to N events per minute",
   // SEARCH-QUALITY-1: a renamed category / brand is searchable by its new name in every process within 60 s; pg_trgm
   // installed or not is re-checked every 5 min (the override is set by tests only).
@@ -169,6 +170,8 @@ const PROCESS_LIMITER_CALLS: Record<string, number> = {
   "app/api/store-notification-email/verify/route.ts": 2,
   "app/api/stores/[storeId]/inquiries/route.ts": 1,
   "lib/seller-application-http.ts": 1,
+  // SPEED-AND-HARDEN-1: logins without a known address only; wrong logins per address and per e-mail are counted in the database.
+  "lib/login-address-limit.ts": 1,
   // DEVICES-1: the seller closes own devices (20 per minute per account; N processes = N x, harmless: closing is
   // idempotent and audited).
   "app/api/vendor/devices/route.ts": 1,

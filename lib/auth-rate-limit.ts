@@ -1,11 +1,19 @@
 import { createHmac } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { rateLimitAddress } from "@/lib/trusted-proxy";
 
 export const LOGIN_RATE_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 } as const;
 export const PASSWORD_RESET_RATE_LIMIT = { limit: 3, windowMs: 60 * 60 * 1000 } as const;
 export const REGISTRATION_RATE_LIMIT = { limit: 5, windowMs: 60 * 60 * 1000 } as const;
 export const REGISTRATION_IP_RATE_LIMIT = { limit: 30, windowMs: 60 * 60 * 1000 } as const;
+// SPEED-AND-HARDEN-1: sign-ups and "forgot password" requests whose address is unknown (no trusted Cloudflare header) share one
+// wide limit, so a missing header is no way around the limit per address. Behind Cloudflare every real visitor has an address.
+export const REGISTRATION_UNKNOWN_ADDRESS_RATE_LIMIT = { limit: 200, windowMs: 60 * 60 * 1000 } as const;
+export const PASSWORD_RESET_IP_RATE_LIMIT = { limit: 60, windowMs: 60 * 60 * 1000 } as const;
+export const PASSWORD_RESET_UNKNOWN_ADDRESS_RATE_LIMIT = { limit: 200, windowMs: 60 * 60 * 1000 } as const;
+/** The identity of the shared limit above. */
+export const UNKNOWN_ADDRESS = "address-unknown";
 export const OAUTH_IP_RATE_LIMIT = { limit: 300, windowMs: 15 * 60 * 1000 } as const;
 /** Admin email tools, per admin account. */
 export const ADMIN_EMAIL_TEST_RATE_LIMIT = { limit: 5, windowMs: 60 * 60 * 1000 } as const;
@@ -21,8 +29,10 @@ function authRateLimitSecret() {
 export const PASSWORD_CHECK_RATE_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 } as const;
 
 export function authRateLimitKey(scope: "login" | "vendor-login" | "admin-login-account" | "password-check" | "password-reset" | "registration" | "google-oauth-start" | "google-oauth-callback" | "google-complete-register" | "support" | "epoint-reconcile" | "shipment-email" | "store-inquiry" | "order-receipt" | "order-create" | "review-create" | "product-photos" | "store-notification-email" | "seller-push" | "admin-2fa" | "admin-email-test" | "admin-email-drain" | "admin-login" | "messaging" | "seller-application", identity: string) {
+  // SPEED-AND-HARDEN-1: every "ip:<address>" identity counts an IPv6 home as one (lib/trusted-proxy.ts rateLimitAddress).
+  const normalized = identity.trim().toLowerCase(), counted = normalized.startsWith("ip:") ? `ip:${rateLimitAddress(normalized.slice(3))}` : normalized;
   return createHmac("sha256", authRateLimitSecret())
-    .update(`BAGATI_AUTH_RATE_LIMIT_V1:${scope}:${identity.trim().toLowerCase()}`)
+    .update(`BAGATI_AUTH_RATE_LIMIT_V1:${scope}:${counted}`)
     .digest("hex");
 }
 
@@ -79,6 +89,11 @@ export async function consumeAuthRateLimit(keyHash: string, limit: number, windo
     RETURNING "attempts"
   `);
   return Number(rows[0]?.attempts ?? limit + 1) <= limit;
+}
+
+/** SPEED-AND-HARDEN-1: takes one attempt back (a login with the right password does not count for its address). */
+export async function giveBackAuthRateLimit(keyHash: string) {
+  await prisma.$executeRaw(Prisma.sql`UPDATE "AuthRateLimit" SET "attempts" = GREATEST("attempts" - 1, 0) WHERE "keyHash" = ${keyHash}`);
 }
 
 export async function clearAuthRateLimit(keyHash: string) {

@@ -1,5 +1,5 @@
 import { consumeAuthProcessRateLimit } from "@/lib/auth-rate-limit";
-import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
+import { rateLimitAddress, trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 
 /**
  * SEC-FIX-2 (L8): public search and catalog GETs (API + /products?q=, /stores?q=). IN-PROCESS ONLY: no database read
@@ -16,7 +16,7 @@ type ProcessLimiter = (key: string, limit: number, windowMs: number) => boolean;
 
 export function allowPublicSearch(headers: Headers, consume: ProcessLimiter = consumeAuthProcessRateLimit): boolean {
   const ip = trustedCloudflareClientIp(headers);
-  if (ip && !consume(`public-search:ip:${ip}`, PUBLIC_SEARCH_IP_LIMIT.limit, PUBLIC_SEARCH_IP_LIMIT.windowMs)) return false;
+  if (ip && !consume(`public-search:ip:${rateLimitAddress(ip)}`, PUBLIC_SEARCH_IP_LIMIT.limit, PUBLIC_SEARCH_IP_LIMIT.windowMs)) return false;
   return consume("public-search:process", PUBLIC_SEARCH_PROCESS_LIMIT.limit, PUBLIC_SEARCH_PROCESS_LIMIT.windowMs);
 }
 

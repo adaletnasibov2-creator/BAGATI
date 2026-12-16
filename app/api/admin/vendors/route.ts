@@ -1,7 +1,7 @@
 import { NEW_STORE_FREE_DELIVERY_LIMIT } from "@/lib/delivery-text";
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
-import bcrypt from "bcryptjs";
+import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { Prisma } from "@prisma/client";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";

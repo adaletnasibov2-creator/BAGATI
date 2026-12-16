@@ -22,7 +22,7 @@ import { createHmac } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { consumeAuthRateLimit } from "@/lib/auth-rate-limit";
 import { maskIpAddress } from "@/lib/admin-system-status";
-import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
+import { rateLimitAddress, trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 import { captureApplicationSecurityEvent } from "@/lib/security-events";
 import { getStoreEntitlements } from "@/lib/subscription-entitlements";
 import {
@@ -147,7 +147,7 @@ export async function authenticateSellerApi(
 
   const ip = trustedCloudflareClientIp(request.headers);
   const unauthorized = async (): Promise<SellerApiAuthResult> => {
-    if (ip && !(await deps.consume(`auth-fail-ip:${ip}`, SELLER_API_LIMITS.failedAuthPerIp.limit, SELLER_API_LIMITS.failedAuthPerIp.windowMs))) {
+    if (ip && !(await deps.consume(`auth-fail-ip:${rateLimitAddress(ip)}`, SELLER_API_LIMITS.failedAuthPerIp.limit, SELLER_API_LIMITS.failedAuthPerIp.windowMs))) {
       deps.securityEvent(request, url.pathname);
       return fail("RATE_LIMITED", requestId, Math.ceil(SELLER_API_LIMITS.failedAuthPerIp.windowMs / 1000));
     }

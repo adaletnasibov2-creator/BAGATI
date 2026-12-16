@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
-import bcrypt from "bcryptjs";
+import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { findUserByLoginEmail } from "@/lib/login-user-lookup";
@@ -8,7 +8,7 @@ import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { logAuthFailure, logAuthRejection } from "@/lib/auth-logging";
 import { wrongPortalBody } from "@/lib/login-portal";
 import { clearAuthRateLimit, consumeAuthRateLimit, LOGIN_RATE_LIMIT, loginRateLimitKey } from "@/lib/auth-rate-limit";
-import { equalizeLoginTiming } from "@/lib/login-timing";
+import { equalizeAdminLoginTiming as equalizeLoginTiming } from "@/lib/login-timing";
 import { auditAdminLoginFailure, auditAdminLogin } from "@/lib/admin-login-audit";
 import { clearEmailVerificationContext } from "@/lib/email-verification";
 import { captureApplicationSecurityEvent } from "@/lib/security-events";

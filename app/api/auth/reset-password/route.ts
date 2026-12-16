@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
-import bcrypt from "bcryptjs";
+import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { enqueueEmail } from "@/lib/email-outbox";

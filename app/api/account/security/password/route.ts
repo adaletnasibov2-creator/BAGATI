@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { csrfRejection } from "@/lib/csrf";
-import bcrypt from "bcryptjs";
+import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { z } from "zod";
 import { attachDeviceCookie, createSession, currentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";

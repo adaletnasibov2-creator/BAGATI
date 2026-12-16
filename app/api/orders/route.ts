@@ -30,6 +30,7 @@ import { rememberOrderPhone } from "@/lib/profile-phone";
 import { ORDER_CREATE_IP_RATE_LIMIT, ORDER_CREATE_RATE_LIMIT, withinFormRateLimits } from "@/lib/form-rate-limit";
 import { rateLimitedResponse } from "@/lib/rate-limit-response";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
+import { WAITING_ORDERS_CODE, WAITING_ORDERS_LIMIT, WAITING_ORDERS_TEXT, waitingOrdersWhere } from "@/lib/waiting-orders";
 const db: any = prisma;
 // acceptTerms: the checkout checkbox, shown only while the current customer terms are not accepted. The server decides
 // from the database (customerTermsGate); the flag alone never skips the check.
@@ -88,6 +89,8 @@ export async function POST(request:NextRequest) {
    // Checked before the cart and stock are locked; the snapshot keeps the normalized +994XXXXXXXXX form.
    const orderPhone=normalizeAzMobilePhone(address.phone);if(!orderPhone)throw new Error("PHONE_INVALID");
    await tx.$queryRawUnsafe('SELECT "id" FROM "Cart" WHERE "userId" = $1 FOR UPDATE',user.id);
+   // SPEED-AND-HARDEN-1: counted under the cart lock, so two checkouts of one buyer cannot both be the last one (lib/waiting-orders.ts).
+   if(await tx.order.count({where:waitingOrdersWhere(user.id)})>=WAITING_ORDERS_LIMIT)throw new Error(WAITING_ORDERS_CODE);
    // PRODUCT-LIFECYCLE-1: BEFORE the cart is read with its relations, its products are locked (lockCartProducts below):
    // the product ids and stores come from ONE statement (one snapshot), then stores FOR KEY SHARE and products FOR SHARE.
    // A product delete / archive running now makes this wait; afterwards a deleted or non-ACTIVE product is refused with
@@ -179,7 +182,7 @@ export async function POST(request:NextRequest) {
   // Retries used up: the same 409 as before (also for the P2010/40001 form, which returned 500 before SCALE-FIX-1).
   if(isOrderSerializationConflict(error))return NextResponse.json({error:"Sifariş zamanı uyğunluq və ya stok məlumatları dəyişdi. Səbəti yeniləyib yenidən cəhd edin.",code:"TRANSACTION_CONFLICT"},{status:409});
   const code=error instanceof Error?error.message:"ERROR";
-  const messages:Record<string,string>={SESSION_EXPIRED:"Sessiya bitib. Yenidən daxil olun.",ADDRESS_INVALID:"Çatdırılma ünvanı tapılmadı və ya şəhər artıq aktiv deyil.",PHONE_INVALID:AZ_PHONE_ERROR,CART_EMPTY:"Səbət boşdur.",[STORE_GOODS_LIMIT_CODE]:storeGoodsLimitMessage(),[DELIVERY_CONFIRM_REQUIRED]:DELIVERY_TEXT.confirmRequired,STORE_UNAVAILABLE:"Səbətdəki mağazalardan biri hazırda sifariş qəbul etmir. Səbəti yeniləyin.",PRODUCT_UNAVAILABLE:"Məhsul artıq satışda deyil. Səbəti yeniləyin.",VARIANT_INVALID:"Seçilmiş variant artıq mövcud deyil.",PRICE_INVALID:"Məhsulun qiyməti dəyişib və ya yanlışdır. Səbəti yeniləyin.",PRICE_CHANGED:"Məhsulun qiyməti dəyişib. Səbəti və sifariş məbləğini yeniləyin.",STOCK_CHANGED:"Stok dəyişib. Səbəti yeniləyib yenidən yoxlayın.",...ORDER_STOCK_ERROR_MESSAGES};
+  const messages:Record<string,string>={SESSION_EXPIRED:"Sessiya bitib. Yenidən daxil olun.",ADDRESS_INVALID:"Çatdırılma ünvanı tapılmadı və ya şəhər artıq aktiv deyil.",PHONE_INVALID:AZ_PHONE_ERROR,CART_EMPTY:"Səbət boşdur.",[WAITING_ORDERS_CODE]:WAITING_ORDERS_TEXT,[STORE_GOODS_LIMIT_CODE]:storeGoodsLimitMessage(),[DELIVERY_CONFIRM_REQUIRED]:DELIVERY_TEXT.confirmRequired,STORE_UNAVAILABLE:"Səbətdəki mağazalardan biri hazırda sifariş qəbul etmir. Səbəti yeniləyin.",PRODUCT_UNAVAILABLE:"Məhsul artıq satışda deyil. Səbəti yeniləyin.",VARIANT_INVALID:"Seçilmiş variant artıq mövcud deyil.",PRICE_INVALID:"Məhsulun qiyməti dəyişib və ya yanlışdır. Səbəti yeniləyin.",PRICE_CHANGED:"Məhsulun qiyməti dəyişib. Səbəti və sifariş məbləğini yeniləyin.",STOCK_CHANGED:"Stok dəyişib. Səbəti yeniləyib yenidən yoxlayın.",...ORDER_STOCK_ERROR_MESSAGES};
   const status=code==="CART_EMPTY"||code==="STOCK_CHANGED"?409:code==="ADDRESS_INVALID"?404:code==="PHONE_INVALID"?422:code==="SESSION_EXPIRED"?401:code in messages?409:500;
   // SEC-FIX-1 L4: only a known code is sent back; anything else (raw error text) becomes "ERROR".
   const publicCode=publicOrderErrorCode(code,messages);

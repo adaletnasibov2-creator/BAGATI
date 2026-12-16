@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
-import bcrypt from "bcryptjs";
+import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { z } from "zod";
 import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { logAuthFailure } from "@/lib/auth-logging";

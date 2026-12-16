@@ -17,8 +17,9 @@ test("texts V1-V31 are exactly the approved ones", () => {
     T.allZeroConfirm, T.duplicate("Mavi"), T.unusualSize("38-40"), T.notForShoes, T.tooMany("colour", 108), T.tooMany("size", 108), T.planLeft(150), T.uploading,
     `${T.toAdvanced} · ${T.toSimple}`,
   ];
+  // PRODUCT-FORM-SIMPLE-2 T1 (owner, 2026-12-16): V1 is now "Rəng, ölçü və stok".
   assert.deepEqual(shown, [
-    "Rəng və ölçü", "Neçə ədəd var?", "S, M, L · Ayaqqabı · Uşaq · Tək ölçü · Ölçü yoxdur", "S–XL hamısı", "+ Başqa ölçü · Ölçünü yazın · Əlavə et",
+    "Rəng, ölçü və stok", "Neçə ədəd var?", "S, M, L · Ayaqqabı · Uşaq · Tək ölçü · Ölçü yoxdur", "S–XL hamısı", "+ Başqa ölçü · Ölçünü yazın · Əlavə et",
     "+ Başqa rəng · Rəngi yazın", "Rəngi vacib deyilsə, boş saxlayın.", "Şəkil əlavə et · Yenə",
     "Fərqli qiymət və ya kod yaz · Bağla · Hamısı 25 ₼", "Şəkli yoxdur: Mavi", "Ən azı bir ölçü seçin. Ölçüsü yoxdursa, “Tək ölçü” seçin.", "Qırmızı xanalara neçə ədəd olduğunu yazın. Bitibsə, 0 yazın.", "Siz səhifədə olanda stok dəyişib (bəlkə satış olub). Səhifəni yeniləyin və stoku yenidən yazın.",
     "Bütün seçimlərin stoku 0-dır. Müştərilər bu məhsulu ala bilməyəcək. Yenə də yayımlayaq?", "Mavi artıq seçilib.", "Bu ölçü siyahıda yoxdur: 38-40. Düzgündürsə, belə qala bilər.", "Bu ölçülər ayaqqabı üçün deyil. Yoxlayın.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu rənglə 108 olur.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu ölçü ilə 108 olur.", "Paketinizdə daha 150 seçim yeri qalıb.", "Şəkil yüklənir, gözləyin…",

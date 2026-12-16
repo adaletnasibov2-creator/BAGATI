@@ -166,7 +166,6 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
   return <form ref={formRef} onSubmit={onSubmit} onInput={onEdit} onChange={onEdit} onClick={recompute} className="mt-6 grid gap-5">
     {!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}
     {prefill && <p role="status" className={vendorNotice}>{SELLER_PANEL_3_TEXT.duplicateNotice(prefill.sourceName)}</p>}
-    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
     <VendorFormSection eyebrow="Məhsul kartı" title="Ümumi məlumat" bodyClassName="sm:grid-cols-2">
       <label className={`${vendorLabel} sm:col-span-2`}>Məhsul adı<input name="name" required minLength={2} maxLength={160} defaultValue={prefill?.name ?? ""} aria-invalid={errorField === "name" || undefined} className={vendorInput}/>{inlineError("name")}</label>
       <label className={vendorLabel}><span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span><input name="sku" maxLength={80} aria-invalid={errorField === "sku" || undefined} className={vendorInput} placeholder="Boş saxlaya bilərsiniz"/><span className={vendorHint}>Bu kod mağazanızdakı məhsulları ayırmağa kömək edir; barkod deyil. Boş qoysanız sistem avtomatik yaradacaq.</span>{inlineError("sku")}</label>
@@ -175,8 +174,11 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
       <label className={`${vendorLabel} sm:col-span-2`}>Təsvir<textarea name="description" maxLength={5000} rows={4} defaultValue={prefill?.description ?? ""} className={vendorTextarea}/></label>
       {!categories.length && !admin && <p className={`${vendorNotice} sm:col-span-2`}>Aktiv kateqoriya yoxdur. Kateqoriya yaratmaq üçün adminlə əlaqə saxlayın. Məhsulu qaralama kimi saxlaya bilərsiniz.</p>}
     </VendorFormSection>
-    {/* PRODUCT-FORM-SIMPLE-1: right after the product's own fields, the only place that asks for colour, size and stock. */}
+    {/* PRODUCT-FORM-SIMPLE-1: right after the product's own fields, the only place that asks for colour, size and stock.
+        PRODUCT-FORM-SIMPLE-2 (owner, 2026-12-16): one order: 1 general, 2 colour, sizes and stock, 3 other colours (in the block),
+        4 photos, 5 price, 6 save / publish. */}
     <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
+    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
     <VendorFormSection title={P3.priceSection} bodyClassName="sm:grid-cols-2">
       <label className={vendorLabel}>{P3.price}<input name="price" type="text" required inputMode="decimal" autoComplete="off" defaultValue={prefill?.price ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>
       <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={prefill?.discountPrice ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>

@@ -5,8 +5,8 @@
  * PRODUCT-FORM-SIMPLE-1 took away V2, V3, V5 and V9 and approved V1 and the link of V31 anew (lib/product-form-simple-text.ts).
  */
 export const VARIANTS_UX_TEXT = {
-  /** V1: title of the block (also in the advanced form; owner, 2026-12-16). */
-  title: "Rəng və ölçü",
+  /** V1: title of the block (also in the advanced form). PRODUCT-FORM-SIMPLE-2 T1 (owner, 2026-12-16): the stock is in the name. */
+  title: "Rəng, ölçü və stok",
   /** V4: the stock of a product without options; also the title above the colour cards. */
   howMany: "Neçə ədəd var?",
   /** V6 */

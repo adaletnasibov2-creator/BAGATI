@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * VARIANTS-UX-1 commit 5: the "Rəng və ölçü" block of the four product forms (seller and admin, new and edit).
+ * VARIANTS-UX-1 commit 5: the "Rəng, ölçü və stok" block (PRODUCT-FORM-SIMPLE-2 T1) of the four product forms (seller and admin, new and edit).
  * PRODUCT-FORM-SIMPLE-1: first the colour and the sizes of the main product, asked once and only here. Then one card per
  * colour with its photos and a number box per size: the main colour has the first card by itself, and every other colour that
  * is added gets the same sizes. No colour and no size = one plain stock box. The main colour is `colours[0]`; the database has
@@ -31,6 +31,7 @@ import { addColour, addSize, categorySizeType, colourChips, sameSize, SIZE_TYPES
 import { SIZE_1_TEXT } from "@/lib/size-requirement";
 import { ONE_SIZE_VALUE } from "@/lib/size-values";
 import { PRODUCT_FORM_SIMPLE_TEXT as F } from "@/lib/product-form-simple-text";
+import { PRODUCT_FORM_SIMPLE_2_TEXT as F2 } from "@/lib/product-form-simple-2";
 import { PLAIN_STOCK_TEXT as P, VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
 
@@ -269,7 +270,10 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   }
 
   const kidsShoes = Boolean(categorySizeType(categoryName)?.kidsShoes);
-  const automaticType = sizeTypeFor(state.sizes, categoryName, requiresSize);
+  // PRODUCT-FORM-SIMPLE-2: the S, M, L chips are open by themselves (no tab to tap first); no size chosen still means no size,
+  // and "Ölçü yoxdur" is one tap away. Shoes and children's sizes still open by the category.
+  const typeOfSizes = sizeTypeFor(state.sizes, categoryName, requiresSize);
+  const automaticType: SizeType = typeOfSizes === "none" ? "letters" : typeOfSizes;
   const openType: SizeType = pickedType !== null && !(pickedType === "none" && requiresSize) ? pickedType : automaticType;
   const types = SIZE_TYPES.filter((type) => type !== "none" || !requiresSize);
   const problems = showProblems ? optionProblems(payload, { mainPrice, needsSize: isNew && requiresSize && !state.sizes.length }) : null;
@@ -281,6 +285,8 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const unanswered = hidden.filter((item) => wanted.includes(item.id) && matters(item));
   const wrongStock = (row: GridRow["row"], key: string) => wrongOf(key).has("quantity") || unanswered.some((item) => standsFor(row.options, item.options));
   const both = colours.length > 0 && sizes.length > 0;
+  /** T2 is shown: a new product that needs a size and has none yet. */
+  const sizesFirst = isNew && requiresSize && !sizes.length;
   const cell = ({ row, key }: GridRow, label: string): StockCell => ({ key, label, name: [row.options[state.colourKey], row.options[state.sizeKey]].filter(Boolean).join(", "), value: stockText(state, row, key), wrong: wrongStock(row, key) });
   const width = Math.max(sizes.length, 1);
   const groups = (colours.length ? colours : [""]).map((colour, at) => ({ colour, cells: grid.slice(at * width, (at + 1) * width).map((item) => cell(item, item.row.options[state.sizeKey] ?? "")) }));
@@ -348,7 +354,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     </div>
     {!enabled ? <div className="grid gap-4 border-t border-line pt-5">{ownFields}{leavingLine}</div> : <>
       {grid.length > 0 && <section role="group" aria-labelledby="options-stock" className="grid min-w-0 gap-4 border-t border-line pt-5">
-        <div className="grid gap-1"><h3 id="options-stock" className={stepTitle}>{T.howMany}</h3><p className={vendorHint}>{S.emptyMeans}</p></div>
+        <div className="grid gap-1"><h3 id="options-stock" className={stepTitle}>{T.howMany}</h3>{sizesFirst && <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p>}<p className={vendorHint}>{S.emptyMeans}</p></div>
         {plainStock}
         {beforeLine(replaced.filter((item) => !colours.some((colour) => ofColour(item, colour))))}
         <div className="grid gap-3">{groups.map((group, at) => <div key={group.colour ? normalizeVariantText(group.colour) : "all"} data-colour-card={group.colour} className="grid min-w-0 gap-3 rounded-card border border-line bg-surface-page p-3">
@@ -375,6 +381,12 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><button type="button" aria-expanded={extrasOpen} onClick={() => setExtras(!extrasOpen)} className={link}>{extrasOpen ? T.extrasClose : T.extras}</button>{samePrice && <span className="text-sm text-fg-muted">{T.allPrice(Number.isInteger(mainPrice) ? String(mainPrice) : mainPrice!.toFixed(2))}</span>}</div>
           {extrasOpen && <OptionExtras groups={extraGroups} onText={onText}/>}
         </div>
+      </section>}
+      {/* PRODUCT-FORM-SIMPLE-2: a new product in a size category before any size is tapped: the stock part is still there,
+          with T2 where the number boxes will come (they come with the first size). */}
+      {grid.length === 0 && <section role="group" aria-labelledby="options-stock" className="grid min-w-0 gap-1 border-t border-line pt-5">
+        <h3 id="options-stock" className={stepTitle}>{T.howMany}</h3>
+        <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p>
       </section>}
       {grid.length === 0 && plainStock}
       {grid.length === 0 && leavingLine}

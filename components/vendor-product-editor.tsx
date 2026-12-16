@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
+import { VendorProductContents } from "@/components/vendor-product-contents";
 import VendorBrandSelector from "@/components/vendor-brand-selector";
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { changedStock, variantsWithChangedStock, withoutStockFields } from "@/lib/stock-changes";
@@ -175,8 +176,9 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     ? <div className="flex justify-end"><ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></div>
     : <VendorPageHeader back={<Link href={`/vendor/${storeId}/products`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:text-primary-hover">← Məhsullara qayıt</Link>} eyebrow="MƏHSUL İDARƏETMƏSİ" title="Məhsulu redaktə et" description={<>Məhsul kodu: {product.sku||"Sistem özü yaradacaq"}</>} action={<><Badge tone={productStatusTone(product.status)} size="md">Status: {productStatusLabels[product.status] ?? product.status}</Badge>{sizeMissing&&<Badge tone="gold" size="md" data-size-missing="">{SIZE_1_TEXT.badge}</Badge>}<ButtonLink href={duplicateHref} variant="secondary" size="sm">{SELLER_PANEL_3_TEXT.duplicate}</ButtonLink></>}/>}
     <form ref={formRef} key={String(product.updatedAt ?? product.id)} onSubmit={onSubmit} onInput={onEdit} onChange={onEdit} onClick={recompute} className={admin ? "mt-4 grid gap-5" : "mt-6 grid gap-5"}>
+      {/* PRODUCT-FORM-SIMPLE-2 (T3/T4): what the SAVED product has, on top, so a mix-up is seen at once after a save. */}
+      <VendorProductContents product={product}/>
       {!admin && <VendorPlanMeter storeId={storeId} onOptions={options.setPlan}/>}
-      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
       <VendorFormSection eyebrow="Məhsul kartı" title="Ümumi məlumat" bodyClassName="sm:grid-cols-2">
         <label className={`${vendorLabel} sm:col-span-2`}>Məhsul adı<input name="name" required minLength={2} maxLength={160} defaultValue={product.name} aria-invalid={errorField==="name"||undefined} className={vendorInput}/>{inlineError("name")}</label>
         <label className={vendorLabel}><span>{P3.sku} <span className={vendorOptional}>(istəyə bağlı)</span></span><input name="sku" maxLength={80} defaultValue={product.sku||""} aria-invalid={errorField==="sku"||undefined} className={vendorInput}/><span className={vendorHint}>Stok və satış izləməsi üçün unikal məhsul kodudur. Variantlı məhsullarda hər variantın ayrıca kodu ola bilər.</span>{inlineError("sku")}</label>
@@ -187,6 +189,8 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
       </VendorFormSection>
       {/* PRODUCT-FORM-SIMPLE-1: right after the product's own fields, the only place that asks for colour, size and stock. */}
       <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} isNew={false} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions} hideRef={confirmHidden}/>
+      {/* PRODUCT-FORM-SIMPLE-2: photos after colour, sizes and stock, before the price (the same order as the new-product form). */}
+      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
       <VendorFormSection title={P3.priceSection} bodyClassName="sm:grid-cols-2">
         <label className={vendorLabel}>{P3.price}<input name="price" required type="text" inputMode="decimal" autoComplete="off" defaultValue={String(Number(product.price))} aria-invalid={errorField==="price"||undefined} className={vendorInput}/></label>
         <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={product.discountPrice?String(Number(product.discountPrice)):""} aria-invalid={errorField==="price"||undefined} className={vendorInput}/></label>

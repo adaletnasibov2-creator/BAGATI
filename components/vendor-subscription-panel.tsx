@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { VendorPlanRenewCard } from "@/components/vendor-plan-renew-card";
+import type { PlanRenewView } from "@/lib/plan-renew-view";
 
 type Plan = { id: string; name: string; monthlyPrice: number | string; description?: string | null };
 type Props = {
@@ -11,6 +13,8 @@ type Props = {
     plans?: Plan[];
     usage?: { products: number; variants: number };
     entitlement?: { limits?: { activeProducts: number; activeVariants: number } | null; hidePlanWording?: boolean };
+    /** PLAN-RENEW-1: the plan card, or null (no paid plan, free grant, admin-managed). */
+    renew?: PlanRenewView | null;
   };
 };
 
@@ -51,6 +55,11 @@ export default function VendorSubscriptionPanel({ storeId, data }: Props) {
   // prices then. Nothing is drawn until the answer says which case it is, so prices never flash.
   if (!data.entitlement) return null;
   if (data.entitlement.hidePlanWording) return <section data-vendor-usage-only="" className={`${box} mt-5 pt-1`}>{usage}</section>;
+  // PLAN-RENEW-1: a paid Basic / Pro plan gets the simple card (instead of the old status box); requests go to the admin.
+  if (data.renew) return <>
+    <VendorPlanRenewCard storeId={storeId} initial={data.renew} usage={usage}/>
+    {plans.map(plan => <article key={plan.id} className={`${box} mt-3`}><h2 className="font-semibold">{plan.name} · {Number(plan.monthlyPrice).toFixed(2)} ₼ / ay</h2>{plan.description && <p className="mt-2 text-sm text-slate-600">{plan.description}</p>}</article>)}
+  </>;
 
   return <>
     <section className={`${box} mt-5`}>

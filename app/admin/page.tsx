@@ -9,6 +9,8 @@ import { AdminAttentionQueue } from "@/components/admin-attention-queue";
 import { loadDashboardActivity } from "@/lib/admin-dashboard-activity";
 import { attentionItems } from "@/lib/admin-power-1";
 import { ADMIN_TODAY_1_TEXT, countDraftProducts, countStoresWithoutEpointId } from "@/lib/admin-today-queue";
+import { loadAdminPlanRenew } from "@/lib/admin-plan-renew";
+import { AdminPlanRenewPanel } from "@/components/admin-plan-renew-panel";
 import { AdminStatusBadge } from "@/components/admin-ui/admin-status-badge";
 import { EmptyState } from "@/components/admin-ui/empty-state";
 import { PageHeader } from "@/components/admin-ui/page-header";
@@ -93,9 +95,10 @@ export default async function AdminDashboard() {
   // (the same numbers as before; no new query).
   const statIcon = (href: string) => { const Icon = STAT_ICONS[href]; return Icon ? <Icon size={16} /> : undefined; };
   const seeAll = (href: string, label: string) => <Link href={href} className={`rounded text-sm font-semibold text-primary hover:underline ${focusRing}`}>{label} →</Link>;
-  const [messagingEnabled, activity, unverified] = await Promise.all([messagingPromise, activityPromise, unverifiedPromise]);
+  // PLAN-RENEW-1: open plan requests and plans ending within 7 days (lines with "+1 ay" below the queue).
+  const [messagingEnabled, activity, unverified, planRenew] = await Promise.all([messagingPromise, activityPromise, unverifiedPromise, loadAdminPlanRenew(prisma)]);
   // SIGNUP-SIMPLE-1: only sellers wait for an e-mail code; unverified customers are normal and are not work to do.
-  const queue = attentionItems({ pendingApplications: activity.pendingApplications, storesInReview: pendingStores, pendingOrders, openSupport: activity.openSupport, openReports: activity.openReports, unverifiedAccounts: unverified.vendors, ordersToday: activity.ordersToday, returnsWaiting: activity.returnsWaiting, supportInProgress: activity.supportInProgress, failedEmails: activity.failedEmails, lowStockProducts: activity.lowStockProducts, sellersWithoutStore: activity.sellersWithoutStore, draftProducts, storesWithoutEpointId }, ADMIN_PENDING_ORDERS_HREF);
+  const queue = attentionItems({ pendingApplications: activity.pendingApplications, storesInReview: pendingStores, pendingOrders, openSupport: activity.openSupport, openReports: activity.openReports, unverifiedAccounts: unverified.vendors, ordersToday: activity.ordersToday, returnsWaiting: activity.returnsWaiting, supportInProgress: activity.supportInProgress, failedEmails: activity.failedEmails, lowStockProducts: activity.lowStockProducts, sellersWithoutStore: activity.sellersWithoutStore, draftProducts, storesWithoutEpointId, planRequests: planRenew.requests.length, plansEnding: planRenew.ending.length }, ADMIN_PENDING_ORDERS_HREF);
   return <AdminShell email={admin.email} messagingEnabled={messagingEnabled}>
     {maintenanceOn === true && <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-red-900">
       <p><b>Texniki iş rejimi açıqdır.</b> Müştəri və satıcı səhifələri və API-ləri 503 qaytarır; alış-veriş dayanıb. Admin paneli və ödəniş bildirişləri işləyir.</p>
@@ -115,6 +118,7 @@ export default async function AdminDashboard() {
       <div className="min-w-0 xl:col-span-2"><AdminActivityChart days={activity.days} /></div>
       <AdminAttentionQueue items={queue} emptyText={ADMIN_TODAY_1_TEXT.queueEmpty} />
     </div>
+    <AdminPlanRenewPanel ending={planRenew.ending} requests={planRenew.requests} />
     <AdminVerificationSummary counts={unverified} />
     <div className="mt-7 grid gap-5 xl:grid-cols-2">
       <Section title="Abunəlik statusları" actions={seeAll("/admin/subscriptions", "Baxış")}>

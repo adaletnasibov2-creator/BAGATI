@@ -1,6 +1,7 @@
 import { revokeComplimentary } from "@/lib/complimentary-entitlements";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { supportedSubscriptionPlanSlugs } from "@/lib/subscription-plans";
+import { closePlanRequest, type PlanRequestCloseReason } from "@/lib/plan-requests";
 
 export type ManualSubscriptionInput = {
   storeId: string;
@@ -11,6 +12,8 @@ export type ManualSubscriptionInput = {
   reason: string;
   adminId: string;
   now: Date;
+  /** PLAN-RENEW-1: why an open seller plan request is closed by this save (audit only). Default: the manual form. */
+  closeReason?: PlanRequestCloseReason;
 };
 
 /**
@@ -42,6 +45,8 @@ export async function saveManualSubscription(tx: any, input: ManualSubscriptionI
       next: { planId: plan.id, planName: plan.name, status: item.status, currentPeriodStart: input.periodStart.toISOString(), currentPeriodEnd: input.periodEnd.toISOString(), accessSource: "ADMIN_MANUAL" } },
   }, select: { id: true } });
   if (!prior || prior.status !== item.status) await enqueueEmail(tx, { eventKey: `subscription-status:${auditRow.id}`, recipient: store.vendor.user.email, template: "SUBSCRIPTION_STATUS", payload: { storeName: store.name, planName: plan.name, status: item.status } });
+  // PLAN-RENEW-1: the admin dealt with the store's plan, so the seller's open request (if any) is closed (audited).
+  await closePlanRequest(tx, { storeId: store.id, adminId: input.adminId, reason: input.closeReason ?? "PLAN_SAVED" });
   // Switching to paid: an ACTIVE paid subscription ends any free grant in the same transaction (audited).
   const complimentary = item.status === "ACTIVE"
     ? await revokeComplimentary(tx, { storeId: store.id, adminId: input.adminId, reason: `Ödənişli abunəlik aktivləşdirildi: ${input.reason}`.slice(0, 500), source: "PAID_SUBSCRIPTION_ACTIVATED" })

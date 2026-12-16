@@ -38,6 +38,9 @@ import { parseVoen } from "@/lib/voen";
 import { claimVoenForUser, VoenInUseError, VOEN_IN_USE_MESSAGE } from "@/lib/voen-uniqueness";
 import { resetVoenVerificationOnChange } from "@/lib/voen-verification";
 import { vendorNotificationHref, vendorNotificationScope } from "@/lib/vendor-notifications";
+import { allowedRequests, loadPlanRenewView } from "@/lib/plan-renew-view";
+import { createPlanRequest } from "@/lib/plan-requests";
+import { PLAN_RENEW_TEXT } from "@/lib/plan-renew-text";
 import { summarizeVendorFinance } from "@/lib/vendor-finance";
 import { summarizePaymentStatus, vendorOrderWhere } from "@/lib/vendor-order-search";
 import { storeOrderPaymentStatuses } from "@/lib/payments/store-order-paid";
@@ -168,7 +171,9 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   ]);
   // FIRST-DAY-1: no plan list, prices or subscription row before approval or with a free grant (the page shows the counts).
   const {hidePlanWording}=entitlement;
-  return NextResponse.json({subscription:hidePlanWording?null:subscription,plans:hidePlanWording?[]:plans,usage:{products,variants},entitlement:{eligible:entitlement.eligible,plan:entitlement.plan,limits:entitlement.limits,hidePlanWording}});
+  // PLAN-RENEW-1: the plan card (paid Basic / Pro only; never with a free grant or for an admin-managed store).
+  const renew=hidePlanWording?null:await loadPlanRenewView(db,storeId);
+  return NextResponse.json({subscription:hidePlanWording?null:subscription,plans:hidePlanWording?[]:plans,usage:{products,variants},entitlement:{eligible:entitlement.eligible,plan:entitlement.plan,limits:entitlement.limits,hidePlanWording},renew});
  }
   return NextResponse.json({error:"Bu əməliyyat dəstəklənmir"},{status:405});
 }
@@ -198,6 +203,13 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
    }
    const updated=await db.store.update({where:{id:storeId},data:{status:"PENDING_REVIEW",isActive:store.isActive??false},select:{id:true,status:true,isActive:true}});
    return NextResponse.json(updated);
+  }
+  if(section==="subscription"&&body&&typeof body==="object"&&"request" in body){
+   // PLAN-RENEW-1: the renew / plan-change buttons (R3a, R3b) only create a request for the admin, never a plan change.
+   const r=z.object({request:z.enum(["RENEW","PRO","BASIC"])}).strict().safeParse(body);if(!r.success)return NextResponse.json({error:"Sorğu məlumatı yanlışdır"},{status:422});
+   const view=await loadPlanRenewView(db,storeId);if(!view||!allowedRequests(view).includes(r.data.request))return NextResponse.json({error:"Sorğu məlumatı yanlışdır"},{status:422});
+   const result=await db.$transaction((tx:Prisma.TransactionClient)=>createPlanRequest(tx,{storeId,userId:access.user.id,kind:r.data.request}));
+   return NextResponse.json({status:result,message:result==="sent"?PLAN_RENEW_TEXT.requestSent:PLAN_RENEW_TEXT.requestOpen,renew:await loadPlanRenewView(db,storeId)});
   }
   if(section==="subscription"){
    const s=z.object({planId:z.string().min(1)}).safeParse(body);if(!s.success)return NextResponse.json({error:"Plan seçimi yanlışdır"},{status:422});

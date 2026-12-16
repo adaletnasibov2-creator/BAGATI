@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { planCountdown, reminderText } from "@/lib/plan-renew";
 import { Activity, AlertTriangle, ArrowUpRight, BadgeCheck, Boxes, ClipboardList, Package, PackageCheck, Plus, ShoppingBag, Store, TrendingUp } from "lucide-react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -103,6 +104,10 @@ export default async function VendorOverview({ params }: Props) {
     periodEnd: store.subscription?.currentPeriodEnd ?? null,
     complimentary: complimentaryFromRows(store.complimentaryEntitlements),
   });
+  const planReminder = reminderText(planCountdown({
+    adminManaged: store.adminManaged, hasFreeGrant: store.complimentaryEntitlements.length > 0,
+    subscription: store.subscription ? { status: store.subscription.status, planSlug: store.subscription.plan.slug, planActive: store.subscription.plan.isActive, periodStart: store.subscription.currentPeriodStart, periodEnd: store.subscription.currentPeriodEnd } : null,
+  }));
   const setup = buildVendorStoreSetup({
     name: store.name, slug: store.slug, description: store.description, cityName: store.city.name,
     contactPhone: store.contactPhone, contactEmail: store.contactEmail, address: store.address,
@@ -163,6 +168,8 @@ export default async function VendorOverview({ params }: Props) {
       description={<>{store.city.name} <span aria-hidden="true">·</span> {store.isActive ? "İctimai görünürlük aktivdir" : "İctimai görünürlük deaktivdir"}</>}
       action={<><ButtonLink href={`/vendor/${storeId}/orders`} variant="secondary" size="sm"><ClipboardList size={16} aria-hidden="true"/> Sifarişlər</ButtonLink><ButtonLink href={`/vendor/${storeId}/products/new`} size="sm"><Plus size={17} aria-hidden="true"/> Məhsul əlavə et</ButtonLink></>}
     />
+    {/* PLAN-RENEW-1: R5 / R6 from 7 days before the end to the last day (paid plan only); the whole line opens "Abunəliyim". */}
+    {planReminder && <Link href={`/vendor/${storeId}/subscription`} data-plan-reminder="" className="flex items-center gap-2 rounded-card border border-gold-200 bg-[#faf5ec] p-4 text-sm font-semibold text-gold-700 hover:underline sm:px-5"><AlertTriangle size={16} aria-hidden="true"/>{planReminder}</Link>}
     <div className={readinessBlockers.length ? "rounded-card border border-gold-200 bg-[#faf5ec] p-4 sm:px-5" : "rounded-card border border-brand-100 bg-primary-subtle p-4 sm:px-5"}>
       <p className={`flex items-center gap-2 text-sm font-semibold ${readinessBlockers.length ? "text-gold-700" : "text-primary"}`}>{readinessBlockers.length ? <AlertTriangle size={16} aria-hidden="true"/> : <CheckCircle2 size={16} aria-hidden="true"/>}{readinessBlockers.length ? "İctimai satışa hazır deyil" : "İctimai satışa hazırdır"}</p>
       {/* FIRST-DAY-1: the seller's own points, then (after sending) what the admin checks (D4); a draft shows what the review needs (D3). */}

@@ -13,6 +13,7 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { processEmailOutboxBatch } from "@/lib/email-outbox-worker";
 import { writeEmailWorkerHeartbeatToDatabase } from "@/lib/email-worker-heartbeat-store";
+import { createPlanReminderTicker, enqueuePlanReminders } from "@/lib/plan-reminders";
 import {
   createEmailWorkerLoop,
   shouldStartInProcessEmailWorker,
@@ -101,9 +102,11 @@ export function startInProcessEmailWorker(env: Record<string, string | undefined
   try {
     const lock = sharedOutboxLock();
     const client = lockClient();
+    // PLAN-RENEW-1: the plan reminders are queued inside the same loop and lock (at most every 15 minutes), then sent by the batch.
+    const planReminders = createPlanReminderTicker(async (now) => { const { prisma } = await import("@/lib/prisma"); await enqueuePlanReminders(prisma, now); });
     state.loop = createEmailWorkerLoop({
       lock,
-      runBatch: () => processEmailOutboxBatch(),
+      runBatch: async () => { await planReminders(); return processEmailOutboxBatch(); },
       heartbeat: { write: (heartbeat) => writeEmailWorkerHeartbeatToDatabase(client, heartbeat) },
     });
     state.loop.start();

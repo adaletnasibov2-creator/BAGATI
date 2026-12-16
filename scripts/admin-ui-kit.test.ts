@@ -119,6 +119,8 @@ test("no admin component uses window.confirm any more; each uses the dialog and 
     "admin-complimentary-manager.tsx", "admin-content-page-editor.tsx", "admin-mutation-form.tsx",
     // EPOINT-F: "Geri ödənilib kimi qeyd et" asks first (owner-approved confirm text).
     "admin-payment-actions.tsx",
+    // PLAN-RENEW-1: "+1 ay" asks once (owner-approved R11).
+    "admin-plan-renew-panel.tsx",
     "admin-promotion-manager.tsx",
     // SELLER-API-1: the global switch and the key revoke ask first (owner-approved A6 / T10).
     "admin-seller-api.tsx",

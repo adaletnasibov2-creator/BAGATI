@@ -7,6 +7,7 @@ import { buildAdminReportCsv, type AdminReportCsvRow } from "@/lib/admin-report-
 import { normalizePublicSearchTerm } from "@/lib/search-term";
 import { escapeLikePattern } from "@/lib/admin-audit-log";
 import { ADMIN_TODAY_1_TEXT, DRAFT_PRODUCTS_HREF, STORES_WITHOUT_EPOINT_ID_HREF } from "@/lib/admin-today-queue";
+import { PLAN_RENEW_TEXT } from "@/lib/plan-renew-text";
 
 /** Approved texts. Reused wording is marked; the rest is new (owner approval 2026-11-25). */
 export const ADMIN_POWER_1_TEXT = {
@@ -145,6 +146,9 @@ export type AttentionCounts = {
   // ADMIN-TODAY-1 (lib/admin-today-queue.ts): left out = 0 (no row).
   draftProducts?: number;
   storesWithoutEpointId?: number;
+  // PLAN-RENEW-1 (lib/admin-plan-renew.ts, R10): left out = 0 (no row).
+  planRequests?: number;
+  plansEnding?: number;
 };
 /** ADMIN-3-TEXTS-1: the existing role labels ("Müştəri", "Satıcı") instead of the raw CUSTOMER / VENDOR code; other roles unchanged. */
 export function adminRoleLabel(role: string): string {
@@ -168,6 +172,9 @@ export function attentionItems(counts: AttentionCounts, pendingOrdersHref: strin
     { key: "pendingApplications", label: "Satıcı müraciətləri", count: counts.pendingApplications, href: "/admin/seller-applications" },
     { key: "storesInReview", label: "Yoxlama gözləyir", count: counts.storesInReview, href: "/admin/stores?status=PENDING_REVIEW" },
     { key: "storesWithoutEpointId", label: ADMIN_TODAY_1_TEXT.storesWithoutEpointId, count: counts.storesWithoutEpointId ?? 0, href: STORES_WITHOUT_EPOINT_ID_HREF },
+    // PLAN-RENEW-1: the lines with "+1 ay" are on this page (anchor #plan-renew).
+    { key: "planRequests", label: PLAN_RENEW_TEXT.adminRequests, count: counts.planRequests ?? 0, href: "/admin#plan-renew" },
+    { key: "plansEnding", label: PLAN_RENEW_TEXT.adminEnding, count: counts.plansEnding ?? 0, href: "/admin#plan-renew" },
     { key: "pendingOrders", label: "Gözləyən sifarişlər", count: counts.pendingOrders, href: pendingOrdersHref },
     { key: "ordersToday", label: ADMIN_TODAY_TEXT.ordersToday, count: counts.ordersToday, href: "/admin/orders" },
     { key: "returnsWaiting", label: ADMIN_TODAY_TEXT.returnsWaiting, count: counts.returnsWaiting, href: "/admin/returns" },

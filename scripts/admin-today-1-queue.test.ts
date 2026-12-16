@@ -86,7 +86,8 @@ test("ADMIN-TODAY-1 (A): dashboard runs both counts in its existing Promise.all,
   const page = read("app/admin/page.tsx");
   assert.ok(page.indexOf('requireRole("ADMIN")') < page.indexOf("await Promise.all(["), "admin check first");
   assert.match(page, /getSetting<boolean>\(SETTING_KEYS\.maintenanceEnabled\),\r?\n\s+\/\/ ADMIN-TODAY-1[^\r\n]*\r?\n\s+countDraftProducts\(prisma\),\r?\n\s+countStoresWithoutEpointId\(prisma\),\r?\n\s+\]\);/);
-  assert.match(page, /draftProducts, storesWithoutEpointId \}, ADMIN_PENDING_ORDERS_HREF\);/);
+  // PLAN-RENEW-1 adds its two counts after these two.
+  assert.match(page, /draftProducts, storesWithoutEpointId(, planRequests: planRenew\.requests\.length, plansEnding: planRenew\.ending\.length)? \}, ADMIN_PENDING_ORDERS_HREF\);/);
   assert.match(page, /<AdminAttentionQueue items=\{queue\} emptyText=\{ADMIN_TODAY_1_TEXT\.queueEmpty\} \/>/);
   // Read-only: no migration, no package, no admin API change.
   assert.equal(changedSinceBase("prisma", "package.json", "package-lock.json", "app/api"), "");

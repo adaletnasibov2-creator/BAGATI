@@ -4,6 +4,7 @@ import { ORDER_NOTIFY_TEXT as NOTIFY } from "@/lib/order-notify-text";
 import { PAYMENT_PAID_TEXT } from "@/lib/payment-paid-text";
 import { SELLER_API_TEXT } from "@/lib/seller-api-text";
 import { FIRST_DAY_TEXT } from "@/lib/first-day-text";
+import { PLAN_RENEW_TEXT } from "@/lib/plan-renew-text";
 
 export const EMAIL_TEMPLATES = [
   "EMAIL_VERIFICATION",
@@ -38,6 +39,8 @@ export const EMAIL_TEMPLATES = [
   // SELLER-API-1: a seller API key of the store was created / revoked (lib/seller-api-panel.ts; texts T16, T17).
   "SELLER_API_KEY_CREATED",
   "SELLER_API_KEY_REVOKED",
+  // PLAN-RENEW-1: the paid plan ends in 7 days, 1 day or today (lib/plan-reminders.ts; texts R9, R5, R6).
+  "PLAN_REMINDER",
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 export type EmailPayload = Record<string, string | number | boolean | null>;
@@ -287,6 +290,13 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
       subject = template === "SELLER_API_KEY_CREATED" ? SELLER_API_TEXT.emailCreatedSubject : SELLER_API_TEXT.emailRevokedSubject;
       lines = [[value(payload, "storeName"), value(payload, "keyName"), value(payload, "keyLabel")].filter(Boolean).join(" · ").replace(/[\r\n]+/g, " "), SELLER_API_TEXT.emailAdvice];
       break;
+    case "PLAN_REMINDER": {
+      // PLAN-RENEW-1: the store's name, then R5 (7 or 1 days left) or R6 (the last day).
+      const days = Number(payload.daysLeft);
+      subject = PLAN_RENEW_TEXT.emailSubject;
+      lines = [value(payload, "storeName").replace(/[\r\n]+/g, " "), days === 0 ? PLAN_RENEW_TEXT.endsToday : PLAN_RENEW_TEXT.daysLeft(days)];
+      break;
+    }
     case "ACCOUNT_SECURITY": subject = "BAGATI hesabınızda təhlükəsizlik dəyişikliyi"; lines = [value(payload, "change") === "admin-2fa-enrolled" ? "İki mərhələli təsdiq aktivləşdirildi." : "Hesabınızın şifrəsi yeniləndi.", "Bu əməliyyatı siz etməmisinizsə, hesabınıza daxil olun və dəstək xidməti ilə əlaqə saxlayın."]; break;
     case "STORE_INQUIRY": {
       // Buyer text is plain text: every line is HTML-escaped below, and nothing from the buyer reaches a header except a validated Reply-To.

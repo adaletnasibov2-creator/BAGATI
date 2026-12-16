@@ -8,20 +8,21 @@ import { VARIANTS_UX_TEXT as T } from "../lib/variants-ux-text";
 import { suggestedVariantValues } from "../lib/vendor-variant-suggestions";
 
 // VARIANTS-SIMPLE-1 took away V13-V15, V17, V25 and V30 (its own texts: scripts/variants-simple-1.test.ts).
+// PRODUCT-FORM-SIMPLE-1 took away V2, V3, V5 and V9; V1 and the link of V31 are new (scripts/product-form-simple-1.test.ts).
 test("texts V1-V31 are exactly the approved ones", () => {
   const shown = [
-    T.title, T.question, `${T.yes} / ${T.no}`, T.howMany, T.sizesTitle, Object.values(T.sizeTypes).join(" · "), T.range("S", "XL"), `${T.otherSize} · ${T.writeSize} · ${T.add}`, T.coloursTitle,
+    T.title, T.howMany, Object.values(T.sizeTypes).join(" · "), T.range("S", "XL"), `${T.otherSize} · ${T.writeSize} · ${T.add}`,
     `${T.otherColour} · ${T.writeColour}`, T.noColourHint, `${T.addPhoto} · ${T.addMorePhotos}`,
     `${T.extras} · ${T.extrasClose} · ${T.allPrice("25")}`, T.withoutPhoto("Mavi"), T.sizeNeeded, T.stockNeeded, T.stockChanged,
     T.allZeroConfirm, T.duplicate("Mavi"), T.unusualSize("38-40"), T.notForShoes, T.tooMany("colour", 108), T.tooMany("size", 108), T.planLeft(150), T.uploading,
     `${T.toAdvanced} · ${T.toSimple}`,
   ];
   assert.deepEqual(shown, [
-    "Rəng, ölçü və stok", "Bu məhsulun bir neçə rəngi və ya ölçüsü var?", "Bəli / Xeyr", "Neçə ədəd var?", "Hansı ölçülər var?", "S, M, L · Ayaqqabı · Uşaq · Tək ölçü · Ölçü yoxdur", "S–XL hamısı", "+ Başqa ölçü · Ölçünü yazın · Əlavə et", "Hansı rənglər var?",
+    "Rəng və ölçü", "Neçə ədəd var?", "S, M, L · Ayaqqabı · Uşaq · Tək ölçü · Ölçü yoxdur", "S–XL hamısı", "+ Başqa ölçü · Ölçünü yazın · Əlavə et",
     "+ Başqa rəng · Rəngi yazın", "Rəngi vacib deyilsə, boş saxlayın.", "Şəkil əlavə et · Yenə",
     "Fərqli qiymət və ya kod yaz · Bağla · Hamısı 25 ₼", "Şəkli yoxdur: Mavi", "Ən azı bir ölçü seçin. Ölçüsü yoxdursa, “Tək ölçü” seçin.", "Qırmızı xanalara neçə ədəd olduğunu yazın. Bitibsə, 0 yazın.", "Siz səhifədə olanda stok dəyişib (bəlkə satış olub). Səhifəni yeniləyin və stoku yenidən yazın.",
     "Bütün seçimlərin stoku 0-dır. Müştərilər bu məhsulu ala bilməyəcək. Yenə də yayımlayaq?", "Mavi artıq seçilib.", "Bu ölçü siyahıda yoxdur: 38-40. Düzgündürsə, belə qala bilər.", "Bu ölçülər ayaqqabı üçün deyil. Yoxlayın.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu rənglə 108 olur.", "Bir məhsulda ən çox 100 seçim ola bilər. Bu ölçü ilə 108 olur.", "Paketinizdə daha 150 seçim yeri qalıb.", "Şəkil yüklənir, gözləyin…",
-    "Başqa seçim lazımdır (yaddaş, material) · Sadə formaya qayıt",
+    "Yaddaş və ya material əlavə et · Sadə formaya qayıt",
   ]);
 });
 

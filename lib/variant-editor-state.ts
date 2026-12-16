@@ -167,9 +167,47 @@ export function copyFirstColour(state: SimpleState): Record<string, string> {
   }));
 }
 
+/**
+ * PRODUCT-FORM-SIMPLE-1: the saved options, oldest first (the order of the buyer's product page). The colour of the first one
+ * that is on sale is the main colour: nothing marks it in the database. Options without a date (a copy) keep their order.
+ */
+export function oldestFirst<T extends { id?: string; createdAt?: unknown }>(list: readonly T[]): T[] {
+  const time = (item: T) => Date.parse(String(item.createdAt));
+  if (list.some((item) => Number.isNaN(time(item)))) return [...list];
+  const byId = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+  return [...list].sort((left, right) => time(left) - time(right) || byId(left.id ?? "", right.id ?? ""));
+}
+
+/**
+ * PRODUCT-FORM-SIMPLE-1: a tap on a colour of the main product (always `colours[0]`).
+ *  - the main colour itself: taken away (the next colour, if there is one, becomes the main one);
+ *  - a colour that already has a card: it becomes the main one, and the old main colour keeps its card;
+ *  - any other colour: it replaces the main one. What was typed for options that were never saved goes along (numbers, prices,
+ *    photos), so a wrong tap costs nothing. A saved option never hands its numbers on: it is named under the cards instead.
+ */
+export function setMainColour(state: SimpleState, colour: string, storeId: string): ReturnType<typeof rebuild> {
+  const { colourKey, sizeKey } = state, main: string | undefined = state.colours[0], others = state.colours.slice(1);
+  const at = state.colours.findIndex((item) => same(item, colour));
+  if (at > 0) return rebuild(state, { colours: [state.colours[at], ...state.colours.filter((_, index) => index !== at)] }, storeId);
+  const next: string | undefined = at === 0 ? undefined : colour;
+  const colours = next === undefined ? others : [next, ...others];
+  const savedWith = (value: string | undefined) => state.rows.some((row) => row.id && (value === undefined ? !(colourKey in row.options) : row.options[colourKey] !== undefined && same(row.options[colourKey], value)));
+  if ((at === 0 && others.length > 0) || savedWith(main) || savedWith(next)) return rebuild(state, { colours }, storeId);
+  const text = { ...state.text }, colourPhotos = { ...state.colourPhotos };
+  const key = (value: string | undefined, size: string | undefined) => rowKey({ name: "", options: { ...(value === undefined ? {} : { [colourKey]: value }), ...(size === undefined ? {} : { [sizeKey]: size }) } });
+  for (const size of state.sizes.length ? state.sizes : [undefined]) {
+    const from = key(main, size), typed = text[from];
+    if (typed === undefined) continue;
+    delete text[from];
+    text[key(next, size)] = typed;
+  }
+  if (main !== undefined && next !== undefined && colourPhotos[main]) { colourPhotos[next] = colourPhotos[main]; delete colourPhotos[main]; }
+  return rebuild({ ...state, text }, { colours, colourPhotos }, storeId);
+}
+
 /** An option that was on sale when the page was opened and will not be after the save. */
 export type HiddenOption = { id: string; name: string; options: Record<string, string>; stock: number; orders: number; /** Its colour (or size) is still chosen, only with other options now ("Qara" -> "Qara / S"): its stock is typed again. */ replaced: boolean; /** Nothing on sale stands for it any more. */ gone: boolean };
-export type SavedOption = ExistingVariant & { _count?: { orderItems?: number } | null };
+export type SavedOption = ExistingVariant & { createdAt?: unknown; _count?: { orderItems?: number } | null };
 
 /** A row with more or fewer options that shares its colour or size with a saved one: "Qara / S" stands for the old "Qara". */
 export function standsFor(other: Record<string, string>, saved: Record<string, string>): boolean {
@@ -240,16 +278,10 @@ export function hasActiveVariants(variants: ReadonlyArray<{ isActive?: boolean |
 }
 
 /**
- * SIZE-1 S4 + VARIANTS-FIX-1: a NEW product, when "needs a size" changes (the category was chosen or changed). "open" only
- * when the seller has not answered the question by hand; "close" only for a block that opened by itself and is empty.
- * The edit form never runs this: there the answer follows the saved variants.
+ * PRODUCT-FORM-SIMPLE-1: does the form sell in options? The chosen colours and sizes say it (there is no yes / no question). A
+ * NEW product in a category that needs a size always does, so the form asks for the size (V19) and never for a plain stock.
  */
-export function sizeAutoOpenChange(input: { requiresSize: boolean; enabled: boolean; autoOpened: boolean; hadActive: boolean; userChose: boolean; anyActiveRow: boolean }): "open" | "close" | null {
-  if (input.userChose) return null;
-  if (input.requiresSize && !input.enabled && !input.hadActive) return "open";
-  if (!input.requiresSize && input.autoOpened && !input.anyActiveRow) return "close";
-  return null;
-}
+export const sellsInOptions = (state: Pick<SimpleState, "colours" | "sizes">, needsSize: boolean) => needsSize || state.colours.length + state.sizes.length > 0;
 
 /**
  * Simple -> advanced: the advanced editor starts from these rows (its `initial` shape), nothing lost. When no number was typed

@@ -51,7 +51,9 @@ test("the photo line: a success is only for the screen reader, a problem is show
   assert.ok(uploader.includes('{finished > 0 && <p role="status" className={line ? "sr-only" : "text-sm text-fg-secondary"}>'));
   assert.ok(uploader.includes('{notices.length > 0 && <div role="alert" data-photo-notices="" className="grid gap-1 text-sm font-medium text-danger">'));
   const block = read("components/vendor-variant-matrix-editor.tsx");
-  for (const axis of ["size", "colour"]) assert.ok(block.includes(`id="options-other-${axis}"`) && block.includes(`keepFocus("${axis}")`), axis);
+  // PRODUCT-FORM-SIMPLE-1: a third place, the other colours under the cards; each place has its own button.
+  assert.ok(block.includes('{ colour: "options-other-colour", size: "options-other-size", extra: "options-add-colour" }') && block.includes("id={PLACE_BUTTON.extra}"));
+  for (const place of ["size", "colour", "extra"]) assert.ok(block.includes(`keepFocus("${place}")`), place);
 });
 
 test("the block: Enter never submits (simple and advanced), it goes to the next stock field", () => {

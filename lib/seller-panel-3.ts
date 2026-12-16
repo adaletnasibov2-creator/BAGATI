@@ -9,6 +9,7 @@
 import { getProductPublicationBlockers } from "@/lib/admin-store-product-publishing";
 import { productLimitReachedMessage } from "@/lib/subscription-entitlements";
 import { parsePriceInput } from "@/lib/product-entry-p3";
+import { oldestFirst } from "@/lib/variant-editor-state";
 
 export const SELLER_PANEL_3_TEXT = {
   missingHeading: "Yayımlamaq üçün çatışmayanlar",
@@ -140,7 +141,7 @@ export function fieldForServerError(message: string): ErrorFieldKey | null {
 export type DuplicateSource = {
   name: string; description: string | null; categoryId: string | null; brandId: string | null;
   price: number | string; discountPrice: number | string | null; images: string[];
-  variants?: { name: string; options: unknown; isActive?: boolean; price?: number | string | null; discountPrice?: number | string | null; images?: string[] }[];
+  variants?: { id?: string; createdAt?: unknown; name: string; options: unknown; isActive?: boolean; price?: number | string | null; discountPrice?: number | string | null; images?: string[] }[];
 };
 
 /** Prefill for "Surətini yarat": no id, no product or variant code, no stock; nothing is saved until the seller does. */
@@ -157,7 +158,8 @@ export function duplicatePrefill(source: DuplicateSource) {
     images: [...source.images],
     // VARIANTS-FIX-1 F7: only the switched-on variants are copied (a copy of an unticked product has no options, so its
     // box opens unticked; the switched-off rows of the original are history, not part of the copy).
-    variants: (source.variants ?? []).filter((variant) => variant.isActive !== false).map((variant) => ({
+    // PRODUCT-FORM-SIMPLE-1: oldest first, so the copy has the same main colour.
+    variants: oldestFirst(source.variants ?? []).filter((variant) => variant.isActive !== false).map((variant) => ({
       name: variant.name, sku: "", options: variant.options, isActive: true,
       price: toNumber(variant.price), discountPrice: toNumber(variant.discountPrice), images: [...(variant.images ?? [])],
       // VARIANTS-UX-1 (D4): no stock at all, so every stock field of a copy is empty and must be typed.

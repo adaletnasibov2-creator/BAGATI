@@ -2,18 +2,13 @@
  * VARIANTS-UX-1: owner-approved texts V1-V31 (2026-12-06, D13, exactly as written in release-output/variants-ux-1-phase0.md
  * section 6; the examples' values are filled in). Do not add a text here without the owner's approval.
  * VARIANTS-SIMPLE-1 took away V13-V15, V17, V25 and V30 with the parts that showed them (lib/variants-simple-text.ts).
+ * PRODUCT-FORM-SIMPLE-1 took away V2, V3, V5 and V9 and approved V1 and the link of V31 anew (lib/product-form-simple-text.ts).
  */
 export const VARIANTS_UX_TEXT = {
-  /** V1: title of the block (also in the advanced form; owner, 2026-12-07). */
-  title: "Rəng, ölçü və stok",
-  /** V2 + V3: the first question. */
-  question: "Bu məhsulun bir neçə rəngi və ya ölçüsü var?",
-  yes: "Bəli",
-  no: "Xeyr",
-  /** V4: the stock of a product without options; also the title of step 3. */
+  /** V1: title of the block (also in the advanced form; owner, 2026-12-16). */
+  title: "Rəng və ölçü",
+  /** V4: the stock of a product without options; also the title above the colour cards. */
   howMany: "Neçə ədəd var?",
-  /** V5 */
-  sizesTitle: "Hansı ölçülər var?",
   /** V6 */
   sizeTypes: { letters: "S, M, L", shoes: "Ayaqqabı", kids: "Uşaq", one: "Tək ölçü", none: "Ölçü yoxdur" },
   /** V7 */
@@ -22,8 +17,6 @@ export const VARIANTS_UX_TEXT = {
   otherSize: "+ Başqa ölçü",
   writeSize: "Ölçünü yazın",
   add: "Əlavə et",
-  /** V9 */
-  coloursTitle: "Hansı rənglər var?",
   /** V10 */
   otherColour: "+ Başqa rəng",
   writeColour: "Rəngi yazın",
@@ -59,6 +52,6 @@ export const VARIANTS_UX_TEXT = {
   /** V29 */
   uploading: "Şəkil yüklənir, gözləyin…",
   /** V31 */
-  toAdvanced: "Başqa seçim lazımdır (yaddaş, material)",
+  toAdvanced: "Yaddaş və ya material əlavə et",
   toSimple: "Sadə formaya qayıt",
 } as const;

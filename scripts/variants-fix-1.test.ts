@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { hasActiveVariants, payloadRows, rebuild, sizeAutoOpenChange, startEditor, rowKey, typeStock } from "../lib/variant-editor-state";
+import { hasActiveVariants, payloadRows, rebuild, sellsInOptions, startEditor, rowKey, typeStock } from "../lib/variant-editor-state";
 import { optionProblems } from "../lib/variant-form-check";
 import { assertUniqueVariantCombinations } from "../lib/product-variants";
 import type { ExistingVariant } from "../lib/variant-matrix";
@@ -99,25 +99,13 @@ test("F1 switched-off rows the simple editor cannot read stay in the advanced ed
   assert.match(advanced, /\.\.\.\(old\.id && dormantIds\.has\(old\.id\) \? \{ isActive: true \} : \{\}\)/);
 });
 
-// ------------------------------------------------------------------------------------ untick stays unticked (sizes)
-const base = { requiresSize: true, enabled: false, autoOpened: false, hadActive: false, userChose: false, anyActiveRow: false };
-
-test("untick in a size category stays unticked: once the box was touched, nothing opens or closes it", () => {
-  assert.equal(sizeAutoOpenChange(base), "open", "create form: a size category opens the block by itself (SIZE-1)");
-  // The seller unticked it (userChose); the category changes away and back: it stays unticked.
-  assert.equal(sizeAutoOpenChange({ ...base, userChose: true }), null);
-  assert.equal(sizeAutoOpenChange({ ...base, requiresSize: false, userChose: true, autoOpened: true }), null);
-  // A product that sells in options is never opened by itself (it is open already).
-  assert.equal(sizeAutoOpenChange({ ...base, hadActive: true }), null);
+// ------------------------------------------------------------------------------------ with or without options
+test("PRODUCT-FORM-SIMPLE-1: the chosen colours and sizes say whether there are options; only a new product in a size category always has them", () => {
+  const none = { colours: [], sizes: [] };
+  assert.deepEqual([sellsInOptions(none, false), sellsInOptions({ colours: ["Qara"], sizes: [] }, false), sellsInOptions({ colours: [], sizes: ["S"] }, false), sellsInOptions(none, true)], [false, true, true, true]);
 });
 
-test("untick in a normal category: never opened by itself; a self-opened block closes when the category changes", () => {
-  assert.equal(sizeAutoOpenChange({ ...base, requiresSize: false }), null);
-  assert.equal(sizeAutoOpenChange({ ...base, requiresSize: false, enabled: true, autoOpened: true }), "close");
-  assert.equal(sizeAutoOpenChange({ ...base, requiresSize: false, enabled: true, autoOpened: true, anyActiveRow: true }), null, "chosen sizes are kept");
-});
-
-test("'Xeyr' = no variants sent; 'Bəli' with nothing on sale is stopped by the form check (never sent)", () => {
+test("nothing chosen = no variants sent; options with nothing on sale is stopped by the form check (never sent)", () => {
   const matrix = read("components/vendor-variant-matrix-editor.tsx");
   assert.match(matrix, /const payload = useMemo\(\(\) => \(enabled \? payloadRows\(state\) : \[\]\), \[enabled, state\]\);/);
   assert.match(matrix, /name=\{`\$\{name\}Enabled`\} value=\{String\(enabled\)\}/);
@@ -129,9 +117,7 @@ test("'Xeyr' = no variants sent; 'Bəli' with nothing on sale is stopped by the 
 test("edit form (admin and seller: the same component): the box follows the saved variants, never opens by itself", () => {
   const matrix = read("components/vendor-variant-matrix-editor.tsx");
   assert.match(matrix, /const \[hadActive\] = useState\(\(\) => hasActiveVariants\(initial \?\? \[\]\)\);/);
-  assert.match(matrix, /const \[enabled, setEnabled\] = useState\(hadActive\);/);
-  assert.match(matrix, /if \(isNew && requiresSize !== seenRequiresSize\) \{/, "VARIANTS-UX-1: an edited product is never opened by itself, also not by a new category");
-  assert.match(matrix, /setEnabled\(value\); setAutoOpened\(false\); setUserChose\(true\);/);
+  assert.match(matrix, /const enabled = sellsInOptions\(state, isNew && requiresSize\);/, "an edited product never gets options by itself, also not by a new category");
   assert.doesNotMatch(matrix, /initial\?\.length/, "the box never counts switched-off rows");
   const editor = read("components/vendor-product-editor.tsx");
   assert.match(editor, /<VendorVariantMatrixEditor key=\{`\$\{product\.id\}:\$\{product\.updatedAt\}`\}[^\n]*? isNew=\{false\} /);
@@ -143,7 +129,7 @@ test("edit form (admin and seller: the same component): the box follows the save
 test("create form (admin and seller): auto-open as before, and saving without variants is allowed", () => {
   const create = read("components/vendor-product-create-form.tsx");
   assert.doesNotMatch(create, /isNew/, "create keeps the SIZE-1 auto-open (default true)");
-  // "Bəli" with no switched-on option asks for a choice (existing text, lib/variant-form-check.ts); "Xeyr" sends no variants at all.
+  // Options without a switched-on one ask for a choice (existing text, lib/variant-form-check.ts); nothing chosen sends no variants at all.
   assert.ok(create.includes("const problem = variantsEnabled ? optionProblems(variants, { mainPrice: price, needsSize: categoryIdRequiresSize(categories, categoryId) }).text : null;"));
   const editor = read("components/vendor-product-editor.tsx");
   assert.ok(editor.includes("const problem = variantsEnabled ? optionProblems(variants, { mainPrice: price, needsSize: false }).text : null;"), "a saved product without a size can still be saved");

@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
-import bcrypt from "bcryptjs";
+import bcrypt from "@/lib/password-hash";
+import { answerWhenPasswordQueueIsFull } from "@/lib/password-queue-response";
 import { prisma } from "@/lib/prisma";
 import { findUserIdsByNormalizedEmail } from "@/lib/login-user-lookup";
 import { logAuthFailure } from "@/lib/auth-logging";
 import { registerSchema } from "@/lib/validation";
 import { attachDeviceCookie, createSession } from "@/lib/auth";
 import { isDuplicateEmailError } from "@/lib/registration-errors";
-import { authRateLimitKey, consumeAuthProcessRateLimit, consumeAuthRateLimit, REGISTRATION_IP_RATE_LIMIT, REGISTRATION_RATE_LIMIT } from "@/lib/auth-rate-limit";
+import { authRateLimitKey, consumeAuthProcessRateLimit, consumeAuthRateLimit, REGISTRATION_IP_RATE_LIMIT, REGISTRATION_RATE_LIMIT, REGISTRATION_UNKNOWN_ADDRESS_RATE_LIMIT, UNKNOWN_ADDRESS } from "@/lib/auth-rate-limit";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 import { clearEmailVerificationContext } from "@/lib/email-verification";
 import { withSecurityTelemetry } from "@/lib/security-monitoring/runtime";
@@ -33,7 +34,7 @@ const emailTaken = () => NextResponse.json({ error: SIGNUP_SIMPLE_TEXT.emailTake
  * SIGNUP-SIMPLE-1 (owner decision 2026-12-16): creates a CUSTOMER from e-mail + password and signs them in at once. No
  * code and no code e-mail; emailVerifiedAt stays empty. The rate limits come before the first account lookup.
  */
-async function handlePOST(request: NextRequest) {
+async function register(request: NextRequest) {
   let data: unknown;
   try {
     data = await readJsonCapped(request, JSON_BODY_LIMITS.small);
@@ -63,10 +64,12 @@ async function handlePOST(request: NextRequest) {
       REGISTRATION_RATE_LIMIT.windowMs,
     );
     const clientIp = trustedCloudflareClientIp(request.headers);
-    const ipAllowed = !clientIp || await consumeAuthRateLimit(
-      authRateLimitKey("registration", `ip:${clientIp}`),
-      REGISTRATION_IP_RATE_LIMIT.limit,
-      REGISTRATION_IP_RATE_LIMIT.windowMs,
+    // SPEED-AND-HARDEN-1: without a known address one wide shared limit counts (before: none).
+    const addressLimit = clientIp ? REGISTRATION_IP_RATE_LIMIT : REGISTRATION_UNKNOWN_ADDRESS_RATE_LIMIT;
+    const ipAllowed = await consumeAuthRateLimit(
+      authRateLimitKey("registration", clientIp ? `ip:${clientIp}` : UNKNOWN_ADDRESS),
+      addressLimit.limit,
+      addressLimit.windowMs,
     );
     if (!emailAllowed || !ipAllowed) return tooMany();
   } catch (error) {
@@ -115,6 +118,8 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ registered: true, signedIn: false }, { status: 201, headers: noStore });
   }
 }
+
+const handlePOST = answerWhenPasswordQueueIsFull(register, "Qeydiyyat xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin.");
 
 /** Security Center telemetry: status and duration counted under "auth.register" (never affects the response). */
 export const POST = withSecurityTelemetry("auth.register", handlePOST);

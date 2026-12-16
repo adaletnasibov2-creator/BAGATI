@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
-import bcrypt from "bcryptjs";
+import bcrypt from "@/lib/password-hash";
+import { answerWhenPasswordQueueIsFull } from "@/lib/password-queue-response";
 import { prisma } from "@/lib/prisma";
 import { findUserByLoginEmail } from "@/lib/login-user-lookup";
 import { attachDeviceCookie, createSession, DeviceBlockedError } from "@/lib/auth";
@@ -8,6 +9,7 @@ import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { logAuthFailure, logAuthRejection } from "@/lib/auth-logging";
 import { vendorLoginCustomerBody, wrongPortalBody } from "@/lib/login-portal";
 import { clearAuthRateLimit, consumeAuthRateLimit, LOGIN_RATE_LIMIT, loginRateLimitKey } from "@/lib/auth-rate-limit";
+import { checkLoginAddress, type LoginAddressCheck } from "@/lib/login-address-limit";
 import { equalizeLoginTiming } from "@/lib/login-timing";
 import { auditAdminLoginFailure } from "@/lib/admin-login-audit";
 import { loginSchema } from "@/lib/validation";
@@ -16,7 +18,7 @@ import { captureApplicationSecurityEvent } from "@/lib/security-events";
 import { applyGoogleLink, expiredGoogleLinkCookie } from "@/lib/google-link";
 import { withSecurityTelemetry } from "@/lib/security-monitoring/runtime";
 
-async function handlePOST(request: NextRequest) {
+async function vendorLogin(request: NextRequest) {
   let data: unknown;
   try {
     data = await readJsonCapped(request, JSON_BODY_LIMITS.small);
@@ -31,7 +33,14 @@ async function handlePOST(request: NextRequest) {
 
   const email = parsed.data.email.trim().toLowerCase();
   let rateKey: string;
+  let address: LoginAddressCheck;
   try {
+    // SPEED-AND-HARDEN-1: the address first, so an address over its limit does not use up this e-mail's attempts.
+    address = await checkLoginAddress(request.headers);
+    if (!address.allowed) {
+      await captureApplicationSecurityEvent({ request, eventType: "RATE_LIMIT_VIOLATION", path: "/api/auth/vendor-login" });
+      return NextResponse.json({ error: "Çox sayda giriş cəhdi edildi. Bir müddət sonra yenidən yoxlayın." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    }
     rateKey = loginRateLimitKey("vendor", email);
     if (!await consumeAuthRateLimit(rateKey, LOGIN_RATE_LIMIT.limit, LOGIN_RATE_LIMIT.windowMs)) {
       await captureApplicationSecurityEvent({ request, eventType: "RATE_LIMIT_VIOLATION", path: "/api/auth/vendor-login" });
@@ -69,6 +78,9 @@ async function handlePOST(request: NextRequest) {
     await captureApplicationSecurityEvent({ request, eventType: "LOGIN_FAILURE", path: "/api/auth/vendor-login" });
     return invalid;
   }
+  // The password is right: this login does not count for its address (many people share one).
+  try { await address.giveBack(); }
+  catch (error) { logAuthFailure("vendor_login_address_give_back", error); }
   if (!mayUseVendorLogin(user.role)) {
     logAuthRejection("vendor_login", "wrong-portal", user.role);
     try { await clearAuthRateLimit(rateKey); }
@@ -124,6 +136,8 @@ async function handlePOST(request: NextRequest) {
     return NextResponse.json({ error: "Giriş tamamlana bilmədi. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
+
+const handlePOST = answerWhenPasswordQueueIsFull(vendorLogin, "Giriş xidməti hazırda əlçatan deyil. Bir az sonra yenidən cəhd edin.");
 
 /** Security Center telemetry: status and duration counted under "auth.vendor-login" (never affects the response). */
 export const POST = withSecurityTelemetry("auth.vendor-login", handlePOST);

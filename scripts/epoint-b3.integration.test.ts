@@ -191,7 +191,7 @@ test("EPOINT-B3 on PostgreSQL: start, failed start, callback for one store only,
     assert.equal(await audits("EPOINT_SPLIT_DUPLICATE_PAID"), 1);
 
     // ---- bad signature: nothing changes
-    assert.deepEqual(await acceptEpointCallback(paid.data, `x${paid.signature.slice(1)}`, transport.run), { ok: false, status: 400, code: "EPOINT_SIGNATURE_INVALID" });
+    assert.deepEqual(await acceptEpointCallback(paid.data, `${paid.signature.startsWith("x") ? "y" : "x"}${paid.signature.slice(1)}`, transport.run), { ok: false, status: 400, code: "EPOINT_SIGNATURE_INVALID" });
 
     // ---- store B: amount mismatch is never PAID and is recorded; a declined card keeps it PENDING and a retry works
     const startB = await startStoreOrderEpointCheckout(customer.id, soB.id, transport.run);

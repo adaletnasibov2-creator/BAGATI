@@ -4,6 +4,9 @@ import { calculateEffectivePrice, type PromotionPriceInput } from "@/lib/promoti
 /** At most this many products per campaign on /deals; "Hamısına bax" opens /deals?campaign=<id> with all of them. */
 export const DEALS_CAMPAIGN_PRODUCT_LIMIT = 12;
 
+/** SPEED-AND-HARDEN-1: at most this many single discounted products on /deals, the newest first (100 made it the slowest page). */
+export const DEALS_PRODUCT_LIMIT = 48;
+
 type StockRow = { quantity: number; reserved: number; variantId?: string | null };
 export type DealsCampaignProduct = {
   id: string;

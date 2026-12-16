@@ -168,6 +168,20 @@ export async function clearOldSessionIps(db: Db, now = new Date()): Promise<numb
 }
 
 /**
+ * SPEED-AND-HARDEN-1: login rows (AuthSession) that ended more than 90 days ago are deleted; before, they were kept for ever. A
+ * session lives at most 7 days and the device lists show 90 days (lib/user-devices.ts), so nobody loses an open login or a
+ * line in a list. Blocked devices are kept in their own table. Batched, oldest first, by the index on "expiresAt".
+ */
+export const OLD_SESSION_DAYS = 90;
+export const OLD_SESSION_BATCH = 5_000;
+export async function deleteOldSessions(db: Db, now = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - OLD_SESSION_DAYS * DAY_MS);
+  return db.$executeRaw`
+    DELETE FROM "AuthSession"
+    WHERE "id" IN (SELECT "id" FROM "AuthSession" WHERE "expiresAt" < ${utcTimestamp(before)} ORDER BY "expiresAt" LIMIT ${OLD_SESSION_BATCH})`;
+}
+
+/**
  * CLEANUP-1B (3): the full IP in the ADMIN_LOGIN / ADMIN_LOGIN_FAILED audit rows (lib/admin-login-audit.ts, the only
  * audit rows with an IP) is kept 30 days like every other raw IP ("Tam IP 30 gün saxlanılır, sonra yalnız maskalı
  * forma qalır"). After that the `ip` key is replaced by `ipMasked` (maskIpAddress); every other key stays. A row
@@ -209,6 +223,7 @@ export async function runMaintenance(db: PrismaClient, now = new Date()): Promis
     await applyRetention(tx, now);
     await clearOldSessionIps(tx, now);
     await maskOldAdminLoginIps(tx, now);
+    await deleteOldSessions(tx, now);
     return true;
   }, { timeout: 30_000 });
 }

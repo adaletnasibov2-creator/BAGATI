@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import bcrypt from "bcryptjs";
+import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { Prisma } from "@prisma/client";
 import { enqueueEmail } from "@/lib/email-outbox";
 import type { GoogleIdentity } from "@/lib/google-oauth";

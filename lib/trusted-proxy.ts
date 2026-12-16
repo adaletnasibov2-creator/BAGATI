@@ -16,6 +16,19 @@ export function canonicalHeaderIp(value: string | null | undefined): string | nu
 }
 
 /**
+ * SPEED-AND-HARDEN-1: what one address counts as in a rate limit. One home or phone gets a whole IPv6 block (/64: billions of
+ * addresses), so an IPv6 address counts as its block; an IPv4 address counts as itself. Only for limits, never for logs.
+ * `ip` is canonical (canonicalHeaderIp).
+ */
+export function rateLimitAddress(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  const [head, tail] = ip.split("::");
+  const left = head ? head.split(":") : [], right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array.from({ length: 8 - left.length - right.length }, () => "0"), ...right];
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
+/**
  * Defence in depth: on the production edge Cloudflare sets CF-Connecting-IP and the Cloudways Nginx overwrites
  * X-Real-IP with the real client address, so both name the same client. If both are present and differ (after
  * normalisation, an invalid X-Real-IP counts as different), something in front of the app is not behaving as

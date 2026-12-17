@@ -23,6 +23,9 @@ import { orderCreateResponse } from "../lib/order-create-response";
 import { calculateCampaignPrice, calculateEffectivePrice } from "../lib/promotion-pricing";
 import { ALLOWED_ADMIN_API_ROUTES, isAllowedAdminChange } from "./admin-power-1-scope";
 
+// ADMIN-STAFF-1: its own fake value; before, the limit keys worked only when the Prisma client had loaded the real .env.
+process.env.SESSION_SECRET ??= "security-audit-1-unit-test-only-0123456789";
+
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 const BASE = "d83c84d";

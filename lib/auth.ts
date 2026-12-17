@@ -3,6 +3,8 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { emailVerificationRequired } from "@/lib/email-verification";
+import { adminLevelOf } from "@/lib/admin-staff";
+import { logAuthFailure } from "@/lib/auth-logging";
 import { requestCookieSecure } from "@/lib/cookie-security";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 import { maskIpAddress } from "@/lib/admin-system-status";
@@ -139,6 +141,12 @@ export async function currentUser() {
       }
       // With BAGATI_ADMIN_2FA_REQUIRED=true an admin without 2FA cannot use any admin page or API, even with an older session.
       if (!adminMayUseSession({ required: isAdmin2faRequired(), enrolled: Boolean(user.adminTwoFactor?.enrolledAt) })) return null;
+      // ADMIN-STAFF-1: the block is checked on every admin request, so a session created in the same moment as the block
+      // does not survive it.
+      if (session.deviceHash && await prisma.deviceBlock.findFirst({ where: { userId: user.id, deviceHash: session.deviceHash, unblockedAt: null }, select: { id: true } })) {
+        await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { revokedAt: now } });
+        return null;
+      }
     }
     // DEVICES-1: a session from before DEVICES-1 (no device hash) is linked once to the device cookie the middleware
     // gave its browser; from then on it is a normal device (can be blocked). Should that device be blocked for this
@@ -173,8 +181,25 @@ export async function currentUser() {
     return { id: user.id, email: user.email, role: user.role, displayName: displayName || user.email };
   } catch { return null; }
 }
-export async function requireRole(...roles: Role[]) { const user = await currentUser(); if (!user || !roles.includes(user.role)) return null; return user; }
+/**
+ * The signed-in user when the role fits, else null. ADMIN-STAFF-1: an ADMIN account passes only as the OWNER (closed by
+ * default for staff; no row, or a failed read, is "no").
+ */
+export async function requireRole(...roles: Role[]) {
+  const user = await currentUser();
+  if (!user || !roles.includes(user.role)) return null;
+  if (user.role === "ADMIN") {
+    try { if (await adminLevelOf(prisma, user.id) !== "OWNER") return null; }
+    catch (error) { logAuthFailure("admin_level", error); return null; }
+  }
+  return user;
+}
 export async function requireStoreAccess(storeId: string) { const user = await currentUser(); if (!user || user.role !== "VENDOR") return null; const owned = await prisma.store.findFirst({ where: { id: storeId, vendor: { userId: user.id } }, select: { id: true } }); return owned ? { user, storeId: owned.id } : null; }
+/** ADMIN-STAFF-1: is this browser blocked for the account? Asked before one-time data is created or shown. */
+export async function isCurrentDeviceBlocked(userId: string): Promise<boolean> {
+  const token = readDeviceToken((await cookies()).get(DEVICE_COOKIE)?.value);
+  return Boolean(token && await prisma.deviceBlock.findFirst({ where: { userId, deviceHash: deviceHashOf(token), unblockedAt: null }, select: { id: true } }));
+}
 /** `secure` must match how the cookie was set, or browsers on plain-HTTP LAN pages refuse the deletion. */
 export function expiredSessionCookie(secure?: boolean) {
   return sessionCookie("", 0, secure);

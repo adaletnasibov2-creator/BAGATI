@@ -67,14 +67,14 @@ async function main() {
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
 
     await prisma.$transaction(async (tx) => {
-      if (await tx.user.count({ where: { role: "ADMIN" } })) {
+      if (await tx.user.count({ where: { role: "ADMIN", isActive: true } })) {
         throw new Error("BOOTSTRAP_ALREADY_USED");
       }
       if (await tx.user.findUnique({ where: { email }, select: { id: true } })) {
         throw new Error("EMAIL_ALREADY_REGISTERED");
       }
 
-      await tx.user.create({
+      const owner = await tx.user.create({
         data: {
           email,
           passwordHash,
@@ -83,13 +83,15 @@ async function main() {
         },
         select: { id: true },
       });
+      // ADMIN-STAFF-1: without this row an ADMIN account has no admin rights.
+      await tx.adminStaff.create({ data: { userId: owner.id, level: "OWNER" } });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     console.log("Owner ADMIN account created. Sign in at /admin/login.");
   } catch (error) {
     const code = error instanceof Error ? error.message : "UNKNOWN";
     if (code === "BOOTSTRAP_ALREADY_USED") {
-      console.error("Bootstrap stopped: an ADMIN account already exists; use the existing account's password reset process.");
+      console.error("Bootstrap stopped: an active ADMIN account already exists; use the existing account's password reset process.");
     } else if (code === "EMAIL_ALREADY_REGISTERED") {
       console.error("Bootstrap stopped: this email already belongs to an account. No account was changed.");
     } else {

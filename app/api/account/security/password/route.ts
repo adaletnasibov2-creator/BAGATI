@@ -3,7 +3,8 @@ import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/js
 import { csrfRejection } from "@/lib/csrf";
 import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { z } from "zod";
-import { attachDeviceCookie, createSession, currentUser } from "@/lib/auth";
+import { attachDeviceCookie, createSession, currentUser, DeviceBlockedError } from "@/lib/auth";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { prisma } from "@/lib/prisma";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { consumeAuthRateLimit, PASSWORD_CHECK_RATE_LIMIT, passwordCheckRateLimitKey } from "@/lib/auth-rate-limit";
@@ -37,7 +38,13 @@ export async function PATCH(request: NextRequest) {
     await enqueueEmail(transaction, { eventKey: `account-security:${updated.id}:${updated.updatedAt.toISOString()}`, recipient: updated.email, template: "ACCOUNT_SECURITY", payload: {} });
   });
   const response = NextResponse.json({ ok: true, message: "Şifrə yeniləndi və digər aktiv sessiyalar bağlandı." });
-  const session = await createSession(user.id);
+  let session: Awaited<ReturnType<typeof createSession>>;
+  try { session = await createSession(user.id); }
+  catch (error) {
+    // ADMIN-STAFF-1: this browser was blocked in the same moment. The password is changed; the browser stays signed out.
+    if (!(error instanceof DeviceBlockedError)) throw error;
+    return NextResponse.json({ error: DEVICES_1_TEXT.loginBlocked }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   response.cookies.set(session);
   attachDeviceCookie(response, session); // DEVICES-1
   return response;

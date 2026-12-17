@@ -13,6 +13,13 @@ enum Role {
   ADMIN
 }
 
+/// ADMIN-STAFF-1: the level of an ADMIN account (model AdminStaff). OWNER: exactly one, the site owner.
+enum AdminLevel {
+  OWNER
+  ADMIN
+  HELPER
+}
+
 enum ProductStatus {
   DRAFT
   ACTIVE
@@ -200,6 +207,7 @@ model User {
   catalogImportJobs             ImportJob[]                     @relation("CatalogImportJobCreator")
   adminTwoFactor                AdminTwoFactor?
   adminRecoveryCodes            AdminRecoveryCode[]
+  adminStaff                    AdminStaff?
   vendorApplications            VendorApplication[]             @relation("VendorApplicationApplicant")
   reviewedVendorApplications    VendorApplication[]             @relation("VendorApplicationReviewer")
   siteSettingUpdates            SiteSetting[]                   @relation("SiteSettingUpdatedBy")
@@ -307,6 +315,25 @@ model PasswordResetToken {
 
   @@index([userId, usedAt])
   @@index([expiresAt])
+}
+
+/// ADMIN-STAFF-1: what an ADMIN account may do. No row = no admin rights (lib/auth.ts requireRole). Not expressible here,
+/// see migration 20261217120000_admin_staff: the unique index "AdminStaff_one_owner_key" (one OWNER) and the triggers
+/// that refuse to delete, demote or switch off the owner.
+model AdminStaff {
+  userId         String     @id
+  level          AdminLevel
+  displayName    String?    @db.VarChar(100)
+  /// HELPER only: the admin sections this person may open.
+  sections       String[]   @default([])
+  createdById    String?
+  /// SHA-256 (hex) of the one-time set-up link's token; never the token itself.
+  setupTokenHash String?    @unique @db.VarChar(64)
+  setupExpiresAt DateTime?
+  setupUsedAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @default(now()) @updatedAt
+  user           User       @relation(fields: [userId], references: [id], onDelete: Restrict)
 }
 
 /// Admin TOTP second factor, one row per admin. A row with enrolledAt = null is an unfinished enrollment.

@@ -18,7 +18,7 @@ import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
 
 export type LoginPortal = "admin" | "customer" | "vendor";
 export type AdminLoginMethod = "password" | "2fa" | "2fa-enroll";
-export type AdminLoginFailureReason = "password" | "password-disabled" | "inactive";
+export type AdminLoginFailureReason = "password" | "password-disabled" | "inactive" | "device-blocked";
 
 export type AuditRow = { actorId: string; action: string; entityType: string; entityId: string | null; metadata: Prisma.InputJsonValue };
 

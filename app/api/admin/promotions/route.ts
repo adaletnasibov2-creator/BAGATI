@@ -3,14 +3,14 @@ import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/js
 import { csrfRejection } from "@/lib/csrf";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { adminPromotionSchema, hasAdminPromotionConflict } from "@/lib/admin-product-management";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("homepage", "look");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const [items, stores, products] = await Promise.all([
     prisma.promotion.findMany({
@@ -75,7 +75,7 @@ async function validatePromotionInput(raw: unknown, id?: string, client: Promoti
 }
 
 export async function POST(request: NextRequest) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("homepage", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("homepage", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;
@@ -152,7 +152,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("homepage", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;

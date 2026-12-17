@@ -4,7 +4,8 @@
  */
 import type { ReactElement, ReactNode } from "react";
 import Link from "next/link";
-import type { Role } from "@prisma/client";
+import type { AdminAccount } from "@/lib/auth";
+import type { AdminSectionKey } from "@/lib/admin-sections";
 import AdminMutationForm from "@/components/admin-mutation-form";
 import AdminStoreActivationAction from "@/components/admin-store-activation-action";
 import { adminStatusLabel, type AdminStatusKind } from "@/lib/admin-labels";
@@ -13,7 +14,11 @@ import { ADMIN_ORDER_STATUSES, ADMIN_PRODUCT_STATUSES, ADMIN_STORE_STATUSES } fr
 
 /** Everything a section renderer needs from the catch-all router. */
 export type SectionContext = {
-  admin: { id: string; email: string; role: Role };
+  admin: AdminAccount;
+  /** ADMIN-STAFF-2: true for the owner. Owner-only parts are neither loaded nor rendered for staff. */
+  owner: boolean;
+  /** May this person change things in the section? (The API asks again; this only hides the buttons.) */
+  mayChange: (section: AdminSectionKey) => boolean;
   parts: string[];
   route: string;
   sp: Record<string, string | undefined>;

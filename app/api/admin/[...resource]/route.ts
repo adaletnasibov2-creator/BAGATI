@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { adminAccount, requireRole, requireStaff } from "@/lib/auth";
+import { mayUseSection, type AdminSectionKey } from "@/lib/admin-sections";
 import { prisma } from "@/lib/prisma";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { deliveryAmountSchema } from "@/lib/delivery";
@@ -56,10 +57,27 @@ function createFailure(error: unknown, operation: string, conflictMessage: strin
   return NextResponse.json({ error: "Əməliyyat tamamlana bilmədi" }, { status: 503 });
 }
 
+/**
+ * ADMIN-STAFF-2: one route, many resources, so the check looks at the resource. Only the pairs below are open to staff with
+ * the "Dəyişir" tick; everything else here (commissions, subscriptions, creating stores, every DELETE) is owner-only.
+ */
+const STAFF_RESOURCES: Readonly<Record<"POST" | "PATCH", Readonly<Record<string, AdminSectionKey>>>> = {
+  POST: { categories: "catalog", brands: "catalog", cities: "catalog" },
+  PATCH: { categories: "catalog", brands: "catalog", cities: "catalog", orders: "orders", products: "products", stores: "stores", support: "support" },
+};
+
+async function resourceAccount(method: "POST" | "PATCH", resource: string) {
+  const rules = STAFF_RESOURCES[method];
+  if (Object.hasOwn(rules, resource)) return requireStaff(rules[resource], "change");
+  // Switching an account off and on: a customer needs the customers tick, a seller the stores tick (checked per account below).
+  if (method === "PATCH" && resource === "users") return await requireStaff("customers", "change") ?? await requireStaff("stores", "change");
+  return await requireRole("ADMIN") && await adminAccount();
+}
+
 export async function POST(request: NextRequest, { params }: { params: Promise<{ resource: string[] }> }) {
-  const admin = await requireRole("ADMIN");
-  if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const { resource } = await params;
+  const admin = await resourceAccount("POST", resource.join("/"));
+  if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   let body: unknown; try { body = await readJsonCapped(request, JSON_BODY_LIMITS.medium); } catch (error) { return bodyTooLargeResponse(error) ?? NextResponse.json({ error: "Sorğu məlumatı yanlışdır" }, { status: 400 }); }
   const section = resource.join("/");
   if (section === "commissions") {
@@ -109,9 +127,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ resource: string[] }> }) {
-  const admin = await requireRole("ADMIN");
-  if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const { resource } = await params;
+  const admin = await resourceAccount("PATCH", resource.join("/"));
+  if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   let body: unknown; try { body = await readJsonCapped(request, JSON_BODY_LIMITS.medium); } catch (error) { return bodyTooLargeResponse(error) ?? NextResponse.json({ error: "Sorğu məlumatı yanlışdır" }, { status: 400 }); }
   const section = resource.join("/");
   if (section === "subscriptions") {
@@ -151,6 +169,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const plan = planStoreProfileUpdate(currentStore, { vendorId: requestedVendorId, cityId: requestedCityId, expectedVendorId, expectedCityId });
       if (!plan.ok) return NextResponse.json({ error: "Mağazanın sahibi və ya şəhəri başqa admin tərəfindən dəyişdirilib. Səhifəni yeniləyin." }, { status: 409 });
       const { vendorId, cityId } = plan;
+      // ADMIN-STAFF-2: giving a store to another seller (who then gets its money) is the owner's decision.
+      if (vendorId && admin.access.level !== "OWNER") return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
       if ((values.latitude === null) !== (values.longitude === null) && (values.latitude !== undefined || values.longitude !== undefined)) return NextResponse.json({ error: "Koordinatlar birlikdə daxil edilməlidir" }, { status: 422 });
       if (cityId && !await db.city.findFirst({ where: { id: cityId, isActive: true }, select: { id: true } })) return NextResponse.json({ error: "Aktiv şəhər tapılmadı" }, { status: 422 });
       if (vendorId && !await db.vendorProfile.findFirst({ where: { id: vendorId, user: { isActive: true } }, select: { id: true } })) return NextResponse.json({ error: "Aktiv satıcı profili tapılmadı" }, { status: 422 });
@@ -239,7 +259,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     if (section === "users") {
       const parsed = z.object({ id: z.string(), isActive: z.boolean() }).safeParse(body); if (!parsed.success) return NextResponse.json({ error: "İstifadəçi statusunu yoxlayın" }, { status: 422 });
-      const outcome = await setUserActiveAudited(db, admin.id, id, parsed.data.isActive);
+      // ADMIN-STAFF-2: only the roles this person may change; any other account is "not found", as before for admins.
+      const roles = [...(mayUseSection(admin.access, "customers", "change") ? ["CUSTOMER"] : []), ...(mayUseSection(admin.access, "stores", "change") ? ["VENDOR"] : [])];
+      const outcome = await setUserActiveAudited(db, admin.id, id, parsed.data.isActive, roles);
       if (outcome.kind === "SELF") return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
       if (outcome.kind === "NOT_FOUND") return NextResponse.json({ error: "Qeyd tapılmadı" }, { status: 404 });
       return NextResponse.json({ item: outcome.item, changed: outcome.kind === "UPDATED" });

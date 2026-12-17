@@ -18,7 +18,7 @@ test("PRODUCT-LIFECYCLE-1: routes - seller own store only, admin any store; CSRF
   assert.match(seller, /allow: \(userId\) => allowSellerProductActions\(userId, request\.headers\)/);
   assert.match(seller, /readJsonCapped\(request, JSON_BODY_LIMITS\.medium\)/);
   const admin = read("app/api/admin/products/actions/route.ts");
-  assert.match(admin, /const admin = await requireRole\("ADMIN"\);\n\s+return admin \? \{ actor: \{ kind: "ADMIN", userId: admin\.id \} \} : null;/);
+  assert.match(admin, /const admin = await requireStaff\("products", "change"\);\n\s+owner = admin\?\.access\.level === "OWNER";\n\s+return admin \? \{ actor: \{ kind: "ADMIN", userId: admin\.id \} \} : null;/);
   assert.match(admin, /allowAdminRequest\("admin-product-actions", adminId, request\.headers, PRODUCT_ACTIONS_RATE_LIMIT\)/);
   assert.match(admin, /csrf: \(\) => csrfRejection\(request\)/);
   assert.match(read("lib/admin-request-limit.ts"), /"admin-product-actions"/);

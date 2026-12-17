@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import AdminShell from "@/components/admin-shell";
 import { AdminReportDecision } from "@/components/admin-report-decision";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireStaff } from "@/lib/auth";
 import { formatMessageTime } from "@/lib/messaging-client";
 import { ADMIN_MESSAGE_LIMIT, openReportForAdmin, REPORT_STATUS_LABELS } from "@/lib/messaging-admin";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
+import { adminNameFor, mayUseSection } from "@/lib/admin-sections";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -17,22 +18,22 @@ const contextLabels = { PRODUCT: "Məhsul", ORDER: "Sifariş", STORE: "Ümumi su
  * conversation id, report id) in the same transaction that reads the messages. Message text is plain React text.
  */
 export default async function AdminMessageReportPage({ params }: { params: Promise<{ reportId: string }> }) {
-  const admin = await requireRole("ADMIN");
-  if (!admin) redirect("/admin/login");
+  const admin = await requireStaff("support", "look");
+  if (!admin) redirect(await adminDeniedPath());
   const { reportId } = await params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(reportId)) notFound();
   const opened = await openReportForAdmin(prisma, { reportId, adminId: admin.id });
   if (!opened) notFound();
   const { report, otherReports, conversation, messages, truncated } = opened;
   const sender = (role: "CUSTOMER" | "STORE") => (role === "STORE" ? conversation.store.name : conversation.customer);
-  return <AdminShell email={admin.email} messagingEnabled={await adminMessagingNavEnabled()}>
+  return <AdminShell email={admin.email} access={admin.access} messagingEnabled={await adminMessagingNavEnabled()}>
     <Link href="/admin/messages/reports" className="text-sm text-primary">← Mesaj şikayətləri</Link>
     <header className="mt-3 mb-5 flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 className="text-h1 text-fg">Şikayət: {report.reasonLabel}</h1>
-        <p className="mt-1 text-sm text-fg-secondary">{formatMessageTime(report.createdAt)} · {report.reporterRole === "STORE" ? "Mağaza" : "Müştəri"} şikayət edib · <span className="font-medium">{REPORT_STATUS_LABELS[report.status]}</span>{report.reviewedAt ? ` (${formatMessageTime(report.reviewedAt)}${report.reviewedBy ? `, ${report.reviewedBy.email}` : ""})` : ""}</p>
+        <p className="mt-1 text-sm text-fg-secondary">{formatMessageTime(report.createdAt)} · {report.reporterRole === "STORE" ? "Mağaza" : "Müştəri"} şikayət edib · <span className="font-medium">{REPORT_STATUS_LABELS[report.status]}</span>{report.reviewedAt ? ` (${formatMessageTime(report.reviewedAt)}${report.reviewedBy ? `, ${adminNameFor(admin.access, report.reviewedBy.email)}` : ""})` : ""}</p>
       </div>
-      {report.status === "OPEN" && <AdminReportDecision reportId={report.id}/>}
+      {report.status === "OPEN" && mayUseSection(admin.access, "support", "change") && <AdminReportDecision reportId={report.id}/>}
     </header>
     <p className="mb-4 rounded-control bg-amber-50 p-3 text-xs text-amber-900">Bu söhbətin açılması audit jurnalına yazıldı (CONVERSATION_ADMIN_VIEW).</p>
     <div className="grid gap-5 xl:grid-cols-[320px_1fr]">

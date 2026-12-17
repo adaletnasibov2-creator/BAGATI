@@ -78,5 +78,5 @@ test("UI: customer page, store order page and admin pages show the cancellation 
   assert.match(read("components/vendor-cancellation-request.tsx"), /Təsdiqlə və ləğv et/);
   // EPOINT-B2: "paid" is the store order's own payment (the shared filter; the order-level payment only for an older order).
   assert.match(read("app/admin/_sections/refunds.tsx"), /where: \{ status: "CANCELLED", \.\.\.storeOrderPaidWhere\(\) \}/);
-  assert.match(read("app/admin/_sections/order-detail.tsx"), /\{refundNeeded\(order, group\) && /);
+  assert.match(read("app/admin/_sections/order-detail.tsx"), /\{owner && refundNeeded\(order, group\) && /);
 });

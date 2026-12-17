@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { csrfRejection } from "@/lib/csrf";
 import { decideReport } from "@/lib/messaging-admin";
 import { prisma } from "@/lib/prisma";
@@ -16,7 +16,7 @@ const json = (body: Record<string, unknown>, status = 200) => NextResponse.json(
 export async function POST(request: NextRequest, { params }: { params: Promise<{ reportId: string }> }) {
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("support", "change");
   if (!admin) return json({ error: "İcazə yoxdur" }, 403);
   const { reportId } = await params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(reportId)) return json({ error: "Şikayət tapılmadı." }, 404);

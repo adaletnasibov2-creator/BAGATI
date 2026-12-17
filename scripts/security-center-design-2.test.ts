@@ -213,7 +213,7 @@ test("tabs: five sections with existing titles where they exist, each page admin
   for (const path of Object.values(PAGES)) {
     assert.ok(existsSync(resolve(root, path)), path);
     const source = read(path);
-    const a = source.indexOf('requireRole("ADMIN")'), b = source.indexOf('requireSecurityPermission(admin, "security.view")'), c = source.indexOf('redirect("/admin/login")');
+    const a = source.indexOf('requireRole("ADMIN")'), b = source.indexOf('requireSecurityPermission(admin, "security.view")'), c = source.indexOf("redirect(await adminDeniedPath())");
     assert.ok(a > 0 && a < b && b < c, `${path}: admin + security.view first`);
     assert.match(source, /export const dynamic = "force-dynamic";/, path);
     assert.doesNotMatch(source, /"use client"|setInterval/, path);

@@ -202,6 +202,9 @@ const WRAPPER_CALLS: Record<string, number> = {
   "app/api/admin/stores/[storeId]/assets/route.ts": 1,
   // ADMIN-ACTIONS-FIX-1 (F9): homepage / logo / category image upload (60 per minute per admin and IP; admin-only, audited).
   "app/api/admin/homepage/assets/route.ts": 1,
+  // ADMIN-STAFF-2: the owner creates / changes staff (30 per minute per owner and IP; owner-only, audited).
+  "app/api/admin/staff/route.ts": 1,
+  "app/api/admin/staff/[userId]/route.ts": 1,
   // DEVICES-1: admin closes / blocks / unblocks an account's devices (30 per minute per admin and IP; audited).
   "app/api/admin/users/[userId]/devices/route.ts": 1,
   // ADMIN-PRODUCTS-3: admin adds one product to a store (30 per minute per admin and IP).

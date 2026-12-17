@@ -4,7 +4,8 @@ import AdminShell from "@/components/admin-shell";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
 import AdminSellerApplicationReview from "@/components/admin-seller-application-review";
 import StatusBadge from "@/components/seller-application-status-badge";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireStaff } from "@/lib/auth";
+import { adminNameFor, mayUseSection } from "@/lib/admin-sections";
 import { prisma } from "@/lib/prisma";
 import { formatBakuDateTime } from "@/lib/admin-audit-log";
 import { AdminLegalAcceptances, adminLegalAcceptanceSelect } from "@/components/admin-legal-acceptances";
@@ -24,8 +25,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export default async function AdminSellerApplicationPage({ params }: { params: Promise<{ id: string }> }) {
-  const admin = await requireRole("ADMIN");
-  if (!admin) redirect("/admin/login");
+  const admin = await requireStaff("applications", "look");
+  if (!admin) redirect(await adminDeniedPath());
   const { id } = await params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) notFound();
   const application = await prisma.vendorApplication.findUnique({
@@ -47,10 +48,11 @@ export default async function AdminSellerApplicationPage({ params }: { params: P
   ]);
   const duplicateCount = duplicates.profiles.length + duplicates.applications.length;
   // The user's CURRENT VÖEN (seller profile, else this open application): the only one that can be verified.
-  const voenView = await adminVoenView(prisma, application.userId, (await currentVoenOf(prisma, application.userId)) ?? application.voenNormalized ?? application.voen, formatBakuDateTime);
+  const voenView = await adminVoenView(prisma, application.userId, (await currentVoenOf(prisma, application.userId)) ?? application.voenNormalized ?? application.voen, formatBakuDateTime, (email) => adminNameFor(admin.access, email));
+  const mayChange = mayUseSection(admin.access, "applications", "change");
   const accountReady = application.user.role === "CUSTOMER" && application.user.isActive && Boolean(application.user.emailVerifiedAt);
 
-  return <AdminShell email={admin.email} messagingEnabled={await adminMessagingNavEnabled()}>
+  return <AdminShell email={admin.email} access={admin.access} messagingEnabled={await adminMessagingNavEnabled()}>
     <AdminDetailHeader
       back={ADMIN_BACK_LINKS.sellerApplications}
       title={application.displayName}
@@ -94,7 +96,7 @@ export default async function AdminSellerApplicationPage({ params }: { params: P
           <h2 className="font-semibold text-fg">Qərar</h2>
           <dl className="mt-3 grid gap-3 sm:grid-cols-2">
             <Field label="Qərar vaxtı">{application.reviewedAt ? formatBakuDateTime(application.reviewedAt) : application.withdrawnAt ? `Geri götürülüb: ${formatBakuDateTime(application.withdrawnAt)}` : null}</Field>
-            <Field label="Admin">{application.reviewedBy?.email ?? (application.source === "LEGACY" ? "Köhnə satıcı (avtomatik)" : null)}</Field>
+            <Field label="Admin">{adminNameFor(admin.access, application.reviewedBy?.email) ?? (application.source === "LEGACY" ? "Köhnə satıcı (avtomatik)" : null)}</Field>
             {application.rejectionReason && <div className="sm:col-span-2"><Field label="Rədd səbəbi (müraciətçi görür)">{application.rejectionReason}</Field></div>}
             {application.adminNote && <div className="sm:col-span-2"><Field label="Daxili qeyd">{application.adminNote}</Field></div>}
             {application.duplicateVoenConfirmed && <div className="sm:col-span-2"><Field label="Təkrar VÖEN">Admin tərəfindən qəbul edilib</Field></div>}
@@ -116,8 +118,8 @@ export default async function AdminSellerApplicationPage({ params }: { params: P
           </dl>
         </section>
         <AdminLegalAcceptances rows={application.user.legalAcceptances} applicationId={application.id} className={card} />
-        <AdminVoenPanel view={voenView} />
-        {application.status === "PENDING" && <AdminSellerApplicationReview applicationId={application.id} duplicateCount={duplicateCount} accountReady={accountReady} />}
+        <AdminVoenPanel view={voenView} canChange={mayChange} />
+        {mayChange && application.status === "PENDING" && <AdminSellerApplicationReview applicationId={application.id} duplicateCount={duplicateCount} accountReady={accountReady} />}
         {history.length > 0 && <section className={card}>
           <h2 className="font-semibold text-fg">Əvvəlki müraciətlər</h2>
           <ul className="mt-3 grid gap-2 text-sm">{history.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-2">

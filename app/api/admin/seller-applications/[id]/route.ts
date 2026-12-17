@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { csrfRejection } from "@/lib/csrf";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readJsonBodyLimited } from "@/lib/request-json";
 import { enqueueEmail } from "@/lib/email-outbox";
@@ -15,7 +15,7 @@ const json = (body: Record<string, unknown>, status = 200) => NextResponse.json(
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("applications", "change");
   if (!admin) return json({ error: "İcazə yoxdur" }, 403);
   const { id } = await params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return json({ error: SELLER_APPLICATION_MESSAGES.notFound }, 404);

@@ -144,6 +144,8 @@ export async function adminVoenView(
   userId: string,
   rawVoen: string | null,
   formatDate: (date: Date) => string,
+  /** ADMIN-STAFF-2: how this viewer may see the admin who verified it (staff never see an e-mail). */
+  nameOf: (email: string | null) => string | null = (email) => email,
 ): Promise<AdminVoenView> {
   const digits = normalizeVoen(rawVoen);
   const parsed = parseVoen(digits ?? "");
@@ -151,7 +153,7 @@ export async function adminVoenView(
   return {
     userId, voen: digits, formatValid: parsed.ok, kindLabel: parsed.ok ? (parsed.kind === "LEGAL_ENTITY" ? "Hüquqi şəxs" : "Fiziki şəxs / fərdi sahibkar") : null,
     status: status.status, statusLabel: VOEN_STATUS_LABELS[status.status],
-    verifiedLabel: status.status === "VERIFIED" && status.verifiedAt ? `${formatDate(status.verifiedAt)} · ${status.verifiedBy ?? "silinmiş admin"} · ${status.note}` : null,
+    verifiedLabel: status.status === "VERIFIED" && status.verifiedAt ? `${formatDate(status.verifiedAt)} · ${nameOf(status.verifiedBy) ?? "silinmiş admin"} · ${status.note}` : null,
     revokedLabel: status.status === "UNVERIFIED" && status.revokedAt ? `Təsdiq geri götürülüb: ${formatDate(status.revokedAt)} · ${status.revokedNote ?? ""}` : null,
   };
 }

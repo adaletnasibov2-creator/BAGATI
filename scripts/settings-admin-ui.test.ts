@@ -34,7 +34,7 @@ test("/admin/settings: the existing form stays the 'Ümumi' tab; 'Maliyyə' rend
   // The general tab is the same form with the same data as before the tabs.
   // Phase C1: the same form, followed by the contact and footer settings-engine groups.
   assert.match(branch, /prisma\.siteSettings\.findUnique\(\{where:\{id:SITE_SETTINGS_DEFAULTS\.id\}\}\),\s*loadAdminSettingsGroup\(prisma, "contact"\),\s*loadAdminSettingsGroup\(prisma, "footer"\),[\s\S]*?<AdminSettingsTabs active="general"\/>\s*<AdminSiteSettingsForm initial=\{settings\?\?SITE_SETTINGS_DEFAULTS\}\/>/);
-  assert.match(page, /const admin ?= ?await requireRole\("ADMIN"\);\s*if ?\(!admin\) ?redirect\("\/admin\/login"\);/);
+  assert.match(page, /const admin = section\?\.staff \? await requireStaff\(\.\.\.section\.staff\) : await requireRole\("ADMIN"\) && await adminAccount\(\);\s*if \(!admin\) redirect\(await adminDeniedPath\(\)\);/);
 });
 
 test("setting field: confirmation step, sensitive notice and reason, 409 refresh, reset and restore through the API", () => {

@@ -39,11 +39,13 @@ export type UserStatusOutcome =
  * stale click writes nothing. Deactivating also ends every open session of that user in the same transaction, so a
  * later re-activation does not bring old browser cookies back to life.
  */
-export async function setUserActiveAudited(db: AuditedWriteDb, adminId: string, userId: string, isActive: boolean): Promise<UserStatusOutcome> {
+export async function setUserActiveAudited(db: AuditedWriteDb, adminId: string, userId: string, isActive: boolean, roles: readonly string[] = MANAGED_USER_ROLES): Promise<UserStatusOutcome> {
   if (userId === adminId) return { kind: "SELF" };
+  // ADMIN-STAFF-2: `roles` can only narrow the list; an ADMIN account is never a target here.
+  const managed = MANAGED_USER_ROLES.filter((role) => roles.includes(role));
   return db.$transaction(async (tx) => {
-    const changed = await tx.user.updateMany({ where: { id: userId, role: { in: MANAGED_USER_ROLES }, isActive: !isActive }, data: { isActive } });
-    const item = await tx.user.findFirst({ where: { id: userId, role: { in: MANAGED_USER_ROLES } }, select: { id: true, isActive: true, role: true } });
+    const changed = await tx.user.updateMany({ where: { id: userId, role: { in: managed }, isActive: !isActive }, data: { isActive } });
+    const item = await tx.user.findFirst({ where: { id: userId, role: { in: managed } }, select: { id: true, isActive: true, role: true } });
     if (!item) return { kind: "NOT_FOUND" as const };
     if (!changed.count) return { kind: "UNCHANGED" as const, item };
     const sessionsRevoked = isActive ? 0 : (await tx.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } })).count;

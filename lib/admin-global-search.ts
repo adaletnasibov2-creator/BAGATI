@@ -10,6 +10,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { ADMIN_POWER_1_TEXT, ADMIN_SEARCH_GROUP_LIMIT, type AdminSearchTerm } from "@/lib/admin-power-1";
 import { adminStatusLabel } from "@/lib/admin-labels";
+import { mayUseSection, type AdminAccess } from "@/lib/admin-sections";
 
 type Db = Pick<PrismaClient, "store" | "product" | "order" | "user">;
 export type AdminSearchHit = { id: string; title: string; detail: string; href: string };
@@ -17,9 +18,9 @@ export type AdminSearchResult = { stores: AdminSearchHit[]; products: AdminSearc
 
 const like = (value: string) => ({ contains: value, mode: "insensitive" as const });
 
-export function adminSearchUserWhere(value: string): Prisma.UserWhereInput {
+export function adminSearchUserWhere(value: string, roles: ("CUSTOMER" | "VENDOR")[] = ["CUSTOMER", "VENDOR"]): Prisma.UserWhereInput {
   return {
-    role: { in: ["CUSTOMER", "VENDOR"] },
+    role: { in: roles },
     OR: [
       { email: like(value) },
       { customerProfile: { firstName: like(value) } },
@@ -30,15 +31,18 @@ export function adminSearchUserWhere(value: string): Prisma.UserWhereInput {
   };
 }
 
-export async function adminGlobalSearch(db: Db, term: Extract<AdminSearchTerm, { ok: true }>): Promise<AdminSearchResult> {
+/** ADMIN-STAFF-2: a group the viewer has no tick for is not read at all (the owner has every group). */
+export async function adminGlobalSearch(db: Db, term: Extract<AdminSearchTerm, { ok: true }>, access: AdminAccess = { level: "OWNER", sections: [] }): Promise<AdminSearchResult> {
   const take = ADMIN_SEARCH_GROUP_LIMIT;
+  const may = (section: "stores" | "products" | "orders" | "customers") => mayUseSection(access, section, "look");
+  const roles: ("CUSTOMER" | "VENDOR")[] = [...(may("customers") ? ["CUSTOMER" as const] : []), ...(may("stores") ? ["VENDOR" as const] : [])];
   const [stores, products, orders, users] = await Promise.all([
-    db.store.findMany({ where: { name: like(term.like) }, orderBy: { name: "asc" }, take, select: { id: true, name: true, status: true, city: { select: { name: true } } } }),
-    db.product.findMany({ where: { name: like(term.like) }, orderBy: { createdAt: "desc" }, take, select: { id: true, name: true, status: true, store: { select: { name: true } } } }),
-    term.orderFragment
+    !may("stores") ? Promise.resolve([]) : db.store.findMany({ where: { name: like(term.like) }, orderBy: { name: "asc" }, take, select: { id: true, name: true, status: true, city: { select: { name: true } } } }),
+    !may("products") ? Promise.resolve([]) : db.product.findMany({ where: { name: like(term.like) }, orderBy: { createdAt: "desc" }, take, select: { id: true, name: true, status: true, store: { select: { name: true } } } }),
+    may("orders") && term.orderFragment
       ? db.order.findMany({ where: { id: { contains: term.orderFragment } }, orderBy: { createdAt: "desc" }, take, select: { id: true, status: true, user: { select: { email: true } } } })
       : Promise.resolve([]),
-    db.user.findMany({ where: adminSearchUserWhere(term.like), orderBy: { createdAt: "desc" }, take, select: { id: true, email: true, role: true, customerProfile: { select: { firstName: true, lastName: true } }, vendorProfile: { select: { id: true, displayName: true } } } }),
+    !roles.length ? Promise.resolve([]) : db.user.findMany({ where: adminSearchUserWhere(term.like, roles), orderBy: { createdAt: "desc" }, take, select: { id: true, email: true, role: true, customerProfile: { select: { firstName: true, lastName: true } }, vendorProfile: { select: { id: true, displayName: true } } } }),
   ]);
   return {
     stores: stores.map((row) => ({ id: row.id, title: row.name, detail: [row.city?.name, adminStatusLabel("store", row.status)].filter(Boolean).join(" · "), href: `/admin/stores/${row.id}` })),

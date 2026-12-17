@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { csrfRejection } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
 import { buildDispatchLinks, readAddressSnapshot } from "@/lib/delivery-location";
@@ -15,7 +15,7 @@ const headers = { "Cache-Control": "no-store" };
 export async function POST(request: Request, { params }: { params: Promise<{ orderId: string }> }) {
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("orders", "look");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403, headers });
   const { orderId } = await params;
   if (!orderId || orderId.length > 64) return NextResponse.json({ error: "Sifariş tapılmadı" }, { status: 404, headers });

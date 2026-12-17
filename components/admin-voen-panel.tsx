@@ -13,7 +13,7 @@ import type { AdminVoenView } from "@/lib/voen-verification";
  * search, opened in a new tab; the admin pastes the VÖEN there), the status (Yoxlanmayıb / Təsdiqlənib) and the
  * "VÖEN təsdiqləndi" / "Təsdiqi geri götür" actions, both with a required short note (saved and audited).
  */
-export function AdminVoenPanel({ view }: { view: AdminVoenView }) {
+export function AdminVoenPanel({ view, canChange = true }: { view: AdminVoenView; canChange?: boolean }) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ export function AdminVoenPanel({ view }: { view: AdminVoenView }) {
     </> : <p className="mt-3 text-sm text-fg-secondary">VÖEN qeyd edilməyib.</p>}
     {view.verifiedLabel && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Təsdiqləyib: {view.verifiedLabel}</p>}
     {view.revokedLabel && <p className="mt-3 rounded-lg bg-surface-page px-3 py-2 text-sm text-fg-body">{view.revokedLabel}</p>}
-    {view.voen && (verified || view.formatValid) && <div className="mt-4 grid gap-2">
+    {canChange && view.voen && (verified || view.formatValid) && <div className="mt-4 grid gap-2">
       <label className="grid gap-1 text-sm text-fg-body">Qısa qeyd (məcburi: nəyi yoxladınız)
         <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={verified ? "Məsələn: satıcı səhv VÖEN göndərib" : "Məsələn: e-taxes-də yoxlandı, ad uyğundur"} className={inputClass} />
       </label>

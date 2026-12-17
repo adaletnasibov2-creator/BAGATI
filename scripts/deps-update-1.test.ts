@@ -64,7 +64,7 @@ test("exposure assumptions: no Server Actions, no edge-runtime routes, image opt
 
 test("exposure assumptions: uploads accept only JPEG, PNG and WebP (checked by bytes and re-encoded), never SVG", () => {
   // ADMIN-PRODUCTS-2: the admin store assets route delegates to lib/admin-store-assets.ts (validation moved unchanged).
-  assert.match(read("app/api/admin/stores/[storeId]/assets/route.ts"), /return handleAdminStoreAssetUpload\(request, storeId, deps\(request\)\);/);
+  assert.match(read("app/api/admin/stores/[storeId]/assets/route.ts"), /return handleAdminStoreAssetUpload\(request, storeId, deps\(request, async \(\) => await requireStaff\("products", "change"\) \?\? await requireStaff\("stores", "change"\)\)\);/);
   // ADMIN-ACTIONS-FIX-1 (F9): the homepage upload code moved unchanged to lib/admin-homepage-assets.ts.
   assert.match(read("app/api/admin/homepage/assets/route.ts"), /return handleAdminHomepageAssetUpload\(request, \{/);
   for (const route of ["app/api/vendor/[storeId]/assets/route.ts", "lib/admin-store-assets.ts", "lib/admin-homepage-assets.ts"]) {

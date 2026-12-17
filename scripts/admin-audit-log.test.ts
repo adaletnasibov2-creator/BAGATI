@@ -22,7 +22,7 @@ const root = resolve(__dirname, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 
 test("audit page and CSV export require the ADMIN role", () => {
-  assert.match(read("app/admin/audit-log/page.tsx"), /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) redirect\("\/admin\/login"\)/);
+  assert.match(read("app/admin/audit-log/page.tsx"), /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) redirect\(await adminDeniedPath\(\)\)/);
   const route = read("app/api/admin/audit-log/export/route.ts");
   assert.match(route, /export async function POST\(request: NextRequest\) \{\s*const crossSite = csrfRejection\(request\);\s*if \(crossSite\) return crossSite;\s*const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\)/);
   assert.doesNotMatch(route, /export async function (GET|PUT|PATCH|DELETE)/);

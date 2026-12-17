@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { adminAccount } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +8,6 @@ export const dynamic = "force-dynamic";
  * Uses the normal admin check (session revocation, account status, 2FA policy). Says nothing about anyone else.
  */
 export async function GET() {
-  const admin = await requireRole("ADMIN").catch(() => null);
+  const admin = await adminAccount().catch(() => null);
   return NextResponse.json({ admin: Boolean(admin) }, { headers: { "Cache-Control": "no-store" } });
 }

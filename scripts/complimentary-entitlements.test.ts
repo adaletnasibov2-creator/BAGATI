@@ -157,7 +157,7 @@ test("the grant API is ADMIN-only, locks the store, and requires a reason for ev
 test("approval UI: the free-sale option starts ON only for a first approval without a grant, and is only sent with approve", () => {
   const ui = source("components/admin-store-review-actions.tsx");
   // ADMIN-TODAY-1 (C, owner 2026-12-05): before, it always started OFF.
-  assert.match(ui, /const \[freeSale, setFreeSale\] = useState\(props\.status === "PENDING_REVIEW" && !props\.hasActiveGrant\);/);
+  assert.match(ui, /const \[freeSale, setFreeSale\] = useState\(allowFree && props\.status === "PENDING_REVIEW" && !props\.hasActiveGrant\);/);
   assert.match(ui, /const withFreeSale = action === "approve" && freeSale;/);
   assert.match(ui, /\.\.\.\(withFreeSale \? \{ complimentary: \{ tier: freeTier, endsAt: freeEndsAt \|\| null, reason: freeReason\.trim\(\) \} \} : \{\}\)/);
   assert.match(ui, /Ödənişsiz satış \(admin icazəsi\)/);

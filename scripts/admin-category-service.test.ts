@@ -189,7 +189,8 @@ test("admin routes: admin role and same-origin check on every category-tree endp
     const source = read(path);
     const handlers = source.match(/export async function (POST|PATCH|DELETE)/g) ?? [];
     assert.ok(handlers.length >= 1, path);
-    assert.equal(source.match(/const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) return adminForbidden\(\);/g)?.length, handlers.length, `${path}: every handler checks the ADMIN role first`);
+    // ADMIN-STAFF-2: owner-only, or the section's own tick; which one is proven for every route in scripts/admin-staff-2.test.ts.
+    assert.equal(source.match(/const admin = await (?:requireStaff\("catalog", "change"\)|requireRole\("ADMIN"\));\s*if \(!admin\) return adminForbidden\(\);/g)?.length, handlers.length, `${path}: every handler checks the ADMIN role first`);
     assert.equal(source.match(/runCategoryAdmin\(request,/g)?.length, handlers.length, `${path}: every handler runs the same-origin check`);
   }
   const legacy = read("app/api/admin/[...resource]/route.ts");

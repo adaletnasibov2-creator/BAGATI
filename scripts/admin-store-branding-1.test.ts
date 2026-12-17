@@ -269,7 +269,7 @@ test("(d) the update data can only ever hold logoUrl and bannerUrl", () => {
 
 test("(e) route: ADMIN only, CSRF, own limiter scope, capped small JSON body, one transaction", () => {
   const route = read(ROUTE);
-  assert.match(route, /requireAdmin: \(\) => requireRole\("ADMIN"\)/);
+  assert.match(route, /requireAdmin: \(\) => requireStaff\("stores", "change"\)/);
   assert.match(route, /csrf: \(\) => csrfRejection\(request\)/);
   assert.match(route, /allowAdminRequest\("admin-store-branding", adminId, request\.headers, ADMIN_STORE_BRANDING_RATE_LIMIT\)/);
   assert.match(route, /readJsonCapped\(request, JSON_BODY_LIMITS\.small\)/);
@@ -439,9 +439,12 @@ test("(h) generic store PATCH: logoUrl is no longer in the schema (zod drops it)
   const strip = (source: string) => source.replace(/logoUrl: z\.string\(\)\.url\(\)\.max\(1000\)\.nullable\(\)\.optional\(\)\.refine\(\(value\) => !value \|\| value\.startsWith\("https:\/\/"\)\), /, "")
     .replace(/ {6}\/\/ ADMIN-STORE-BRANDING-1: no logoUrl here any more[^\n]*\n[^\n]*\n/, "")
     // STORE-FRONT-1 (owner-approved map allow-list): its comment and one check line, nothing else.
-    .replace(/ {6}\/\/ STORE-FRONT-1: map links only from the allowed map services[^\n]*\n {6}if \(values\.mapUrl && !normalizeStoreMapUrl\(values\.mapUrl\)\.ok\) return NextResponse\.json\(\{ error: STOREFRONT_TEXT\.mapWrongHost \}, \{ status: 422 \}\);\n/, "");
+    .replace(/ {6}\/\/ STORE-FRONT-1: map links only from the allowed map services[^\n]*\n {6}if \(values\.mapUrl && !normalizeStoreMapUrl\(values\.mapUrl\)\.ok\) return NextResponse\.json\(\{ error: STOREFRONT_TEXT\.mapWrongHost \}, \{ status: 422 \}\);\n/, "")
+    // ADMIN-STAFF-2: the seller of a store is changed by the owner only.
+    .replace(/ {6}\/\/ ADMIN-STAFF-2: giving a store to another seller[^\n]*\n {6}if \(vendorId && admin\.access\.level !== "OWNER"\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);\n/, "");
   assert.equal(strip(now), strip(before));
-  assert.deepEqual(multisetDiff(visibleStrings(atBase(RESOURCE_ROUTE)), visibleStrings(read(RESOURCE_ROUTE))), { removed: [], added: [] });
+  // ADMIN-STAFF-2: only the existing refusal once more (staff may not give a store to another seller).
+  assert.deepEqual(multisetDiff(visibleStrings(atBase(RESOURCE_ROUTE)), visibleStrings(read(RESOURCE_ROUTE))), { removed: [], added: ["İcazə yoxdur"] });
 });
 
 // ---------------------------------------------------------------- (i) readiness hint names the cover image

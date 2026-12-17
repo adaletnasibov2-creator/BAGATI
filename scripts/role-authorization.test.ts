@@ -42,14 +42,17 @@ test("every admin API except login requires the ADMIN role on the server", () =>
   const normalized = (path: string) => path.replace(/\\/g, "/");
   // Pre-session steps are authorized by an ADMIN-only challenge issued after a correct password, not by a session.
   const loginCodeStep = (path: string) => normalized(path).endsWith("admin/login/2fa/route.ts");
+  // ADMIN-STAFF-2: the staff member's one-time set-up link works before any session (token, proven in admin-staff-2.test.ts).
+  const setupLink = (path: string) => normalized(path).endsWith("api/admin/setup/route.ts");
   const enrollment = (path: string) => /admin\/2fa\/(setup|activate)\/route\.ts$/.test(normalized(path));
   const routes = routeFiles("app/api/admin").filter((path) => !normalized(path).endsWith("admin/login/route.ts"));
   assert.ok(routes.length > 5);
   for (const path of routes) {
     if (loginCodeStep(path)) assert.match(read(path), /const admin = await readChallenge\(request, "code"\);\s*if \(!admin\) return/, path);
     else if (enrollment(path)) assert.match(read(path), /const actor = await resolveEnrollmentActor\(request\);[^\n]*\n\s*if \(!actor\) return/, path);
+    else if (setupLink(path)) assert.match(read(path), /const staff = await findStaffSetup\([^\n]*\);\s*if \(!staff\) return/, path);
     // Security Center routes go through authorizeSecurityAdmin (same-origin -> requireRole("ADMIN") -> permission).
-    else assert.match(read(path), /requireRole\("ADMIN"\)|await authorizeSecurityAdmin\(request, "security\.[a-z]+", \{ write: (true|false) \}\);\s*if \("response" in auth\) return auth\.response;/, path);
+    else assert.match(read(path), /requireRole\("ADMIN"\)|requireStaff\("[a-z]+", "(?:look|change)"\)|await adminAccount\(\)|await authorizeSecurityAdmin\(request, "security\.[a-z]+", \{ write: (true|false) \}\);\s*if \("response" in auth\) return auth\.response;/, path);
   }
   assert.match(read("lib/security-monitoring/http.ts"), /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) return/);
   // The helpers themselves only accept a signed-in ADMIN or a challenge whose user is still an active ADMIN.

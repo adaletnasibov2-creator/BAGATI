@@ -26,7 +26,7 @@ function files(dir: string, pattern: RegExp): string[] {
   });
 }
 
-type Level = "OWNER" | "ADMIN" | "HELPER";
+type Level = "OWNER" | "CEO" | "HELPER";
 type User = { id: string; email: string; role: "CUSTOMER" | "VENDOR" | "ADMIN"; isActive: boolean; passwordAuthEnabled: boolean; passwordHash: string; emailVerifiedAt: Date | null };
 type Session = { id: string; userId: string; expiresAt: Date; revokedAt: Date | null; createdAt: Date; lastSeenAt: Date | null; deviceHash: string | null; userAgent: string | null; ipMasked: string | null; ipFull: string | null };
 type TwoFactor = { userId: string; secretEncrypted: string; enrolledAt: Date | null; lastUsedStep: number | null; failedAttempts: number; lockedUntil: Date | null };
@@ -50,7 +50,8 @@ const models = {
     findUnique: async ({ where }: { where: { userId: string } }) => {
       if (state.staffReadFails) throw new Error("table missing");
       const level = state.staff.get(where.userId);
-      return level ? { level } : null;
+      // ADMIN-STAFF-2: level and ticks; no 2-step login here, so staff are refused also where a tick would open the route.
+      return level ? { level, sections: ["orders", "orders:edit"], user: { adminTwoFactor: state.twoFactor.get(where.userId) ?? null } } : null;
     },
   },
   authSession: {
@@ -132,7 +133,7 @@ function request(path: string, method: string, body?: unknown, cookies: Record<s
 // ------------------------------------------------------------------------------------------------- who passes
 test("only the OWNER passes the admin check; staff, an unregistered ADMIN and other roles do not", async () => {
   for (const [user, allowed] of [
-    [account("owner", "ADMIN", "OWNER"), true], [account("staff", "ADMIN", "ADMIN"), false], [account("helper", "ADMIN", "HELPER"), false],
+    [account("owner", "ADMIN", "OWNER"), true], [account("staff", "ADMIN", "CEO"), false], [account("helper", "ADMIN", "HELPER"), false],
     [account("unregistered", "ADMIN"), false], [account("seller", "VENDOR"), false], [account("buyer", "CUSTOMER"), false],
   ] as const) {
     await signIn(user);
@@ -166,13 +167,14 @@ test("a changed level works on the next request", async () => {
 
 // ------------------------------------------------------------------------------------------------- every admin route
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
-const PUBLIC_ROUTES = new Set(["app/api/admin/login/route.ts"]); // the sign-in itself
+// The sign-in itself, and the one-time set-up link (ADMIN-STAFF-2: scripts/admin-staff-2.test.ts).
+const PUBLIC_ROUTES = new Set(["app/api/admin/login/route.ts", "app/api/admin/setup/route.ts"]);
 const PRE_SESSION = new Set(["app/api/admin/login/2fa/route.ts"]); // needs the challenge cookie of a correct password (401 without)
 
 test("every admin API handler refuses staff and unregistered admins before it touches any data", async () => {
   const routes = [...files("app/api/admin", /^route\.ts$/), "app/api/catalog-import/categories/route.ts"].filter((path) => !PUBLIC_ROUTES.has(path));
-  assert.ok(routes.length >= 67);
-  const people = [account("staff", "ADMIN", "ADMIN"), account("helper", "ADMIN", "HELPER"), account("unregistered", "ADMIN")];
+  assert.ok(routes.length >= 69);
+  const people = [account("staff", "ADMIN", "CEO"), account("helper", "ADMIN", "HELPER"), account("unregistered", "ADMIN")];
   const problems: string[] = [];
   let calls = 0;
   for (const path of routes) {
@@ -202,13 +204,14 @@ test("every admin API handler refuses staff and unregistered admins before it to
 });
 
 test("every admin page asks for the owner before anything else, and no code decides admin rights another way", () => {
-  const pages = files("app/admin", /^page\.tsx$/).filter((path) => path !== "app/admin/login/page.tsx");
+  const pages = files("app/admin", /^page\.tsx$/).filter((path) => path !== "app/admin/login/page.tsx" && path !== "app/admin/setup/page.tsx");
   assert.ok(pages.length >= 19);
   for (const path of pages) {
     const source = read(path);
     const body = source.slice(source.indexOf("export default async function"));
-    assert.match(body, /const admin = await requireRole\("ADMIN"\);\n\s+if \(!admin[^\n]*\) redirect\("\/admin\/login"\);/, path);
-    const guard = body.indexOf('requireRole("ADMIN")');
+    // ADMIN-STAFF-2: the owner, or staff with the page's tick (which one: scripts/admin-staff-2.test.ts).
+    assert.match(body, /const admin = (?:section\?\.staff \? await requireStaff\(\.\.\.section\.staff\) : )?await (?:requireRole\("ADMIN"\)|requireStaff\("[a-z]+", "look"\)|adminAccount\(\))[^\n]*;\n\s+if \(!admin[^\n]*\) redirect\((?:"\/admin\/login"|await adminDeniedPath\(\))\);/, path);
+    const guard = body.search(/await (requireRole\("ADMIN"\)|requireStaff\(|adminAccount\(\))/);
     const firstRead = body.search(/\bprisma\.|await load|await find/);
     assert.ok(firstRead < 0 || firstRead > guard, `${path}: data before the check`);
   }
@@ -217,7 +220,7 @@ test("every admin page asks for the owner before anything else, and no code deci
   assert.deepEqual(shortcuts, [
     "app/api/account/security/password/route.ts", "app/api/admin/login/route.ts", "app/api/auth/reset-password/route.ts",
     "components/customer-account-menu.tsx", "components/mobile-bottom-nav.tsx", "components/mobile-menu.tsx",
-    "lib/admin-2fa.ts", "lib/admin-login-audit.ts", "lib/auth.ts", "lib/login-portal.ts", "lib/security-monitoring/admin.ts", "lib/session-policy.ts",
+    "lib/admin-2fa.ts", "lib/admin-login-audit.ts", "lib/admin-staff-manage.ts", "lib/auth.ts", "lib/login-portal.ts", "lib/security-monitoring/admin.ts", "lib/session-policy.ts",
   ]);
 });
 
@@ -343,7 +346,7 @@ test("the migration protects the owner in the database and never guesses who the
 test("ADMIN accounts and levels are written only by the two owner scripts; no code deletes the audit log", () => {
   const code = ["app", "lib", "components", "scripts", "prisma"].flatMap((dir) => files(dir, /\.(ts|tsx|mjs|cjs|js)$/)).filter((path) => !/\.test\.(ts|mjs)$|^scripts\/auth-switch-browser-server\.ts$/.test(path));
   const matching = (pattern: RegExp) => code.filter((path) => pattern.test(read(path))).sort();
-  assert.deepEqual(matching(/adminStaff\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/), ["scripts/bootstrap-admin.ts", "scripts/convert-owner-vendor-to-admin.ts"]);
+  assert.deepEqual(matching(/adminStaff\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/), ["lib/admin-staff-manage.ts", "scripts/bootstrap-admin.ts", "scripts/convert-owner-vendor-to-admin.ts"]);
   assert.deepEqual(matching(/^\s+role: "ADMIN",$/m), ["scripts/bootstrap-admin.ts", "scripts/convert-owner-vendor-to-admin.ts"]);
   assert.deepEqual(matching(/auditLog\.(delete|deleteMany|update|updateMany|upsert)\(|DELETE\s+FROM\s+"AuditLog"|TRUNCATE[^;]*"AuditLog"/i), []);
   assert.deepEqual(matching(/UPDATE\s+"AuditLog"/i), ["lib/security-monitoring/jobs.ts"], "only the 30-day IP masking");

@@ -276,7 +276,7 @@ test("admin preview: a signed-in admin sees public pages, never the APIs; others
     assert.equal(await isAdminPreview(undefined, "http://127.0.0.1:3000"), false);
   } finally { globalThis.fetch = realFetch; resetMaintenanceStateCache(); resetMaintenancePreviewCache(); }
   const route = read("app/api/maintenance-state/viewer/route.ts");
-  assert.match(route, /const admin = await requireRole\("ADMIN"\)/);
+  assert.match(route, /const admin = await adminAccount\(\)/);
   assert.match(route, /NextResponse\.json\(\{ admin: Boolean\(admin\) \}, \{ headers: \{ "Cache-Control": "no-store" \} \}\)/);
   assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/);
   assert.doesNotMatch(read("lib/maintenance-preview.ts"), /cache\.set\(token|console\.(log|warn)\(.*token/, "the token is never a cache key or logged");

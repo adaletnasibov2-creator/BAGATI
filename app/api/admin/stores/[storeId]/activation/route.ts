@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { adminStoreVisibilityMutation, type StoreWorkflowStatus } from "@/lib/store-visibility";
 import { DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS, getStorePublicationBlockers, publishEligibleDraftProducts } from "@/lib/admin-store-product-publishing";
@@ -12,7 +12,7 @@ import { publishDraftsAuditData } from "@/lib/admin-store-publish-drafts";
 const requestSchema = z.object({ isActive: z.boolean(), reason: z.string().trim().min(3).max(500) });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ storeId: string }> }) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("stores", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
 
   const { storeId } = await params;

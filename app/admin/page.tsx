@@ -17,7 +17,8 @@ import { PageHeader } from "@/components/admin-ui/page-header";
 import { Section } from "@/components/admin-ui/section";
 import { StatCard } from "@/components/admin-ui/stat-card";
 import { buttonClass, focusRing } from "@/components/admin-ui/styles";
-import { requireRole } from "@/lib/auth";
+import { adminAccount, requireRole } from "@/lib/auth";
+import { AdminStaffStart } from "@/components/admin-staff-start";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_PENDING_ORDER_STATUSES, ADMIN_PENDING_ORDERS_HREF } from "@/lib/admin-order-filters";
 import { formatPrice } from "@/lib/price";
@@ -47,7 +48,10 @@ const STAT_ICONS: Record<string, LucideIcon> = {
 const ATTENTION_HREFS = new Set<string>(["/admin/stores?status=PENDING_REVIEW", ADMIN_PENDING_ORDERS_HREF]);
 
 /** Admin dashboard (İcmal): live counts and recent records. Same queries and links as before Phase B; UI kit layout. */
-export default async function AdminDashboard() {
+export default async function AdminDashboard({ searchParams }: { searchParams: Promise<{ closed?: string | string[] }> }) {
+  // ADMIN-STAFF-2: staff get a simple start page with their own sections; nothing below is read for them.
+  const account = await adminAccount();
+  if (account && account.access.level !== "OWNER") return <AdminStaffStart account={account} closed={(await searchParams).closed === "1"} />;
   const admin = await requireRole("ADMIN");
   if (!admin) redirect("/admin/login");
   // ADMIN-POWER-1: the chart and queue reads (counts only, lib/admin-dashboard-activity.ts) start first and run in

@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { csrfRejection } from "@/lib/csrf";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isOwnedStoreAssetUrl } from "@/lib/storage/store-assets";
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  * store, admin only.
  */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ productId: string }> }) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("products", "look");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403, headers: NO_STORE });
   const { productId } = await params;
   const product = await prisma.product.findUnique({ where: { id: productId }, include: { category: true, brand: true, variants: { include: { inventory: true, _count: { select: { orderItems: true } } } }, inventory: true, _count: { select: { orderItems: true } } } });
@@ -34,7 +34,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ productId: string }> }) {
   const { productId } = await params;
   return handleAdminProductUpdate(productId, {
-    requireAdmin: () => requireRole("ADMIN"),
+    requireAdmin: () => requireStaff("products", "change"),
     csrf: () => csrfRejection(request),
     readBody: async () => {
       try { return { body: await readJsonCapped(request, JSON_BODY_LIMITS.product) }; }

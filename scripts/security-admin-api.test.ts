@@ -110,7 +110,7 @@ test("UI: incidents/rules client component imports no server module and does not
   assert.deepEqual(imports.filter((path) => path.startsWith("@/")), [], "no lib/ (server) imports");
   assert.deepEqual([...ui.matchAll(/\{ id: "(\w+)", label: "([^"]+)"/g)].map((match) => [match[1], match[2]]), [["incidents", "İnsidentlər"], ["rules", "Qaydalar"]]);
   for (const path of ["app/admin/security-center/page.tsx", "app/admin/security-center/events/page.tsx", "app/admin/security-center/incidents/page.tsx"]) {
-    assert.ok(ascending(read(path), ['requireRole("ADMIN")', 'requireSecurityPermission(admin, "security.view")', 'redirect("/admin/login")']), path);
+    assert.ok(ascending(read(path), ['requireRole("ADMIN")', 'requireSecurityPermission(admin, "security.view")', "redirect(await adminDeniedPath())"]), path);
   }
   // SECURITY-CENTER-DESIGN-2: the page passes its render time so "Yenilə" reloads the list (was `<AdminSecurityMonitoring />`).
   assert.match(read("app/admin/security-center/incidents/page.tsx"), /<AdminSecurityMonitoring refreshedAt=\{renderedAt\} \/>/);

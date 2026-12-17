@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { csrfRejection } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
 import { readJsonBodyLimited } from "@/lib/request-json";
@@ -33,7 +33,7 @@ const MESSAGES: Record<VoenVerificationError["code"], [string, number]> = {
 export async function POST(request: Request) {
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("applications", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403, headers });
   const body = await readJsonBodyLimited(request, 16 * 1024);
   if (!body.ok) return NextResponse.json({ error: "Sorğu məlumatı yanlışdır" }, { status: body.status, headers });

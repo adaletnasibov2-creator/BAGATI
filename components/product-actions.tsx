@@ -89,7 +89,7 @@ export function ProductActionOutcome({ outcome }: { outcome: ProductActionOutcom
  * reloads (`onDone`, or a refresh). On a product page (`deletedHref`) the line is shown here; after a real delete the
  * page goes to `deletedHref` and the list's bar shows the line.
  */
-export function ProductRowActions({ actionsUrl, product, onDone, onOutcome, deletedHref, labels, hideArchive = false, showActivate, className = "" }: {
+export function ProductRowActions({ actionsUrl, product, onDone, onOutcome, deletedHref, labels, hideArchive = false, showActivate, canDelete = true, className = "" }: {
   actionsUrl: string;
   product: { id: string; status: string; orderCount: number };
   onDone?: () => void;
@@ -101,6 +101,8 @@ export function ProductRowActions({ actionsUrl, product, onDone, onOutcome, dele
   hideArchive?: boolean;
   /** Default: shown for every product that is not ACTIVE. The editor shows it for ARCHIVED only (T5). */
   showActivate?: boolean;
+  /** ADMIN-STAFF-2: staff of the admin panel never delete (the API refuses it too). */
+  canDelete?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -118,7 +120,7 @@ export function ProductRowActions({ actionsUrl, product, onDone, onOutcome, dele
     <div className="flex flex-wrap gap-2">
       {!hideArchive && product.status !== "ARCHIVED" && <button type="button" disabled={busy} onClick={() => void run("archive", target)} className={small}>{labels?.archive ?? T.archive}</button>}
       {(showActivate ?? product.status !== "ACTIVE") && <button type="button" disabled={busy} onClick={() => void run("activate", target)} className={small}>{labels?.activate ?? T.activate}</button>}
-      <button type="button" disabled={busy} onClick={() => void run("delete", target)} className={`${buttonClass({ variant: "ghost", size: "sm", pill: false })} text-danger hover:bg-danger-subtle`}>{labels?.remove ?? T.remove}</button>
+      {canDelete && <button type="button" disabled={busy} onClick={() => void run("delete", target)} className={`${buttonClass({ variant: "ghost", size: "sm", pill: false })} text-danger hover:bg-danger-subtle`}>{labels?.remove ?? T.remove}</button>}
     </div>
     {deletedHref && <ProductActionOutcome outcome={outcome}/>}
     {dialog}
@@ -135,7 +137,7 @@ function readBoxes(group: string): HTMLInputElement[] {
 }
 
 /** "Hamısını seç" + (when something is selected) "N məhsul seçilib" and the three actions + "Seçimi təmizlə". */
-export function ProductBulkBar({ group, actionsUrl, onDone, resetKey }: { group: string; actionsUrl: string; onDone?: () => void; resetKey?: string }) {
+export function ProductBulkBar({ group, actionsUrl, onDone, resetKey, canDelete = true }: { group: string; actionsUrl: string; onDone?: () => void; resetKey?: string; canDelete?: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Target[]>([]);
   const [total, setTotal] = useState(0);
@@ -177,7 +179,7 @@ export function ProductBulkBar({ group, actionsUrl, onDone, resetKey }: { group:
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={busy} onClick={() => void run("archive", selected)} className={small}>{T.archive}</button>
           <button type="button" disabled={busy} onClick={() => void run("activate", selected)} className={small}>{T.activate}</button>
-          <button type="button" disabled={busy} onClick={() => void run("delete", selected)} className={buttonClass({ variant: "danger", size: "sm", pill: false })}>{T.remove}</button>
+          {canDelete && <button type="button" disabled={busy} onClick={() => void run("delete", selected)} className={buttonClass({ variant: "danger", size: "sm", pill: false })}>{T.remove}</button>}
           <button type="button" disabled={busy} onClick={() => setAll(false)} className={buttonClass({ variant: "ghost", size: "sm", pill: false })}>{T.clearSelection}</button>
         </div>
       </>}

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import AdminShell from "@/components/admin-shell";
 import { DataTable } from "@/components/admin-ui/data-table";
 import { buttonClass, focusRing } from "@/components/admin-ui/styles";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireStaff } from "@/lib/auth";
 import { normalizeAdminPage, normalizeAdminSearchParams } from "@/lib/admin-pagination";
 import { formatMessageTime } from "@/lib/messaging-client";
 import { isReportStatus, listConversationReports, REPORT_STATUS_LABELS, REPORT_STATUSES } from "@/lib/messaging-admin";
@@ -20,8 +20,8 @@ const statusTone = { OPEN: "bg-amber-50 text-amber-900", REVIEWED: "bg-emerald-5
  * status only. Opening a report (the only way to read a conversation) is audited.
  */
 export default async function AdminMessageReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const admin = await requireRole("ADMIN");
-  if (!admin) redirect("/admin/login");
+  const admin = await requireStaff("support", "look");
+  if (!admin) redirect(await adminDeniedPath());
   const sp = normalizeAdminSearchParams(await searchParams);
   // Default: the open reports. "all" lists every status.
   const status = sp.status === "all" ? null : isReportStatus(sp.status) ? sp.status : "OPEN";
@@ -36,7 +36,7 @@ export default async function AdminMessageReportsPage({ searchParams }: { search
     const query = params.toString();
     return `/admin/messages/reports${query ? `?${query}` : ""}`;
   };
-  return <AdminShell email={admin.email} messagingEnabled={await adminMessagingNavEnabled()}>
+  return <AdminShell email={admin.email} access={admin.access} messagingEnabled={await adminMessagingNavEnabled()}>
     <header className="mb-5">
       <h1 className="text-h1 text-fg">Mesaj şikayətləri</h1>
       <p className="mt-1 max-w-3xl text-sm text-fg-secondary">Müştəri və mağaza söhbətlərinə gələn şikayətlər. Mesaj mətni yalnız şikayət açıldıqda göstərilir və hər açılış audit jurnalına yazılır. Şikayət olunmayan söhbətlərə giriş yoxdur.</p>

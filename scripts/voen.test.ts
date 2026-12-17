@@ -91,7 +91,7 @@ test("admin verification API: same-origin -> ADMIN -> bounded body -> strict val
   const { join } = await import("node:path");
   const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8").replace(/\r\n/g, "\n");
   const route = read("app/api/admin/voen-verification/route.ts");
-  const order = ["csrfRejection(request)", 'requireRole("ADMIN")', "readJsonBodyLimited(request", "bodySchema.safeParse(body.value)", "verifyVoen(prisma"].map((needle) => route.indexOf(needle));
+  const order = ["csrfRejection(request)", 'requireStaff("applications", "change")', "readJsonBodyLimited(request", "bodySchema.safeParse(body.value)", "verifyVoen(prisma"].map((needle) => route.indexOf(needle));
   assert.ok(order.every((position) => position > 0));
   assert.deepEqual([...order].sort((a, b) => a - b), order, "only an admin reaches the service");
   assert.match(route, /if \(!admin\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403, headers \}\);/);
@@ -120,10 +120,10 @@ test("admin UI: VÖEN panel on the application review and the store page; bulk p
   assert.match(panel, /disabled=\{busy \|\| !noteOk\}/, "both actions need a note");
   assert.match(read("lib/voen.ts"), /export const VOEN_LOOKUP_URL = "https:\/\/new\.e-taxes\.gov\.az\/etaxes\/services\/taxpayer-info";/);
   assert.match(read("lib/voen-verification.ts"), /VOEN_STATUS_LABELS: Record<VoenStatus, string> = \{ VERIFIED: "Təsdiqlənib", UNVERIFIED: "Yoxlanmayıb" \}/);
-  assert.match(read("app/admin/seller-applications/[id]/page.tsx"), /<AdminVoenPanel view=\{voenView\} \/>/);
+  assert.match(read("app/admin/seller-applications/[id]/page.tsx"), /<AdminVoenPanel view=\{voenView\} canChange=\{mayChange\} \/>/);
   assert.match(read("app/admin/_sections/store-detail.tsx"), /\{voenView&&<div className="mb-5"><AdminVoenPanel view=\{voenView\}\/><\/div>\}/);
   const bulk = read("app/admin/voen/page.tsx");
-  assert.match(bulk, /const admin = await requireRole\("ADMIN"\);\n\s*if \(!admin\) redirect\("\/admin\/login"\);/);
+  assert.match(bulk, /const admin = await requireStaff\("applications", "look"\);\n\s*if \(!admin\) redirect\(await adminDeniedPath\(\)\);/);
   assert.match(read("components/admin-voen-bulk.tsx"), /const canSelect = !row\.verified && row\.formatValid && !row\.duplicate;/);
 });
 

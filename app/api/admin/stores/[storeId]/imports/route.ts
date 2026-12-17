@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { csrfRejection } from "@/lib/csrf";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { categoriesWithOtherLast } from "@/lib/category-order";
 import { checkImportRows, importUpdateData } from "@/lib/product-import";
 import { ADMIN_IMPORT_IMAGE_ERROR, isAdminImportImageUrl } from "@/lib/catalog-import-values";
@@ -35,7 +35,7 @@ function adminImageForStore(storeId: string, value: string) {
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ storeId: string }> }) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("products", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;

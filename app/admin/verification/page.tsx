@@ -4,7 +4,7 @@ import AdminShell from "@/components/admin-shell";
 import { PageHeader } from "@/components/admin-ui/page-header";
 import { buttonClass } from "@/components/admin-ui/styles";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 const card = "rounded-card border border-line bg-white p-5";
 
 export default async function AdminVerificationPage() {
-  const admin = await requireRole("ADMIN");
-  if (!admin) redirect("/admin/login");
+  const admin = await requireStaff("customers", "look");
+  if (!admin) redirect(await adminDeniedPath());
 
   const [customers, vendors, customerCount, vendorCount] = await Promise.all([
     prisma.user.findMany({
@@ -37,7 +37,7 @@ export default async function AdminVerificationPage() {
     ...vendors.map(user => ({ ...user, name: user.vendorProfile?.displayName || "", role: "vendor" as const, detailId: user.vendorProfile?.id ?? null })),
   ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
-  return <AdminShell email={admin.email} messagingEnabled={await adminMessagingNavEnabled()}>
+  return <AdminShell email={admin.email} access={admin.access} messagingEnabled={await adminMessagingNavEnabled()}>
     <PageHeader title="Email təsdiqi gözləyən hesablar" description="Bu siyahı aktiv, təsdiqlənməmiş müştəri və satıcı hesablarını göstərir. Kodun növbədə olması və ya SMTP qəbul cavabı gələn qutusuna çatdırılmanı təsdiqləmir." actions={<Link href="/admin/email" className={buttonClass("secondary")}>Email növbəsinin vəziyyətinə bax →</Link>} />
     <section className="grid gap-3 sm:grid-cols-2">
       <article className={card}><p className="text-sm text-fg-secondary">Təsdiqlənməmiş müştərilər</p><p className="mt-2 text-2xl font-semibold">{customerCount}</p></article>

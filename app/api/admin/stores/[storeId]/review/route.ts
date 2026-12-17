@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { runStoreReviewTransaction } from "@/lib/store-review-transaction";
 import { DRAFT_PUBLISH_TRANSACTION_TIMEOUT_MS } from "@/lib/admin-store-product-publishing";
@@ -29,7 +29,7 @@ const schema = z.object({
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ storeId: string }> }) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("stores", "change");
   if (!admin) return NextResponse.json({ error: "Bu əməliyyat üçün admin icazəsi tələb olunur." }, { status: 403 });
   const { storeId } = await params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(storeId)) return NextResponse.json({ error: "Mağaza identifikatoru yanlışdır." }, { status: 422 });
@@ -41,6 +41,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ sto
     return NextResponse.json({ error: "Rədd etmə və ya dayandırma səbəbini qeyd edin." }, { status: 422 });
   }
   const freeGrant = parsed.data.complimentary ?? null;
+  // ADMIN-STAFF-2: staff may approve a store, but a free plan (money) is the owner's decision.
+  if (freeGrant && admin.access.level !== "OWNER") return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   if (freeGrant && parsed.data.action !== "approve") {
     return NextResponse.json({ error: "Ödənişsiz satış icazəsi yalnız təsdiq zamanı seçilə bilər." }, { status: 422 });
   }

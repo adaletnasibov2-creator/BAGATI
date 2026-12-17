@@ -332,7 +332,11 @@ test("the migration protects the owner in the database and never guesses who the
   assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS "AdminStaff_one_owner_key" ON "AdminStaff"\("level"\) WHERE "level" = 'OWNER';/);
   assert.match(sql, /BEFORE UPDATE OR DELETE ON "AdminStaff"/);
   assert.match(sql, /BEFORE DELETE OR UPDATE OF "role", "isActive" ON "User"/);
-  assert.match(sql, /\(SELECT count\(\*\) FROM "User" WHERE "role" = 'ADMIN'\) = 1/);
+  // Only ACTIVE admins count: a switched-off ADMIN account neither becomes the owner nor stops the choice.
+  assert.match(sql, /WHERE u\."role" = 'ADMIN' AND u\."isActive"\n  AND \(SELECT count\(\*\) FROM "User" WHERE "role" = 'ADMIN' AND "isActive"\) = 1\n  AND NOT EXISTS/);
+  for (const script of ["scripts/bootstrap-admin.ts", "scripts/convert-owner-vendor-to-admin.ts"]) {
+    assert.deepEqual(read(script).match(/user\.count\([^)]*\)/g), ['user.count({ where: { role: "ADMIN", isActive: true } })'], script);
+  }
   assert.match(sql, /REFERENCES "User"\("id"\) ON DELETE RESTRICT/);
 });
 

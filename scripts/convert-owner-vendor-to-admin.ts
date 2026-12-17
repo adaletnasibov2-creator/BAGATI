@@ -85,7 +85,7 @@ async function main() {
 
       if (!account) throw new Error("TARGET_NOT_FOUND");
       if (account.role !== "VENDOR" || !account.isActive) throw new Error("TARGET_NOT_ACTIVE_VENDOR");
-      if (await tx.user.count({ where: { role: "ADMIN" } })) throw new Error("ADMIN_ALREADY_EXISTS");
+      if (await tx.user.count({ where: { role: "ADMIN", isActive: true } })) throw new Error("ADMIN_ALREADY_EXISTS");
 
       const dependencies: Record<string, number> = {
         stores: account.vendorProfile?.stores.length ?? 0,
@@ -140,7 +140,7 @@ async function main() {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     if (message === "TARGET_NOT_FOUND") console.error("Operation stopped: the target account was not found.");
     else if (message === "TARGET_NOT_ACTIVE_VENDOR") console.error("Operation stopped: the target must be an active VENDOR account.");
-    else if (message === "ADMIN_ALREADY_EXISTS") console.error("Operation stopped: an ADMIN account already exists; no account was changed.");
+    else if (message === "ADMIN_ALREADY_EXISTS") console.error("Operation stopped: an active ADMIN account already exists; no account was changed.");
     else {
       const rawCode = error && typeof error === "object" && "code" in error ? error.code : undefined;
       const code = typeof rawCode === "string" && /^(P\d{4}|E[A-Z0-9_]{1,24})$/.test(rawCode) ? rawCode : "unclassified";

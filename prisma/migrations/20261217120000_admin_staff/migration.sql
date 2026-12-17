@@ -3,7 +3,8 @@
 -- The database itself protects the owner, whatever the application code does: only one OWNER row can exist, and the
 -- owner can never be removed, demoted or switched off.
 -- Additive: one new type, one new table, two triggers. The only row written is the OWNER row, and only when the database
--- has exactly one ADMIN account and no owner yet. Every statement can run twice safely.
+-- has exactly one ACTIVE ADMIN account and no owner yet (an inactive ADMIN account can not sign in: it is not counted,
+-- not changed and gets no row). Every statement can run twice safely.
 -- Run it BEFORE deploying the code that reads the table.
 
 DO $$
@@ -75,10 +76,10 @@ DROP TRIGGER IF EXISTS "User_protect_owner" ON "User";
 CREATE TRIGGER "User_protect_owner" BEFORE DELETE OR UPDATE OF "role", "isActive" ON "User"
   FOR EACH ROW EXECUTE FUNCTION "bagati_protect_owner_account"();
 
--- The single existing ADMIN account becomes the owner. None or several: nobody is chosen here.
+-- The single ACTIVE ADMIN account becomes the owner. None or several active ones: nobody is chosen here.
 INSERT INTO "AdminStaff" ("userId", "level")
 SELECT u."id", 'OWNER' FROM "User" u
-WHERE u."role" = 'ADMIN'
-  AND (SELECT count(*) FROM "User" WHERE "role" = 'ADMIN') = 1
+WHERE u."role" = 'ADMIN' AND u."isActive"
+  AND (SELECT count(*) FROM "User" WHERE "role" = 'ADMIN' AND "isActive") = 1
   AND NOT EXISTS (SELECT 1 FROM "AdminStaff" WHERE "level" = 'OWNER')
 ON CONFLICT DO NOTHING;

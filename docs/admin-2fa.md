@@ -56,7 +56,7 @@ refused at sign-in and loses its open session on the next request.
 
 ## The last admin must keep the recovery codes
 
-There is a single ADMIN account in production. If that admin loses the phone **and** the recovery codes, nobody
+There is a single active ADMIN account in production. If that admin loses the phone **and** the recovery codes, nobody
 can sign in to the admin panel; the only way back is the database reset below. Store the recovery codes offline
 (password manager or printed in a safe place), not on the same phone.
 

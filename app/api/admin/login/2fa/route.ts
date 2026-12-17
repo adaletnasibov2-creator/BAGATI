@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { csrfRejection } from "@/lib/csrf";
-import { attachDeviceCookie, createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession, DeviceBlockedError } from "@/lib/auth";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { readJsonBodyLimited } from "@/lib/request-json";
 import { expiredChallengeCookie, readChallenge, verifySecondFactor } from "@/lib/admin-2fa";
 import { withSecurityTelemetry } from "@/lib/security-monitoring/runtime";
 import { adminRateLimitedResponseParts } from "@/lib/admin-login-rate-limit";
 import { ADMIN_2FA_IP_RATE_LIMIT } from "@/lib/admin-2fa-policy";
-import { auditAdminLogin } from "@/lib/admin-login-audit";
+import { auditAdminLogin, auditAdminLoginFailure } from "@/lib/admin-login-audit";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -44,7 +45,13 @@ async function handlePOST(request: NextRequest) {
     }
   }
   const response = NextResponse.json({ ok: true, method: result.method, ...(result.method === "recovery" ? { remainingRecoveryCodes: result.remainingRecoveryCodes } : {}) }, { headers });
-  const session = await createSession(admin.id);
+  let session: Awaited<ReturnType<typeof createSession>>;
+  try { session = await createSession(admin.id); }
+  catch (error) {
+    if (!(error instanceof DeviceBlockedError)) throw error;
+    auditAdminLoginFailure(request, { id: admin.id, role: "ADMIN" }, "admin", "device-blocked");
+    return NextResponse.json({ error: DEVICES_1_TEXT.loginBlocked }, { status: 403, headers });
+  }
   response.cookies.set(session);
   attachDeviceCookie(response, session); // DEVICES-1
   response.cookies.set(await expiredChallengeCookie());

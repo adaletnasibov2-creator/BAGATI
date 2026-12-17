@@ -116,7 +116,7 @@ async function main() {
       // record confirmed by the checks above. The transaction rolls back both
       // operations if the replacement account cannot be created.
       await tx.user.delete({ where: { id: account.id } });
-      await tx.user.create({
+      const owner = await tx.user.create({
         data: {
           email: ownerEmail,
           passwordHash,
@@ -125,6 +125,8 @@ async function main() {
         },
         select: { id: true },
       });
+      // ADMIN-STAFF-1: without this row an ADMIN account has no admin rights.
+      await tx.adminStaff.create({ data: { userId: owner.id, level: "OWNER" } });
       return { kind: "CREATED" } as const;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 

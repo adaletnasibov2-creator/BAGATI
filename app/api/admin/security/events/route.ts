@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { requireSecurityPermission } from "@/lib/security-monitoring/permissions";
 import {
   SECURITY_EVENT_ACTIONS,
   SECURITY_EVENT_SEVERITIES,
@@ -28,7 +29,7 @@ const querySchema = z.object({
 
 export async function GET(request: NextRequest) {
   const admin = await requireRole("ADMIN");
-  if (!admin) return NextResponse.json({ error: "İcazə yoxdur." }, { status: 403 });
+  if (!admin || !requireSecurityPermission(admin, "security.view")) return NextResponse.json({ error: "İcazə yoxdur." }, { status: 403 });
 
   const parsed = querySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return NextResponse.json({ error: "Axtarış filtrləri yanlışdır." }, { status: 422 });

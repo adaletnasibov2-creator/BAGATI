@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { csrfRejection } from "@/lib/csrf";
-import { attachDeviceCookie, createSession, currentSessionId } from "@/lib/auth";
+import { attachDeviceCookie, createSession, currentSessionId, DeviceBlockedError, isCurrentDeviceBlocked } from "@/lib/auth";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { readJsonBodyLimited } from "@/lib/request-json";
 import { Admin2faError, activateEnrollment, admin2faErrorMessage, assertEnrollmentPassword, expiredChallengeCookie, resolveEnrollmentActor } from "@/lib/admin-2fa";
 import { revokeOtherOwnSessions } from "@/lib/admin-sessions";
@@ -23,6 +24,8 @@ async function handlePOST(request: NextRequest) {
   if (!value) return NextResponse.json({ error: "Sorğu məlumatı yanlışdır" }, { status: 400, headers });
   try {
     await assertEnrollmentPassword(request, actor, value.password); // session path only (SEC-FIX-1 M1)
+    // ADMIN-STAFF-1: asked before 2FA is switched on, or the recovery codes (shown once) would be lost with the refusal.
+    if (await isCurrentDeviceBlocked(actor.userId)) throw new DeviceBlockedError();
     const recoveryCodes = await activateEnrollment(request, actor, value.code);
     if (actor.via === "session") {
       const revoked = await revokeOtherOwnSessions(actor.userId, await currentSessionId(), "2fa-enrolled");
@@ -37,6 +40,7 @@ async function handlePOST(request: NextRequest) {
     auditAdminLogin(request, actor.userId, session.value, "2fa-enroll"); // SECURITY-PAGE-1: forced enrollment signs in
     return response;
   } catch (error) {
+    if (error instanceof DeviceBlockedError) return NextResponse.json({ error: DEVICES_1_TEXT.loginBlocked }, { status: 403, headers });
     if (error instanceof Admin2faError) {
       const { status, error: message } = admin2faErrorMessage(error.code);
       return NextResponse.json({ error: message, code: error.code }, { status, headers });

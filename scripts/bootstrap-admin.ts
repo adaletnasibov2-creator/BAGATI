@@ -74,7 +74,7 @@ async function main() {
         throw new Error("EMAIL_ALREADY_REGISTERED");
       }
 
-      await tx.user.create({
+      const owner = await tx.user.create({
         data: {
           email,
           passwordHash,
@@ -83,6 +83,8 @@ async function main() {
         },
         select: { id: true },
       });
+      // ADMIN-STAFF-1: without this row an ADMIN account has no admin rights.
+      await tx.adminStaff.create({ data: { userId: owner.id, level: "OWNER" } });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     console.log("Owner ADMIN account created. Sign in at /admin/login.");

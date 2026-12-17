@@ -32,6 +32,13 @@ secrets or hashes; a revoked session is identified by the first 8 characters of 
 recorded in the Security Center as `LOGIN_FAILURE` on `/api/admin/login/2fa`, and a lockout or rate limit as
 `RATE_LIMIT_VIOLATION`.
 
+## Owner and staff (ADMIN-STAFF-1)
+
+An ADMIN account has admin rights only through its row in `AdminStaff`. Exactly one account is `OWNER`; today only the
+owner can open the admin panel and its APIs. An ADMIN account without a row can sign in but sees nothing. The database
+refuses to delete, demote or switch off the owner (`ADMIN_OWNER_PROTECTED`). A browser blocked for an admin account is
+refused at sign-in and loses its open session on the next request.
+
 ## Server settings (Cloudways → Application → Environment variables)
 
 | Name | Required | Value |

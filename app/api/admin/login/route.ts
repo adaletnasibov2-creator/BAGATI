@@ -4,7 +4,8 @@ import { priorityBcrypt as bcrypt } from "@/lib/password-hash";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { findUserByLoginEmail } from "@/lib/login-user-lookup";
-import { attachDeviceCookie, createSession } from "@/lib/auth";
+import { attachDeviceCookie, createSession, DeviceBlockedError } from "@/lib/auth";
+import { DEVICES_1_TEXT } from "@/lib/devices-text";
 import { logAuthFailure, logAuthRejection } from "@/lib/auth-logging";
 import { wrongPortalBody } from "@/lib/login-portal";
 import { clearAuthRateLimit, consumeAuthRateLimit, LOGIN_RATE_LIMIT, loginRateLimitKey } from "@/lib/auth-rate-limit";
@@ -110,6 +111,10 @@ async function handlePOST(request: NextRequest) {
     await clearEmailVerificationContext(response);
     return response;
   } catch (error) {
+    if (error instanceof DeviceBlockedError) {
+      auditAdminLoginFailure(request, user, "admin", "device-blocked");
+      return NextResponse.json({ error: DEVICES_1_TEXT.loginBlocked }, { status: 403, headers: { "Cache-Control": "no-store" } });
+    }
     logAuthFailure("admin_login_session_create", error);
     return NextResponse.json({ error: "Giriş tamamlana bilmədi. Bir az sonra yenidən cəhd edin." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }

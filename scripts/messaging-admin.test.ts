@@ -18,7 +18,7 @@ const slice = (from: string, to: string) => admin.slice(admin.indexOf(from), adm
 
 test("route: same-origin first, then ADMIN, then the audited decision; only REVIEWED or DISMISSED", () => {
   const route = read("app/api/admin/messages/reports/[reportId]/route.ts");
-  const order = ["csrfRejection(request)", 'requireRole("ADMIN")', "decideReport(prisma"].map((step) => route.indexOf(step));
+  const order = ["csrfRejection(request)", 'requireStaff("support", "change")', "decideReport(prisma"].map((step) => route.indexOf(step));
   assert.ok(order.every((index, i) => index > 0 && (i === 0 || index > order[i - 1])), `order ${order}`);
   assert.match(route, /if \(status !== "REVIEWED" && status !== "DISMISSED"\) return json/);
   assert.doesNotMatch(route, /export (async function|const) (GET|PUT|PATCH|DELETE)/, "POST only");
@@ -27,7 +27,7 @@ test("route: same-origin first, then ADMIN, then the audited decision; only REVI
 
 test("pages: ADMIN only; the list shows no message text; opening goes through openReportForAdmin; links do not prefetch", () => {
   for (const file of ["app/admin/messages/reports/page.tsx", "app/admin/messages/reports/[reportId]/page.tsx"]) {
-    assert.match(read(file), /const admin = await requireRole\("ADMIN"\);\n  if \(!admin\) redirect\("\/admin\/login"\);/, file);
+    assert.match(read(file), /const admin = await requireStaff\("support", "look"\);\n  if \(!admin\) redirect\(await adminDeniedPath\(\)\);/, file);
   }
   const list = read("app/admin/messages/reports/page.tsx");
   assert.match(list, /listConversationReports\(prisma/);
@@ -74,7 +74,7 @@ test("admin menu: Mesaj şikayətləri in Məzmun, hidden unless messaging is ON
   assert.equal(ADMIN_MESSAGING_NAV_HREF, "/admin/messages/reports");
   assert.ok(ADMIN_NAV_GROUPS.find((group) => group.id === "content")?.items.some(([href, label]) => href === ADMIN_MESSAGING_NAV_HREF && label === "Mesaj şikayətləri"));
   assert.match(read("components/admin-shell.tsx"), /\(href !== ADMIN_MESSAGING_NAV_HREF \|\| messagingEnabled\) && /);
-  assert.match(read("components/admin-shell.tsx"), /export default function AdminShell\(\{ children, email, messagingEnabled = false \}: AdminShellProps\)/);
+  assert.match(read("components/admin-shell.tsx"), /export default function AdminShell\(\{ children, email, messagingEnabled = false, access \}: AdminShellProps\)/);
   const callers = files("app/admin").filter((file) => read(file).includes("<AdminShell"));
   assert.ok(callers.length >= 13);
   for (const file of callers) {

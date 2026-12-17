@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import AdminShell from "@/components/admin-shell";
 import { Block, date, empty, Ip, LimitedRows, RowTable, SecurityCenterHeader, unavailable } from "@/components/security-center-ui";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireRole } from "@/lib/auth";
 import { requireSecurityPermission } from "@/lib/security-monitoring/permissions";
 import { EVENT_TYPE_LABELS, EVENTS_PAGE_SIZE, eventTypeLabel, parseEventFilters, portalForPath, PRODUCED_EVENT_TYPES, SEVERITY_LABELS, shownIp } from "@/lib/security-center-view";
 import { listSecurityEvents, loadSuspicious, recordFullIpView } from "@/lib/security-center-data";
@@ -21,7 +21,7 @@ const FEW = 5;
  */
 export default async function AdminSecurityEventsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireRole("ADMIN");
-  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect("/admin/login");
+  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect(await adminDeniedPath());
   const filters = parseEventFilters(await searchParams);
   const full = filters.fullIp ? await recordFullIpView(admin.id, "events") : false;
   const now = new Date();

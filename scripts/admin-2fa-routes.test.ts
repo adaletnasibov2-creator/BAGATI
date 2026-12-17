@@ -29,7 +29,7 @@ test("every new state-changing route checks the same origin first, then ADMIN au
   }
   // Signed-in admin routes.
   for (const path of ["app/api/admin/2fa/disable/route.ts", "app/api/admin/sessions/route.ts"]) {
-    assert.match(read(path), /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403/, path);
+    assert.match(read(path), /const admin = await (?:requireRole\("ADMIN"\)|requireStaff\("[a-z]+", "(?:look|change)"\)|adminAccount\(\));\s*if \(!admin\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403/, path);
   }
   // Enrollment: a signed-in ADMIN, or the forced-enrollment challenge issued to an ADMIN after the password.
   for (const path of ["app/api/admin/2fa/setup/route.ts", "app/api/admin/2fa/activate/route.ts"]) {
@@ -44,7 +44,7 @@ test("every new state-changing route checks the same origin first, then ADMIN au
 
 test("new admin pages require ADMIN", () => {
   for (const path of ["app/admin/security/page.tsx", "app/admin/security/sessions/page.tsx"]) {
-    assert.match(read(path), /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) redirect\("\/admin\/login"\)/, path);
+    assert.match(read(path), /const admin = await (?:requireRole\("ADMIN"\)|requireStaff\("[a-z]+", "(?:look|change)"\)|adminAccount\(\));\s*if \(!admin\) redirect\("\/admin\/login"\)/, path);
   }
   assert.doesNotMatch(adminSectionSource(), /route==="security"/, "old catch-all branch removed");
   const shell = read("lib/admin-nav.ts");

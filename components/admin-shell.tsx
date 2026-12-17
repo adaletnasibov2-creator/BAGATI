@@ -10,6 +10,7 @@ import { ADMIN_MESSAGING_NAV_HREF, ADMIN_NAV_GROUPS, activeAdminNavGroup, active
 import { AdminGlobalSearch } from "@/components/admin-global-search";
 import { AdminFontVariables } from "@/components/admin-theme";
 import { ADMIN_POWER_1_TEXT } from "@/lib/admin-power-1";
+import { mayOpenMenuItem, type AdminAccess } from "@/lib/admin-sections";
 
 // Menu groups and items: lib/admin-nav.ts (Ödənişlər and Geri ödənişlər are hidden stubs).
 // ADMIN-DESIGN-1: the seller panel's look (components/vendor-navigation.tsx): white sidebar with a hairline, gold group
@@ -18,9 +19,9 @@ import { ADMIN_POWER_1_TEXT } from "@/lib/admin-power-1";
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /** messagingEnabled: the "Mesaj şikayətləri" menu item is shown only while messaging is ON (cached setting). */
-type AdminShellProps = { children: ReactNode; email: string; messagingEnabled?: boolean };
+type AdminShellProps = { children: ReactNode; email: string; messagingEnabled?: boolean; /** ADMIN-STAFF-2: staff see only the menu items of their ticks; left out = the owner. */ access?: AdminAccess };
 
-export default function AdminShell({ children, email, messagingEnabled = false }: AdminShellProps) {
+export default function AdminShell({ children, email, messagingEnabled = false, access }: AdminShellProps) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -108,7 +109,7 @@ export default function AdminShell({ children, email, messagingEnabled = false }
         />
       </label>
       {ADMIN_NAV_GROUPS.map((group) => {
-        const items = group.items.filter(([href, label]) => (href !== ADMIN_MESSAGING_NAV_HREF || messagingEnabled) && (!needle || label.toLocaleLowerCase().includes(needle)));
+        const items = group.items.filter(([href, label]) => mayOpenMenuItem(access, href) && (href !== ADMIN_MESSAGING_NAV_HREF || messagingEnabled) && (!needle || label.toLocaleLowerCase().includes(needle)));
         if (!items.length) return null;
         // While searching every group with a match is shown open.
         const expanded = Boolean(needle) || openGroups.has(group.id);

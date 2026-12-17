@@ -16,6 +16,7 @@ import { captureApplicationSecurityEvent } from "@/lib/security-events";
 import { admin2faKeyStatus } from "@/lib/admin-2fa-crypto";
 import { adminLoginNextStep, isAdmin2faRequired } from "@/lib/admin-2fa-policy";
 import { challengeCookie } from "@/lib/admin-2fa";
+import { adminLevelOf } from "@/lib/admin-staff";
 import { withSecurityTelemetry } from "@/lib/security-monitoring/runtime";
 import { adminLoginIpBucket, adminRateLimitedResponseParts } from "@/lib/admin-login-rate-limit";
 
@@ -88,7 +89,9 @@ async function handlePOST(request: NextRequest) {
   try {
     const twoFactor = await prisma.adminTwoFactor.findUnique({ where: { userId: user.id }, select: { enrolledAt: true } });
     const keyStatus = admin2faKeyStatus();
-    const step = adminLoginNextStep({ enrolled: Boolean(twoFactor?.enrolledAt), required: isAdmin2faRequired(), keyStatus });
+    // ADMIN-STAFF-2: for everybody but the owner 2-step login is mandatory, whatever the server setting says.
+    const required = isAdmin2faRequired() || await adminLevelOf(prisma, user.id) !== "OWNER";
+    const step = adminLoginNextStep({ enrolled: Boolean(twoFactor?.enrolledAt), required, keyStatus });
     if (step === "blocked-key-missing") {
       logAuthRejection("admin_login", "2fa-key-missing");
       return NextResponse.json({ error: "İki mərhələli təsdiq məcburidir, lakin server açarı konfiqurasiya edilməyib. Sistem administratoru ilə əlaqə saxlayın.", code: "ADMIN_2FA_KEY_MISSING" }, { status: 503, headers: { "Cache-Control": "no-store" } });

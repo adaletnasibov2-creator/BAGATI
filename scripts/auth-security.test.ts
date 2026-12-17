@@ -86,7 +86,7 @@ test("cart page redirects non-customers before rendering the client cart", async
 test("admin verification monitoring is role-gated and links only to existing account records", async () => {
   const page = await source("app/admin/verification/page.tsx");
   const summary = await source("components/admin-verification-summary.tsx");
-  assert.match(page, /requireRole\("ADMIN"\)/);
+  assert.match(page, /requireStaff\("customers", "look"\)/);
   assert.match(page, /emailVerifiedAt:\s*null/);
   assert.match(page, /take:\s*50/);
   assert.match(page, /\/admin\/email/);

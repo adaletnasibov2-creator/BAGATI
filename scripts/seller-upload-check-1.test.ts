@@ -248,7 +248,7 @@ test("S3: the categories route is read-only, for signed-in sellers and admins, a
   assert.match(source, /export async function GET\(\)/);
   assert.doesNotMatch(source, /export async function (PUT|PATCH|DELETE)/);
   assert.doesNotMatch(source, /\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(|\$executeRaw|\$queryRaw|\$transaction/);
-  assert.match(source, /const user = await requireRole\("VENDOR", "ADMIN"\);\r?\n  if \(!user\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);/);
+  assert.match(source, /const user = await requireRole\("VENDOR"\) \?\? await requireStaff\("products", "change"\);\r?\n  if \(!user\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403 \}\);/);
   assert.match(source, /where: \{ isActive: true, OR: \[\{ parentId: null \}, \{ parent: \{ is: \{ isActive: true \} \} \}\] \}/);
   assert.match(source, /select: \{ id: true, name: true, parentId: true \}/);
   assert.match(source, /"Cache-Control": "private, no-store"/);

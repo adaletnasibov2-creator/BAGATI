@@ -4,7 +4,8 @@ import AdminShell from "@/components/admin-shell";
 import { PageHeader } from "@/components/admin-ui/page-header";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
 import { AdminVoenBulk } from "@/components/admin-voen-bulk";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireStaff } from "@/lib/auth";
+import { mayUseSection } from "@/lib/admin-sections";
 import { prisma } from "@/lib/prisma";
 import { normalizeAdminEnumFilter, normalizeAdminPage, normalizeAdminSearch, normalizeAdminSearchParams, type AdminSearchParams } from "@/lib/admin-pagination";
 import { parseVoen, voenKindLabel } from "@/lib/voen";
@@ -18,8 +19,8 @@ const input = "rounded-lg border border-line-strong bg-white px-3 py-2.5 text-sm
 
 /** VÖEN yoxlaması: every seller's VÖEN status; bulk verify after checking each number on the official search. */
 export default async function AdminVoenPage({ searchParams }: { searchParams: Promise<AdminSearchParams> }) {
-  const admin = await requireRole("ADMIN");
-  if (!admin) redirect("/admin/login");
+  const admin = await requireStaff("applications", "look");
+  if (!admin) redirect(await adminDeniedPath());
   const sp = normalizeAdminSearchParams(await searchParams);
   const filter = normalizeAdminEnumFilter(sp.status, FILTERS) ?? "UNVERIFIED";
   const q = normalizeAdminSearch(sp.q).slice(0, 100);
@@ -36,7 +37,7 @@ export default async function AdminVoenPage({ searchParams }: { searchParams: Pr
     };
   });
 
-  return <AdminShell email={admin.email} messagingEnabled={await adminMessagingNavEnabled()}>
+  return <AdminShell email={admin.email} access={admin.access} messagingEnabled={await adminMessagingNavEnabled()}>
     <PageHeader title="VÖEN yoxlaması" description="Mağaza səhifəsində “Təsdiqlənmiş satıcı” nişanı yalnız VÖEN admin tərəfindən təsdiqlənəndə görünür. Hər VÖEN-i rəsmi vergi axtarışında yoxlayın (“e-taxes-də yoxla”, VÖEN-i yapışdırın), uyğun olanları seçin və bir qeydlə təsdiqləyin. Hər təsdiq audit jurnalına yazılır." />
     <form action="/admin/voen" className="mb-4 grid gap-3 rounded-card border border-line bg-white p-4 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
       <label className="grid min-w-0 gap-1 text-xs text-fg-secondary">Status<select name="status" defaultValue={filter} className={input}>
@@ -47,7 +48,7 @@ export default async function AdminVoenPage({ searchParams }: { searchParams: Pr
     </form>
     {!result && <p role="alert" className="mb-4 rounded-control bg-red-50 p-4 text-sm text-red-800">Siyahını yükləmək alınmadı.</p>}
     {result && <p className="mb-3 text-sm text-fg-secondary">{result.total} satıcı · səhifə {page} / {pages}</p>}
-    <AdminVoenBulk rows={rows} />
+    <fieldset disabled={!mayUseSection(admin.access, "applications", "change")} className="contents"><AdminVoenBulk rows={rows} /></fieldset>
     {pages > 1 && <nav aria-label="Səhifələr" className="mt-4 flex gap-2 text-sm">
       {page > 1 && <Link href={query(page - 1)} className="rounded-lg border px-3 py-2">← Əvvəlki</Link>}
       {page < pages && <Link href={query(page + 1)} className="rounded-lg border px-3 py-2">Növbəti →</Link>}

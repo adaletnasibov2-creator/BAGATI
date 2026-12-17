@@ -3,7 +3,8 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { emailVerificationRequired } from "@/lib/email-verification";
-import { adminLevelOf } from "@/lib/admin-staff";
+import { adminAccessOf, adminLevelOf } from "@/lib/admin-staff";
+import { mayUseSection, type AdminAccess, type AdminSectionKey, type SectionNeed } from "@/lib/admin-sections";
 import { logAuthFailure } from "@/lib/auth-logging";
 import { requestCookieSecure } from "@/lib/cookie-security";
 import { trustedCloudflareClientIp } from "@/lib/trusted-proxy";
@@ -193,6 +194,31 @@ export async function requireRole(...roles: Role[]) {
     catch (error) { logAuthFailure("admin_level", error); return null; }
   }
   return user;
+}
+export type AdminAccount = NonNullable<Awaited<ReturnType<typeof currentUser>>> & { access: AdminAccess };
+
+/**
+ * ADMIN-STAFF-2: the signed-in owner or staff member with level and ticks, else null (not an admin, no AdminStaff row, staff
+ * without 2-step login, or a failed read). It gives no right by itself: for pages about the person's OWN account only.
+ */
+export async function adminAccount(): Promise<AdminAccount | null> {
+  const user = await currentUser();
+  if (!user || user.role !== "ADMIN") return null;
+  try {
+    const access = await adminAccessOf(prisma, user.id);
+    return access ? { ...user, access } : null;
+  } catch (error) { logAuthFailure("admin_level", error); return null; }
+}
+
+/** The owner, or a staff member who has this tick; else null. Everything that does not ask this stays owner-only. */
+export async function requireStaff(section: AdminSectionKey, need: SectionNeed): Promise<AdminAccount | null> {
+  const account = await adminAccount();
+  return account && mayUseSection(account.access, section, need) ? account : null;
+}
+
+/** Where a refused visitor of an admin page goes: staff to their start page (with "closed" note), everybody else to the login. */
+export async function adminDeniedPath(): Promise<string> {
+  return (await adminAccount()) ? "/admin?closed=1" : "/admin/login";
 }
 export async function requireStoreAccess(storeId: string) { const user = await currentUser(); if (!user || user.role !== "VENDOR") return null; const owned = await prisma.store.findFirst({ where: { id: storeId, vendor: { userId: user.id } }, select: { id: true } }); return owned ? { user, storeId: owned.id } : null; }
 /** ADMIN-STAFF-1: is this browser blocked for the account? Asked before one-time data is created or shown. */

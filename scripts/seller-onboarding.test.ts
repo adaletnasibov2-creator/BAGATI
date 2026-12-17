@@ -164,7 +164,7 @@ test("direct store status changes cannot bypass review authorization", () => {
   const adminApi = source("app/api/admin/[...resource]/route.ts");
   const reviewApi = source("app/api/admin/stores/[storeId]/review/route.ts");
   assert.match(adminApi, /section === "stores"[\s\S]*?"status" in body[\s\S]*?status: 405/);
-  assert.match(reviewApi, /requireRole\("ADMIN"\)/);
+  assert.match(reviewApi, /requireStaff\("stores", "change"\)/);
 });
 
 test("seller legal edits revoke eligibility without changing existing store statuses", () => {

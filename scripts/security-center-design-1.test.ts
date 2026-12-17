@@ -163,7 +163,7 @@ test("data: new queries are aggregated in SQL, bounded, UTC-safe and read-only",
 
 test("page: admin + security.view first, full IP only after the audit row, every IP output masked unless revealed", () => {
   const page = read("app/admin/security-center/page.tsx");
-  const order = ['requireRole("ADMIN")', 'requireSecurityPermission(admin, "security.view")', 'redirect("/admin/login")', 'await recordFullIpView(admin.id, "summary")', "await loadAdmins()"];
+  const order = ['requireRole("ADMIN")', 'requireSecurityPermission(admin, "security.view")', "redirect(await adminDeniedPath())", 'await recordFullIpView(admin.id, "summary")', "await loadAdmins()"];
   for (let i = 1; i < order.length; i += 1) assert.ok(page.indexOf(order[i - 1]) < page.indexOf(order[i]), `${order[i - 1]} before ${order[i]}`);
   // Every IP shown goes through the masking rule: shownIp(raw, masked, full), loginIp (full && ipFull, else masked), or
   // the admin-failed row (full ? ip : maskIpAddress(ip)). SECURITY-CENTER-DESIGN-2: the IP tables moved to the logins

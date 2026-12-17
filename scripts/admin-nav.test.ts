@@ -50,7 +50,9 @@ test("no page disappeared from the menu: every former menu item is still listed 
   // Phase C1 added Səhifələr (content pages); the seller VÖEN work added VÖEN yoxlaması (Mağazalar group); messaging
   // phase 8 added Mesaj şikayətləri (Məzmun group, shown only while messaging is ON).
   // SELLER-API-1 added Satıcı API (Mağazalar group).
-  assert.deepEqual([...listed].filter((href) => !former.includes(href)).sort(), ["/admin/messages/reports", "/admin/pages", "/admin/seller-api", "/admin/voen"], "only the known additions");
+  assert.deepEqual([...listed].filter((href) => !former.includes(href)).sort(), ["/admin/messages/reports", "/admin/pages", "/admin/seller-api", "/admin/staff", "/admin/voen"], "only the known additions");
+  // ADMIN-STAFF-2: İşçilər (Sistem group), owner only.
+  assert.equal(navItems.find((item) => item.href === "/admin/staff")?.group, "system");
   assert.equal(navItems.find((item) => item.href === "/admin/seller-api")?.group, "stores");
   assert.equal(navItems.find((item) => item.href === "/admin/voen")?.group, "stores");
   assert.equal(navItems.find((item) => item.href === "/admin/messages/reports")?.group, "content");
@@ -98,11 +100,13 @@ test("shell: collapsible groups with aria-expanded, keyboard focus ring, active 
 test("section split: thin router, typed sections, no admin file keeps the removed helpers", () => {
   const router = read("app/admin/[...section]/page.tsx");
   assert.ok(router.split("\n").length < 40, "the catch-all is a thin router");
-  assert.match(router, /for \(const section of ADMIN_SECTIONS\) if \(section\.match\(\{ route, parts \}\)\) return section\.render\(ctx\);/);
+  assert.match(router, /const section = ADMIN_SECTIONS\.find\(\(item\) => item\.match\(\{ route, parts \}\)\);/);
+  assert.match(router, /if \(section\) return section\.render\(ctx\);\n  notFound\(\);/);
   assert.doesNotMatch(router, /prisma|db:any|function (Header|Table|Pager|StatusForm|Filters)\b/);
   const sectionFiles = readdirSync(join(root, "app/admin/_sections")).filter((name) => name.endsWith(".tsx"));
   // + ADMIN-PRODUCTS-3: store-product-new.tsx ("Yeni məhsul" for a store).
-  assert.equal(sectionFiles.length, 35, "29 sections + Phase C1 pages and page-editor + category-move + shared.tsx + store-product-new + SELLER-API-1 seller-api");
+  // + ADMIN-STAFF-2: store-detail-staff.tsx (the store page for staff).
+  assert.equal(sectionFiles.length, 36, "29 sections + Phase C1 pages and page-editor + category-move + shared.tsx + store-product-new + SELLER-API-1 seller-api");
   const adminFiles = [...readdirSync(join(root, "app/admin"), { recursive: true }).map(String)].filter((name) => name.endsWith(".tsx")).map((name) => `app/admin/${name.replace(/\\/g, "/")}`);
   for (const file of adminFiles) {
     const source = read(file);
@@ -114,6 +118,8 @@ test("section split: thin router, typed sections, no admin file keeps the remove
   }
   // Every section module is registered exactly once.
   for (const file of sectionFiles.filter((name) => name !== "shared.tsx")) {
+    // ADMIN-STAFF-2: store-detail-staff.tsx is opened by store-detail.tsx, not by the router.
+    if (file === "store-detail-staff.tsx") { assert.match(read("app/admin/_sections/store-detail.tsx"), /import \{ renderStoreDetailForStaff \} from "\.\/store-detail-staff";/); continue; }
     assert.equal(sectionIndex.split(`from "./${file.replace(/\.tsx$/, "")}";`).length - 1, 1, file);
   }
 });

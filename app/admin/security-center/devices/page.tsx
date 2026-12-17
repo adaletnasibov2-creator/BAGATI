@@ -6,7 +6,7 @@ import { recordFullIpView } from "@/lib/security-center-data";
 import { AdminCloseAllDevices, AdminDeviceRowActions } from "@/components/admin-user-devices-actions";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireRole } from "@/lib/auth";
 import { requireSecurityPermission } from "@/lib/security-monitoring/permissions";
 import { findUserByLoginEmail } from "@/lib/login-user-lookup";
 import { adminRoleLabel } from "@/lib/admin-power-1";
@@ -44,7 +44,7 @@ const hrefWith = (query: Record<string, string | undefined>) => {
  */
 export default async function AdminSecurityDevicesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireRole("ADMIN");
-  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect("/admin/login");
+  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect(await adminDeniedPath());
   const params = await searchParams;
   const q = sellerSearchText(one(params.q));
   const page = sellerPageNumber(one(params.page));

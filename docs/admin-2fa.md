@@ -32,10 +32,17 @@ secrets or hashes; a revoked session is identified by the first 8 characters of 
 recorded in the Security Center as `LOGIN_FAILURE` on `/api/admin/login/2fa`, and a lockout or rate limit as
 `RATE_LIMIT_VIOLATION`.
 
-## Owner and staff (ADMIN-STAFF-1)
+## Owner and staff (ADMIN-STAFF-1, ADMIN-STAFF-2)
 
-An ADMIN account has admin rights only through its row in `AdminStaff`. Exactly one account is `OWNER`; today only the
-owner can open the admin panel and its APIs. An ADMIN account without a row can sign in but sees nothing. The database
+An ADMIN account has admin rights only through its row in `AdminStaff`. Exactly one account is `OWNER` (shown as "Admin").
+Staff are `CEO`, `MANAGER` (Menecer) or `HELPER` (Köməkçi); what a person may do is only their ticks (`sections`,
+`lib/admin-sections.ts`), never the level. A route is owner-only unless it asks `requireStaff(section, need)`; every admin
+route has a decided rule in `scripts/admin-staff-2.test.ts`. An ADMIN account without a row can sign in but sees nothing.
+
+**2FA is mandatory for staff**, whatever `BAGATI_ADMIN_2FA_REQUIRED` says: without it they have no access at all. The owner
+creates staff on **İşçilər** (`/admin/staff`; needs the owner's own 2FA and `BAGATI_ADMIN_2FA_KEY`) and sends the one-time
+link (24 hours) by hand. A lost phone or a forgotten password of a staff member: **Yeni keçid yarat** removes the old
+password, 2FA and sessions and gives a new link. The database
 refuses to delete, demote or switch off the owner (`ADMIN_OWNER_PROTECTED`). A browser blocked for an admin account is
 refused at sign-in and loses its open session on the next request.
 

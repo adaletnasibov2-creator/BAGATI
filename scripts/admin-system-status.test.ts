@@ -18,7 +18,7 @@ const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 
 test("system status page and API require the ADMIN role", () => {
   const page = read("app/admin/system/page.tsx");
-  assert.match(page, /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) redirect\("\/admin\/login"\)/);
+  assert.match(page, /const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) redirect\(await adminDeniedPath\(\)\)/);
   const api = read("app/api/admin/system/route.ts");
   assert.match(api, /export async function GET[\s\S]*?const admin = await requireRole\("ADMIN"\);\s*if \(!admin\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403/);
   assert.doesNotMatch(api, /export async function (POST|PUT|PATCH|DELETE)/, "status API is read-only");

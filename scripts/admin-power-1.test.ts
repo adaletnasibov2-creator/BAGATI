@@ -187,7 +187,7 @@ test("search service: 5 per group, escaped term, order ids only for order-like t
 test("search route: ADMIN only first, rate limited, 422 under 2 characters, private no-store, generic error", () => {
   const route = read("app/api/admin/search/route.ts");
   const body = route.slice(route.indexOf("export async function GET"));
-  assert.match(body, /^export async function GET\(request: NextRequest\) \{\n  const admin = await requireRole\("ADMIN"\);\n  if \(!admin\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403/);
+  assert.match(body, /^export async function GET\(request: NextRequest\) \{\n  const admin = await adminAccount\(\);\n  if \(!admin\) return NextResponse\.json\(\{ error: "İcazə yoxdur" \}, \{ status: 403/);
   assert.match(body, /if \(!allowAdminRequest\("admin-search", admin\.id, request\.headers, ADMIN_SEARCH_RATE_LIMIT\)\) return rateLimitedResponse\(60\);/);
   assert.match(body, /status: 422/);
   assert.match(route, /"Cache-Control": "private, no-store"/);

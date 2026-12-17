@@ -7,7 +7,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireRole, requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { importCategoryPaths } from "@/lib/catalog-import-template";
 import { categoriesWithOtherLast } from "@/lib/category-order";
@@ -17,7 +17,7 @@ import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/js
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const user = await requireRole("VENDOR", "ADMIN");
+  const user = await requireRole("VENDOR") ?? await requireStaff("products", "change");
   if (!user) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const rows = await prisma.category.findMany({
     where: { isActive: true, OR: [{ parentId: null }, { parent: { is: { isActive: true } } }] },
@@ -30,7 +30,7 @@ export async function GET() {
 const matchSchema = z.object({ texts: z.array(z.string().max(CATEGORY_MATCH_MAX_LENGTH)).min(1).max(CATEGORY_MATCH_MAX_TEXTS) });
 
 export async function POST(request: Request) {
-  const user = await requireRole("VENDOR", "ADMIN");
+  const user = await requireRole("VENDOR") ?? await requireStaff("products", "change");
   if (!user) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   let body: unknown;
   try { body = await readJsonCapped(request, JSON_BODY_LIMITS.large); } catch (error) { return bodyTooLargeResponse(error) ?? NextResponse.json({ error: "Əməliyyat alınmadı." }, { status: 400 }); }

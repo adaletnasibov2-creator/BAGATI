@@ -41,7 +41,7 @@ test("options always contain the store's current owner and city, even when inact
 test("the form gets its options from the server with the page (no late client fetch) and sends what it showed", () => {
   const form = read("components/admin-store-profile-form.tsx");
   assert.doesNotMatch(form, /fetch\(|useEffect|useState/, "no late-loading options");
-  assert.match(form, /\{ name: "vendorId", label: "Satıcı sahibi", type: "select", value: store\.vendorId, required: true, options: vendorOptions \}/);
+  assert.match(form, /\.\.\.\(owner \? \[\{ name: "vendorId", label: "Satıcı sahibi", type: "select" as const, value: store\.vendorId, required: true, options: vendorOptions \}\] : \[\]\)/);
   assert.match(form, /\{ name: "cityId", label: "Şəhər", type: "select", value: store\.cityId, required: true, options: cityOptions \}/);
   assert.match(form, /\{ name: "expectedVendorId", label: "", type: "hidden", value: store\.vendorId \}/);
   assert.match(form, /\{ name: "expectedCityId", label: "", type: "hidden", value: store\.cityId \}/);

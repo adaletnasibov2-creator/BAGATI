@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bodyTooLargeResponse, JSON_BODY_LIMITS, readJsonCapped } from "@/lib/json-body";
 import { csrfRejection } from "@/lib/csrf";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { homeBannerSchema } from "@/lib/site-content";
 import { invalidateHomePageCache } from "@/lib/home-page-data";
@@ -9,14 +9,14 @@ import { invalidateHomePageCache } from "@/lib/home-page-data";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("homepage", "look");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const items = await prisma.homeBanner.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] });
   return NextResponse.json({ items }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: NextRequest) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("homepage", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;

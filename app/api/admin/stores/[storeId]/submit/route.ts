@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { submitStoreForReviewAsAdmin, type AdminStoreSubmitDb } from "@/lib/admin-store-submit";
 
@@ -8,7 +8,7 @@ import { submitStoreForReviewAsAdmin, type AdminStoreSubmitDb } from "@/lib/admi
  * "Yoxlamaya göndər"; lib/admin-store-submit.ts). Status change and audit row in one transaction; idempotent.
  */
 export async function POST(_request: Request, { params }: { params: Promise<{ storeId: string }> }) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("stores", "change");
   if (!admin) return NextResponse.json({ error: "Bu əməliyyat üçün admin icazəsi tələb olunur." }, { status: 403 });
   const { storeId } = await params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(storeId)) return NextResponse.json({ error: "Mağaza identifikatoru yanlışdır." }, { status: 422 });

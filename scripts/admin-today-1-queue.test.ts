@@ -111,7 +111,7 @@ test("ADMIN-TODAY-1 (B): the status form lists the reasons under the error line;
 
 test("ADMIN-TODAY-1 (C): grant box ON by default only for a store waiting for its first approval without a grant", () => {
   const source = read("components/admin-store-review-actions.tsx");
-  assert.match(source, /\r?\n  const \[freeSale, setFreeSale\] = useState\(props\.status === "PENDING_REVIEW" && !props\.hasActiveGrant\);\r?\n/);
+  assert.match(source, /\r?\n  const \[freeSale, setFreeSale\] = useState\(allowFree && props\.status === "PENDING_REVIEW" && !props\.hasActiveGrant\);\r?\n/);
   assert.equal(source.match(/useState\(false\);\r?\n\s+const \[freeTier/)?.length ?? 0, 0, "no OFF default left");
   // The rest of the approval flow is unchanged: the box is still disabled with a grant, only sent with "approve",
   // reset after a decision; the review route and transaction are untouched.

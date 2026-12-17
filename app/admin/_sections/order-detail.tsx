@@ -19,7 +19,7 @@ import { CANCELLATION_TEXT, refundNeeded } from "@/lib/order-cancellation";
 import { orderLineVariantText } from "@/lib/order-line-variant";
 import { storeNameOfPayment } from "@/lib/payments/store-order-paid";
 
-export async function renderOrderDetail({ parts, shell }: SectionContext) {
+export async function renderOrderDetail({ parts, owner, mayChange, shell }: SectionContext) {
   const order = await prisma.order.findUnique({
    where: { id: parts[1] },
    include: {
@@ -52,7 +52,7 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
      {delivery.coordinates ? <AdminCoordinatesReveal orderId={order.id} masked={maskCoordinates(delivery.coordinates)} /> : <p className="mt-1 text-xs text-fg-secondary">Xəritə nöqtəsi yoxdur.</p>}
      <h3 className="mt-5 font-semibold">Ödəniş</h3>
      {order.payments.length
-      ? order.payments.map((payment: any) => <p key={payment.id} className="mt-2 text-sm" data-payment-store-order={payment.storeOrderId || undefined}>{/* EPOINT-B2: the store this payment belongs to (none on an older whole-order payment). */}{storeNameOfPayment(order.storeOrders, payment) ? `${storeNameOfPayment(order.storeOrders, payment)} · ` : ""}{adminStatusLabel("payment", payment.status)} · {payment.currency === "AZN" ? formatPrice(payment.amount) : `${formatAmount(payment.amount)} ${payment.currency}`} · {payment.provider || "Provayder təyin edilməyib"}{payment.providerReference && !String(payment.providerReference).startsWith("claim:") ? ` · ${payment.providerReference}` : ""}</p>)
+      ? order.payments.map((payment: any) => <p key={payment.id} className="mt-2 text-sm" data-payment-store-order={payment.storeOrderId || undefined}>{/* EPOINT-B2: the store this payment belongs to (none on an older whole-order payment). */}{storeNameOfPayment(order.storeOrders, payment) ? `${storeNameOfPayment(order.storeOrders, payment)} · ` : ""}{adminStatusLabel("payment", payment.status)} · {payment.currency === "AZN" ? formatPrice(payment.amount) : `${formatAmount(payment.amount)} ${payment.currency}`} · {payment.provider || "Provayder təyin edilməyib"}{owner && payment.providerReference && !String(payment.providerReference).startsWith("claim:") ? ` · ${payment.providerReference}` : ""}</p>)
       : <p className="mt-2 text-sm text-fg-secondary">Ödəniş qeydi yoxdur.</p>}
     </section>
     <section className={card}>
@@ -63,11 +63,11 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
      <p className="mt-4 text-sm">Çatdırılma: {order.delivery ? `${order.delivery.status} · ${order.delivery.carrier || "Daşıyıcı təyin edilməyib"} · ${order.delivery.trackingCode || "İzləmə kodu yoxdur"}` : "Çatdırılma qeydi yoxdur"}</p>
     </section>
    </div>
-   <div className="mt-5"><StatusForm resource="orders" id={order.id} status={order.status} options={allowedOrderStatuses} button="Statusu saxla" confirm="Sifarişin statusunu dəyişmək istədiyinizə əminsiniz?" /></div>
+   {mayChange("orders") && <div className="mt-5"><StatusForm resource="orders" id={order.id} status={order.status} options={allowedOrderStatuses} button="Statusu saxla" confirm="Sifarişin statusunu dəyişmək istədiyinizə əminsiniz?" /></div>}
    <div className="mt-5 grid gap-4">
     {order.storeOrders.map((group: any) => <section key={group.id} className={card}>
      <h2 className="font-semibold">{group.store.name} · {adminStatusLabel("order", group.status)} · {formatPrice(group.subtotal)}</h2>
-     {refundNeeded(order, group) && <p className="mt-2 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900" data-refund-needed>{CANCELLATION_TEXT.refundPending}: ləğv edilib, ödəniş alınıb</p>}
+     {owner && refundNeeded(order, group) && <p className="mt-2 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900" data-refund-needed>{CANCELLATION_TEXT.refundPending}: ləğv edilib, ödəniş alınıb</p>}
      {group.cancellationRequests?.[0] && <p className="mt-2 text-sm text-fg-secondary">Müştərinin ləğv müraciəti: {({ REQUESTED: "açıq", APPROVED: "təsdiqlənib", REJECTED: "rədd edilib", WITHDRAWN: "geri götürülüb" } as Record<string, string>)[group.cancellationRequests[0].status]} · {group.cancellationRequests[0].reason}</p>}
      <p className="mt-2 text-sm text-fg-secondary">
       Çatdırılma: {group.deliveryMethod || "Mağaza ilə dəqiqləşdirilir"}
@@ -77,7 +77,7 @@ export async function renderOrderDetail({ parts, shell }: SectionContext) {
      {deliveryConfirmed.has(group.id) && <p data-delivery-confirmed="" className="mt-1 text-sm font-medium text-fg">{DELIVERY_TEXT.confirmedSeller}</p>}
      {group.deliveryNote && <p className="mt-1 text-sm text-fg-secondary">{group.deliveryNote}</p>}
      <p className="mt-1 text-xs text-fg-secondary">Satıcı: {group.store.vendor.displayName} · {group.store.vendor.user.email}</p>
-     <AdminShipmentStatusControl storeOrderId={group.id} shipmentStatus={group.shipmentStatus} orderStatus={group.status} />
+     {mayChange("orders") && <AdminShipmentStatusControl storeOrderId={group.id} shipmentStatus={group.shipmentStatus} orderStatus={group.status} />}
      <div className="mt-3 divide-y">
       {group.items.map((item: any) => <div key={item.id} className="flex flex-wrap justify-between gap-3 py-3 text-sm">
        <span>{item.productName}{orderLineVariantText(item) ? ` · ${orderLineVariantText(item)}` : ""} × {item.quantity} {item.sku ? `· SKU ${item.sku}` : ""}</span>

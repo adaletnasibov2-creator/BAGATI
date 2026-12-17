@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import AdminShell from "@/components/admin-shell";
 import { Block, date, empty, linkClass, RowTable, SecurityCenterHeader, unavailable } from "@/components/security-center-ui";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireRole } from "@/lib/auth";
 import { requireSecurityPermission } from "@/lib/security-monitoring/permissions";
 import { auditActionLabel } from "@/lib/audit-action-labels";
 import { AUDIT_MAX_PAGES, AUDIT_PAGE_SIZE, loadSecurityAudit } from "@/lib/security-center-data";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminSecurityAuditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireRole("ADMIN");
-  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect("/admin/login");
+  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect(await adminDeniedPath());
   const params = await searchParams;
   const requested = Number(Array.isArray(params.page) ? params.page[0] : params.page ?? "1");
   const now = new Date();

@@ -173,7 +173,7 @@ test("customer order page: 3-step timeline, no coordinates, owner-only query", (
 test("admin shipment API: same-origin -> ADMIN -> bounded body -> validation -> one audited transaction", () => {
   const file = "app/api/admin/store-orders/[storeOrderId]/shipment/route.ts";
   const route = read(file);
-  const order = ["csrfRejection(request)", 'requireRole("ADMIN")', "readJsonBodyLimited(request", "bodySchema.safeParse(body.value)", "setShipmentStatusAsAdmin("].map((needle) => route.indexOf(needle));
+  const order = ["csrfRejection(request)", 'requireStaff("orders", "change")', "readJsonBodyLimited(request", "bodySchema.safeParse(body.value)", "setShipmentStatusAsAdmin("].map((needle) => route.indexOf(needle));
   assert.ok(order.every((position) => position > 0), "every step present");
   assert.deepEqual([...order].sort((a, b) => a - b), order, "in order");
   assert.match(route, /z\.object\(\{ shipmentStatus: z\.enum\(SHIPMENT_STATUSES\) \}\)\.strict\(\)/);
@@ -196,7 +196,7 @@ test("admin order detail: formatted address, coordinates masked in the HTML; rev
   const reveal = read("components/admin-coordinates-reveal.tsx");
   assert.match(reveal, /fetch\(`\/api\/admin\/order-coordinates\/\$\{encodeURIComponent\(orderId\)\}`, \{ method: "POST" \}\)/);
   const route = read("app/api/admin/order-coordinates/[orderId]/route.ts");
-  const order = ["csrfRejection(request)", 'requireRole("ADMIN")', "prisma.order.findUnique(", "prisma.auditLog.create(", "NextResponse.json({ latitude:"].map((needle) => route.indexOf(needle));
+  const order = ["csrfRejection(request)", 'requireStaff("orders", "look")', "prisma.order.findUnique(", "prisma.auditLog.create(", "NextResponse.json({ latitude:"].map((needle) => route.indexOf(needle));
   assert.ok(order.every((position) => position > 0));
   assert.deepEqual([...order].sort((a, b) => a - b), order, "same-origin -> ADMIN -> lookup -> audit -> response");
   assert.match(route, /prisma\.auditLog\.create\(\{ data: \{ actorId: admin\.id, action: "ORDER_COORDINATES_VIEW", entityType: "Order", entityId: order\.id \} \}\)/, "no coordinates in the audit row");

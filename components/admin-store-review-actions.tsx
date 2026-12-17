@@ -7,9 +7,10 @@ import AdminStoreProductPublishingResult from "@/components/admin-store-product-
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { packageTierLabel } from "@/lib/subscription-plans";
 
-type Props = { storeId: string; status: string; legalInfoApproved: boolean; sellerType: string | null; legalName: string | null; voen: string | null; legalAddress: string | null; hasActiveGrant?: boolean };
+type Props = { storeId: string; status: string; legalInfoApproved: boolean; sellerType: string | null; legalName: string | null; voen: string | null; legalAddress: string | null; hasActiveGrant?: boolean; /** ADMIN-STAFF-2: false for staff: no free plan (money), only the decision itself. */ allowFree?: boolean };
 
 export default function AdminStoreReviewActions(props: Props) {
+  const allowFree = props.allowFree !== false;
   const router = useRouter();
   const { confirm, dialog } = useConfirmDialog();
   const [reason, setReason] = useState("");
@@ -21,7 +22,7 @@ export default function AdminStoreReviewActions(props: Props) {
   // only for a store waiting for its first approval that has no grant yet (a store with a grant would get 409
   // "already granted"); OFF on the legal re-review of an approved store. After a decision the store's status changes,
   // so the reset to OFF below matches that default.
-  const [freeSale, setFreeSale] = useState(props.status === "PENDING_REVIEW" && !props.hasActiveGrant);
+  const [freeSale, setFreeSale] = useState(allowFree && props.status === "PENDING_REVIEW" && !props.hasActiveGrant);
   const [freeTier, setFreeTier] = useState<"BASIC" | "PRO">("BASIC");
   const [freeEndsAt, setFreeEndsAt] = useState("");
   const [freeReason, setFreeReason] = useState("");
@@ -65,7 +66,7 @@ export default function AdminStoreReviewActions(props: Props) {
     <p className="mt-3 text-xs leading-5 text-fg-secondary">Tələb olunan sahələr serverdəki satıcı növü siyasətinə əsaslanır. Bu panel məlumatların dövlət reyestrində yoxlanmasını həyata keçirmir.</p>
     {(props.status === "PENDING_REVIEW" || props.status === "ACTIVE" || props.status === "SUSPENDED") && <>
       <label className="mt-4 grid gap-1 text-sm">Rədd etmə / dayandırma səbəbi<textarea className={input} rows={2} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)}/></label>
-      {(actions as readonly string[]).includes("approve") && <fieldset className="mt-4 rounded-control border border-line p-3">
+      {allowFree && (actions as readonly string[]).includes("approve") && <fieldset className="mt-4 rounded-control border border-line p-3">
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={freeSale} disabled={busy || props.hasActiveGrant} onChange={(event) => setFreeSale(event.target.checked)}/>Ödənişsiz satış (admin icazəsi)</label>
         <p className="mt-1 text-xs leading-5 text-fg-secondary">{props.hasActiveGrant ? "Bu mağazanın artıq ödənişsiz satış icazəsi var; onu aşağıdakı bölmədən idarə edin." : "Seçilməsə, satış üçün aktiv və qüvvədə olan ödənişli Basic və ya Pro abunəliyi tələb olunur."}</p>
         {freeSale && <div className="mt-3 grid gap-3 sm:grid-cols-2">

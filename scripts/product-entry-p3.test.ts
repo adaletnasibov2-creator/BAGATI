@@ -157,7 +157,7 @@ test("admin product page: the shared editor in admin mode; the older admin form 
   assert.match(detail, /<VendorProductEditor storeId=\{product\.storeId\} productId=\{product\.id\} admin=\{editor\}\/>/);
   // Kept exactly: the status form and the Arxivlə / Aktiv et / Sil buttons on the admin page.
   assert.ok(detail.includes('<StatusForm resource="products" id={product.id} status={product.status} options={productStatuses} button="Statusu yenilə" confirm="Məhsul statusunu dəyişmək istəyirsiniz?"/>'));
-  assert.ok(detail.includes('<ProductRowActions className="mt-4" actionsUrl="/api/admin/products/actions" product={{id:product.id,status:product.status,orderCount:product._count.orderItems}} deletedHref={`/admin/products?storeId=${encodeURIComponent(product.storeId)}`}/>'));
+  assert.ok(detail.includes('<ProductRowActions className="mt-4" actionsUrl="/api/admin/products/actions" product={{id:product.id,status:product.status,orderCount:product._count.orderItems}} deletedHref={`/admin/products?storeId=${encodeURIComponent(product.storeId)}`} canDelete={owner}/>'));
   for (const kept of ["Son rəylər", "Variant yoxdur.", "Rəy yoxdur."]) assert.ok(detail.includes(kept), kept);
 });
 
@@ -197,7 +197,8 @@ test("admin GET for the editor: admin only, no-store, the seller GET's shape; ad
   const seller = read("app/api/vendor/[storeId]/products/[productId]/route.ts");
   assert.ok(seller.includes("include: { category: true, brand: true, variants: { include: { inventory: true, _count: { select: { orderItems: true } } } }, inventory: true, _count: { select: { orderItems: true } } }"), "same include as the seller GET");
   // The PATCH and its logic (no status change, audit ADMIN_PRODUCT_UPDATE, stock reasons, blockers) are not changed.
-  assert.equal(route.slice(route.indexOf("export async function PATCH")), atBase("app/api/admin/products/[productId]/route.ts").slice(atBase("app/api/admin/products/[productId]/route.ts").indexOf("export async function PATCH")));
+  // ADMIN-STAFF-2: only the access check changed (owner, or the products tick).
+  assert.equal(route.slice(route.indexOf("export async function PATCH")).replace('requireStaff("products", "change")', 'requireRole("ADMIN")'), atBase("app/api/admin/products/[productId]/route.ts").slice(atBase("app/api/admin/products/[productId]/route.ts").indexOf("export async function PATCH")));
   // Pinned to this task's own commit (SIZE-1 S3 later changed the category selects of some of these files).
   for (const path of ["lib/admin-product-update.ts", "lib/admin-product-management.ts", "lib/vendor-product-patch.ts", "lib/store-product-create.ts", "app/api/admin/stores/[storeId]/products/route.ts", "app/api/vendor/[storeId]/products/[productId]/route.ts"]) {
     assert.equal(execFileSync("git", ["show", `3cadbd6:${path}`], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).replace(/\r\n/g, "\n"), atBase(path), `${path} unchanged`);

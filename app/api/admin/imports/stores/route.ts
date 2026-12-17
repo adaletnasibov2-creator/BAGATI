@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { adminSearchContains } from "@/lib/admin-list-where";
 import { adminImportStoreSelect, toAdminImportStoreOption } from "@/lib/admin-import-store";
@@ -8,7 +8,7 @@ import { adminImportStoreSelect, toAdminImportStoreOption } from "@/lib/admin-im
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("products", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403 });
 
   const parsed = z.string().trim().max(120).safeParse(request.nextUrl.searchParams.get("q") ?? "");

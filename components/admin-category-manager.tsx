@@ -44,7 +44,7 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
   return response.ok ? { ok: true } : { ok: false, error: result.error || "Əməliyyat uğursuz oldu." };
 }
 
-export default function AdminCategoryManager({ tree }: { tree: AdminCategoryNode[] }) {
+export default function AdminCategoryManager({ tree, canDelete = true }: { tree: AdminCategoryNode[]; /** ADMIN-STAFF-2: deleting is owner-only. */ canDelete?: boolean }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirmDialog();
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -108,7 +108,7 @@ export default function AdminCategoryManager({ tree }: { tree: AdminCategoryNode
     edit: (category) => { setFeedback(null); setEditor({ mode: "edit", category }); },
     addChild: (category) => { setFeedback(null); setEditor({ mode: "create", parentId: category.id }); },
     toggleActive,
-    remove,
+    remove: canDelete ? remove : null,
     switching,
     activeOf: (category) => activeOverride[category.id] ?? category.isActive,
   };
@@ -164,7 +164,7 @@ type RowActions = {
   toggleActive: (category: AdminCategoryRow) => unknown;
   switching: string | null;
   activeOf: (category: AdminCategoryRow) => boolean;
-  remove: (category: AdminCategoryRow) => unknown;
+  remove: ((category: AdminCategoryRow) => unknown) | null;
 };
 
 const iconButton = "grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-white text-primary hover:bg-surface-page disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus";
@@ -220,7 +220,7 @@ const { busy, reorder, edit, addChild, toggleActive, remove, switching, activeOf
           </span>
           {active ? "Aktiv" : "Deaktiv"}
         </button>
-        <button type="button" className={iconButton} disabled={busy} aria-label={`${category.name}: sil`} title={category.productCount || category.childCount ? "Məhsulu və ya alt kateqoriyası olan kateqoriya silinmir" : "Sil"} onClick={() => remove(category)}><Trash2 aria-hidden="true" size={16} className={category.productCount || category.childCount ? "text-fg-muted" : "text-red-700"} /></button>
+        {remove && <button type="button" className={iconButton} disabled={busy} aria-label={`${category.name}: sil`} title={category.productCount || category.childCount ? "Məhsulu və ya alt kateqoriyası olan kateqoriya silinmir" : "Sil"} onClick={() => remove(category)}><Trash2 aria-hidden="true" size={16} className={category.productCount || category.childCount ? "text-fg-muted" : "text-red-700"} /></button>}
       </div>
     </div>
   );

@@ -144,7 +144,7 @@ test("admin activation explicitly controls public visibility without changing sa
   assert.match(JSON.stringify(saleWhere), /legalInfoApproved/);
   assert.match(JSON.stringify(saleWhere), /subscription/);
 
-  assert.match(activationRoute, /requireRole\("ADMIN"\)/);
+  assert.match(activationRoute, /requireStaff\("stores", "change"\)/);
   assert.match(activationRoute, /adminStoreVisibilityMutation/);
   assert.match(activationRoute, /if \(!visibilityUpdate\) return \{ kind: "NOT_APPROVED"/);
   assert.match(activationRoute, /result\.kind === "NOT_APPROVED".*status: 409/);
@@ -394,7 +394,7 @@ test("category deletion is limited to unused leaf categories and records an audi
 
 test("admin mutations and store review/archive routes enforce the ADMIN role", () => {
   assert.match(adminRoute, /const admin = await requireRole\("ADMIN"\)/);
-  assert.match(readFileSync(resolve(root, "app/api/admin/stores/[storeId]/review/route.ts"), "utf8"), /const admin = await requireRole\("ADMIN"\)/);
+  assert.match(readFileSync(resolve(root, "app/api/admin/stores/[storeId]/review/route.ts"), "utf8"), /const admin = await requireStaff\("stores", "change"\)/);
   assert.match(archiveRoute, /const admin = await requireRole\("ADMIN"\)/);
 });
 

@@ -4,7 +4,7 @@ import AdminShell from "@/components/admin-shell";
 import { PageHeader } from "@/components/admin-ui/page-header";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
 import AdminAuditExportButton from "@/components/admin-audit-export-button";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizeAdminPage, normalizeAdminSearchParams, type AdminSearchParams } from "@/lib/admin-pagination";
 import { AUDIT_EXPORT_MAX_ROWS, AUDIT_LOG_PAGE_SIZE, auditFiltersToSearchParams, formatBakuDateTime, parseAuditLogFilters, type AuditLogFilters } from "@/lib/admin-audit-log";
@@ -63,7 +63,7 @@ function AuditTable({ rows }: { rows: AuditLogRow[] }) {
 
 export default async function AdminAuditLogPage({ searchParams }: { searchParams: Promise<AdminSearchParams> }) {
   const admin = await requireRole("ADMIN");
-  if (!admin) redirect("/admin/login");
+  if (!admin) redirect(await adminDeniedPath());
   const sp = normalizeAdminSearchParams(await searchParams);
   const { filters, errors } = parseAuditLogFilters(sp);
   const page = normalizeAdminPage(sp.page);

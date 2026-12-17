@@ -385,7 +385,7 @@ test("(f) seller dashboard and order page, admin refunds / order page / dashboar
   assert.match(refunds, /row\.payments\.length \? row\.payments\.reduce\(\(sum, payment\) => sum \+ Number\(payment\.amount\), 0\) : Number\(row\.subtotal\) \+ Number\(row\.deliveryFee\)/);
   const adminOrder = read("app/admin/_sections/order-detail.tsx");
   assert.match(adminOrder, /\{storeNameOfPayment\(order\.storeOrders, payment\) \? `\$\{storeNameOfPayment\(order\.storeOrders, payment\)\} · ` : ""\}\{adminStatusLabel\("payment", payment\.status\)\} ·/);
-  assert.match(adminOrder, /\{refundNeeded\(order, group\) && <p /);
+  assert.match(adminOrder, /\{owner && refundNeeded\(order, group\) && <p /);
   const adminHome = read("app/admin/page.tsx");
   assert.match(adminHome, /payments: \{ select: \{ status: true, storeOrderId: true \}, orderBy: \{ createdAt: "desc" \} \}, storeOrders: \{ select: \{ id: true, status: true \} \}/);
   assert.match(adminHome, /\{recentOrderPayment\(order\) \? adminStatusLabel\("payment", recentOrderPayment\(order\) as string\) : "Ödəniş qeydi yoxdur\."\}/);

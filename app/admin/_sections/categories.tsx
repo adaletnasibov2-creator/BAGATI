@@ -11,7 +11,7 @@ import { buildCategoryTree, rollUpCategoryCounts, type CategoryRow } from "@/lib
 import { countVisibleProductsByCategory } from "@/lib/public-category-tree";
 import type { SectionContext } from "./shared";
 
-export async function renderCategories({ q, shell }: SectionContext) {
+export async function renderCategories({ q, owner, mayChange, shell }: SectionContext) {
   const [rows, visible, showEmptySetting] = await Promise.all([
     prisma.category.findMany({
       select: { id: true, name: true, slug: true, parentId: true, isActive: true, sortOrder: true, iconKey: true, imageUrl: true, requiresSize: true, _count: { select: { products: true, children: true } } },
@@ -42,10 +42,10 @@ export async function renderCategories({ q, shell }: SectionContext) {
     />
     <p className="mb-4 flex flex-wrap items-center gap-2 rounded-control border border-line bg-white px-4 py-3 text-sm text-fg-secondary">
       <span>Boş kateqoriyaları göstər: <b className="text-fg">{showEmpty ? "Açıqdır — məhsulu olmayan aktiv kateqoriyalar da mağazada görünür" : "Söndürülüb — yalnız məhsulu olanlar görünür"}</b>.</span>
-      <Link href="/admin/settings?tab=catalog" className="font-semibold text-primary underline-offset-2 hover:underline">Dəyiş</Link>
+      {owner && <Link href="/admin/settings?tab=catalog" className="font-semibold text-primary underline-offset-2 hover:underline">Dəyiş</Link>}
       <span className="text-fg-secondary">Deaktiv kateqoriyalar hər halda gizlidir.</span>
     </p>
     <Filters path="/admin/categories" q={q} />
-    {shown.length ? <AdminCategoryManager tree={shown} /> : <EmptyState title="Kateqoriya tapılmadı" description="Axtarışı dəyişin və ya təmizləyin." />}
+    {shown.length ? <fieldset disabled={!mayChange("catalog")} className="contents"><AdminCategoryManager tree={shown} canDelete={owner} /></fieldset> : <EmptyState title="Kateqoriya tapılmadı" description="Axtarışı dəyişin və ya təmizləyin." />}
   </>);
 }

@@ -9,7 +9,7 @@ import { StackedColumnChart } from "@/components/stacked-column-chart";
 import { IncidentMessages, IncidentQuickActions, ScanBulkResolve } from "@/components/security-incident-actions";
 import { allClear, Badge, card, date, FullIpNotice, FullIpToggle, Ip, linkClass, SecurityCenterHeader, SeverityBadge, StatusBadge, unavailable } from "@/components/security-center-ui";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireRole } from "@/lib/auth";
 import { requireSecurityPermission } from "@/lib/security-monitoring/permissions";
 import { clientIpDiagnostics } from "@/lib/client-ip-diagnostics";
 import { maskIpAddress } from "@/lib/admin-system-status";
@@ -47,7 +47,7 @@ const BANNER: Record<StatusLevel, { title: string; style: string; Icon: typeof S
  */
 export default async function AdminSecurityCenterPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireRole("ADMIN");
-  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect("/admin/login");
+  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect(await adminDeniedPath());
   const params = await searchParams;
   const wantsFull = (Array.isArray(params.ip) ? params.ip[0] : params.ip) === "full";
   const full = wantsFull ? await recordFullIpView(admin.id, "summary") : false;

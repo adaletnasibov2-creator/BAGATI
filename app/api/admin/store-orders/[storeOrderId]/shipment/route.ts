@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { csrfRejection } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
 import { readJsonBodyLimited } from "@/lib/request-json";
@@ -20,7 +20,7 @@ const bodySchema = z.object({ shipmentStatus: z.enum(SHIPMENT_STATUSES) }).stric
 export async function PATCH(request: Request, { params }: { params: Promise<{ storeOrderId: string }> }) {
   const crossSite = csrfRejection(request);
   if (crossSite) return crossSite;
-  const admin = await requireRole("ADMIN");
+  const admin = await requireStaff("orders", "change");
   if (!admin) return NextResponse.json({ error: "İcazə yoxdur" }, { status: 403, headers });
   const { storeOrderId } = await params;
   const body = await readJsonBodyLimited(request, 1024);

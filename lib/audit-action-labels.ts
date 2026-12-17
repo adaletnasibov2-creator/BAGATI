@@ -10,8 +10,11 @@ import { STOCK_PRICE_AUDIT, STOCK_PRICE_TEXT } from "@/lib/stock-price-text";
 import { PHOTO_BATCH_AUDIT, PHOTO_BATCH_TEXT } from "@/lib/photo-batch-text";
 import { DELIVERY_CONFIRMED_AUDIT } from "@/lib/delivery-confirmation";
 import { DELIVERY_TEXT } from "@/lib/delivery-text";
+import { STAFF_AUDIT_LABELS } from "@/lib/staff-text";
 
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
+  // ADMIN-STAFF-2 (T37)
+  ...STAFF_AUDIT_LABELS,
   // Admin sign-in and account security
   ADMIN_LOGIN: "Admin girişi",
   ADMIN_LOGIN_FAILED: "Admin hesabına uğursuz giriş cəhdi",

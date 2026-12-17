@@ -124,7 +124,7 @@ test("admin seller detail uses a bounded, schema-explicit query and handles miss
     sellerDetail = adminPage.slice(branchStart, nextRoute);
   }
   const catchAll = readFileSync(resolve(root, "app/admin/[...section]/page.tsx"), "utf8");
-  assert.ok(catchAll.indexOf('requireRole("ADMIN")') < catchAll.indexOf("ADMIN_SECTIONS)"), "ADMIN is required before any section renders");
+  assert.ok(catchAll.indexOf('requireRole("ADMIN")') > 0 && catchAll.indexOf('requireRole("ADMIN")') < catchAll.indexOf("section.render(ctx)"), "the access check comes before any section renders");
   assert.match(sellerDetail, /prisma\.vendorProfile\.findUnique/);
   assert.match(sellerDetail, /where:\s*\{ id: vendorId \}/);
   assert.match(sellerDetail, /if \(!vendor\) notFound\(\)/);

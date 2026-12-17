@@ -191,7 +191,7 @@ test("categories: only a confirmed choice changes the sent text; the seller's ro
 test("categories: the check is for sellers and admins, read-only and limited", () => {
   const route = read("app/api/catalog-import/categories/route.ts");
   const post = route.slice(route.indexOf("export async function POST"));
-  assert.ok(post.indexOf('requireRole("VENDOR", "ADMIN")') > 0 && post.indexOf('requireRole("VENDOR", "ADMIN")') < post.indexOf("readJsonCapped("));
+  assert.ok(post.indexOf('requireRole("VENDOR") ?? await requireStaff("products", "change")') > 0 && post.indexOf('requireRole("VENDOR") ?? await requireStaff("products", "change")') < post.indexOf("readJsonCapped("));
   assert.doesNotMatch(route, /\.(create|update|delete|upsert)\w*\(|\$execute/);
   assert.equal(CATEGORY_TEXTS_PER_REQUEST, CATEGORY_MATCH_MAX_TEXTS);
 });

@@ -62,12 +62,12 @@ test("promotion conflicts are limited to active, intersecting date windows", () 
 test("admin edit routes retain role checks, transactional writes, and audit records", () => {
   const productRoute = source("app/api/admin/products/[productId]/route.ts");
   const promotionRoute = source("app/api/admin/promotions/route.ts");
-  assert.match(productRoute, /requireRole\("ADMIN"\)/);
+  assert.match(productRoute, /requireStaff\("products", "change"\)/);
   // SELLER-VARIANTS-3: the route delegates to lib/admin-product-update.ts (audit row) -> lib/vendor-product-patch.ts (stock history).
   assert.match(productRoute, /handleAdminProductUpdate\(/);
   assert.match(source("lib/admin-product-update.ts"), /ADMIN_PRODUCT_UPDATE/);
   assert.match(source("lib/vendor-product-patch.ts"), /inventoryAdjustment\.create/);
-  assert.match(promotionRoute, /requireRole\("ADMIN"\)/);
+  assert.equal(promotionRoute.match(/requireStaff\("homepage", "change"\)/g)?.length, 3);
   assert.match(promotionRoute, /isolationLevel: Prisma\.TransactionIsolationLevel\.Serializable/);
   assert.match(promotionRoute, /ADMIN_PROMOTION_(CREATE|UPDATE|DEACTIVATE)/);
 });
@@ -79,7 +79,7 @@ test("admin product imports are bounded, store-scoped, audited, and transaction-
   const importForm = source("components/admin-product-import.tsx");
   const wizard = source("components/vendor-import.tsx");
 
-  assert.match(route, /requireRole\("ADMIN"\)/);
+  assert.match(route, /requireStaff\("products", "change"\)/);
   assert.match(route, /MAX_REQUEST_BYTES/);
   assert.match(route, /rows: z\.array\(z\.record\(z\.string\(\)\.max\(20_000\)\)\)\.min\(1\)\.max\(1000\)/);
   assert.match(route, /updateMany\(\{\s*where: \{ id: row\.existingId, storeId \}/);
@@ -98,7 +98,7 @@ test("admin product imports are bounded, store-scoped, audited, and transaction-
   }
   assert.match(route, /readBoundedRequestBytes\(request, MAX_REQUEST_BYTES\)/);
   assert.ok(route.indexOf("readBoundedRequestBytes(request, MAX_REQUEST_BYTES)") < route.indexOf("JSON.parse(raw)"));
-  assert.match(storeOptions, /requireRole\("ADMIN"\)/);
+  assert.match(storeOptions, /requireStaff\("products", "change"\)/);
   assert.match(storeOptions, /take: 25/);
   assert.match(exportRoute, /requireRole\("ADMIN"\)/);
   // ADMIN-3-EXPORTS-1 (a72cde9) moved the bounded read and the CSV escaping into lib/admin-products-export.ts.

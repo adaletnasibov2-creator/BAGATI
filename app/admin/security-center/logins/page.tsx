@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import AdminShell from "@/components/admin-shell";
 import { allClear, Badge, Block, date, empty, FullIpNotice, FullIpToggle, Ip, LimitedRows, linkClass, RowTable, SecurityCenterHeader, unavailable } from "@/components/security-center-ui";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireRole } from "@/lib/auth";
 import { requireSecurityPermission } from "@/lib/security-monitoring/permissions";
 import { maskIpAddress } from "@/lib/admin-system-status";
 import { loginMethodLabel, portalForPath, portalLabel, shownIp } from "@/lib/security-center-view";
@@ -21,7 +21,7 @@ const FEW = 5;
  */
 export default async function AdminSecurityLoginsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const admin = await requireRole("ADMIN");
-  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect("/admin/login");
+  if (!admin || !requireSecurityPermission(admin, "security.view")) redirect(await adminDeniedPath());
   const params = await searchParams;
   const wantsFull = (Array.isArray(params.ip) ? params.ip[0] : params.ip) === "full";
   const full = wantsFull ? await recordFullIpView(admin.id, "logins") : false;

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import AdminShell from "@/components/admin-shell";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
-import { requireRole } from "@/lib/auth";
+import { adminDeniedPath, requireStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizeAdminEnumFilter, normalizeAdminPage, normalizeAdminSearch, normalizeAdminSearchParams, type AdminSearchParams } from "@/lib/admin-pagination";
 import { formatBakuDateTime } from "@/lib/admin-audit-log";
@@ -21,8 +21,8 @@ const input = inputClass;
 const label = "grid min-w-0 gap-1.5 text-xs font-medium text-fg-secondary";
 const STATUS_FILTERS = ["PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "ALL"] as const;
 export default async function AdminSellerApplicationsPage({ searchParams }: { searchParams: Promise<AdminSearchParams> }) {
-  const admin = await requireRole("ADMIN");
-  if (!admin) redirect("/admin/login");
+  const admin = await requireStaff("applications", "look");
+  if (!admin) redirect(await adminDeniedPath());
   const sp = normalizeAdminSearchParams(await searchParams);
   const filters: SellerApplicationListFilters = {
     status: normalizeAdminEnumFilter(sp.status, STATUS_FILTERS) ?? "PENDING",
@@ -33,9 +33,9 @@ export default async function AdminSellerApplicationsPage({ searchParams }: { se
   const query = new URLSearchParams({ status: filters.status, ...(filters.q ? { q: filters.q } : {}) }).toString();
   const pages = result ? Math.max(1, Math.ceil(result.total / SELLER_APPLICATION_PAGE_SIZE)) : 1;
 
-  return <AdminShell email={admin.email} messagingEnabled={await adminMessagingNavEnabled()}>
+  return <AdminShell email={admin.email} access={admin.access} messagingEnabled={await adminMessagingNavEnabled()}>
     <PageHeader title="Satıcı müraciətləri" description="Müştəri hesabı yalnız burada təsdiqləndikdən sonra satıcı hesabına çevrilir. VÖEN siyahıda qismən göstərilir; tam məlumat müraciət səhifəsindədir." />
-    <AdminListToolbar path="/admin/seller-applications" sp={sp} options={STATUS_FILTERS.filter((status) => status !== "ALL").map((status) => ({ id: status, name: SELLER_APPLICATION_STATUS_LABELS[status] }))} selected={filters.status} allValue="ALL" exportList="seller-applications" />
+    <AdminListToolbar path="/admin/seller-applications" sp={sp} options={STATUS_FILTERS.filter((status) => status !== "ALL").map((status) => ({ id: status, name: SELLER_APPLICATION_STATUS_LABELS[status] }))} selected={filters.status} allValue="ALL" exportList={admin.access.level === "OWNER" ? "seller-applications" : undefined} />
 
     <form action="/admin/seller-applications" className="mb-4 grid gap-3 rounded-card border border-line bg-white p-4 shadow-subtle sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
       <label className={label}>Status<select name="status" defaultValue={filters.status} className={input}>

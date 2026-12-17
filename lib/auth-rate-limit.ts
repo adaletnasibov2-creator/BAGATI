@@ -28,7 +28,7 @@ function authRateLimitSecret() {
 /** Current-password checks by a signed-in user (password change, admin 2FA enroll/disable), per user (SEC-FIX-1 L3). */
 export const PASSWORD_CHECK_RATE_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 } as const;
 
-export function authRateLimitKey(scope: "login" | "vendor-login" | "admin-login-account" | "password-check" | "password-reset" | "registration" | "google-oauth-start" | "google-oauth-callback" | "google-complete-register" | "support" | "epoint-reconcile" | "shipment-email" | "store-inquiry" | "order-receipt" | "order-create" | "review-create" | "product-photos" | "store-notification-email" | "seller-push" | "admin-2fa" | "admin-email-test" | "admin-email-drain" | "admin-login" | "messaging" | "seller-application", identity: string) {
+export function authRateLimitKey(scope: "staff-setup" | "login" | "vendor-login" | "admin-login-account" | "password-check" | "password-reset" | "registration" | "google-oauth-start" | "google-oauth-callback" | "google-complete-register" | "support" | "epoint-reconcile" | "shipment-email" | "store-inquiry" | "order-receipt" | "order-create" | "review-create" | "product-photos" | "store-notification-email" | "seller-push" | "admin-2fa" | "admin-email-test" | "admin-email-drain" | "admin-login" | "messaging" | "seller-application", identity: string) {
   // SPEED-AND-HARDEN-1: every "ip:<address>" identity counts an IPv6 home as one (lib/trusted-proxy.ts rateLimitAddress).
   const normalized = identity.trim().toLowerCase(), counted = normalized.startsWith("ip:") ? `ip:${rateLimitAddress(normalized.slice(3))}` : normalized;
   return createHmac("sha256", authRateLimitSecret())

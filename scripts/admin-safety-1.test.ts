@@ -100,7 +100,7 @@ test("(a) the user update keeps its role guard and selection; the route uses the
   const lib = read("lib/admin-audited-writes.ts");
   // ADMIN-ACTIONS-FIX-1: the same role guard (CUSTOMER / VENDOR) and selection, now with a compare-and-set.
   assert.match(lib, /const MANAGED_USER_ROLES = \["CUSTOMER", "VENDOR"\];/);
-  assert.match(lib, /tx\.user\.updateMany\(\{ where: \{ id: userId, role: \{ in: MANAGED_USER_ROLES \}, isActive: !isActive \}, data: \{ isActive \} \}\)/);
+  assert.match(lib, /tx\.user\.updateMany\(\{ where: \{ id: userId, role: \{ in: managed \}, isActive: !isActive \}, data: \{ isActive \} \}\)/);
   assert.match(lib, /select: \{ id: true, isActive: true, role: true \}/);
   const route = atTask(ROUTE);
   assert.doesNotMatch(route, /[^a-zA-Z.]audit\(/, "the old after-the-change audit helper is gone");

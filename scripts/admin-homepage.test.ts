@@ -85,7 +85,8 @@ test("admin content and upload endpoints require ADMIN and record content change
     "app/api/admin/homepage/featured/route.ts",
     "app/api/admin/homepage/assets/route.ts",
   ]) {
-    assert.match(source(path), /requireRole\("ADMIN"\)/, path);
+    // ADMIN-STAFF-2: owner-only, or the section's own tick; which one is proven for every route in scripts/admin-staff-2.test.ts.
+    assert.match(source(path), /(?:requireRole\("ADMIN"\)|requireStaff\("[a-z]+", "(?:look|change)"\)|adminAccount\(\))/, path);
   }
   // ADMIN-ACTIONS-FIX-1 (F9): the upload code moved unchanged to lib/admin-homepage-assets.ts (+ rate limit and audit).
   assert.match(source("app/api/admin/homepage/assets/route.ts"), /return handleAdminHomepageAssetUpload\(request, \{/);

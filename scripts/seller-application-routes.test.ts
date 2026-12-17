@@ -16,7 +16,7 @@ const between = (text: string, start: string, end: string) => {
 test("admin review route: same-origin check, then ADMIN, then a bounded JSON body; POST only", () => {
   const route = read("app/api/admin/seller-applications/[id]/route.ts");
   const csrf = route.indexOf("csrfRejection(request)");
-  const auth = route.indexOf('requireRole("ADMIN")');
+  const auth = route.indexOf('requireStaff("applications", "change")');
   const body = route.indexOf("readJsonBodyLimited(request");
   assert.ok(csrf > 0 && auth > csrf && body > auth, "csrf → auth → body");
   assert.doesNotMatch(route, /export async function (GET|PUT|PATCH|DELETE)/);
@@ -31,7 +31,7 @@ test("admin review route: same-origin check, then ADMIN, then a bounded JSON bod
 test("admin pages are ADMIN only and list VÖEN masked; full VÖEN only on the detail page", () => {
   const list = read("app/admin/seller-applications/page.tsx");
   const detail = read("app/admin/seller-applications/[id]/page.tsx");
-  for (const page of [list, detail]) assert.match(page, /const admin = await requireRole\("ADMIN"\);\s+if \(!admin\) redirect\("\/admin\/login"\);/);
+  for (const page of [list, detail]) assert.match(page, /const admin = await requireStaff\("applications", "look"\);\s+if \(!admin\) redirect\(await adminDeniedPath\(\)\);/);
   assert.match(list, /maskVoen\(row\.voenNormalized\)/);
   assert.doesNotMatch(list, /\{row\.voen\}|applicantNote|phone/);
   assert.match(detail, /findDuplicateVoen\(prisma/);

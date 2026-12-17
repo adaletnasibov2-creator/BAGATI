@@ -559,7 +559,7 @@ test("nothing else changes: only the store page, the seller profile and the admi
   const changedOnBranch = new Set(list(["diff", "--name-only", "3326c17", "3b60529", "--", "app", "components", "lib"]));
   const files = list(["grep", "--untracked", "-l", "-E", "returnPolicy|deliveryNote", "--", "app", "components", "lib"]).filter((file) => changedOnBranch.has(file));
   assert.deepEqual(list(["grep", "--untracked", "-l", "returnPolicy", "--", "app", "components", "lib"]), [
-    "app/(customer)/stores/[storeId]/page.tsx", "app/admin/_sections/store-detail.tsx", "app/api/vendor/[storeId]/[section]/route.ts",
+    "app/(customer)/stores/[storeId]/page.tsx", "app/admin/_sections/store-detail-staff.tsx", "app/admin/_sections/store-detail.tsx", "app/api/vendor/[storeId]/[section]/route.ts",
     "components/admin-store-policies.tsx", "components/storefront-policies.tsx", "components/vendor-store-policy-fields.tsx",
     "components/vendor-store-profile-editor.tsx", "lib/store-policy.ts",
   ]);

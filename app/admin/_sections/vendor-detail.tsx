@@ -11,7 +11,7 @@ import { AdminStatusBadge } from "@/components/admin-ui/admin-status-badge";
 import { adminStatusLabel } from "@/lib/admin-labels";
 import { AdminLegalAcceptances, adminLegalAcceptanceSelect } from "@/components/admin-legal-acceptances";
 
-export async function renderVendorDetail({ parts, shell }: SectionContext) {
+export async function renderVendorDetail({ parts, owner, mayChange, shell }: SectionContext) {
    const vendorId = parts[1];
    const vendor = await prisma.vendorProfile.findUnique({
     where: { id: vendorId },
@@ -47,7 +47,7 @@ export async function renderVendorDetail({ parts, shell }: SectionContext) {
     <AdminDetailHeader back={ADMIN_BACK_LINKS.vendors} title={vendor.displayName || "Satıcı adı yoxdur"} detail={vendor.user.email + " · Satıcı hesabı"} badge={<StatusBadge tone={vendor.user.isActive ? "success" : "neutral"}>{vendor.user.isActive ? "Aktiv" : "Deaktiv"}</StatusBadge>} facts={[["Qeydiyyat", vendor.user.createdAt.toLocaleDateString("az-AZ")], ["Mağazalar", vendor._count.stores]]}/>
     <section className={card + " mb-5"}>
      <p>Hesab statusu: <b>{vendor.user.isActive ? "Aktiv" : "Deaktiv"}</b> · Qeydiyyat: {vendor.user.createdAt.toLocaleDateString("az-AZ")}</p>
-     <AdminUserStatusButton userId={vendor.user.id} isActive={vendor.user.isActive} kind="vendor"/>
+     {mayChange("stores") && <AdminUserStatusButton userId={vendor.user.id} isActive={vendor.user.isActive} kind="vendor"/>}
     </section>
     <AdminLegalAcceptances rows={vendor.user.legalAcceptances} className={card + " mb-5"}/>
     <h2 className="mb-3 text-h3 text-fg">Mağazalar ({vendor.stores.length} / {vendor._count.stores})</h2>
@@ -55,7 +55,7 @@ export async function renderVendorDetail({ parts, shell }: SectionContext) {
      {label:"Mağaza",cell:r=><Link href={"/admin/stores/" + r.id} className="font-semibold text-primary hover:underline">{r.name}</Link>},
      {label:"Şəhər",cell:r=>r.city?.name || "Şəhər yoxdur"},
      {label:"Status / görünürlük",cell:r=><span><AdminStatusBadge kind="store" value={r.status}/> · {r.status === "ACTIVE" && r.isActive ? "ictimai görünür" : "ictimai gizlidir"}</span>},
-     {label:"Abunəlik",cell:r=>r.subscription ? (r.subscription.plan?.name || "Plan yoxdur") + " · " + adminStatusLabel("subscription", r.subscription.status) : "Abunəlik yoxdur"},
+     ...(!owner ? [] : [{label:"Abunəlik",cell:(r: (typeof vendor.stores)[number])=>r.subscription ? (r.subscription.plan?.name || "Plan yoxdur") + " · " + adminStatusLabel("subscription", r.subscription.status) : "Abunəlik yoxdur"}]),
      {label:"Məhsul / sifariş",cell:r=>r._count.products + " / " + r._count.storeOrders},
     ]}/>
     {vendor._count.stores > vendor.stores.length && <p className="mt-3 text-xs text-fg-secondary">Siyahıda ən son 50 mağaza göstərilir.</p>}

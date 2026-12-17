@@ -127,6 +127,8 @@ test("no admin component uses window.confirm any more; each uses the dialog and 
     "admin-sessions-list.tsx",
     // ADMIN-3-SAFETY-1: the shipment status control asks before saving (owner-approved text).
     "admin-shipment-status-control.tsx",
+    // ADMIN-STAFF-2: new link / block / unblock ask first (owner-approved T22-T24).
+    "admin-staff-manager.tsx",
     "admin-store-activation-action.tsx",
     // EPOINT-A: saving or clearing a store's Epoint ID asks first (approved label + the value, approved button text).
     "admin-store-epoint-id.tsx",

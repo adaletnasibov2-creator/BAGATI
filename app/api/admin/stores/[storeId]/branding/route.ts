@@ -1,6 +1,6 @@
 /** ADMIN-STORE-BRANDING-1: save or remove a store's logo and cover image from /admin/stores/<id> (logic in lib/admin-store-branding.ts). */
 import { NextRequest, NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { csrfRejection } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
 import { allowAdminRequest } from "@/lib/admin-request-limit";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest, { params }: { params: Promise<{ storeId: string }> }) {
   const { storeId } = await params;
   return handleStoreBranding(storeId, {
-    requireAdmin: () => requireRole("ADMIN"),
+    requireAdmin: () => requireStaff("stores", "change"),
     csrf: () => csrfRejection(request),
     allow: (adminId) => allowAdminRequest("admin-store-branding", adminId, request.headers, ADMIN_STORE_BRANDING_RATE_LIMIT),
     body: async () => {

@@ -65,6 +65,7 @@ test("seller type and policy-required legal fields are required", () => {
 
 test("store review submission requires complete legal information and a valid status", () => {
   const complete = {
+    cityActive: true,
     status: "DRAFT",
     legalInfoApproved: false,
     adminManaged: false,
@@ -94,6 +95,7 @@ test("store review submission requires complete legal information and a valid st
 
 test("store submission honors company requirements, admin-managed stores, and subscription gating", () => {
   const company = {
+    cityActive: true,
     status: "REJECTED",
     legalInfoApproved: false,
     adminManaged: false,
@@ -120,6 +122,7 @@ test("seller legal requirements can be configured independently by seller type",
     assert.deepEqual(sellerLegalRequirements("INDIVIDUAL_ENTREPRENEUR"), ["legalName"]);
     assert.deepEqual(sellerLegalRequirements("REGISTERED_COMPANY"), ["legalName", "legalAddress"]);
     assert.deepEqual(checkStoreSubmission({
+      cityActive: true,
       status: "DRAFT",
       legalInfoApproved: false,
       adminManaged: false,

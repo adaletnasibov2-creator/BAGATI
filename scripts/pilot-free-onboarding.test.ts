@@ -36,7 +36,7 @@ const diffNames = (...paths: string[]) => (TASK ? git("diff", "--name-only", BAS
 const legalComplete = { sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Pilot Satıcı", voen: "1234567890", legalAddress: "Bakı" };
 
 test("(a) a store with no subscription can be sent for review; status and legal checks stay", () => {
-  const base = { status: "DRAFT", legalInfoApproved: false, adminManaged: false, hasSubscription: false, ...legalComplete };
+  const base = { status: "DRAFT", legalInfoApproved: false, adminManaged: false, hasSubscription: false, cityActive: true, ...legalComplete };
   assert.deepEqual(checkStoreSubmission(base), { ok: true });
   assert.deepEqual(checkStoreSubmission({ ...base, status: "REJECTED" }), { ok: true });
   assert.deepEqual(checkStoreSubmission({ ...base, status: "PENDING_REVIEW" }), { ok: false, reason: "INVALID_STATUS", missingFields: [] });

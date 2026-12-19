@@ -59,7 +59,7 @@ test("D3 follows the real submit rule: required = legal fields and sending, ever
   const draft = buildVendorStoreSetup(setupInput);
   assert.deepEqual(draft.reviewNeeds, { missingLegalFields: ["VÖEN"] });
   assert.deepEqual(draft.steps.filter((step) => step.required).map((step) => step.key), ["legal", "approval"]);
-  const rule = (overrides: object) => checkStoreSubmission({ status: "DRAFT", legalInfoApproved: false, adminManaged: false, hasSubscription: false, sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "A", voen: "1234567891", legalAddress: null, ...overrides });
+  const rule = (overrides: object) => checkStoreSubmission({ status: "DRAFT", legalInfoApproved: false, adminManaged: false, hasSubscription: false, sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "A", voen: "1234567891", legalAddress: null, cityActive: true, ...overrides });
   assert.equal(rule({}).ok, true, "no plan, logo, product or contact is needed"); assert.equal(rule({ voen: null }).ok, false);
   for (const status of ["PENDING_REVIEW", "ACTIVE", "SUSPENDED"]) assert.equal(buildVendorStoreSetup({ ...setupInput, storeStatus: status }).reviewNeeds, null, status);
   assert.notEqual(buildVendorStoreSetup({ ...setupInput, storeStatus: "REJECTED" }).reviewNeeds, null);

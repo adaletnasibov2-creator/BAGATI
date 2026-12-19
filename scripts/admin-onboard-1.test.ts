@@ -55,7 +55,7 @@ test("(c) store page: the approval panel renders before the archive/delete actio
 });
 
 // ---- (d) DRAFT submit with an in-memory fake transaction ----
-type Store = { id: string; status: string; isActive: boolean; legalInfoApproved: boolean; adminManaged: boolean; subscription: null; vendor: { sellerType: string | null; legalName: string | null; voen: string | null; legalAddress: string | null } };
+type Store = { id: string; status: string; isActive: boolean; legalInfoApproved: boolean; adminManaged: boolean; subscription: null; city: { isActive: boolean }; vendor: { sellerType: string | null; legalName: string | null; voen: string | null; legalAddress: string | null } };
 function world(store: Store | null, options: { failAudit?: boolean } = {}) {
   const committed: Array<{ op: string; args: unknown }> = [];
   let current = store ? { ...store } : null;
@@ -82,7 +82,7 @@ function world(store: Store | null, options: { failAudit?: boolean } = {}) {
   return { db, committed, state: () => current };
 }
 const legal = { sellerType: "INDIVIDUAL_ENTREPRENEUR", legalName: "Pilot", voen: "1234567890", legalAddress: "Bakı" };
-const draft = (over: Partial<Store> = {}): Store => ({ id: "store-1", status: "DRAFT", isActive: false, legalInfoApproved: false, adminManaged: true, subscription: null, vendor: legal, ...over });
+const draft = (over: Partial<Store> = {}): Store => ({ id: "store-1", status: "DRAFT", isActive: false, legalInfoApproved: false, adminManaged: true, subscription: null, city: { isActive: true }, vendor: legal, ...over });
 
 test("(d) DRAFT with complete legal data -> PENDING_REVIEW, audit row in the same transaction", async () => {
   const w = world(draft());
@@ -109,7 +109,7 @@ test("(d) same checks as the seller: missing legal data -> 422 with the seller r
   assert.deepEqual(w.committed, []);
   // The library calls checkStoreSubmission (no shortcut) and the messages are the seller route's.
   const lib = read("lib/admin-store-submit.ts");
-  assert.match(lib, /import \{ checkStoreSubmission \} from "@\/lib\/store-submission";/);
+  assert.match(lib, /import \{ checkStoreSubmission, STORE_CITY_REQUIRED_TEXT \} from "@\/lib\/store-submission";/);
   assert.match(lib, /const submission = checkStoreSubmission\(\{/);
   const vendorRoute = read("app/api/vendor/[storeId]/[section]/route.ts");
   for (const text of [STORE_SUBMIT_TEXT.invalidStatus, STORE_SUBMIT_TEXT.legalPrefix, `"${STORE_SUBMIT_TEXT.notFound}"`]) assert.ok(vendorRoute.includes(text), `seller route has: ${text}`);

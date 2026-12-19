@@ -1,11 +1,11 @@
 import { sellerRequirementLabels } from "@/lib/seller-legal-policy";
-import { checkStoreSubmission } from "@/lib/store-submission";
+import { checkStoreSubmission, STORE_CITY_REQUIRED_TEXT } from "@/lib/store-submission";
 
 /**
  * ADMIN-3-ONBOARD-1: the admin sends a DRAFT store for review (e.g. a store created at /admin/stores/new, which the
  * admin could not move forward before: approval accepts only PENDING_REVIEW / ACTIVE, lib/store-review.ts).
  * Same checks as the seller's "Yoxlamaya göndər" (lib/store-submission.ts checkStoreSubmission: status + the seller
- * type's legal fields; no shortcut), and the same messages as the seller route (app/api/vendor/[storeId]/[section]).
+ * type's legal fields + a city that is switched on; no shortcut), and the same messages as the seller route (app/api/vendor/[storeId]/[section]).
  * Only DRAFT. Idempotent: a store already waiting for review is a success without a second change or audit row.
  * The status change and its audit row (STORE_SUBMIT_FOR_REVIEW) are written in one transaction.
  * Selling, approval and entitlement rules are unchanged: this only moves DRAFT -> PENDING_REVIEW.
@@ -23,6 +23,7 @@ export const STORE_SUBMIT_TEXT = {
 type StoreRow = {
   id: string; status: string; isActive: boolean; legalInfoApproved: boolean; adminManaged: boolean;
   subscription: { id: string } | null;
+  city: { isActive: boolean };
   vendor: { sellerType: string | null; legalName: string | null; voen: string | null; legalAddress: string | null };
 };
 export type AdminStoreSubmitTx = {
@@ -44,7 +45,7 @@ export function submitStoreForReviewAsAdmin(db: AdminStoreSubmitDb, input: { sto
     await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id" = ${input.storeId} FOR UPDATE`;
     const store = await tx.store.findUnique({
       where: { id: input.storeId },
-      select: { id: true, status: true, isActive: true, legalInfoApproved: true, adminManaged: true, subscription: { select: { id: true } }, vendor: { select: { sellerType: true, legalName: true, voen: true, legalAddress: true } } },
+      select: { id: true, status: true, isActive: true, legalInfoApproved: true, adminManaged: true, subscription: { select: { id: true } }, city: { select: { isActive: true } }, vendor: { select: { sellerType: true, legalName: true, voen: true, legalAddress: true } } },
     });
     if (!store) return { ok: false, httpStatus: 404, error: STORE_SUBMIT_TEXT.notFound };
     // Idempotent: already sent (by the seller or a previous click) -> nothing to do.
@@ -60,11 +61,13 @@ export function submitStoreForReviewAsAdmin(db: AdminStoreSubmitDb, input: { sto
       legalName: store.vendor.legalName,
       voen: store.vendor.voen,
       legalAddress: store.vendor.legalAddress,
+      cityActive: store.city.isActive,
     });
     if (!submission.ok) {
       if (submission.reason === "LEGAL_INFORMATION_INCOMPLETE") {
         return { ok: false, httpStatus: 422, error: `${STORE_SUBMIT_TEXT.legalPrefix}${submission.missingFields.map((field) => sellerRequirementLabels[field]).join(", ")}.`, missingFields: submission.missingFields };
       }
+      if (submission.reason === "CITY_INACTIVE") return { ok: false, httpStatus: 422, error: STORE_CITY_REQUIRED_TEXT };
       return { ok: false, httpStatus: 409, error: STORE_SUBMIT_TEXT.invalidStatus };
     }
     const changed = await tx.store.updateMany({ where: { id: store.id, status: "DRAFT" }, data: { status: "PENDING_REVIEW" } });

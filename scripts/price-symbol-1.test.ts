@@ -147,7 +147,8 @@ test("texts: no new words; only the unit AZN -> ₼ swapped inside existing labe
     const before = new Set([...fragments(baseFile(path))].map(words));
     return [...fragments(read(path))].map(words).filter((fragment) => fragment && !before.has(fragment)).map((fragment) => `${path}: ${JSON.stringify(fragment)}`);
   });
-  assert.deepEqual(added, []);
+  // STORE-CITY-CHECK-1 (owner-approved 2026-12-19): the label "Şəhər" became "Mağazanın şəhəri".
+  assert.deepEqual(added, ['components/vendor-store-profile-editor.tsx: "Mağazanın şəhəri"']);
 });
 
 test("admin and legal pages untouched by PRICE-SYMBOL-1 (main -> 184db55); no migration in that task", () => {

@@ -68,6 +68,8 @@ test("the built-in texts contain every sentence of the former hard-coded pages (
     const body = CONTENT_PAGE_DEFAULTS[slug].body.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*/g, "").replace(/\s+/g, " ");
     for (const sentence of sentences) {
       if (/^(Hamısı|Platforma haqqında|Məlumat)$/.test(sentence)) continue;
+      // REGION-ALL-PRODUCTS-1 (owner-approved 2026-12-19): these two sentences were replaced (scripts/region-all-products-1.test.ts pins the new answer).
+      if (sentence === "Səhifənin yuxarı hissəsindəki şəhər seçicisindən aktiv şəhəri seçin." || sentence === "Məhsul və mağaza siyahıları həmin şəhərə görə süzülür.") continue;
       assert.ok(body.includes(sentence) || CONTENT_PAGE_DEFAULTS[slug].title === sentence, `${slug}: "${sentence}" kept`);
       checked += 1;
     }

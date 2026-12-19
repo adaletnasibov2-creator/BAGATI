@@ -8,7 +8,7 @@ import { controlClass } from "@/components/ui/field";
 type Option = { id: string; name: string };
 type Result = { items: Option[]; hasNext: boolean; hasPrevious: boolean; nextCursor: string | null; previousCursor: string | null };
 
-export function StoreFilterSelect({ initialOptions, initialSelected, city }: { initialOptions: Option[]; initialSelected: string; city: string }) {
+export function StoreFilterSelect({ initialOptions, initialSelected }: { initialOptions: Option[]; initialSelected: string }) {
   const [options, setOptions] = useState(initialOptions);
   const [selected, setSelected] = useState(initialSelected);
   const [term, setTerm] = useState("");
@@ -24,7 +24,6 @@ export function StoreFilterSelect({ initialOptions, initialSelected, city }: { i
     try {
       const params = new URLSearchParams();
       if (query) params.set("q", query);
-      if (city) params.set("city", city);
       if (cursor) params.set("cursor", cursor);
       const response = await fetch(`/api/store-options?${params}`, { headers: { Accept: "application/json" } });
       const data = await response.json() as Result & { error?: string };

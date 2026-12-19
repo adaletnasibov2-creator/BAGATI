@@ -164,8 +164,8 @@ export function catalogClearFiltersHref(state: CatalogListState): string {
  * - "size" (SIZE-2 D10): a category with a chosen size -> noindex, follow; canonical stays the base category page;
  * - "category": a category without search -> the existing category metadata (canonical to the base category page);
  * - "plain": /products itself -> canonical /products.
- * `city` alone is NOT a filter here: the header city selector (components/city-selector.tsx) adds ?city=<default>
- * to every list URL in the browser, so counting it would turn plain /products into noindex after hydration.
+ * `city` alone is NOT a filter here: /products ignores ?city= and shows every city (REGION-ALL-PRODUCTS-1), so an old
+ * link with it stays the plain page.
  */
 export function catalogListIndexing(state: CatalogListState & { cursor?: string | null }): "search" | "filtered" | "size" | "category" | "plain" {
   if (state.q) return "search";

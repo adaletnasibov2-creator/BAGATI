@@ -8,7 +8,7 @@ type StripStore = { id: string; name: string; logoUrl: string | null; city: { na
 
 /**
  * Stores as round avatar cards (design T5): the logo in a circle, or the store's initial on a soft green disc.
- * Uses the stores the home page already loads (featured stores, else stores of the active city); no extra query.
+ * Uses the stores the home page already loads (featured stores, else stores of all cities); no extra query.
  * Scrolls sideways on phones, a grid from sm.
  */
 export function StoreStrip({ stores }: { stores: StripStore[] }) {

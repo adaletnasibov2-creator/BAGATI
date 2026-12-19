@@ -43,7 +43,7 @@ const FORMS = {
   password: () => renderToStaticMarkup(h(PasswordChangeForm)),
   inquiry: () => renderToStaticMarkup(h(StoreInquiryForm, { storeId: "s1", storeName: "Mağaza" })),
   composer: () => renderToStaticMarkup(h(MessageComposer, { allowContactDetails: false, onSend: async () => null })),
-  storeFilter: () => renderToStaticMarkup(h(StoreFilterSelect, { initialOptions: [{ id: "a", name: "A" }], initialSelected: "", city: "" })),
+  storeFilter: () => renderToStaticMarkup(h(StoreFilterSelect, { initialOptions: [{ id: "a", name: "A" }], initialSelected: "" })),
 };
 
 test("the four forms show exactly the texts they showed on main (no text added, removed or changed)", () => {
@@ -96,7 +96,7 @@ test("field names, limits, requests and hooks are unchanged", () => {
   assert.match(composer, /disabled=\{!text\.trim\(\)\}/);
   const list = read("app/(customer)/products/(list)/page.tsx");
   assert.match(list, /<form action="\/products" data-products-search-form=""/);
-  for (const field of [/<input name="q" maxLength=\{PRODUCT_SEARCH_MAX_LENGTH\} defaultValue=\{searchQuery\}/, /<select name="sort" defaultValue=\{searchQuery \|\| sort !== "newest" \? sort : ""\} aria-label="Məhsulları sırala"/, /<input type="hidden" name="category" value=\{params\.category\}\/>/, /<input type="hidden" name="city" value=\{params\.city\}\/>/]) assert.match(list, field);
+  for (const field of [/<input name="q" maxLength=\{PRODUCT_SEARCH_MAX_LENGTH\} defaultValue=\{searchQuery\}/, /<select name="sort" defaultValue=\{searchQuery \|\| sort !== "newest" \? sort : ""\} aria-label="Məhsulları sırala"/, /<input type="hidden" name="category" value=\{params\.category\}\/>/ /* REGION-ALL-PRODUCTS-1: no hidden city field any more */]) assert.match(list, field);
   assert.match(read("components/store-filter-select.tsx"), /fetch\(`\/api\/store-options\?\$\{params\}`/);
 });
 

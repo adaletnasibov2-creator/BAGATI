@@ -22,12 +22,12 @@ test("the product list page (list and search) opens no interactive transaction",
 
 test("the product list keeps the same catalog call: filters, catalog search, sort, 48 per page, cursor", () => {
   // CLEANUP-2: + the request's store-eligibility memo as third argument (store rows read once per request).
-  assert.match(listPage, /findPublicProductCatalogPage\(\s*createPrismaPublicProductCatalogSelectClient\(prisma, productSelect, storeEligibility\),\s*\{\s*citySlug: params\.city,\s*storeId: params\.store,\s*categorySlug: params\.category,\s*query: searchQuery,\s*searchFields: "catalog",\s*searchLookup,\s*minPrice: filters\.minPrice,\s*maxPrice: filters\.maxPrice,\s*inStock: filters\.inStock,\s*sizes,\s*\}, \{ sort, now, limit: 48, paginate: true, allowMissingRecords: true, \.\.\.\(cursor \? \{ cursor \} : \{\}\) \},/); // + SEARCH-FILTERS-1 price/stock, + SEARCH-QUALITY-1 searchLookup, + SIZE-2 S8-2 sizes
+  assert.match(listPage, /findPublicProductCatalogPage\(\s*createPrismaPublicProductCatalogSelectClient\(prisma, productSelect, storeEligibility\),\s*\{\s*storeId: params\.store,\s*categorySlug: params\.category,\s*query: searchQuery,\s*searchFields: "catalog",\s*searchLookup,\s*minPrice: filters\.minPrice,\s*maxPrice: filters\.maxPrice,\s*inStock: filters\.inStock,\s*sizes,\s*\}, \{ sort, now, limit: 48, paginate: true, allowMissingRecords: true, \.\.\.\(cursor \? \{ cursor \} : \{\}\) \},/); // + SEARCH-FILTERS-1 price/stock, + SEARCH-QUALITY-1 searchLookup, + SIZE-2 S8-2 sizes
 });
 
 test("the store filter on the list page reads 20 stores with plain reads", () => {
   // CLEANUP-2: + the request's store-eligibility memo (the scan's store rows are remembered for the product scan).
-  assert.match(listPage, /findPublicStoreDiscoveryCursorPage\(\s*createPrismaPublicStoreDiscoveryClient\(prisma, storeEligibility\), \{ citySlug: params\.city \}, \{ pageSize: 20, allowMissingRecords: true \},\s*\)/);
+  assert.match(listPage, /findPublicStoreDiscoveryCursorPage\(\s*createPrismaPublicStoreDiscoveryClient\(prisma, storeEligibility\), \{\}, \{ pageSize: 20, allowMissingRecords: true \},\s*\)/);
 });
 
 test("/api/store-options (the store filter's next pages) uses plain reads and stays no-store", () => {

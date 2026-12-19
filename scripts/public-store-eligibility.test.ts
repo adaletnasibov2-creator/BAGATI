@@ -140,7 +140,7 @@ test("public and publication entry points use trim-aware store eligibility", () 
   for (const [path, pattern] of [
     // Home shelves and stores are read (and cached) by lib/home-page-data.ts since SCALE-FIX-2 B3.
     ["lib/home-page-data.ts", /resolvePublicStoreEligibility/],
-    ["app/(customer)/(home)/page.tsx", /getHomePageData\(city\)/],
+    ["app/(customer)/(home)/page.tsx", /getHomePageData\(\)/],
     ["app/(customer)/categories/page.tsx", /filterEligiblePublicProducts/],
     ["app/(customer)/deals/page.tsx", /filterEligiblePublicProducts/],
     ["app/(customer)/new-products/page.tsx", /filterEligiblePublicProducts/],

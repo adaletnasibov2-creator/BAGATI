@@ -8,41 +8,41 @@ import { cx } from "@/components/ui/cx";
 import { BagIcon, HeartIcon } from "@/components/header-icons";
 
 /**
- * Header action items (DESIGN-POLISH-2, the owner's variant 2): ONE link per item, a 24 px teal lucide icon
- * (HOME-POLISH-1) in a light-green circle above a one-line label. From 768 px: 48 px circle (#e1ece8, hover #c4d9d1, pressed a little darker), 13 px
- * label (weight 500, #173a3a = 12.33:1 on white, primary on hover), 4 px gap. Below 768 px: 44 px circle only; the label
- * stays in the DOM as sr-only, so the accessible name is still the visible label (no aria-label, WCAG 2.5.3).
+ * Header action items: ONE link per item, a 24 px white lucide icon above a one-line label on the green header
+ * (DESIGN-PRO-1; white on #0f4f47 is 9.42:1). The 44 px round area turns a little lighter on hover and press. From 768 px
+ * the 13 px label is visible; below that it stays in the DOM as sr-only, so the accessible name is still the visible label
+ * (no aria-label, WCAG 2.5.3).
  * The count badges (DESIGN-POLISH-1) show REAL numbers only and are aria-hidden: favourites from this browser's saved
  * list, the cart from the signed-in customer's cart lines (null for guests and other roles = no badge). Hidden at 0.
  */
 export const headerActionItem = cx(
-  "group/action relative inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-1 rounded-control text-fg md:px-1",
+  "group/action relative inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center rounded-control text-white md:px-1",
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
 );
 /** Size, shape and pressed motion of the circle; the colours are added by headerActionCircle (or by the account avatar). */
 export const headerActionCircleBase = cx(
-  "relative grid h-11 w-11 shrink-0 place-items-center rounded-full md:h-12 md:w-12",
+  "relative grid h-11 w-11 shrink-0 place-items-center rounded-full md:h-9 md:w-11",
   "transition-[background-color,transform,filter] duration-150 ease-out motion-reduce:transition-none",
-  "group-active/action:brightness-95 motion-safe:group-active/action:scale-95",
+  "motion-safe:group-active/action:scale-95",
 );
 export const headerActionCircle = cx(
   headerActionCircleBase,
-  "text-primary bg-brand-100 group-hover/action:bg-brand-200 group-active/action:bg-brand-200 group-aria-[current=page]/action:bg-brand-200",
+  "text-white group-hover/action:bg-white/15 group-active/action:bg-white/25 group-aria-[current=page]/action:bg-white/15",
 );
 export const headerActionLabel = cx(
-  "sr-only md:not-sr-only md:whitespace-nowrap md:text-[13px] md:font-medium md:leading-4 md:text-fg",
-  "md:transition-colors md:duration-150 motion-reduce:transition-none md:group-hover/action:text-primary md:group-aria-[current=page]/action:text-primary",
+  "sr-only md:not-sr-only md:whitespace-nowrap md:text-[13px] md:font-medium md:leading-4 md:text-white",
+  "md:underline-offset-4 md:group-hover/action:underline md:group-aria-[current=page]/action:underline",
 );
 
-/** Shape of the header count badges (favourites, cart, unread messages); the colour is added by the user. The 2 px white
-    ring separates the badge from the circle without taking room from the number. */
-export const headerBadgeClass = "pointer-events-none absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[12px] font-semibold leading-none tabular-nums text-white ring-2 ring-white";
+/** Shape of the header count badges (favourites, cart, unread messages); the colour is added by the user. The 2 px ring
+    in the header's green separates the badge from the icon without taking room from the number. */
+export const headerBadgeClass = "pointer-events-none absolute grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[12px] font-bold leading-none tabular-nums text-fg ring-2 ring-head";
 
 function CountBadge({ count }: { count: number | null }) {
   const text = headerBadgeText(count);
   if (!text) return null;
-  // White on #174746 is 10.36:1.
-  return <span aria-hidden="true" data-header-count="" className={cx(headerBadgeClass, "bg-primary")}>{text}</span>;
+  // Dark green on the yellow accent is about 7:1.
+  return <span aria-hidden="true" data-header-count="" className={cx(headerBadgeClass, "right-0 top-0.5 bg-head-accent md:-top-1")}>{text}</span>;
 }
 
 const FAVORITES_KEY = "bagati_favorites";
@@ -99,8 +99,8 @@ export function HeaderCartLink({ initialCount }: { initialCount: number | null }
 }
 
 /**
- * Section link in the header's second row: pill hover, a 2 px underline on hover and on the current section
- * (aria-current="page"), the green focus ring. Text unchanged.
+ * Section link in the header's second row: white on green, lighter pill on hover, a 2 px yellow underline on hover and on
+ * the current section (aria-current="page"). Text unchanged.
  */
 export function HeaderNavLink({ href, children }: { href: string; children: ReactNode }) {
   const pathname = usePathname();
@@ -109,9 +109,9 @@ export function HeaderNavLink({ href, children }: { href: string; children: Reac
 }
 
 export const headerNavLinkClass = cx(
-  "relative inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-fg",
-  "transition-colors duration-150 motion-reduce:transition-none hover:bg-primary-subtle hover:text-primary active:bg-primary-tint",
-  "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-primary after:opacity-0 after:transition-opacity after:duration-150 motion-reduce:after:transition-none",
-  "hover:after:opacity-40 aria-[current=page]:text-primary aria-[current=page]:after:opacity-100",
+  "relative inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-white",
+  "transition-colors duration-150 motion-reduce:transition-none hover:bg-white/10 active:bg-white/20",
+  "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-head-accent after:opacity-0 after:transition-opacity after:duration-150 motion-reduce:after:transition-none",
+  "hover:after:opacity-50 aria-[current=page]:after:opacity-100",
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
 );

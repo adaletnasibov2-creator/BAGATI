@@ -41,8 +41,9 @@ test("scroll lock, overlay tap, close button, Esc and focus return", () => {
   assert.match(menu, /triggerRef\.current\?\.focus\(\)/);
 });
 
-test("the cause stays documented: header keeps backdrop-filter, so fixed overlays must not render inside it", () => {
-  assert.match(read("components/sticky-header.tsx"), /backdrop-blur/);
-  // The city picker inside the header already portals for the same reason.
+test("the cause stays documented; overlays opened from the header still render outside it", () => {
+  // DESIGN-PRO-1: the header is solid green (no backdrop-filter any more), but it is still its own stacking layer.
+  assert.doesNotMatch(read("components/sticky-header.tsx"), /backdrop-blur/);
+  assert.match(read("components/mobile-menu.tsx"), /containing block of any position:fixed descendant/);
   assert.match(read("components/city-selector.tsx"), /createPortal\(/);
 });

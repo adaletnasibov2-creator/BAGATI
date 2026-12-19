@@ -12,8 +12,10 @@ type MenuPosition = { top: number; left: number; width: number; maxHeight: numbe
 /**
  * Opens the stores of one city, or of all cities (REGION-ALL-PRODUCTS-1). It never changes an address by itself and
  * never saves or restores a city, so no page is narrowed without the buyer's own choice (lib/store-city-choice.ts).
+ * Looks (DESIGN-PRO-1): `compact` = only the map pin, on phones (the name stays the button's label, and a yellow dot marks
+ * a chosen city); `onHeader` = white text on the green header; otherwise a bordered field (the phone menu).
  */
-export function CitySelector({ cities, compact = false }: { cities: City[]; compact?: boolean }) {
+export function CitySelector({ cities, compact = false, onHeader = false }: { cities: City[]; compact?: boolean; onHeader?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -82,6 +84,12 @@ export function CitySelector({ cities, compact = false }: { cities: City[]; comp
     ...cities.map((city) => ({ id: city.id, name: city.name, city })),
   ];
 
+  const look = compact
+    ? "relative grid h-[46px] w-[46px] place-items-center rounded-control bg-white text-primary hover:bg-primary-subtle active:bg-primary-tint"
+    : `inline-flex h-11 min-w-0 items-center gap-2 rounded-full px-3 text-left text-sm font-semibold ${onHeader
+      ? "max-w-[176px] text-white hover:bg-white/10 active:bg-white/20"
+      : "w-[176px] border border-line-strong bg-white text-fg-body hover:border-primary hover:bg-primary-subtle"}`;
+
   return (
     <div className="min-w-0">
       <button
@@ -92,13 +100,18 @@ export function CitySelector({ cities, compact = false }: { cities: City[]; comp
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={`${compact ? "w-[118px] px-2.5 text-xs" : "w-[160px]"} inline-flex h-11 min-w-0 items-center gap-2 rounded-full border border-line-strong bg-white px-3 text-left text-sm font-semibold text-fg-body shadow-subtle transition-colors hover:border-primary hover:bg-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-fg-muted motion-reduce:transition-none sm:w-[176px] sm:px-3.5`}
+        className={`${look} transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none`}
       >
-        <MapPin aria-hidden="true" size={16} className="shrink-0 text-primary" />
-        <span className="min-w-0 flex-1 truncate">
-          {activeCity?.name ?? "Şəhər seçin"}
-        </span>
-        <ChevronDown aria-hidden="true" size={16} className={`shrink-0 text-fg-muted transition-transform ${open ? "rotate-180" : ""}`} />
+        {compact ? <>
+          <MapPin aria-hidden="true" size={20} />
+          {activeCity && <span aria-hidden="true" data-city-chosen="" className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-head-accent ring-2 ring-white" />}
+        </> : <>
+          <MapPin aria-hidden="true" size={16} className={`shrink-0 ${onHeader ? "" : "text-primary"}`} />
+          <span className="min-w-0 flex-1 truncate">
+            {activeCity?.name ?? "Şəhər seçin"}
+          </span>
+          <ChevronDown aria-hidden="true" size={16} className={`shrink-0 transition-transform motion-reduce:transition-none ${onHeader ? "" : "text-fg-muted"} ${open ? "rotate-180" : ""}`} />
+        </>}
       </button>
 
       {open && position && typeof document !== "undefined" && createPortal(

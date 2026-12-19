@@ -66,7 +66,9 @@ test("public scope: fonts, larger small text and the AA muted colour; :root keep
   assert.match(scope, /--bagati-text-sm: 0\.9375rem;/);
   assert.match(scope, /--bagati-text-xs: 0\.8125rem;/);
   assert.match(scope, /--bagati-font-sans: var\(--bagati-font-inter/);
-  assert.match(scope, /--bagati-font-serif: var\(--bagati-font-fraunces/);
+  // DESIGN-PRO-1: titles in Inter, Fraunces only for the logo wordmark.
+  assert.match(scope, /--bagati-font-serif: var\(--bagati-font-sans\);/);
+  assert.match(scope, /--bagati-font-wordmark: var\(--bagati-font-fraunces/);
   const rootBlock = styles.slice(styles.indexOf(":root {"), styles.indexOf("}", styles.indexOf(":root {")));
   assert.match(rootBlock, /--bagati-muted-green: #638078;/);
   assert.match(rootBlock, /--bagati-text-sm: 0\.875rem;/);

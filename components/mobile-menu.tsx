@@ -121,12 +121,12 @@ export function MobileMenu({
         aria-expanded={open}
         aria-controls="mobile-market-nav"
         onClick={() => setOpen((value) => !value)}
-        className="grid h-11 w-11 place-items-center rounded-full text-primary transition-colors hover:bg-primary-subtle active:bg-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus motion-reduce:transition-none"
+        className="grid h-11 w-11 place-items-center rounded-full text-white transition-colors hover:bg-white/15 active:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus motion-reduce:transition-none"
       >
         {open ? <X aria-hidden="true" size={24} /> : <Menu aria-hidden="true" size={24} />}
       </button>
-      {/* Portal to <body>: the sticky header has backdrop-filter, which makes it the containing block of any
-          position:fixed descendant, so an overlay rendered inside it was only as tall as the header. */}
+      {/* Portal to <body>: the sticky header is its own stacking layer, and with a backdrop-filter (before DESIGN-PRO-1) it also
+          was the containing block of any position:fixed descendant, so an overlay inside it was only as tall as the header. */}
       {open && typeof document !== "undefined" && createPortal(
         <div data-mobile-menu-overlay className="fixed inset-x-0 top-0 z-[90] h-[100dvh] bg-[rgba(23,58,58,.42)] md:hidden" onClick={(event) => {
           if (event.target === event.currentTarget) closeMenu();

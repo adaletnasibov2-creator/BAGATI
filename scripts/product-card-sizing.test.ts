@@ -13,11 +13,11 @@ test("one column rule: 2 / 3 (md) / 4 (lg) / 5 (xl); sidebar pages 3 (lg) / 4 (x
   assert.match(read("tailwind.config.ts"), /"\.\/components\/\*\*\/\*\.\{ts,tsx\}"/);
 });
 
-test("carousel tracks have a fixed width per breakpoint (2.15 / 3 / 4 / 5), never minmax(0, …) that squeezes cards", () => {
+test("carousel tracks have a fixed width per breakpoint (2.08 / 3 / 4 / 6), never minmax(0, …) that squeezes cards", () => {
   for (const part of [
     "grid-flow-col", "justify-start",
-    "auto-cols-[calc((100%_-_1.5rem)/2.15)]", "sm:auto-cols-[calc((100%_-_2rem)/2.15)]",
-    "md:auto-cols-[calc((100%_-_2rem)/3)]", "lg:auto-cols-[calc((100%_-_3rem)/4)]", "xl:auto-cols-[calc((100%_-_4rem)/5)]",
+    "auto-cols-[calc((100%_-_1.25rem)/2.08)]", "sm:auto-cols-[calc((100%_-_2rem)/2.15)]",
+    "md:auto-cols-[calc((100%_-_2rem)/3)]", "lg:auto-cols-[calc((100%_-_3rem)/4)]", "xl:auto-cols-[calc((100%_-_5rem)/6)]",
   ]) assert.ok(PRODUCT_SHELF_TRACK_CLASS.split(" ").includes(part), part);
   assert.doesNotMatch(PRODUCT_SHELF_TRACK_CLASS, /minmax\(0/);
   const shelf = read("components/home/product-shelf.tsx");
@@ -35,44 +35,34 @@ test("every product grid uses the shared classes", () => {
   }
 });
 
-test("card: equal heights, square white image with contain, title clamp, fixed meta slot, button last", () => {
+test("card (DESIGN-PRO-1): no frame, the photo fills a rounded square, two name lines, the store may move to its own line", () => {
   const card = read("components/product-card.tsx");
-  assert.match(card, /<article className="group relative flex h-full min-w-0 flex-col/, "h-full for equal heights; relative contains sr-only text");
-  assert.match(card, /className="relative block aspect-square overflow-hidden bg-white/);
-  assert.doesNotMatch(card, /aspect-\[4\/5\]/);
-  assert.match(card, /line-clamp-2 min-h-10/);
-  assert.match(card, /<p className="mt-1 h-\[1\.125rem\] truncate text-xs leading-\[1\.125rem\] text-fg-muted">/, "one fixed line (height = line height) for variants/campaign");
-  assert.match(card, /<div className="mt-auto pt-3">\s*<QuickAddToCart productId=\{id\} stock=\{stock\} \/>\s*<\/div>/);
-  // The title keeps a 20 px line height, so two lines are exactly min-h-10 and prices line up across a row.
-  assert.match(card, /line-clamp-2 min-h-10 rounded-sm text-sm font-medium leading-5/);
-  assert.doesNotMatch(card, /min-h-5 pt-1/, "no reserved empty stock row");
+  assert.match(card, /<article className="group relative flex h-full min-w-0 flex-col">/, "relative contains sr-only text");
+  assert.match(card, /className="relative block aspect-square overflow-hidden rounded-card bg-surface-sunken/);
+  assert.match(card, /line-clamp-2 min-h-10 rounded-sm text-sm leading-5/, "two lines are exactly min-h-10, so stores line up across a row");
+  assert.match(card, /<div className="mt-0\.5 flex flex-wrap items-center /, "a long store name moves to its own line");
   assert.match(card, /sizes=\{PRODUCT_CARD_IMAGE_SIZES\}/);
   assert.match(PRODUCT_CARD_IMAGE_SIZES, /\(min-width: 1280px\)/);
   const image = read("components/product-card-image.tsx");
-  assert.equal((image.match(/object-contain p-2 /g) ?? []).length, 2, "both images contained with the same padding");
-  assert.doesNotMatch(image, /sm:p-5/);
+  assert.equal((image.match(/object-cover/g) ?? []).length, 2, "both images fill the square (owner decision)");
+  assert.doesNotMatch(image, /object-contain| p-2/);
 });
 
-test("quick add: no empty line under the button; the live region stays and cannot escape a carousel", () => {
+test("quick add (owner decision): a round 44 px icon on the photo, still called Səbətə əlavə et; same requests and texts", () => {
   const quickAdd = read("components/quick-add-to-cart.tsx");
-  assert.match(quickAdd, /return <div className="relative"><button type="button"/);
-  assert.match(quickAdd, /<p className=\{message \? "mt-1 text-center text-xs text-fg-muted" : "sr-only"\} role="status" aria-live="polite">\{message\}<\/p>/);
-  assert.match(quickAdd, /min-h-11 w-full[^"]*rounded-full[^"]*focus-visible:outline-focus/, "44 px pill with the green focus ring");
-  assert.doesNotMatch(quickAdd, /mt-1 min-h-4/);
-  assert.match(quickAdd, /whitespace-nowrap/);
-  // Behaviour untouched: same endpoints and texts.
+  assert.match(quickAdd, /<BagIcon size=\{20\} \/><span className="sr-only">\{busy \? "Əlavə olunur…" : "Səbətə əlavə et"\}<\/span><\/button>/);
+  assert.match(quickAdd, /grid h-11 w-11 place-items-center rounded-full[^"]*focus-visible:outline-focus/);
+  assert.match(quickAdd, /disabled className="[^"]*">Stokda yoxdur<\/button>/, "sold out stays visible as words");
+  assert.match(quickAdd, / : "sr-only"\} role="status" aria-live="polite">\{message\}<\/p>/, "the live region is always there");
   assert.match(quickAdd, /fetch\("\/api\/cart\/items", \{ method: "POST"/);
-  assert.match(quickAdd, /"Səbətə əlavə et"/);
-  assert.match(quickAdd, /"Stokda yoxdur"/);
+  assert.match(read("components/product-card.tsx"), /<QuickAddToCart productId=\{id\} stock=\{stock\} \/>\s*<\/div>/, "inside the photo box (position: relative)");
 });
 
-test("design T3: price hierarchy, tokens, CSS-only hover lift, one shared skeleton", () => {
+test("price hierarchy, tokens, one shared skeleton", () => {
   const card = read("components/product-card.tsx");
-  assert.match(card, /<p className="text-base font-bold tabular-nums tracking-tight text-fg sm:text-\[1\.0625rem\]">\s*\{formatPrice\(price\)\}/, "current price is the strongest text"); // PRICE-SYMBOL-1: always 2 decimals + ₼ via lib/price.ts
-  assert.match(card, /<del className="text-xs tabular-nums text-fg-muted">\s*<span className="sr-only">Əvvəlki qiymət: <\/span>/, "old price struck through, muted, announced");
-  assert.match(card, /badgeClass\(discounted \|\| campaignName \? "gold" : "primary"\)/);
-  assert.match(card, /<div className="mt-2 flex flex-col gap-y-0 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2">/, "phones: old price on its own line (no uneven wrap in 2-column grids)");
-  assert.match(card, /motion-safe:hover:-translate-y-0\.5 motion-reduce:transition-none/);
+  assert.match(card, /text-\[1\.0625rem\] font-bold leading-6 tabular-nums tracking-tight sm:text-lg sm:leading-6", discounted \? "text-sale" : "text-fg"\)\}>\s*\{formatPrice\(price\)\}/, "current price strongest; red only when discounted"); // PRICE-SYMBOL-1: always 2 decimals + ₼ via lib/price.ts
+  assert.match(card, /<del className="text-\[0\.75rem\] tabular-nums text-fg-muted sm:text-xs">\s*<span className="sr-only">Əvvəlki qiymət: <\/span>/, "old price smaller, struck through, announced");
+  assert.match(card, /cx\(photoBadge, discounted \|\| campaignName \? "bg-sale" : "bg-primary"\)/);
   assert.doesNotMatch(card, /font-serif|font-display|bagati-gold-dark|#[0-9A-Fa-f]{6}/, "no serif and no hard-coded colours in the card");
   for (const path of ["app/(customer)/(home)/loading.tsx", "app/(customer)/products/(list)/loading.tsx"]) {
     assert.match(read(path), /<ProductCardSkeleton key=\{index\} \/>/, `${path} uses the shared skeleton`);

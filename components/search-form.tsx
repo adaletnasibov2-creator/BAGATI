@@ -13,7 +13,7 @@ export function SearchForm({ mobile = false, categories = [] }: { mobile?: boole
     <form
       action="/products"
       role="search"
-      className={`flex w-full items-center gap-2 rounded-full border border-line-strong bg-white text-fg-body shadow-subtle transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_var(--bagati-brand-200)] motion-reduce:transition-none ${mobile ? "h-12 pl-4 pr-0.5" : "h-[52px] pl-4 pr-1"}`}
+      className={`bagati-on-light flex w-full items-center gap-2 rounded-control bg-white text-fg-body transition-shadow focus-within:shadow-[0_0_0_3px_var(--bagati-head-accent)] motion-reduce:transition-none ${mobile ? "h-[46px] pl-4 pr-px" : "h-12 pl-4 pr-0.5"}`}
     >
       {categories.length > 0 && (
         <label className={`shrink-0 border-r border-line pr-2 ${mobile ? "hidden max-w-[108px] min-[420px]:block" : "hidden max-w-[158px] px-2 xl:block"}`}>
@@ -43,7 +43,7 @@ export function SearchForm({ mobile = false, categories = [] }: { mobile?: boole
           aria-label={label}
         />
       </label>
-      <button type="submit" aria-label="Axtar" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-white transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
+      <button type="submit" aria-label="Axtar" className="grid h-11 w-11 shrink-0 place-items-center rounded-[9px] bg-head-accent text-fg transition-[filter] hover:brightness-105 active:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
         <Search aria-hidden="true" size={20} />
       </button>
     </form>

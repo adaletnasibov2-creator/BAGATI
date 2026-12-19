@@ -169,6 +169,7 @@ export function CategoryIcon({
   className = "",
   loading = "eager",
   flat = false,
+  round = false,
 }: {
   category: CategoryInfo;
   size?: "small" | "medium" | "large";
@@ -181,13 +182,15 @@ export function CategoryIcon({
    * pickers do not pass it and keep their look.
    */
   flat?: boolean;
+  /** DESIGN-PRO-1: fills a round parent (the home page's category circles). Nobody else passes it. */
+  round?: boolean;
 }) {
   const visual = categoryVisual(category);
   const kind = visual.kind === "photo" ? visual.photo : categoryKind(category);
-  const dimensions = flat
+  const dimensions = round ? "h-full w-full rounded-full" : flat
     ? size === "small" ? "h-11 w-11 rounded-control" : size === "large" ? "h-[76px] w-[76px] rounded-card" : "h-16 w-16 rounded-card"
     : size === "small" ? "h-11 w-11 rounded-[15px]" : size === "large" ? "h-[76px] w-[76px] rounded-[22px]" : "h-16 w-16 rounded-[19px]";
-  const surface = flat
+  const surface = round ? "border-white/70" : flat
     ? "border-line"
     : "border-white/80 shadow-[0_5px_13px_rgba(23,58,58,.09)] transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_9px_20px_rgba(23,58,58,.14)] motion-reduce:transition-none";
 

@@ -16,7 +16,7 @@ type ProductShelfProps = {
   className?: string;
 };
 
-export function ProductShelf({ id, eyebrow, title, href, actionLabel, children, className = "container py-8 sm:py-10" }: ProductShelfProps) {
+export function ProductShelf({ id, eyebrow, title, href, actionLabel, children, className = "container pb-3 pt-1 sm:py-5" }: ProductShelfProps) {
   const shelfRef = useRef<HTMLDivElement>(null);
 
   function scroll(direction: -1 | 1) {
@@ -43,7 +43,7 @@ export function ProductShelf({ id, eyebrow, title, href, actionLabel, children, 
         role="region"
         aria-label={`${title} məhsulları`}
         tabIndex={0}
-        className={`${PRODUCT_SHELF_TRACK_CLASS} overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-mandatory pb-3 outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2`}
+        className={`${PRODUCT_SHELF_TRACK_CLASS} overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-mandatory pb-1 outline-none max-sm:-mr-3.5 max-sm:pr-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2`}
       >
         {children}
       </div>

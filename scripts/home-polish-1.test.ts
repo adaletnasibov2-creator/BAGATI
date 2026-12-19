@@ -83,14 +83,13 @@ test("home: no emoji in the scope; the seller link is a 44 px target; the store 
   assert.match(read("components/home/store-strip.tsx"), /<MapPin aria-hidden="true" size=\{16\} className="shrink-0" \/>/);
 });
 
-test("hero: both arrows only from 640 px (they were cut off on narrow phones); dots and pause stay on phones", () => {
+test("hero: pause and next at every width, previous from 640 px; dots stay on phones (DESIGN-PRO-1)", () => {
   const carousel = read("components/home/hero-carousel.tsx");
-  const arrows = carousel.match(/<div data-hero-arrows="" className="hidden items-center gap-2 sm:flex">([\s\S]*?)<\/div>/)?.[1] ?? "";
-  assert.deepEqual([...arrows.matchAll(/aria-label="([^"]+)"/g)].map(([, label]) => label), ["Əvvəlki slayd", "Növbəti slayd"]);
-  assert.equal(carousel.match(/onClick=\{\(\) => step\(/g)?.length, 2, "no second copy of the arrows outside the wrapper");
-  assert.match(carousel, /<span className="sm:hidden">\{pauseButton\}<\/span>/);
+  assert.equal(carousel.match(/onClick=\{\(\) => step\(/g)?.length, 2, "one copy of each arrow");
+  assert.match(carousel, /aria-label="Əvvəlki slayd" onClick=\{\(\) => step\(-1\)\} className=\{`\$\{controlButton\} max-sm:hidden`\}/);
+  assert.match(carousel, /aria-label="Növbəti slayd" onClick=\{\(\) => step\(1\)\} className=\{controlButton\}/);
+  assert.equal(carousel.match(/\{pauseButton\}/g)?.length, 1);
   assert.match(carousel, /aria-label=\{`\$\{index \+ 1\}\. slayd`\}/);
-  assert.doesNotMatch(arrows, /slides\.map|pauseButton/);
 });
 
 test("category tile: flat only where asked; admin, seller and picker tiles keep their exact look", () => {

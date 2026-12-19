@@ -8,6 +8,8 @@ type BrandLogoProps = {
   siteName?: string;
   logoUrl?: string | null;
   priority?: boolean;
+  /** DESIGN-PRO-1: the mark on a small white tile, for the green site header only. */
+  tile?: boolean;
 };
 
 export function BrandMark({ className = "h-10 w-auto" }: { className?: string; light?: boolean }) {
@@ -32,9 +34,11 @@ export function BrandLogo({
   siteName = "BAGATI",
   logoUrl = null,
   priority = false,
+  tile = false,
 }: BrandLogoProps) {
   const textColor = light ? "text-white" : "text-[#173A3A]";
   const compact = variant === "icon";
+  const tileClass = "h-10 w-auto max-w-[64px] shrink-0 rounded-lg bg-white object-contain p-1 md:h-[52px] md:max-w-[84px]";
 
   return (
     <a href={href} aria-label={`${siteName} ana səhifə`} className={`inline-flex shrink-0 items-center gap-2.5 ${className}`}>
@@ -47,12 +51,12 @@ export function BrandLogo({
           height={720}
           priority={priority}
           unoptimized
-          className={compact ? "h-11 w-auto max-w-[74px] shrink-0 object-contain sm:h-12 sm:max-w-[82px]" : "h-14 w-auto max-w-[96px] shrink-0 object-contain sm:h-16 sm:max-w-[110px]"}
+          className={tile ? tileClass : compact ? "h-11 w-auto max-w-[74px] shrink-0 object-contain sm:h-12 sm:max-w-[82px]" : "h-14 w-auto max-w-[96px] shrink-0 object-contain sm:h-16 sm:max-w-[110px]"}
         />
       ) : (
-        <BrandMark className={compact ? "h-11 w-auto shrink-0 sm:h-12" : "h-14 w-auto shrink-0 sm:h-16"} />
+        <BrandMark className={tile ? tileClass : compact ? "h-11 w-auto shrink-0 sm:h-12" : "h-14 w-auto shrink-0 sm:h-16"} />
       )}
-      <span className={`block whitespace-nowrap font-serif font-semibold leading-none tracking-[0.14em] ${textColor} ${compact ? "text-[1.2rem] sm:text-[1.3rem]" : "text-[1.42rem] sm:text-[1.6rem]"}`}>
+      <span className={`block whitespace-nowrap font-[family-name:var(--bagati-font-wordmark,var(--bagati-font-serif))] font-semibold leading-none tracking-[0.14em] ${textColor} ${compact ? "text-[1.2rem] sm:text-[1.3rem]" : "text-[1.42rem] sm:text-[1.6rem]"}`}>
         BAGATI
       </span>
     </a>

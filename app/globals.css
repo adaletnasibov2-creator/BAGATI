@@ -82,7 +82,20 @@ body:has(> .bagati-public),
   --bagati-border-strong: #6b867c;
   --bagati-border: #d9e2dd;
   --bagati-font-sans: var(--bagati-font-inter, ui-sans-serif), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --bagati-font-serif: var(--bagati-font-fraunces, Georgia), Georgia, "Times New Roman", serif;
+  /* DESIGN-PRO-1 phase 1 (owner's choice 2026-12-19: calm and light). ONLY in this public scope, so admin and the seller
+     panel cannot change. Titles use Inter; Fraunces stays for the logo wordmark (components/brand-logo.tsx).
+     Corners: 10 px fields and small boxes, 12 px cards and photos, 16 px banners; buttons stay pills.
+     Sale red #b3372a: 6.01:1 on white, 4.89:1 on the tinted sale section #fde3c8 (muted text there 4.83:1).
+     Header #0f4f47 with white text 9.42:1; its yellow accent #f2b84b carries dark text (about 8:1). */
+  --bagati-font-serif: var(--bagati-font-sans);
+  --bagati-font-wordmark: var(--bagati-font-fraunces, Georgia), Georgia, "Times New Roman", serif;
+  --bagati-radius-control: 10px;
+  --bagati-radius-card: 12px;
+  --bagati-radius-feature: 16px;
+  --bagati-sale: #b3372a;
+  --bagati-sale-tint: #fde3c8;
+  --bagati-head: #0f4f47;
+  --bagati-head-accent: #f2b84b;
   --bagati-text-xs: 0.8125rem;
   --bagati-text-xs-lh: 1.125rem;
   --bagati-text-sm: 0.9375rem;
@@ -158,12 +171,24 @@ html:has([data-vendor-sticky-actions]) {
   --bagati-focus-outline: var(--bagati-gold);
 }
 
+/* DESIGN-PRO-1: the green site header. Both focus colours are its yellow accent (about 5:1 on #0f4f47); the white menus
+   and the search field inside the header switch back to green with .bagati-on-light. */
+.bagati-on-head {
+  --bagati-focus-outline: var(--bagati-head-accent);
+  --bagati-focus-ring: var(--bagati-head-accent);
+}
+
+.bagati-on-light {
+  --bagati-focus-outline: var(--bagati-primary);
+  --bagati-focus-ring: var(--bagati-primary);
+}
+
 .bagati-focus-current {
   --bagati-focus-outline: currentColor;
 }
 
-/* Headings: Fraunces for page and section titles. Headings set in a small size (text-xs/sm/base), such as footer
-   column titles and card titles, stay in Inter. Zero specificity, so any utility class on the heading wins. */
+/* Headings: the public title font for page and section titles (Inter since DESIGN-PRO-1, through --bagati-font-serif).
+   Zero specificity, so any utility class on the heading wins. */
 :where(body:has(> .bagati-public), .bagati-public) :where(h1, h2):not(:where(.text-xs, .text-sm, .text-base)) {
   font-family: var(--bagati-font-serif);
   font-optical-sizing: auto;
@@ -196,27 +221,6 @@ html {
   to { transform: scaleX(1); }
 }
 
-/* Home hero from 1024 px (owner decision 2026-11-19): the whole hero (image, title, text, both buttons, dots) fits the
-   first screen. Height = viewport height - the space above the hero - a 16 px peek of the next section, kept between
-   400 px (a 3-line title, 2 lines of text and the buttons still fit) and 600 px. The 47vw cap only binds at 1024-1279 px
-   wide on tall screens: it keeps the image box at least about 1.15:1, so uploaded banners are not cut at the sides.
-   --bagati-above-hero is measured before first paint by lib/hero-viewport.ts (announcement bar + header + section
-   padding); the fallback is the desktop header (top bar 44 + logo row 88 + nav row 53 + border 1) plus the section's
-   20 px top padding. Used with lg: only. */
-:root {
-  --bagati-above-hero: 206px;
-}
-
-.bagati-hero {
-  --bagati-hero-h: clamp(400px, calc(100vh - var(--bagati-above-hero) - 16px), min(600px, 47vw));
-}
-
-@supports (height: 100svh) {
-  .bagati-hero {
-    --bagati-hero-h: clamp(400px, calc(100svh - var(--bagati-above-hero) - 16px), min(600px, 47vw));
-  }
-}
-
 @keyframes bagati-shimmer {
   to { background-position: -200% 0; }
 }
@@ -237,6 +241,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* DESIGN-PRO-1: white page behind the customer site; tinted boxes keep --bagati-page. */
+body:has(> .bagati-public) {
+  background: var(--bagati-white);
+}
+
 .bagati-sticky-header {
   position: sticky;
   top: 0;
@@ -248,18 +257,19 @@ body {
   box-shadow: 0 12px 30px rgba(23, 58, 58, 0.1);
 }
 
+/* 56 px row on phones (never changes there), 76 px from 768 px and 64 px once the page is scrolled. */
 .storefront-header-main {
-  min-height: 78px;
+  min-height: 56px;
 }
 
 @media (min-width: 768px) {
   .storefront-header-main {
-    min-height: 88px;
+    min-height: 76px;
   }
-}
 
-.bagati-sticky-header[data-scrolled="true"] .storefront-header-main {
-  min-height: 64px;
+  .bagati-sticky-header[data-scrolled="true"] .storefront-header-main {
+    min-height: 64px;
+  }
 }
 
 a {

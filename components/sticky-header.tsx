@@ -15,7 +15,7 @@ export function StickyHeader({ children }: { children: React.ReactNode }) {
   return (
     <header
       data-scrolled={scrolled || undefined}
-      className="bagati-sticky-header border-b border-bagati-border bg-white/95 backdrop-blur-xl"
+      className="bagati-sticky-header bagati-on-head bg-head text-white"
     >
       {children}
     </header>

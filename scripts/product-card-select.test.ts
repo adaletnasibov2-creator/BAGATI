@@ -82,7 +82,7 @@ test("ProductGrid renders the same HTML from a full row and from the card select
     id: "p1", storeId: "s1", categoryId: "c1", brandId: null, sku: "SKU-1", name: "Kətan köynək", slug: "keten-koynek",
     description: "Uzun təsvir ".repeat(400), price: new Prisma.Decimal("120.00"), discountPrice: new Prisma.Decimal("99.90"),
     images: ["/images/a.webp", "/images/b.webp", "/images/c.webp"], status: "ACTIVE", createdAt: NOW, updatedAt: NOW,
-    store: { id: "s1", name: "Qazax Moda", isActive: true, status: "ACTIVE", subscription: { status: "ACTIVE", currentPeriodEnd: at(60 * 24 * 30), plan: { slug: "pro", isActive: true } } },
+    store: { id: "s1", name: "Qazax Moda", isActive: true, status: "ACTIVE", subscription: { status: "ACTIVE", currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000) /* from today: the badge is checked against the real clock */, plan: { slug: "pro", isActive: true } } },
     inventory: [{ variantId: null, quantity: 3, reserved: 1 }],
     variants: [
       { id: "v1", isActive: true, inventory: [{ quantity: 2, reserved: 0 }] },

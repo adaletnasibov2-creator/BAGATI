@@ -29,7 +29,7 @@ import { normalizeStoreMapUrl, normalizeStoreSocialUrl, STORE_SOCIAL_FIELDS, STO
 import { normalizeStorePolicyText, STORE_POLICY_FIELDS } from "@/lib/store-policy";
 import { getStorefrontBrandingCompatibility } from "@/lib/storefront-branding-compat";
 import { contactPhoneIssue, optionalAzPhoneSchema } from "@/lib/az-phone";
-import { checkStoreSubmission } from "@/lib/store-submission";
+import { checkStoreSubmission, STORE_CITY_REQUIRED_TEXT } from "@/lib/store-submission";
 import { updateStockRow } from "@/lib/vendor-stock-update";
 import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 import { optionalStockQuantitySchema } from "@/lib/stock-quantity";
@@ -181,7 +181,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
   const {storeId,section}=await params; const access=await scope(storeId); if(!access)return NextResponse.json({error:"Mağazaya giriş icazəsi yoxdur"},{status:403});
   let body:any; try{body=await readJsonCapped(req,section==="imports"?JSON_BODY_LIMITS.legacyImport:JSON_BODY_LIMITS.medium)}catch(error){return bodyTooLargeResponse(error)??NextResponse.json({error:"Sorğu məlumatı yanlışdır"},{status:400})}
   if(section==="submit"){
-   const store=await db.store.findUnique({where:{id:storeId},select:{id:true,status:true,isActive:true,legalInfoApproved:true,subscription:{select:{id:true,status:true}},adminManaged:true,vendor:{select:{sellerType:true,legalName:true,legalAddress:true,voen:true}}}});
+   const store=await db.store.findUnique({where:{id:storeId},select:{id:true,status:true,isActive:true,legalInfoApproved:true,subscription:{select:{id:true,status:true}},adminManaged:true,city:{select:{isActive:true}},vendor:{select:{sellerType:true,legalName:true,legalAddress:true,voen:true}}}});
    if(!store)return NextResponse.json({error:"Mağaza tapılmadı"},{status:404});
    const submission=checkStoreSubmission({
     status:store.status,
@@ -192,8 +192,10 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{storeId:str
     legalName:store.vendor.legalName,
     voen:store.vendor.voen,
     legalAddress:store.vendor.legalAddress,
+    cityActive:store.city.isActive,
    });
    if(!submission.ok){
+    if(submission.reason==="CITY_INACTIVE")return NextResponse.json({error:STORE_CITY_REQUIRED_TEXT},{status:422});
     if(submission.reason==="LEGAL_INFORMATION_INCOMPLETE")return NextResponse.json({
      error:`Yoxlamaya göndərməzdən əvvəl hüquqi məlumatları tamamlayın: ${submission.missingFields.map((field)=>sellerRequirementLabels[field]).join(", ")}.`,
      missingFields:submission.missingFields,
@@ -427,17 +429,18 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{storeId:st
    }
    if(d.logoUrl&&!isOwnedStoreAssetUrl(storeId,d.logoUrl))return NextResponse.json({error:"Yalnız bu mağaza üçün yüklənmiş loqodan istifadə edin"},{status:422});
    if(d.bannerUrl&&!isOwnedStoreAssetUrl(storeId,d.bannerUrl))return NextResponse.json({error:"Yalnız bu mağaza üçün yüklənmiş örtük şəklindən istifadə edin"},{status:422});
-   const city=await db.city.findFirst({where:{id:d.cityId,isActive:true},select:{id:true}});
-   if(!city)return NextResponse.json({error:"Aktiv şəhər seçin"},{status:422});
    const owned=await db.store.findFirst({
     where:{id:storeId,vendor:{userId:access.user.id}},
     select:{
-      id:true,status:true,vendorId:true,name:true,slug:true,description:true,logoUrl:true,openingTime:true,closingTime:true,
+      id:true,status:true,vendorId:true,cityId:true,name:true,slug:true,description:true,logoUrl:true,openingTime:true,closingTime:true,
       instagramUrl:true,facebookUrl:true,tiktokUrl:true,websiteUrl:true,returnPolicy:true,deliveryNote:true,
      vendor:{select:{sellerType:true,legalName:true,voen:true,legalAddress:true}},
     },
    });
    if(!owned)return NextResponse.json({error:"Mağaza tapılmadı"},{status:404});
+   // STORE-CITY-CHECK-1: a NEW city must be switched on; the store's own city is kept even when an admin switched it off,
+   // so the seller can still save the rest of the profile (the same rule as the admin page, lib/admin-store-profile.ts).
+   if(d.cityId!==owned.cityId&&!await db.city.findFirst({where:{id:d.cityId,isActive:true},select:{id:true}}))return NextResponse.json({error:STORE_CITY_REQUIRED_TEXT},{status:422});
    // VÖEN (lib/voen.ts) is checked only when it changes, and stored as digits; an unchanged older value is kept as is.
    if(typeof d.voen==="string"&&d.voen.trim()){
     if(d.voen.replace(/\s/g,"")===(owned.vendor.voen??"").replace(/\s/g,""))d.voen=owned.vendor.voen;

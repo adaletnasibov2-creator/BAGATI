@@ -65,7 +65,7 @@ export default function VendorStoreCreateForm({ cities }: { cities: City[] }) {
           </div>
           <span className="mt-1 block text-xs leading-5 text-slate-500">Adınızdan təklif hazırlanır. Ünvanı dəyişə bilərsiniz; boşluq və xüsusi işarələr avtomatik uyğunlaşdırılır.</span>
         </label>
-        <label className="text-sm sm:col-span-2">Şəhər
+        <label className="text-sm sm:col-span-2">Mağazanın şəhəri
           <select name="cityId" required defaultValue="" className={input}>
             <option value="" disabled>Şəhər seçin</option>
             {cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}

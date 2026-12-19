@@ -79,6 +79,11 @@ const config: Config = {
           hover: "var(--bagati-danger-hover)",
           subtle: "var(--bagati-danger-subtle)",
         },
+        // DESIGN-PRO-1: customer site only (the variables exist only in the public scope of app/globals.css).
+        sale: { DEFAULT: "var(--bagati-sale)", tint: "var(--bagati-sale-tint)" },
+        head: { DEFAULT: "var(--bagati-head)", accent: "var(--bagati-head-accent)" },
+        // Pale rings of the home category circles, used in turn (decoration only).
+        tile: { 1: "#cfe9e4", 2: "#fbdcb9", 3: "#d6e4c3", 4: "#f7cfca", 5: "#fbe7a6", 6: "#d5d1f2", 7: "#efd2b8", 8: "#c9dcf0" },
         focus: "var(--bagati-focus-ring)",
         // Icon colour (DESIGN-POLISH-1): deep teal #173a3a, 12.33:1 on white. Same value in every scope.
         icon: "var(--bagati-icon)",

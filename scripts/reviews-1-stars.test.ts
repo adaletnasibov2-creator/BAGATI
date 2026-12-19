@@ -46,13 +46,13 @@ test("ratings read: one grouped query, unique ids; no ids = no query; a failing 
   assert.deepEqual(logged, ['{"event":"product_ratings.failed","error":"Error"}']);
 });
 
-test("card: stars only with a rating; without one the HTML is exactly the old card", () => {
+test("card: stars only with a rating; without one nothing is shown for them", () => {
   const card = { id: "p1", name: "Köynək", price: "20.00", store: "Mağaza", stock: 5 };
   const without = render(h(ProductCard, card));
   assert.equal(render(h(ProductCard, { ...card, rating: null })), without);
   assert.doesNotMatch(without, /★|rəy/);
   const html = render(h(ProductCard, { ...card, rating: { average: "4.6", count: 12 }, variantCount: 3 }));
-  assert.match(html, /<span role="img" aria-label="5 ulduzdan 4\.6, 12 rəy"[^>]*><span class="text-gold-700">★<\/span> 4\.6 \(12\)<\/span> · 3 variant seçimi/);
+  assert.match(html, /<span role="img" aria-label="5 ulduzdan 4\.6, 12 rəy"[^>]*><span class="text-gold-700">★<\/span> 4\.6 \(12\)<\/span><p [^>]*>Mağaza<\/p><\/div><p [^>]*>3 variant seçimi<\/p>/);
   const row = { id: "p1", name: "A", price: 10, discountPrice: null, images: [], store: { name: "M" } } as DisplayProduct;
   const grid = render(h(ProductGrid, { products: [row, { ...row, id: "p2", name: "B" }], ratings: new Map([["p2", { average: "3.0", count: 1 }]]) }));
   assert.equal(grid.match(/★/g)?.length, 1, "only the product with a review");

@@ -23,24 +23,32 @@ test("focus ring: green on the public site, gold kept for admin/seller panel and
   assert.match(css, /\.bagati-on-dark \{\s*--bagati-focus-outline: var\(--bagati-gold\);/);
   assert.match(css, /\.bagati-focus-current \{\s*--bagati-focus-outline: currentColor;/);
   assert.match(css, /:focus-visible \{\s*outline: 3px solid var\(--bagati-focus-outline\);/);
-  // Every dark public surface with focusable content opts back into gold (or the text colour).
-  assert.match(read("components/header.tsx"), /<div className="bagati-on-dark bg-surface-inverse text-white">/);
+  // DESIGN-PRO-1: the green header uses its yellow accent for both focus colours; its white menus and search go back to green.
+  assert.match(css, /\.bagati-on-head \{\s*--bagati-focus-outline: var\(--bagati-head-accent\);\s*--bagati-focus-ring: var\(--bagati-head-accent\);/);
+  assert.match(css, /\.bagati-on-light \{\s*--bagati-focus-outline: var\(--bagati-primary\);\s*--bagati-focus-ring: var\(--bagati-primary\);/);
+  assert.match(read("components/sticky-header.tsx"), /className="bagati-sticky-header bagati-on-head bg-head text-white"/);
+  for (const path of ["components/category-mega-menu.tsx", "components/customer-account-menu.tsx", "components/search-form.tsx"]) assert.match(read(path), /bagati-on-light /, path);
+  // Every other dark public surface with focusable content opts back into gold (or the text colour).
   assert.match(read("components/customer-footer.tsx"), /<footer className="bagati-on-dark /);
-  assert.match(read("components/home/hero-carousel.tsx"), /className="bagati-on-dark relative z-10 flex/);
   assert.match(read("app/(customer)/(home)/page.tsx"), /className="bagati-on-dark relative isolate overflow-hidden rounded-feature bg-primary /);
   assert.match(read("components/announcement-bar-client.tsx"), /className=\{`bagati-focus-current \$\{ANNOUNCEMENT_TONE_CLASSES\[bar\.tone\]\}/);
 });
 
-test("top bar: fixed 44 px height, one line, nothing can change its height on font swap", () => {
+// DESIGN-PRO-1 (owner decision 2026-12-19): no top line on phones; from 1024 px its sentence and links are in the section row.
+test("service links: a 44 px top line only at 768-1023 px, in the section row from 1024 px, not on phones", () => {
   const header = read("components/header.tsx");
-  // DESIGN-POLISH-1: 15 px from 768 px (still one line in the fixed 44 px row), brighter tagline.
-  assert.match(header, /<div className="container flex h-11 items-center justify-between gap-3 overflow-hidden text-xs md:text-sm">/);
-  // HOME-POLISH-1: the sentence starts at 640 px (it was cut to a few words on phones); each link has a 16 px icon.
-  assert.match(header, /<p className="hidden min-w-0 truncate text-white\/85 sm:block">Sevdiyin mağazalar və məhsullar bir məkanda\.<\/p>/);
-  assert.match(header, /const topBarLink = "inline-flex h-11 min-w-11 items-center [^"]*whitespace-nowrap/);
+  assert.match(header, /<div className="hidden border-b border-white\/15 md:block lg:hidden">\s*<div className="container flex h-11 items-center justify-between gap-3 overflow-hidden text-sm">/);
+  assert.match(header, /<div data-header-services="" className="ml-auto hidden min-w-0 items-center gap-4 text-xs lg:flex">/);
+  assert.equal(header.match(/<ServiceLinks \/>/g)?.length, 2);
+  assert.equal(header.match(/Sevdiyin mağazalar və məhsullar bir məkanda\./g)?.length, 2, "the sentence stays");
+  assert.match(header, /const serviceLink = "inline-flex h-11 min-w-11 items-center [^"]*whitespace-nowrap/);
   for (const [href, label] of [["/delivery-returns", "Çatdırılma"], ["/help", "Kömək"], ["/vendor/apply", "Satıcı ol"]]) {
-    assert.match(header, new RegExp(`<Link href="${href}" className=\\{topBarLink\\}><[A-Z]\\w+ aria-hidden="true" size=\\{16\\} [^>]*/>${label}</Link>`), label);
+    assert.match(header, new RegExp(`<Link href="${href}" className=\\{serviceLink\\}><[A-Z]\\w+ aria-hidden="true" size=\\{16\\} [^>]*/>${label}</Link>`), label);
   }
+  // Phones: "Satıcı ol" is in the menu and in the footer; the other two are in the footer.
+  assert.match(read("components/mobile-menu.tsx"), /\["\/vendor\/apply", "Satıcı ol", BriefcaseBusiness\]/);
+  const footer = read("components/customer-footer.tsx");
+  for (const href of ["/vendor/apply", "/help", "/delivery-returns"]) assert.ok(footer.includes(`["${href}", `), href);
 });
 
 test("header: 44 px targets for icons, nav links and the search button; tokens instead of hex colours", () => {
@@ -49,22 +57,22 @@ test("header: 44 px targets for icons, nav links and the search button; tokens i
   // real-data badges); the section links are HeaderNavLink (44 px pill, current-page underline).
   const actions = read("components/header-actions.tsx");
   assert.match(header, /<HeaderFavoritesLink \/>\s*<HeaderCartLink initialCount=\{cartCount\} \/>/, "favourites and cart");
-  // DESIGN-POLISH-2: one link per item (icon circle + label), min 44 px; 44 px circle on phones, 48 px from 768 px.
-  assert.match(actions, /"group\/action relative inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-1 rounded-control text-fg md:px-1"/);
-  assert.match(actions, /"relative grid h-11 w-11 shrink-0 place-items-center rounded-full md:h-12 md:w-12"/);
+  // One link per item (icon + label), min 44 px (DESIGN-PRO-1: white on the green header).
+  assert.match(actions, /"group\/action relative inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center rounded-control text-white md:px-1"/);
+  assert.match(actions, /"relative grid h-11 w-11 shrink-0 place-items-center rounded-full md:h-9 md:w-11"/);
   assert.match(actions, /<HeartIcon size=\{24\} filled=/); assert.match(actions, /<BagIcon size=\{24\} \/>/);
-  assert.match(actions, /"relative inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-fg"/);
+  assert.match(actions, /"relative inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-white"/);
   assert.equal(header.match(/<HeaderNavLink href="\/(stores|deals|new-products)">/g)?.length, 3, "Mağazalar, Endirimlər, Yeni məhsullar");
   assert.doesNotMatch(header, /\[#[0-9A-Fa-f]{6}\]/);
   // The section links use the second row at every desktop width, so the search field is never squeezed next to the
   // city and account controls (at 1280 px it showed only the category select); one copy of each link.
   assert.doesNotMatch(header, /aria-label="Əsas naviqasiya"/);
-  assert.match(header, /<nav aria-label="Alış-veriş bölmələri" className="hidden border-t border-line py-1 md:flex md:items-center md:gap-1">/);
+  assert.match(header, /<nav aria-label="Alış-veriş bölmələri" className="hidden border-t border-white\/15 md:flex md:items-center md:gap-1">/);
   assert.equal(header.match(/<CategoryMegaMenu categories=\{categories\} \/>/g)?.length, 1);
   assert.match(read("components/search-form.tsx"), /"hidden max-w-\[158px\] px-2 xl:block"/, "desktop category select from 1280 px only");
   const search = read("components/search-form.tsx");
   assert.match(search, /<button type="submit" aria-label="Axtar" className="grid h-11 w-11 shrink-0/);
-  assert.match(search, /border border-line-strong bg-white/, "visible 3:1 field border");
+  assert.match(search, /rounded-control bg-white text-fg-body/, "white field on the green header (9.42:1)");
   assert.match(search, /placeholder:text-fg-muted/, "placeholder meets AA (#4f6963, 5.94:1 since DESIGN-POLISH-1)");
   assert.match(read("components/mobile-menu.tsx"), /className="grid h-11 w-11 place-items-center rounded-full/, "menu button 44 px");
 });

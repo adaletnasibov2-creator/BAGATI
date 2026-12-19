@@ -21,6 +21,6 @@ test("there is no default city any more", () => {
 
 test("the city selector is visible in the mobile header, not only inside the menu", () => {
   const header = read("components/header.tsx");
-  const mobileRow = header.slice(header.indexOf('pb-3 md:hidden'));
+  const mobileRow = header.slice(header.indexOf('pb-2.5 md:hidden'));
   assert.match(mobileRow, /<CitySelector cities=\{cities\} compact \/>/);
 });

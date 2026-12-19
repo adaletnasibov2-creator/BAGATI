@@ -39,11 +39,14 @@ type ProductCardProps = {
 /** In-card focus ring: 2 px primary green drawn inside the element (cards clip overflow). */
 const insetFocus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-focus";
 
+/** Corner badge on the photo: solid sale red for a discount or campaign, brand green for "Yeni". */
+const photoBadge = "pointer-events-none absolute left-2 top-2 max-w-[calc(100%-3.5rem)] rounded-md px-1.5 py-1 text-xs font-bold leading-none text-white";
+
 /**
  * The one product card of the public site (home shelves, /products and search, /categories, /deals,
- * /new-products, store pages, favourites). Design T3: calmer type in Inter (Fraunces is for headings only),
- * the current price strongest, the old price struck through and muted, a gold discount badge, a reserved square
- * image, a CSS-only hover lift and the pill "Səbətə əlavə et" action that the card already had.
+ * /new-products, store pages, favourites). DESIGN-PRO-1: no frame; the photo fills a rounded square and carries the discount
+ * badge, the heart and the round cart button; below it the price (sale red and larger than the struck-through old price),
+ * the name, then the stars and the store. Calm CSS-only hover: the photo grows a little, the name turns green.
  */
 export function ProductCard({ id, name, price, originalPrice, store, storeHref, storeIsPro, campaignName, discountLabel, image, secondaryImage, badge, stock, lowStockThreshold, variantCount, rating }: ProductCardProps) {
   const { discounted, percentOff } = getProductDiscount(price, originalPrice);
@@ -55,12 +58,12 @@ export function ProductCard({ id, name, price, originalPrice, store, storeHref, 
 
   return (
     // relative: contains every sr-only (position:absolute) text of the card, so a card scrolled out of a carousel never widens the page.
-    <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-white transition-[border-color,box-shadow,transform] duration-200 ease-out hover:border-brand-300 hover:shadow-card motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none">
-      <div className="relative">
+    <article className="group relative flex h-full min-w-0 flex-col">
+      <div className="relative overflow-hidden rounded-card">
         <Link
           href={`/products/${id}`}
           aria-label={`${name} məhsuluna bax`}
-          className="relative block aspect-square overflow-hidden bg-white focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-focus"
+          className="relative block aspect-square overflow-hidden rounded-card bg-surface-sunken transition-[filter] duration-150 active:brightness-95 motion-reduce:transition-none focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-focus"
         >
           <ProductCardImage
             src={image}
@@ -70,26 +73,47 @@ export function ProductCard({ id, name, price, originalPrice, store, storeHref, 
           />
         </Link>
         {badgeLabel && (
-          <span className={cx("absolute left-2 top-2 max-w-[calc(100%-3.75rem)] truncate font-semibold shadow-subtle sm:left-2.5 sm:top-2.5", badgeClass(discounted || campaignName ? "gold" : "primary"))}>
+          <span className={cx(photoBadge, discounted || campaignName ? "bg-sale" : "bg-primary")}>
             {badgeLabel}
           </span>
         )}
-        <div className="absolute right-2 top-2 sm:right-2.5 sm:top-2.5">
-          <FavoriteToggle productId={id} />
+        <div className="absolute right-0.5 top-0.5">
+          <FavoriteToggle productId={id} compact />
         </div>
+        <QuickAddToCart productId={id} stock={stock} />
       </div>
 
-      <div className="flex flex-1 flex-col border-t border-line p-3 sm:p-3.5">
-        <div className="flex min-h-5 items-center justify-between gap-2">
+      <div className="flex flex-col pt-2">
+        {/* Both prices share one line; only very long prices wrap (nothing is cut off). */}
+        <div className="flex flex-wrap items-baseline gap-x-1.5">
+          <p className={cx("text-[1.0625rem] font-bold leading-6 tabular-nums tracking-tight sm:text-lg sm:leading-6", discounted ? "text-sale" : "text-fg")}>
+            {formatPrice(price)}
+          </p>
+          {discounted && (
+            <del className="text-[0.75rem] tabular-nums text-fg-muted sm:text-xs">
+              <span className="sr-only">Əvvəlki qiymət: </span>
+              {formatPrice(originalPrice)}
+            </del>
+          )}
+        </div>
+        <Link
+          href={`/products/${id}`}
+          className={cx("mt-0.5 line-clamp-2 min-h-10 rounded-sm text-sm leading-5 text-fg-body transition-colors group-hover:text-primary", insetFocus, "focus-visible:outline-offset-0")}
+        >
+          {name}
+        </Link>
+        {/* Stars and store: the store name moves to its own line when both do not fit, so it is not cut off. */}
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.75rem] leading-[1.125rem] text-fg-muted sm:gap-x-2 sm:text-xs">
+          {rating ? <span role="img" aria-label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)} className="shrink-0 font-medium text-fg-secondary"><span className="text-gold-700">★</span> {rating.average} ({rating.count})</span> : null}
           {storeHref ? (
             <Link
               href={storeHref}
-              className={cx("min-w-0 truncate rounded-sm text-xs font-medium text-fg-muted transition-colors hover:text-primary", insetFocus, "focus-visible:outline-offset-0")}
+              className={cx("block min-w-0 max-w-full truncate rounded-sm py-[3px] transition-colors hover:text-primary hover:underline", insetFocus, "focus-visible:outline-offset-0")}
             >
               {store}
             </Link>
           ) : (
-            <p className="min-w-0 truncate text-xs font-medium text-fg-muted">
+            <p className="min-w-0 max-w-full truncate py-[3px]">
               {store}
             </p>
           )}
@@ -99,58 +123,33 @@ export function ProductCard({ id, name, price, originalPrice, store, storeHref, 
             </span>
           )}
         </div>
-        <Link
-          href={`/products/${id}`}
-          className={cx("mt-1 line-clamp-2 min-h-10 rounded-sm text-sm font-medium leading-5 text-fg transition-colors hover:text-primary", insetFocus, "focus-visible:outline-offset-0")}
-        >
-          {name}
-        </Link>
-        {/* Fixed one-line slot (real stars, variant count and/or campaign), so the price sits at the same height in every card of a row. */}
-        <p className="mt-1 h-[1.125rem] truncate text-xs leading-[1.125rem] text-fg-muted">
-          {rating ? <span role="img" aria-label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)} className="font-medium text-fg-secondary"><span className="text-gold-700">★</span> {rating.average} ({rating.count})</span> : null}
-          {rating && ((variantCount !== undefined && variantCount > 0) || campaignName) ? " · " : null}
-          {variantCount !== undefined && variantCount > 0 ? `${variantCount} variant seçimi` : null}
-          {variantCount !== undefined && variantCount > 0 && campaignName ? " · " : null}
-          {campaignName ? <span className="font-medium text-gold-700">{campaignName}</span> : null}
-        </p>
-
-        {/* Phones: the old price on its own line, so long prices never wrap differently across a row. */}
-        <div className="mt-2 flex flex-col gap-y-0 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2">
-          <p className="text-base font-bold tabular-nums tracking-tight text-fg sm:text-[1.0625rem]">
-            {formatPrice(price)}
+        {((variantCount !== undefined && variantCount > 0) || campaignName) && (
+          <p className="line-clamp-2 text-xs text-fg-muted">
+            {variantCount !== undefined && variantCount > 0 ? `${variantCount} variant seçimi` : null}
+            {variantCount !== undefined && variantCount > 0 && campaignName ? " · " : null}
+            {campaignName ? <span className="font-medium text-gold-700">{campaignName}</span> : null}
           </p>
-          {discounted && (
-            <del className="text-xs tabular-nums text-fg-muted">
-              <span className="sr-only">Əvvəlki qiymət: </span>
-              {formatPrice(originalPrice)}
-            </del>
-          )}
-        </div>
+        )}
         {stock !== undefined && stock > 0 && lowStockThreshold !== undefined && stock <= lowStockThreshold && (
-          <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-gold-700">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-gold-700">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-gold-400" />
             Az sayda qalıb
           </p>
         )}
-        {/* mt-auto: the button is the last thing in the card, at the same height across a row. */}
-        <div className="mt-auto pt-3">
-          <QuickAddToCart productId={id} stock={stock} />
-        </div>
       </div>
     </article>
   );
 }
 
-/** Same frame as ProductCard (square image, text lines, price, button), for loading.tsx and client loading states. */
+/** Same frame as ProductCard (rounded square photo, price, two name lines, store), for loading.tsx and client loading states. */
 export function ProductCardSkeleton() {
   return (
-    <div aria-hidden="true" className="flex h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-white">
-      <Skeleton rounded="none" className="aspect-square" />
-      <div className="flex flex-1 flex-col gap-2.5 border-t border-line p-3 sm:p-3.5">
-        <Skeleton rounded="full" className="h-3 w-2/5" />
-        <SkeletonText lines={2} />
+    <div aria-hidden="true" className="flex h-full min-w-0 flex-col">
+      <Skeleton rounded="card" className="aspect-square" />
+      <div className="flex flex-col gap-2 pt-3">
         <Skeleton rounded="full" className="h-5 w-1/2" />
-        <Skeleton rounded="full" className="mt-auto h-11 w-full" />
+        <SkeletonText lines={2} />
+        <Skeleton rounded="full" className="h-3 w-2/5" />
       </div>
     </div>
   );

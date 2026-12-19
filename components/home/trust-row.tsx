@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, BadgeCheck, BriefcaseBusiness, Truck } from "lucide-react";
 
 /**
- * Three short trust points under a gold hairline (design T5). Only claims that are true today (owner brief):
+ * Three short trust points between two hairlines (design T5). Only claims that are true today (owner brief):
  * sellers register with a VÖEN, each store sets its own delivery terms, and anyone can apply to sell. Nothing about
  * online or card payment (not live yet), free delivery or ratings.
  */
@@ -11,8 +11,8 @@ export function TrustRow() {
   // HOME-POLISH-1: the store page's icon chip (rounded square, pale green), 20 px icons.
   const icon = "grid h-10 w-10 shrink-0 place-items-center rounded-control bg-primary-subtle text-primary ring-1 ring-inset ring-brand-100";
   return (
-    <section aria-label="BAGATI haqqında qısa" className="container pb-2 pt-1 sm:pb-4">
-      <div className="border-t border-gold-200 pt-5 sm:pt-6">
+    <section aria-label="BAGATI haqqında qısa" className="container py-3 sm:py-5">
+      <div className="border-y border-line py-5 sm:py-6">
         <ul className="grid gap-4 sm:grid-cols-3 sm:gap-6">
           <li className={item}>
             <span aria-hidden="true" className={icon}><BadgeCheck size={20} /></span>

@@ -43,7 +43,7 @@ test("images: stacked with a crossfade, the next slide rendered ahead, slide 1 a
 });
 
 test("slide 3 uses art-directed crops of at most 80 KB each", () => {
-  for (const variant of ["desktop", "tablet", "mobile"]) {
+  for (const variant of ["desktop", "mobile"]) {
     const file = `public/images/home/hero-home-${variant}.webp`;
     assert.match(carousel, new RegExp(`/images/home/hero-home-${variant}\\.webp`));
     assert.ok(statSync(resolve(root, file)).size <= 80 * 1024, `${file} is at most 80 KB`);
@@ -55,30 +55,26 @@ test("category tiles off screen load lazily; the default stays eager", () => {
   const icon = read("components/category-icon.tsx");
   assert.match(icon, /loading = "eager",/);
   assert.match(icon, /loading=\{loading\}/);
-  // HOME-POLISH-1: these three places also pass `flat` (no own shadow or lift).
+  // HOME-POLISH-1: both menus also pass `flat` (no own shadow or lift). DESIGN-PRO-1: the home circles are on the first screen: eager.
   assert.match(read("components/category-mega-menu.tsx"), /<CategoryIcon category=\{category\} size="small" loading="lazy" flat \/>/);
   assert.match(read("components/mobile-menu.tsx"), /<CategoryIcon category=\{category\} size="small" loading="lazy" flat \/>/);
-  assert.match(read("app/(customer)/(home)/page.tsx"), /<CategoryIcon category=\{category\} size="large" loading="lazy" flat \/>/);
+  assert.match(read("app/(customer)/(home)/page.tsx"), /<CategoryIcon category=\{category\} size="large" round \/>/);
 });
 
-test("hero sizes: 4:3 on phones, 2:1 from 640 px, from 1024 px a side panel whose height follows the viewport; space reserved", () => {
-  assert.match(carousel, /className="relative aspect-\[4\/3\] w-full overflow-hidden bg-brand-800 sm:aspect-\[2\/1\] lg:absolute lg:inset-y-0 lg:right-0 lg:aspect-auto lg:w-\[56%\]"/);
-  // The text panel keeps a fixed minimum height below 1024 px (unchanged) and fills the fixed-height hero from 1024 px;
-  // the copy is clamped, so every slide fits the same space.
-  assert.match(carousel, /min-h-\[404px\][^"]*sm:min-h-\[404px\][^"]*lg:h-full lg:min-h-0 lg:w-\[46%\]/);
-  assert.match(carousel, /className="bagati-hero relative isolate [^"]*lg:h-\[var\(--bagati-hero-h\)\]"/);
-  // Phones: the pause button sits in the controls row, so the slide's buttons stay above the bottom tab bar.
-  assert.match(carousel, /<span className="hidden sm:inline-flex">\{pauseButton\}<\/span>/);
-  assert.match(carousel, /<span className="sm:hidden">\{pauseButton\}<\/span>/);
-  assert.match(carousel, /<h1 className="line-clamp-3 font-serif /);
-  assert.match(carousel, /line-clamp-2 max-w-\[32rem\][^"]*sm:line-clamp-3/);
-  // Phone image for slide 1: the square file; shown at 4:3 its cover crop removes exactly the added background.
-  assert.match(carousel, /\{ media: "\(max-width: 639px\)", srcSet: "\/images\/home\/hero-electronics-devices-square\.webp" \}/);
+test("hero sizes (DESIGN-PRO-1): one fixed, compact height per breakpoint, text left and photo right; nothing can move", () => {
+  assert.match(read("components/home/hero-box.ts"), /h-\[164px\] [^"]*sm:h-\[320px\] lg:h-\[300px\]"/);
+  assert.match(carousel, /className="absolute inset-y-0 right-0 w-\[42%\] overflow-hidden bg-brand-100 lg:w-\[56%\]"/);
+  assert.match(carousel, /<h1 className="line-clamp-3 [^"]*lg:line-clamp-2/);
+  assert.match(carousel, /slide\.description && <p className="sr-only sm:not-sr-only/, "phones: for screen readers only");
+  assert.match(carousel, /<p className="hidden [^"]*sm:block">\{slide\.eyebrow\}<\/p>/, "owner decision: no small line on phones");
+  assert.match(carousel, /<Link href=\{slide\.secondaryHref\} className="hidden [^"]*md:inline-flex">/, "owner decision: no second button on phones");
+  assert.match(carousel, /\{ media: "\(max-width: 1023px\)", srcSet: "\/images\/home\/hero-electronics-devices-square\.webp" \}/);
   assert.ok(statSync(resolve(root, "public/images/home/hero-electronics-devices-square.webp")).size <= 80 * 1024);
 });
 
-test("the lg edge gradient stays above the stacked images (z-[3] over z-[2] / z-[1])", () => {
-  assert.match(carousel, /className="pointer-events-none absolute inset-y-0 left-0 z-\[3\] hidden w-\[26%\][^"]* lg:block"/); // DESIGN-POLISH-1: wider, softer edge (was 13%)
+test("the text and the controls stay above the stacked images (z-10 / z-20 over z-[2] / z-[1])", () => {
+  assert.match(carousel, /className="relative z-10 flex h-full/);
+  assert.equal(carousel.match(/ z-20 /g)?.length, 2, "dots and buttons");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -123,7 +119,7 @@ test("uploaded banners keep the T5 rules; built-in slides keep their labels and 
   const builtIn = slides.slice(2);
   assert.deepEqual(builtIn.map((slide) => slide.visualLabel), ["Texnologiya", "Aksesuarlar", "Ev üçün", "Gözəllik"]);
   assert.equal(builtIn[0].sources?.[0]?.srcSet, "/images/home/hero-electronics-devices-square.webp");
-  assert.equal(builtIn[2].sources?.length, 2, "slide 3 keeps its phone and tablet crops");
+  assert.equal(builtIn[2].sources?.length, 1, "slide 3 keeps its square crop below 1024 px");
   assert.ok(builtIn.every((slide) => slide.imageAlt.length > 0), "built-in photos keep their alt text");
 });
 

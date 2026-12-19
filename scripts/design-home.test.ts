@@ -38,11 +38,12 @@ test("every home section keeps its data and its show/hide condition", () => {
 });
 
 test("one heading style: shelves, categories, campaigns and stores use HomeSectionHeading", () => {
-  assert.equal(page.match(/<HomeSectionHeading /g)?.length, 3, "categories, campaigns, stores");
+  assert.equal(page.match(/<HomeSectionHeading /g)?.length, 2, "campaigns, stores (DESIGN-PRO-1: the category circles have a screen-reader heading)");
+  assert.match(page, /<h2 id="categories-title" className="sr-only">Nə axtarırsan\?<\/h2>/);
   assert.match(read("components/home/product-shelf.tsx"), /<HomeSectionHeading id=\{`\$\{id\}-title`\}/);
   const html = renderToStaticMarkup(createElement(HomeSectionHeading, { id: "x", eyebrow: "BAGATI seçimi", title: "Seçilmiş məhsullar", href: "/products" }));
-  assert.match(html, /<h2 id="x" class="mt-2 text-h2 text-fg">Seçilmiş məhsullar<\/h2>/, "Fraunces via the global h2 rule (text-h2 is not excluded)");
-  assert.match(html, /<a class="inline-flex min-h-11[^"]*" href="\/products">Hamısına bax/);
+  assert.match(html, /<p class="hidden [^"]*sm:block">BAGATI seçimi<\/p><h2 id="x" class="[^"]*">Seçilmiş məhsullar<\/h2>/, "small line hidden on phones");
+  assert.match(html, /<a class="[^"]*min-h-11[^"]*" href="\/products">Hamısına bax/);
   assert.doesNotMatch(html, /Seçilmiş məhsullar\.|Hamısına bax\./, "no terminal punctuation");
 });
 
@@ -51,7 +52,7 @@ test("trust row: only the three true claims; no payment, free delivery or rating
   for (const claim of ["Doğrulanmış satıcılar", "VÖEN", "Hər mağazanın öz çatdırılma şərtləri", "Satıcı olmaq asandır"]) assert.ok(text.includes(claim), claim);
   assert.doesNotMatch(text, /ödəniş|kart|təhlükəsiz|pulsuz|reytinq|ulduz/i);
   assert.match(renderToStaticMarkup(createElement(TrustRow)), /href="\/vendor\/apply"/);
-  assert.match(read("components/home/trust-row.tsx"), /border-t border-gold-200/, "under a gold hairline");
+  assert.match(read("components/home/trust-row.tsx"), /border-y border-line/, "between two hairlines");
 });
 
 test("stores strip: round logo or initial avatar, link to the store", () => {
@@ -65,24 +66,22 @@ test("stores strip: round logo or initial avatar, link to the store", () => {
   assert.match(html, /rounded-full/);
 });
 
-test("hero: 44 px controls and dots, eager first image, gold hairline, uploaded banners do not borrow default labels", () => {
+test("hero: 44 px controls and dots, eager first image, uploaded banners do not borrow default labels", () => {
   assert.match(carousel, /"inline-flex h-11 w-11 items-center justify-center rounded-full/);
-  // DESIGN-POLISH-1 adds a short pressed state (no scale under reduced motion); the 44 px hit area is unchanged.
-  assert.match(carousel, /className="group\/dot grid h-11 min-w-11 place-items-center rounded-full px-1\.5 active:scale-95 motion-reduce:active:scale-100"/);
+  // 44 px targets from 640 px; on phones the dots are small and the 44 px "next" button and swiping do the same.
+  assert.match(carousel, /className="group\/dot grid h-6 min-w-4 [^"]*active:scale-95 motion-reduce:active:scale-100 sm:h-11 sm:min-w-11 sm:px-1\.5"/);
   assert.match(carousel, /loading=\{index === 0 \? "eager" : "lazy"\}/);
   assert.match(carousel, /fetchPriority=\{index === 0 \? "high" : "low"\}/);
-  assert.match(carousel, /<span aria-hidden="true" className="h-px w-8 shrink-0 bg-gold-400" \/>/);
   assert.match(carousel, /visualLabel: banner\.imageUrl \? "" : visual\.visualLabel,/);
   assert.match(carousel, /imageAlt: banner\.imageUrl \? "" : visual\.imageAlt,/);
   assert.match(carousel, /\{slide\.visualLabel && <span/);
   assert.match(carousel, /const autoplay = hydrated && !reducedMotion && slides\.length > 1;/, "reduced motion still stops autoplay");
 });
 
-test("home skeleton mirrors the new hero, trust row, category cards and shelf", () => {
+test("home skeleton mirrors the category circles, the banner box and the shelf", () => {
   const loading = read("app/(customer)/(home)/loading.tsx");
-  assert.match(loading, /className="bagati-hero [^"]*lg:h-\[var\(--bagati-hero-h\)\]"/);
-  assert.match(loading, /min-h-\[404px\][^"]*lg:h-full lg:min-h-0 lg:w-\[46%\]/);
-  assert.match(loading, /border-t border-gold-200/);
-  assert.match(loading, /h-\[148px\] w-\[112px\]/);
-  assert.match(loading, /<ProductCardSkeleton key=\{index\} \/>/);
+  assert.match(loading, /import \{ HERO_BOX \} from "@\/components\/home\/hero-box";/, "a plain module: a client file would give the server no string");
+  assert.match(loading, /<div className=\{HERO_BOX\}>/); assert.match(carousel, /className=\{HERO_BOX\}/);
+  assert.match(loading, /h-16 w-16 sm:h-\[84px\] sm:w-\[84px\]/); assert.match(page, /block h-16 w-16 [^`]*sm:h-\[84px\] sm:w-\[84px\]/);
+  assert.match(loading, /<ProductCardSkeleton key=\{index\} \/>/); assert.match(loading, /className="min-h-screen /, "the footer must not show and then jump (layout movement 0.064 at 375 px)");
 });

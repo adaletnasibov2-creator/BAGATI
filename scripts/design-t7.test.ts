@@ -45,11 +45,11 @@ test("admin switch: each switch shows its own on/off text; only maintenance keep
 
 test("header at 768-1023 px: the city selector moves to the section row, so search keeps the main row", () => {
   const header = read("components/header.tsx");
-  assert.match(header, /<div className="hidden shrink-0 lg:block">\n\s*<CitySelector cities=\{cities\} \/>/, "main row: from 1024 px only");
+  assert.match(header, /<div className="hidden shrink-0 lg:block">\n\s*<CitySelector cities=\{cities\} onHeader \/>/, "main row: from 1024 px only");
   assert.doesNotMatch(header, /<div className="hidden shrink-0 md:block">\n\s*<CitySelector/);
-  assert.match(header, /\{cities\.length > 0 && <div data-header-city-tablet="" className="ml-auto shrink-0 lg:hidden"><CitySelector cities=\{cities\} \/><\/div>\}\n\s*<\/nav>/);
+  assert.match(header, /\{cities\.length > 0 && <div data-header-city-tablet="" className="ml-auto shrink-0 lg:hidden"><CitySelector cities=\{cities\} onHeader \/><\/div>\}\n/);
   // The section row itself is unchanged (pinned by design-header-footer.test.ts too).
-  assert.match(header, /<nav aria-label="Alış-veriş bölmələri" className="hidden border-t border-line py-1 md:flex md:items-center md:gap-1">/);
+  assert.match(header, /<nav aria-label="Alış-veriş bölmələri" className="hidden border-t border-white\/15 md:flex md:items-center md:gap-1">/);
   // Search still takes the free width.
   assert.match(header, /<div className="hidden min-w-0 flex-1 md:block">\n\s*<SearchForm categories=\{categories\} \/>/);
 });

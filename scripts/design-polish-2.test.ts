@@ -49,24 +49,24 @@ test("no aria-label that contradicts the visible label (WCAG 2.5.3)", () => {
   assert.match(account, /<summary aria-label=\{`Hesabım, \$\{user\.displayName\}, \$\{roleLabel\}`\}/);
 });
 
-test("labels: visible from 768 px (13 px, weight 500, #173a3a, one line), sr-only below", () => {
-  assert.match(headerActionLabel, /^sr-only md:not-sr-only md:whitespace-nowrap md:text-\[13px\] md:font-medium md:leading-4 md:text-fg /);
-  assert.match(headerActionLabel, /md:group-hover\/action:text-primary/);
-  assert.match(headerActionItem, /min-h-11 min-w-11 .*flex-col .*gap-1 /, "icon above label, 4 px gap, 44 px target");
+test("labels: visible from 768 px (13 px, weight 500, white on the green header, one line), sr-only below", () => {
+  assert.match(headerActionLabel, /^sr-only md:not-sr-only md:whitespace-nowrap md:text-\[13px\] md:font-medium md:leading-4 md:text-white /);
+  assert.match(headerActionLabel, /md:group-hover\/action:underline/);
+  assert.match(headerActionItem, /min-h-11 min-w-11 .*flex-col .*text-white/, "icon above label, 44 px target");
   assert.match(headerActionItem, /focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus/);
-  assert.match(headerActionCircle, /h-11 w-11 .*md:h-12 md:w-12/, "44 px circle on phones, 48 px from 768 px");
-  assert.match(headerActionCircle, /bg-brand-100 group-hover\/action:bg-brand-200/);
+  assert.match(headerActionCircle, /h-11 w-11 .*md:h-9 md:w-11/, "44 px on phones; the label completes the target from 768 px");
+  assert.match(headerActionCircle, /group-hover\/action:bg-white\/15 group-active\/action:bg-white\/25/);
   assert.match(headerActionCircle, /motion-safe:group-active\/action:scale-95/, "pressed state, no motion when reduced");
 });
 
-// HOME-POLISH-1: the 2 px white edge is a ring around an 18 px badge (a border left only 16 px for the number).
-test("badge: real numbers only, hidden at 0, 99+ cap, aria-hidden, 18 px, 12 px weight 600, 2 px white ring", () => {
+// DESIGN-PRO-1: dark number on the yellow accent, ring in the header's green.
+test("badge: real numbers only, hidden at 0, 99+ cap, aria-hidden, 18 px, 12 px bold, 2 px ring", () => {
   assert.equal(headerBadgeText(0), null); assert.equal(headerBadgeText(null), null); assert.equal(headerBadgeText(3), "3"); assert.equal(headerBadgeText(120), "99+");
   const actions = read("components/header-actions.tsx");
   assert.match(actions, /const text = headerBadgeText\(count\);\n  if \(!text\) return null;/);
-  assert.match(actions, /<span aria-hidden="true" data-header-count="" className=\{cx\(headerBadgeClass, "bg-primary"\)\}>/);
-  assert.match(headerBadgeClass, /^pointer-events-none absolute -right-0\.5 -top-0\.5 grid h-\[18px\] min-w-\[18px\] place-items-center rounded-full px-1 text-\[12px\] font-semibold leading-none tabular-nums text-white ring-2 ring-white$/);
-  assert.match(read("components/customer-account-menu.tsx"), /className=\{cx\(headerBadgeClass, "bg-gold-700"\)\} aria-label=\{`\$\{messagesUnread\} oxunmamış söhbət`\}/, "unread messages: same shape, own colour");
+  assert.match(actions, /<span aria-hidden="true" data-header-count="" className=\{cx\(headerBadgeClass, "right-0 top-0\.5 bg-head-accent md:-top-1"\)\}>/);
+  assert.match(headerBadgeClass, /^pointer-events-none absolute grid h-\[18px\] min-w-\[18px\] place-items-center rounded-full px-1 text-\[12px\] font-bold leading-none tabular-nums text-fg ring-2 ring-head$/);
+  assert.match(read("components/customer-account-menu.tsx"), /className=\{cx\(headerBadgeClass, "[^"]*bg-head-accent[^"]*"\)\} aria-label=\{`\$\{messagesUnread\} oxunmamış söhbət`\}/, "unread messages: same shape, own colour");
   assert.match(actions, /icon=\{<HeartIcon size=\{24\} filled=\{\(count \?\? 0\) > 0\} \/>\}/, "filled heart only with saved favourites");
 });
 
@@ -80,27 +80,25 @@ test("icons: lucide heart, bag and user in the control's own colour, aria-hidden
   }
   assert.doesNotMatch(heart, /fill-gold-400|data-filled/);
   assert.match(renderToStaticMarkup(h(HeartIcon, { filled: true })), /class="[^"]*fill-gold-400[^"]*"[^>]*data-filled=""/);
-  assert.match(headerActionCircle, / text-primary bg-brand-100 /, "teal line icons");
+  assert.match(headerActionCircle, / text-white /, "white line icons on the green header");
   // Brand tokens unchanged.
   const css = read("app/globals.css");
   assert.match(css, /--bagati-cream: #f3e9d5;/); assert.match(css, /--bagati-gold-100: var\(--bagati-cream\);/);
   assert.match(css, /--bagati-primary: #174746;/); assert.match(css, /--bagati-gold: #c79a52;/); assert.match(css, /--bagati-gold-400: var\(--bagati-gold\);/);
 });
 
-test("same icon family: card heart 20 px with the filled state, bottom-bar cart, card button bag 16 px", () => {
+test("same icon family: card heart 20 px with the filled state, bottom-bar cart, card button bag 20 px", () => {
   const toggle = read("components/favorite-toggle.tsx");
-  assert.match(toggle, /<HeartIcon size=\{20\} filled=\{saved\} \/>/);
+  assert.equal(toggle.match(/<HeartIcon size=\{20\} filled=\{saved\} \/>/g)?.length, 2, "standard and card size");
   // The saved state is not colour of the heart alone: the button is also cream with a gold border.
   assert.match(toggle, /aria-pressed:border-gold-600 aria-pressed:bg-gold-100/);
   assert.match(read("components/mobile-bottom-nav.tsx"), /href: "\/cart", label: "Səbət", Icon: ShoppingBag/);
-  assert.match(read("components/quick-add-to-cart.tsx"), /<BagIcon size=\{16\} className="shrink-0" \/>/);
+  assert.match(read("components/quick-add-to-cart.tsx"), /<BagIcon size=\{20\} \/>/);
 });
 
-test("gold accents: home heading underline 40x3; category tiles and store cards get a 2 px gold line on hover (CSS only)", () => {
-  assert.match(read("components/home/section-heading.tsx"), /<span aria-hidden="true" data-heading-accent="" className="mt-2 block h-\[3px\] w-10 rounded-full bg-gold-400" \/>/);
-  for (const path of ["app/(customer)/(home)/page.tsx", "components/home/store-strip.tsx", "components/store-card.tsx"]) {
-    assert.match(read(path), /after:bottom-0 after:h-0\.5 after:rounded-full after:bg-gold-400 after:opacity-0 .*hover:after:opacity-100 motion-reduce:after:transition-none/, path);
-  }
+test("gold accents: the store cards on /stores keep their 2 px gold line on hover (the home page lost its accents in DESIGN-PRO-1)", () => {
+  assert.match(read("components/store-card.tsx"), /after:bottom-0 after:h-0\.5 after:rounded-full after:bg-gold-400 after:opacity-0 .*hover:after:opacity-100 motion-reduce:after:transition-none/);
+  for (const path of ["app/(customer)/(home)/page.tsx", "components/home/store-strip.tsx", "components/home/section-heading.tsx"]) assert.doesNotMatch(read(path), /after:bg-gold-400|data-heading-accent/, path);
 });
 
 const AZ = /[əğıöşüçƏĞİÖŞÜÇ]/;

@@ -32,11 +32,11 @@ export function CategoryMegaMenu({ categories }: { categories: MegaMenuCategory[
 
   return (
     <details ref={menu.ref} className="group relative" onToggle={menu.onToggle} onClick={menu.onClick}>
-      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-full px-3 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-primary-subtle hover:text-primary active:bg-primary-tint group-open:bg-primary-subtle group-open:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+      <summary className="-ml-3 inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-full px-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-white/10 active:bg-white/20 group-open:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
         Kateqoriyalar
         <ChevronDown aria-hidden="true" size={16} className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
       </summary>
-      <div className="absolute left-0 top-full z-50 mt-2 w-[min(760px,calc(100vw-32px))] rounded-card border border-line bg-white p-5 shadow-overlay sm:p-6">
+      <div className="bagati-on-light absolute left-0 top-full z-50 mt-2 w-[min(760px,calc(100vw-32px))] rounded-card border border-line bg-white p-5 shadow-overlay sm:p-6">
         {/* HOME-POLISH-1: same kicker, title and "Hamısına bax" link as the home page sections. */}
         <div className="mb-4 flex items-end justify-between gap-3">
           <div>

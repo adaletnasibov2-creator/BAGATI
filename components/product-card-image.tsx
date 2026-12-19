@@ -45,7 +45,7 @@ export default function ProductCardImage({
         placeholder="blur"
         blurDataURL={blurPlaceholder}
         onError={() => setFailedSources((current) => [...current, primarySrc])}
-        className={`object-contain p-2 transition-[opacity,transform] duration-300 motion-reduce:transition-none sm:p-3 ${hoverSrc ? "group-hover:scale-[1.025] group-hover:opacity-0 group-focus-within:opacity-0" : "motion-safe:group-hover:scale-[1.025]"}`}
+        className={`object-cover transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${hoverSrc ? "group-hover:opacity-0" : "motion-safe:group-hover:scale-[1.03]"}`}
       />
       {hoverSrc && (
         <Image
@@ -58,7 +58,7 @@ export default function ProductCardImage({
           placeholder="blur"
           blurDataURL={blurPlaceholder}
           onError={() => setFailedSources((current) => [...current, hoverSrc])}
-          className="pointer-events-none object-contain p-2 opacity-0 transition-[opacity,transform] duration-300 group-hover:scale-[1.025] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none sm:p-3"
+          className="pointer-events-none object-cover opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 motion-reduce:transition-none"
         />
       )}
     </>

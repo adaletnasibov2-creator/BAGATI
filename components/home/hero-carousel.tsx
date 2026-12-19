@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { setAboveHero } from "@/lib/hero-viewport";
+import { useEffect, useRef, useState } from "react";
+import { HERO_BOX } from "@/components/home/hero-box";
 
 type HeroBanner = {
   id: string;
@@ -26,10 +26,9 @@ type Slide = {
   secondaryHref: string;
   image: string | null;
   imageAlt: string;
-  // Focal point used when the photo is cropped to the wide strip shown below the lg breakpoint.
+  // Focal point used when the photo is cropped to its side panel.
   imagePosition?: string;
-  // Art-directed versions of the same scene for narrower viewports (the wide strip files only below 1024 px, where the
-  // image sits above the text; from 1024 px the image is a side panel of about 1.15-1.7:1 and uses the desktop file).
+  // Below 1024 px the photo is a panel between tall and square, so the square version of the same scene is used.
   sources?: { media: string; srcSet: string }[];
   visualLabel: string;
 };
@@ -50,9 +49,7 @@ const defaultSlides: Slide[] = [
     image: "/images/home/hero-electronics-devices-desktop.webp",
     imageAlt: "Noutbuk, baş qulaqlığı, ağıllı saat, planşet, smartfon və qutusu ilə simsiz qulaqcıqlardan ibarət elektronika kompozisiyası",
     sources: [
-      // Square for phones: the 4:3 flat-lay with its plain background continued above and below (no device cropped).
-      { media: "(max-width: 639px)", srcSet: "/images/home/hero-electronics-devices-square.webp" },
-      { media: "(max-width: 1023px)", srcSet: "/images/home/hero-electronics-devices-tablet.webp" },
+      { media: "(max-width: 1023px)", srcSet: "/images/home/hero-electronics-devices-square.webp" },
     ],
     visualLabel: "Texnologiya",
   },
@@ -86,8 +83,7 @@ const defaultSlides: Slide[] = [
     image: "/images/home/hero-home-desktop.webp",
     imageAlt: "Divan, jurnal masası və puflar olan işıqlı qonaq otağı",
     sources: [
-      { media: "(max-width: 639px)", srcSet: "/images/home/hero-home-mobile.webp" },
-      { media: "(max-width: 1023px)", srcSet: "/images/home/hero-home-tablet.webp" },
+      { media: "(max-width: 1023px)", srcSet: "/images/home/hero-home-mobile.webp" },
     ],
     visualLabel: "Ev üçün",
   },
@@ -109,7 +105,7 @@ const defaultSlides: Slide[] = [
 ];
 
 const controlButton =
-  "inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/60 bg-white/15 text-white shadow-subtle backdrop-blur-sm transition-colors hover:border-white hover:bg-white/25 active:bg-white/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold motion-reduce:transition-none";
+  "inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-primary shadow-subtle transition-colors hover:bg-white active:bg-brand-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none";
 
 /** Time each slide stays before autoplay moves on (owner decision 2026-11-16). */
 export const HERO_AUTOPLAY_MS = 6000;
@@ -170,16 +166,6 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
   const [shown, setShown] = useState(0);
   const touchStartX = useRef<number | null>(null);
 
-  // From 1024 px the hero's height follows the viewport (app/globals.css .bagati-hero). The inline script after the hero
-  // measures the space above it before first paint; this repeats it after a client-side navigation (scripts in the
-  // payload do not run then) and when the window is resized. Before paint, so a navigation shows no jump either.
-  useLayoutEffect(() => {
-    const update = () => setAboveHero(document);
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
-
   const slides = buildHeroSlides(banners);
 
   useEffect(() => {
@@ -228,8 +214,6 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
 
   const slide = slides[active] ?? slides[0];
   const step = (delta: number) => setActive((value) => (value + delta + slides.length) % slides.length);
-  // One pause button: in the eyebrow row from 640 px, in the controls row on phones (so the buttons of the slide stay
-  // above the bottom tab bar on a 390 x 844 phone). Only one of the two is ever displayed.
   const pauseButton = (
     <button
       type="button"
@@ -248,7 +232,6 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
       aria-roledescription="karusel"
       aria-label="BAGATI alış-veriş təqdimatı"
       data-active-slide={slide.id}
-      data-bagati-hero=""
       onMouseEnter={() => setInteracting(true)}
       onMouseLeave={() => setInteracting(false)}
       onFocusCapture={() => setInteracting(true)}
@@ -275,17 +258,12 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
         if (startX === null || endX === undefined || Math.abs(endX - startX) < 48) return;
         step(endX < startX ? 1 : -1);
       }}
-      className="bagati-hero relative isolate overflow-hidden rounded-feature bg-brand-900 shadow-overlay outline-none focus-visible:ring-2 focus-visible:ring-bagati-gold focus-visible:ring-offset-2 lg:h-[var(--bagati-hero-h)]"
+      className={HERO_BOX}
       style={{ touchAction: "pan-y" }}
     >
-      {/* The photograph is not used as a text backdrop: below lg it has its own strip above the
-          copy, from lg it fills the right-hand panel. No overlay or control covers the products. */}
-      {/* Hero sizes (owner, 2026-11-16 and 2026-11-19): image 4:3 on phones (so the buttons stay in the first screen of a
-          390x844 phone), 2:1 from 640 px; from 1024 px the image fills the right 56% of a hero whose height follows the
-          viewport (400-600 px, --bagati-hero-h), so the whole hero fits the first screen of a laptop. The aspect ratio,
-          min-height and fixed height reserve the space before any image arrives, so nothing below moves while the
-          photos load. */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-brand-800 sm:aspect-[2/1] lg:absolute lg:inset-y-0 lg:right-0 lg:aspect-auto lg:w-[56%]">
+      {/* DESIGN-PRO-1: a compact light banner, text left and photo right at every width. One fixed height per breakpoint
+          (HERO_BOX), so nothing below moves while photos load or slides change, and products follow right after it. */}
+      <div className="absolute inset-y-0 right-0 w-[42%] overflow-hidden bg-brand-100 lg:w-[56%]">
         {/* Every slide image that is in the DOM is stacked here. The one underneath ("shown") stays visible until the
             active one has loaded and faded in on top, so a change never shows an empty grey box. */}
         {slides.map((item, index) => {
@@ -294,7 +272,7 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
           const visible = index === shown || (isActive && (loaded.has(index) || !item.image));
           const layer = `absolute inset-0 transition-opacity duration-500 ease-out motion-reduce:transition-none ${visible ? "opacity-100" : "opacity-0"} ${isActive ? "z-[2]" : index === shown ? "z-[1]" : "z-0"}`;
           if (!item.image) {
-            return <div key={item.id} aria-hidden={!isActive} className={`${layer} bg-[radial-gradient(circle_at_top_left,_rgba(243,233,213,0.7),_rgba(23,58,58,0.18)_45%,_rgba(23,58,58,0.75)_100%)]`} />;
+            return <div key={item.id} aria-hidden={!isActive} className={`${layer} bg-gradient-to-br from-brand-100 to-brand-200`} />;
           }
           return (
             <picture key={item.id}>
@@ -320,101 +298,78 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
             </picture>
           );
         })}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 z-[3] hidden w-[26%] bg-[linear-gradient(90deg,#10292a_0%,rgba(16,41,42,0.82)_16%,rgba(16,41,42,0.5)_40%,rgba(16,41,42,0.2)_66%,rgba(16,41,42,0.06)_85%,rgba(16,41,42,0)_100%)] lg:block"
-        />
       </div>
 
-      {/* Fixed minimum heights (from lg the fixed hero height) and line clamps on the copy keep the carousel from changing
-          height between slides. From lg the padding, title size and spacing scale with the hero height, so a 3-line
-          title, the text and both buttons stay inside the panel at the 400 px minimum. */}
-      <div className="bagati-on-dark relative z-10 flex min-h-[404px] flex-col justify-between gap-4 p-5 sm:min-h-[404px] sm:gap-6 sm:p-8 lg:h-full lg:min-h-0 lg:w-[46%] lg:gap-3 lg:px-9 lg:py-[clamp(1.25rem,calc(var(--bagati-hero-h)*0.065),2.75rem)] xl:px-11">
-        <div className="flex items-center justify-between gap-3">
-          {/* Gold hairline + eyebrow: the one gold accent of the hero (decoration; the text is cream). */}
-          <span className="inline-flex min-w-0 items-center gap-3 text-kicker uppercase text-gold-200">
-            <span aria-hidden="true" className="h-px w-8 shrink-0 bg-gold-400" />
-            <span className="truncate">{slide.eyebrow}</span>
-          </span>
-          <span className="hidden sm:inline-flex">{pauseButton}</span>
+      <div className="relative z-10 flex h-full w-[58%] flex-col items-start p-4 pr-3 sm:px-6 sm:pb-12 sm:pt-7 lg:w-[44%] lg:px-10 lg:pt-6 xl:px-12">
+        <p className="hidden max-w-full shrink-0 truncate text-kicker uppercase text-gold-700 sm:block">{slide.eyebrow}</p>
+        <h1 className="line-clamp-3 max-w-full shrink-0 text-[1.0625rem] font-bold leading-[1.3] tracking-tight text-fg [overflow-wrap:anywhere] sm:mt-1.5 sm:text-2xl sm:leading-[1.2] lg:line-clamp-2 lg:text-[1.875rem]">
+          {slide.title}
+          {slide.highlight && <> <span className="text-primary">{slide.highlight}</span></>}
+        </h1>
+        {/* Phones: no room for this text next to the photo; it stays in the page for screen readers. */}
+        {slide.description && <p className="sr-only sm:not-sr-only sm:!mt-2.5 sm:!line-clamp-2 sm:shrink-0 sm:text-body sm:leading-6 sm:text-fg-body">{slide.description}</p>}
+        <div className="mt-auto flex shrink-0 items-center gap-2 pb-1.5 sm:mt-4 sm:pb-0">
+          <Link href={slide.href} className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 text-center text-sm font-semibold leading-tight text-white transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none sm:min-h-12 sm:px-6 sm:text-body">
+            {slide.button}
+          </Link>
+          {/* Owner decision 2026-12-19: the second button starts at 768 px, where the phone layout ends. */}
+          <Link href={slide.secondaryHref} className="hidden min-h-12 items-center justify-center rounded-full border border-primary bg-white px-5 text-body font-semibold text-primary transition-colors hover:bg-primary-subtle active:bg-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none md:inline-flex">
+            {slide.secondary}
+          </Link>
         </div>
+      </div>
 
-        <div className="max-w-[560px]">
-          <h1 className="line-clamp-3 font-serif text-[2rem] font-medium leading-[1.04] tracking-[-0.025em] text-white sm:text-[3rem] lg:text-[length:clamp(1.875rem,calc(var(--bagati-hero-h)*0.082),3.5rem)]">
-            {slide.title}
-            {slide.highlight && (
-              <>
-                <br />
-                <span className="font-normal italic text-gold-200">{slide.highlight}</span>
-              </>
-            )}
-          </h1>
-          {slide.description && <p className="mt-4 line-clamp-2 max-w-[32rem] text-body leading-6 text-white/85 sm:line-clamp-3 sm:text-body-lg lg:mt-[clamp(0.75rem,calc(var(--bagati-hero-h)*0.03),1rem)] lg:line-clamp-2">{slide.description}</p>}
-          <div className="mt-6 flex flex-wrap items-center gap-3 lg:mt-[clamp(1rem,calc(var(--bagati-hero-h)*0.04),1.5rem)]">
-            <Link href={slide.href} className="inline-flex min-h-12 items-center justify-center rounded-full bg-gold-100 px-6 text-body font-semibold text-fg shadow-subtle transition-colors hover:bg-white active:bg-gold-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold motion-reduce:transition-none">
-              {slide.button}
-            </Link>
-            <Link href={slide.secondaryHref} className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-white/80 bg-white/10 px-5 text-body font-semibold text-white transition-colors hover:border-white hover:bg-white/20 active:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bagati-gold motion-reduce:transition-none">
-              {slide.secondary}
-            </Link>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-4">
-          <div className="-ml-2.5 flex items-center">
-            {slides.map((item, index) => {
-              const isActive = index === active;
-              return (
-                // 44 px hit area around a small track; the track holds the autoplay progress fill.
-                <button
+      {/* Dots: centred at the bottom on phones (small there; swiping and the 44 px "next" button do the same), under the text
+          from 640 px with 44 px targets. The active one holds the autoplay progress fill. */}
+      <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center sm:inset-x-auto sm:bottom-0.5 sm:left-4 lg:left-8 xl:left-10">
+        {slides.map((item, index) => {
+          const isActive = index === active;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={`${index + 1}. slayd`}
+              aria-pressed={isActive}
+              onClick={() => setActive(index)}
+              className="group/dot grid h-6 min-w-4 place-items-center rounded-full px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus active:scale-95 motion-reduce:active:scale-100 sm:h-11 sm:min-w-11 sm:px-1.5"
+            >
+              <span className={`relative block h-2 overflow-hidden rounded-full transition-[width,background-color] duration-200 motion-reduce:transition-none sm:h-2.5 ${isActive ? (autoplay ? "w-5 bg-brand-300 sm:w-8" : "w-5 bg-primary sm:w-8") : "w-2 bg-brand-300 group-hover/dot:bg-primary-hover sm:w-2.5"}`}>
+              {isActive && autoplay && (
+                // Progress fill = the autoplay timer. Keyed by slide so a manual change restarts it; paused with the
+                // carousel (hover, focus, pause button, hidden tab).
+                <span
                   key={item.id}
-                  type="button"
-                  aria-label={`${index + 1}. slayd`}
-                  aria-pressed={isActive}
-                  onClick={() => setActive(index)}
-                  className="group/dot grid h-11 min-w-11 place-items-center rounded-full px-1.5 active:scale-95 motion-reduce:active:scale-100"
-                >
-                  <span className={`relative block h-3 overflow-hidden rounded-full transition-all duration-200 motion-reduce:transition-none ${isActive ? (autoplay ? "w-10 bg-white/45" : "w-10 bg-gold-200") : "w-3 bg-white/85 group-hover/dot:scale-125 group-hover/dot:bg-white motion-reduce:group-hover/dot:scale-100"}`}>
-                  {isActive && autoplay && (
-                    // Progress fill = the autoplay timer. Keyed by slide so a manual change restarts it; paused with the
-                    // carousel (hover, focus, pause button, hidden tab).
-                    <span
-                      key={item.id}
-                      aria-hidden="true"
-                      data-hero-progress=""
-                      className="absolute inset-0 origin-left rounded-full bg-gold-200"
-                      style={{
-                        animation: `bagati-hero-progress ${HERO_AUTOPLAY_MS}ms linear forwards`,
-                        animationPlayState: autoplayRunning ? "running" : "paused",
-                      }}
-                      onAnimationEnd={(event) => {
-                        if (event.target !== event.currentTarget) return;
-                        setActive((value) => (value + 1) % slides.length);
-                      }}
-                    />
-                  )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="sm:hidden">{pauseButton}</span>
-            {slide.visualLabel && <span className="mr-1 hidden rounded-full border border-white/40 bg-white/15 px-3 py-1.5 text-sm font-medium text-white sm:inline-flex">
-              {slide.visualLabel}
-            </span>}
-            {/* HOME-POLISH-1: from 640 px only. On narrow phones four dots, pause and both arrows did not fit and "next"
-                was cut off; there the dots change the slide. */}
-            <div data-hero-arrows="" className="hidden items-center gap-2 sm:flex">
-              <button type="button" aria-label="Əvvəlki slayd" onClick={() => step(-1)} className={controlButton}>
-                <ChevronLeft aria-hidden="true" size={20} />
-              </button>
-              <button type="button" aria-label="Növbəti slayd" onClick={() => step(1)} className={controlButton}>
-                <ChevronRight aria-hidden="true" size={20} />
-              </button>
-            </div>
-          </div>
-        </div>
+                  aria-hidden="true"
+                  data-hero-progress=""
+                  className="absolute inset-0 origin-left rounded-full bg-primary"
+                  style={{
+                    animation: `bagati-hero-progress ${HERO_AUTOPLAY_MS}ms linear forwards`,
+                    animationPlayState: autoplayRunning ? "running" : "paused",
+                  }}
+                  onAnimationEnd={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    setActive((value) => (value + 1) % slides.length);
+                  }}
+                />
+              )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Controls on the photo: pause at every width, "previous" from 640 px, "next" always. */}
+      <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-2 sm:bottom-4 sm:right-4">
+        {slide.visualLabel && <span className="mr-1 hidden rounded-full bg-white/90 px-3 py-1.5 text-sm font-medium text-fg lg:inline-flex">
+          {slide.visualLabel}
+        </span>}
+        {pauseButton}
+        <button type="button" aria-label="Əvvəlki slayd" onClick={() => step(-1)} className={`${controlButton} max-sm:hidden`}>
+          <ChevronLeft aria-hidden="true" size={20} />
+        </button>
+        <button type="button" aria-label="Növbəti slayd" onClick={() => step(1)} className={controlButton}>
+          <ChevronRight aria-hidden="true" size={20} />
+        </button>
       </div>
     </section>
   );

@@ -83,5 +83,5 @@ test("home skeleton mirrors the category circles, the banner box and the shelf",
   assert.match(loading, /import \{ HERO_BOX \} from "@\/components\/home\/hero-box";/, "a plain module: a client file would give the server no string");
   assert.match(loading, /<div className=\{HERO_BOX\}>/); assert.match(carousel, /className=\{HERO_BOX\}/);
   assert.match(loading, /h-16 w-16 sm:h-\[84px\] sm:w-\[84px\]/); assert.match(page, /block h-16 w-16 [^`]*sm:h-\[84px\] sm:w-\[84px\]/);
-  assert.match(loading, /<ProductCardSkeleton key=\{index\} \/>/);
+  assert.match(loading, /<ProductCardSkeleton key=\{index\} \/>/); assert.match(loading, /className="min-h-screen /, "the footer must not show and then jump (layout movement 0.064 at 375 px)");
 });

@@ -5,11 +5,11 @@ import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 
 /**
  * Home page while the server renders it, in the same order and sizes as the real page (DESIGN-PRO-1): the category circles,
- * the banner box and one product shelf. The (home) route group keeps this skeleton to "/" only; a loading.tsx directly in
+ * the banner box and one product shelf. At least one screen high, so the footer is never seen and then pushed down. The (home) route group keeps this skeleton to "/" only; a loading.tsx directly in
  * (customer) would also show on every other customer page.
  */
 export default function HomeLoading() {
-  return <SkeletonRegion label="Ana səhifə yüklənir…" className="overflow-hidden bg-white">
+  return <SkeletonRegion label="Ana səhifə yüklənir…" className="min-h-screen overflow-hidden bg-white">
     <div className="container pt-3.5 sm:pt-5">
       <div className="-mx-3.5 flex gap-1 overflow-hidden px-2 lg:mx-0 lg:justify-between lg:px-0">
         {Array.from({ length: 8 }, (_, index) => <div key={index} className="flex w-[5.25rem] shrink-0 flex-col items-center gap-1.5 sm:gap-2">

@@ -13,10 +13,10 @@ export function generateMetadata(): Metadata {
   const canonical = absoluteSiteUrl("/new-products");
   return { title: "Yeni məhsullar", robots: { index: true, follow: true }, ...(canonical ? { alternates: { canonical } } : {}) };
 }
-export default async function NewProductsPage({ searchParams }: { searchParams: Promise<{ city?: string }> }) {
-  const { city } = await searchParams;
+// REGION-ALL-PRODUCTS-1 (owner decision 2026-12-19): products of every city, always; an old ?city= link is ignored.
+export default async function NewProductsPage() {
   const now = new Date();
-  const rows = await prisma.product.findMany({ where: publicProductVisibilityWhere(city ? { city: { isActive: true, slug: city } } : undefined), select: productCardSelect(now) /* only what the cards render (SCALE-FIX-2 A5) */, orderBy: { createdAt: "desc" }, take: 48 });
+  const rows = await prisma.product.findMany({ where: publicProductVisibilityWhere(), select: productCardSelect(now) /* only what the cards render (SCALE-FIX-2 A5) */, orderBy: { createdAt: "desc" }, take: 48 });
   const eligibleRows = await filterEligiblePublicProducts(rows, prisma, now);
   const products = eligibleRows.map((product: any) => { const effective=calculateEffectivePrice(product.price,product.discountPrice,productPromotions(product.promotionProducts,product.store.id),now); return {...product,storeId:product.store.id,effectivePrice:effective.unitPrice.toFixed(2),campaignName:effective.promotion?.name||null} }) as DisplayProduct[];
   const ratings = await loadProductRatings(prisma, products.map((product) => product.id)); // REVIEWS-1

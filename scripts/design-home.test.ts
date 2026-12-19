@@ -32,7 +32,8 @@ test("every home section keeps its data and its show/hide condition", () => {
     "{!hasHomepageContent && (",
   ]) assert.ok(page.includes(condition), condition);
   assert.match(page, /<HeroCarousel banners=\{banners\} \/>/);
-  assert.match(page, /<StoreStrip stores=\{homepageStores\.slice\(0, 4\)\} \/>/, "same 4 stores as before");
+  // REGION-ALL-PRODUCTS-1: the admin's selection stays 4 cards; without one, up to 12 stores of all cities.
+  assert.match(page, /<StoreStrip stores=\{homepageStores\.slice\(0, storesAreFeatured \? 4 : HOME_STORES_LIMIT\)\} \/>/);
   assert.doesNotMatch(page, /Spotlight|function SectionHeading/, "unused cards and the old heading are gone");
 });
 

@@ -161,7 +161,7 @@ test("storefront layout uses data-backed sections and preserves the BAGATI brand
   assert.match(page, /promotionalById\.size > 0/);
   assert.match(page, /discounted\.length > 0/);
   assert.match(page, /<ProductShelf/);
-  assert.match(page, /city\?\.slug === "qazax"/);
+  assert.doesNotMatch(page, /qazax/i); // REGION-ALL-PRODUCTS-1: no city of its own on the home page
   assert.doesNotMatch(page, /CompactEmpty/);
   assert.match(hero, /object-cover/);
   assert.match(hero, /<picture/);

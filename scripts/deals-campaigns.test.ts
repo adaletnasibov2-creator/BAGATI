@@ -101,7 +101,7 @@ test("hidden products stay promoted, so the 'Endirimli məhsullar' list still ex
   assert.ok(promotedIds.has("p19"));
 });
 
-test("?campaign= accepts an id only and the link keeps the city", () => {
+test("?campaign= accepts an id only and the link has only the campaign", () => {
   assert.equal(dealsCampaignParam("cmabc123"), "cmabc123");
   assert.equal(dealsCampaignParam(["cm1", "cm2"]), "cm1");
   assert.equal(dealsCampaignParam(undefined), null);
@@ -109,14 +109,13 @@ test("?campaign= accepts an id only and the link keeps the city", () => {
   assert.equal(dealsCampaignParam("x' OR 1=1"), null);
   assert.equal(dealsCampaignParam("a".repeat(65)), null);
   assert.equal(dealsCampaignHref("cm1"), "/deals?campaign=cm1");
-  assert.equal(dealsCampaignHref("cm1", "qazax"), "/deals?campaign=cm1&city=qazax");
 });
 
 test("/deals uses the shared rules, a defined product order, the cap and the per-campaign link", () => {
   const source = readFileSync(join(process.cwd(), "app/(customer)/deals/page.tsx"), "utf8");
   assert.match(source, /groupDealsCampaignProducts\(eligibleCampaigns, now, campaignId \? null : DEALS_CAMPAIGN_PRODUCT_LIMIT\)/);
   assert.match(source, /orderBy: \[\{ createdAt: "asc" \}, \{ id: "asc" \}\],\s*\},\s*\},\s*orderBy: \[\{ startsAt: "asc" \}, \{ id: "asc" \}\], take: 24/);
-  assert.match(source, /dealsCampaignHref\(campaign\.id, city\)/);
+  assert.match(source, /dealsCampaignHref\(campaign\.id\)/); // REGION-ALL-PRODUCTS-1: was (campaign.id, city)
   assert.match(source, /Hamısına bax/);
   assert.doesNotMatch(source, /calculateEffectivePrice/, "the price rule lives only in lib/deals-campaigns.ts");
 });

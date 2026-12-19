@@ -4,54 +4,25 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, MapPin } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { resolveActiveCity } from "@/lib/city-resolution";
+import { chosenStoreCity, storeCityHref } from "@/lib/store-city-choice";
 
 type City = { id: string; name: string; slug: string };
 type MenuPosition = { top: number; left: number; width: number; maxHeight: number };
 
-export function CitySelector({ cities, selected, compact = false }: { cities: City[]; selected?: string; compact?: boolean }) {
+/**
+ * Opens the stores of one city, or of all cities (REGION-ALL-PRODUCTS-1). It never changes an address by itself and
+ * never saves or restores a city, so no page is narrowed without the buyer's own choice (lib/store-city-choice.ts).
+ */
+export function CitySelector({ cities, compact = false }: { cities: City[]; compact?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const menuId = `city-menu-${useId().replace(/:/g, "")}`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const selectedFromQuery = params.get("city");
-  const defaultCity = resolveActiveCity(cities)?.slug ?? "";
-  const queryCity = cities.find((city) => city.slug === selectedFromQuery)?.slug;
-  const propCity = cities.find((city) => city.slug === selected)?.slug;
-  const [preferredCity, setPreferredCity] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<MenuPosition | null>(null);
-  const activeSlug = preferredCity ?? propCity ?? queryCity ?? defaultCity;
-  const activeCity = cities.find((city) => city.slug === activeSlug);
-
-  useEffect(() => {
-    if (!cities.length) return;
-
-    let savedCity: string | null = null;
-    try {
-      savedCity = localStorage.getItem("bagati_city");
-    } catch {
-      savedCity = null;
-    }
-    const storedCity = cities.find((city) => city.slug === savedCity)?.slug;
-    const nextCity = queryCity ?? propCity ?? storedCity ?? defaultCity;
-    if (!nextCity) return;
-
-    setPreferredCity(nextCity);
-    try {
-      localStorage.setItem("bagati_city", nextCity);
-    } catch {
-      // The URL remains the source of truth if browser storage is unavailable.
-    }
-
-    if (!queryCity && !propCity) {
-      const next = new URLSearchParams(params.toString());
-      next.set("city", nextCity);
-      router.replace(`${pathname}?${next.toString()}`);
-    }
-  }, [cities, defaultCity, pathname, params, propCity, queryCity, router]);
+  const activeCity = chosenStoreCity(pathname, params, cities);
 
   useEffect(() => {
     if (!open) return;
@@ -100,18 +71,16 @@ export function CitySelector({ cities, selected, compact = false }: { cities: Ci
     };
   }, [open]);
 
-  function chooseCity(city: City) {
-    setPreferredCity(city.slug);
-    try {
-      localStorage.setItem("bagati_city", city.slug);
-    } catch {
-      // The URL remains the source of truth if browser storage is unavailable.
-    }
+  function chooseCity(city: City | null) {
     setOpen(false);
-    const next = new URLSearchParams(params.toString());
-    next.set("city", city.slug);
-    router.push(`${pathname}?${next.toString()}`);
+    router.push(storeCityHref(pathname, params, city?.slug ?? null));
   }
+
+  // The first choice (id "") is "all cities": the way back from one city's stores to every store.
+  const choices: { id: string; name: string; city: City | null }[] = [
+    { id: "", name: "Bütün şəhərlər", city: null },
+    ...cities.map((city) => ({ id: city.id, name: city.name, city })),
+  ];
 
   return (
     <div className="min-w-0">
@@ -145,18 +114,18 @@ export function CitySelector({ cities, selected, compact = false }: { cities: Ci
             <p role="menuitem" aria-disabled="true" className="px-3 py-3 text-sm text-fg-muted">
               Aktiv şəhər tapılmadı.
             </p>
-          ) : cities.map((city) => {
-            const isSelected = city.slug === activeCity?.slug;
+          ) : choices.map(({ id, name, city }) => {
+            const isSelected = (city?.slug ?? null) === (activeCity?.slug ?? null);
             return (
               <button
-                key={city.id}
+                key={id}
                 type="button"
                 role="menuitemradio"
                 aria-checked={isSelected}
                 onClick={() => chooseCity(city)}
                 className={`flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${isSelected ? "bg-primary-subtle text-primary" : "text-fg-body hover:bg-primary-subtle hover:text-primary"}`}
               >
-                <span className="min-w-0 flex-1">{city.name}</span>
+                <span className="min-w-0 flex-1">{name}</span>
                 {isSelected && <Check aria-hidden="true" size={16} className="shrink-0 text-primary" />}
               </button>
             );

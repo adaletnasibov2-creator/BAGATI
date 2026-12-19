@@ -83,16 +83,16 @@ test("1000 random ?city= values load the category counts once, not 1000 times", 
   assert.equal(countLoads, 50);
 });
 
-test("getPublicCategoryData bounds the city key; layout, home and checkout use the cached city list", () => {
+test("getPublicCategoryData bounds the city key; layout and checkout use the cached city list", () => {
   const tree = read("lib/public-category-tree.ts");
   assert.match(tree, /return getPublicCategoryDataForKey\(key === null \? null : publicCityKey\(key, await getActiveCities\(\)\)\);/);
-  for (const path of ["app/(customer)/layout.tsx", "app/(customer)/(home)/page.tsx", "app/(customer)/checkout/page.tsx"]) {
+  for (const path of ["app/(customer)/layout.tsx", "app/(customer)/checkout/page.tsx"]) {
     const source = read(path);
     assert.match(source, /getActiveCities\(\)/, path);
     assert.doesNotMatch(source, /city\.findMany/, path);
   }
-  // The home page still resolves the shopper's city with the shared rule (default city for unknown values).
-  assert.match(read("app/(customer)/(home)/page.tsx"), /const activeCities = await getActiveCities\(\);[\s\S]*resolveActiveCity\(activeCities, params\.city\)/);
+  // REGION-ALL-PRODUCTS-1: the home page shows every city, so it reads no city at all.
+  assert.doesNotMatch(read("app/(customer)/(home)/page.tsx"), /getActiveCities|city\.findMany/);
   // Same query and order as before.
   assert.match(read("lib/active-cities.ts"), /prisma\.city\.findMany\(\{ where: \{ isActive: true \}, select: \{ id: true, name: true, slug: true \}, orderBy: \{ name: "asc" \} \}\)/);
 });

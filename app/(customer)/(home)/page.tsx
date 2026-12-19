@@ -8,14 +8,12 @@ import { ProductShelf } from "@/components/home/product-shelf";
 import { HomeSectionHeading } from "@/components/home/section-heading";
 import { StoreStrip } from "@/components/home/store-strip";
 import { TrustRow } from "@/components/home/trust-row";
-import { getActiveCities } from "@/lib/active-cities";
 import { calculateEffectivePrice } from "@/lib/promotion-pricing";
 import { productPromotions } from "@/lib/promotion-pricing";
 import { getSiteSettings } from "@/lib/site-settings";
 import { getPublicCategoryData } from "@/lib/public-category-tree";
 import type { HomepageCampaign } from "@/lib/homepage-campaign-products";
-import { resolveActiveCity } from "@/lib/city-resolution";
-import { availableStock, getHomePageData, type HomeProduct } from "@/lib/home-page-data";
+import { availableStock, getHomePageData, HOME_STORES_LIMIT, type HomeProduct } from "@/lib/home-page-data";
 import type { ProductRating } from "@/lib/product-ratings";
 import type { Metadata } from "next";
 import { getSetting } from "@/lib/settings/read";
@@ -24,8 +22,6 @@ import { canonicalMetadata, homeSharePreviewMetadata } from "@/lib/share-preview
 import { homeJsonLd, serializeJsonLd } from "@/lib/structured-data";
 
 export const dynamic = "force-dynamic";
-
-type Props = { searchParams: Promise<{ city?: string }> };
 
 /**
  * SMALL-FIXES-1 D: share preview (og:* / twitter:*) for the home page from the existing settings only (same cached
@@ -42,20 +38,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { ...homeSharePreviewMetadata({ siteName: settings.siteName, description: description ?? null, ogTitle: ogTitle ?? null, ogDescription: ogDescription ?? null }), ...canonicalMetadata("/") };
 }
 
-export default async function HomePage({ searchParams }: Props) {
-  const params = await searchParams;
-  // Falls back to the default/first active city instead of an empty page when the slug is missing or inactive.
-  // The layout's cached list (lib/active-cities.ts): no second city query.
-  const activeCities = await getActiveCities();
-  const city = resolveActiveCity(activeCities, params.city);
-
-  // Shelves, banners, campaigns and stores come from a 30 s per-city cache (lib/home-page-data.ts, SCALE-FIX-2 B3);
+export default async function HomePage() {
+  // REGION-ALL-PRODUCTS-1: products and stores of every city, for every visitor; an old ?city= link is ignored here.
+  // Shelves, banners, campaigns and stores come from a 30 s cache (lib/home-page-data.ts, SCALE-FIX-2 B3);
   // nothing per visitor is in it. Categories and settings keep their own 30 s caches.
   const [categories, settings, home] = await Promise.all([
     // Top-levels with visible products, in sortOrder (hidden when empty; owner decision 2026-11-15).
     getPublicCategoryData().then((data) => data.tree),
     getSiteSettings(),
-    getHomePageData(city),
+    getHomePageData(),
   ]);
   const { banners, featuredProducts, popular, newestVisible, promotionalById, discounted, eligibleCampaigns, homepageStores, storesAreFeatured, hasHomepageContent, ratings } = home;
   const orderedCategories = categories;
@@ -146,12 +137,12 @@ export default async function HomePage({ searchParams }: Props) {
       {homepageStores.length > 0 && (
         <section className="border-y border-line bg-surface-sunken py-8 sm:py-10" aria-labelledby="stores-title">
           <div className="container">
-            <HomeSectionHeading id="stores-title" eyebrow={storesAreFeatured ? "BAGATI seçimi" : "Şəhərinə uyğun"} title={storesAreFeatured ? "Seçilmiş mağazalar" : city?.slug === "qazax" ? "Qazax mağazaları" : city?.name ? `${city.name} mağazaları` : "Mağazalar"} href="/stores">
+            <HomeSectionHeading id="stores-title" eyebrow={storesAreFeatured ? "BAGATI seçimi" : "Bütün mağazalar"} title={storesAreFeatured ? "Seçilmiş mağazalar" : "Mağazalar"} href="/stores">
               <Link href="/stores/map" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line-strong bg-white px-4 text-sm font-semibold text-fg-body transition-colors hover:border-primary hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
                 <MapPin aria-hidden="true" size={16} /><span className="hidden sm:inline">Xəritəyə bax</span><span className="sr-only sm:hidden">Xəritəyə bax</span>
               </Link>
             </HomeSectionHeading>
-            <StoreStrip stores={homepageStores.slice(0, 4)} />
+            <StoreStrip stores={homepageStores.slice(0, storesAreFeatured ? 4 : HOME_STORES_LIMIT)} />
           </div>
         </section>
       )}

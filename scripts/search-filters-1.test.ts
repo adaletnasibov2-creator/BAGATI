@@ -90,7 +90,7 @@ test("D4 robots: search and filtered lists are noindex; category pages keep thei
   assert.equal(catalogListIndexing(state({ q: "x" })), "search");
   assert.equal(catalogListIndexing(state({ q: "x", category: "geyim" })), "search");
   assert.equal(catalogListIndexing(state({ category: "geyim", sort: "price_desc", filters: { minPrice: "1.00", maxPrice: null, inStock: true } })), "category");
-  // The header city selector adds ?city=<default> to every list URL in the browser: city alone stays "plain".
+  // /products ignores ?city= (REGION-ALL-PRODUCTS-1), so an old link with a city alone stays "plain".
   assert.equal(catalogListIndexing(state({ city: "baki" })), "plain");
   for (const over of [{ city: "baki", store: "s1" }, { store: "s1" }, { sort: "price_asc" as const }, { sort: "name" as const }, { filters: { ...none, maxPrice: "5.00" } }, { filters: { ...none, inStock: true } }]) {
     assert.equal(catalogListIndexing(state(over)), "filtered", JSON.stringify(over));

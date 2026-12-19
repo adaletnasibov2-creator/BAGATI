@@ -1,5 +1,5 @@
 /**
- * Home page data cache (SCALE-FIX-2 B3): one load per city per 30 s, shared by every visitor, nothing per visitor in
+ * Home page data cache (SCALE-FIX-2 B3): one load per 30 s (REGION-ALL-PRODUCTS-1: no longer per city), shared by every visitor, nothing per visitor in
  * it, invalidated by admin banner / homepage-selection saves, and a direct database read if the cache layer fails.
  */
 import assert from "node:assert/strict";
@@ -9,15 +9,11 @@ import test from "node:test";
 import {
   createHomePageDataReader,
   HOME_PAGE_CACHE_TTL_MS,
-  homePageCacheKey,
-  type HomeCity,
   type HomePageData,
 } from "../lib/home-page-data";
 import type { KeyedTtlCache } from "../lib/keyed-ttl-cache";
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
-const qazax: HomeCity = { id: "city-qazax", name: "Qazax", slug: "qazax" };
-const baku: HomeCity = { id: "city-baku", name: "Bakı", slug: "baki" };
 
 function data(label: string): HomePageData {
   return {
@@ -29,14 +25,14 @@ function data(label: string): HomePageData {
 
 function harness() {
   let now = 1_000_000;
-  const loads: { city: string; at: number }[] = [];
+  const loads: number[] = [];
   const logs: string[] = [];
   const reader = createHomePageDataReader({
     clock: () => now,
     log: (line) => logs.push(line),
-    load: async (city, at) => {
-      loads.push({ city: city?.slug ?? "", at: at.getTime() });
-      return data(`${city?.slug ?? "none"}-${loads.length}`);
+    load: async (at) => {
+      loads.push(at.getTime());
+      return data(`load-${loads.length}`);
     },
   });
   return { reader, loads, logs, advance: (ms: number) => { now += ms; } };
@@ -46,49 +42,39 @@ test("TTL is between 30 and 60 seconds", () => {
   assert.ok(HOME_PAGE_CACHE_TTL_MS >= 30_000 && HOME_PAGE_CACHE_TTL_MS <= 60_000);
 });
 
-test("one load per city within the TTL, a new load after it", async () => {
+test("one load within the TTL, a new load after it", async () => {
   const { reader, loads, advance } = harness();
-  const first = await reader.read(qazax);
+  const first = await reader.read();
   advance(HOME_PAGE_CACHE_TTL_MS - 1);
-  assert.equal(await reader.read(qazax), first, "served from memory");
+  assert.equal(await reader.read(), first, "served from memory");
   assert.equal(loads.length, 1);
   advance(1);
-  const second = await reader.read(qazax);
+  const second = await reader.read();
   assert.notEqual(second, first);
   assert.equal(loads.length, 2);
+  assert.equal(reader.size(), 1, "one entry for every visitor");
 });
 
-test("each city has its own entry; the key is the resolved city id, never the raw ?city= value", async () => {
-  const { reader, loads } = harness();
-  const q = await reader.read(qazax);
-  const b = await reader.read(baku);
-  assert.notEqual(q, b);
-  assert.equal(await reader.read(qazax), q);
-  assert.equal(await reader.read(baku), b);
-  assert.deepEqual(loads.map((load) => load.city), ["qazax", "baki"]);
-  assert.equal(homePageCacheKey(qazax), "city-qazax");
-  assert.equal(homePageCacheKey(null), "");
-  // The page resolves ?city= against the active city list first, so unknown values share the default city's entry.
+test("REGION-ALL-PRODUCTS-1: the home page reads no address parameter, so no city can choose another entry", () => {
   const page = read("app/(customer)/(home)/page.tsx");
-  assert.match(page, /const city = resolveActiveCity\(activeCities, params\.city\);[\s\S]*getHomePageData\(city\)/);
-  assert.doesNotMatch(page, /getHomePageData\(params/);
+  assert.match(page, /export default async function HomePage\(\) \{/);
+  assert.match(page, /getHomePageData\(\),/);
+  assert.doesNotMatch(page, /searchParams|getActiveCities/);
 });
 
 test("concurrent visitors share one load", async () => {
   const { reader, loads } = harness();
-  const results = await Promise.all(Array.from({ length: 20 }, () => reader.read(qazax)));
+  const results = await Promise.all(Array.from({ length: 20 }, () => reader.read()));
   assert.equal(loads.length, 1);
   assert.ok(results.every((result) => result === results[0]));
 });
 
-test("invalidate() (admin save) makes the next visit load fresh data for every city", async () => {
+test("invalidate() (admin save) makes the next visit load fresh data", async () => {
   const { reader, loads } = harness();
-  await reader.read(qazax);
-  await reader.read(baku);
+  await reader.read();
   reader.invalidate();
-  await reader.read(qazax);
-  await reader.read(baku);
-  assert.equal(loads.length, 4);
+  await reader.read();
+  assert.equal(loads.length, 2);
 });
 
 test("a failing database read is not cached and not retried (surfaces as before)", async () => {
@@ -97,9 +83,9 @@ test("a failing database read is not cached and not retried (surfaces as before)
     log: () => {},
     load: async () => { calls += 1; throw Object.assign(new Error("pool timeout"), { code: "P2024" }); },
   });
-  await assert.rejects(reader.read(qazax), /pool timeout/);
+  await assert.rejects(reader.read(), /pool timeout/);
   assert.equal(calls, 1, "no second database attempt");
-  await assert.rejects(reader.read(qazax), /pool timeout/);
+  await assert.rejects(reader.read(), /pool timeout/);
   assert.equal(calls, 2, "the next visit tries again (errors are not cached)");
   assert.equal(reader.size(), 0);
 });
@@ -117,7 +103,7 @@ test("if the cache layer fails, the page reads straight from the database", asyn
     log: (line) => logs.push(line),
     load: async () => { calls += 1; return data("direct"); },
   });
-  const result = await reader.read(qazax);
+  const result = await reader.read();
   assert.equal(result.banners[0].id, "direct");
   assert.equal(calls, 1);
   assert.deepEqual(logs.map((line) => JSON.parse(line)), [{ event: "home_page_cache.failed", error: "TypeError" }]);
@@ -135,7 +121,7 @@ test("nothing per visitor goes into the cache", () => {
     "banners", "discounted", "eligibleCampaigns", "featuredProducts", "hasHomepageContent", "homepageStores",
     "newestVisible", "popular", "promotionalById", "ratings", "storesAreFeatured",
   ]);
-  // The page reads no database rows itself: shelves, cities (A6), categories and settings are all cached.
+  // The page reads no database rows itself: shelves, categories and settings are all cached.
   assert.doesNotMatch(page, /prisma\./);
 });
 

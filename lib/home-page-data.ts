@@ -1,13 +1,16 @@
 /**
  * Home page data (SCALE-FIX-2 B3): banners, featured/popular/new/discounted shelves, the campaign shelf, campaigns and
- * the stores strip, cached in this process for HOME_PAGE_CACHE_TTL_MS per city.
+ * the stores strip, cached in this process for HOME_PAGE_CACHE_TTL_MS.
+ *
+ * REGION-ALL-PRODUCTS-1 (owner decision 2026-12-19): always all cities. The page has no city parameter, so a visitor's
+ * city can never hide a product or a store here.
  *
  * Before: about 15 Prisma calls (about 60 SQL statements in 5 waves) on every home visit; home was the slowest page in
  * the SCALE-1 load test. The queries, filters, order and eligibility rules below are the ones the page ran before.
  *
  * What is NOT in the cache:
  *   - anything per visitor: the home page reads no session, cookie or header. The signed-in header lives in the
- *     layout and favourites live in the browser, so the cached value is the same for every visitor of a city;
+ *     layout and favourites live in the browser, so the cached value is the same for every visitor;
  *   - site settings and the category tree: they have their own 30 s caches, invalidated when they are saved;
  *   - prices of the regular shelves: the page computes them at render time from the cached rows (a campaign that ends
  *     stops applying at once). The "Kampaniyada" shelf keeps its price from the load time (at most one TTL old).
@@ -30,10 +33,11 @@ import { loadProductRatings, type ProductRating } from "@/lib/product-ratings";
 import { productCardPromotionLinks, productCardScalarSelect, productCardStoreNameSelect } from "@/lib/product-card-select";
 
 export const HOME_PAGE_CACHE_TTL_MS = 30_000;
-/** Keys are active city ids (the slug is resolved against the active city list first), so this is never reached. */
-export const HOME_PAGE_CACHE_MAX_KEYS = 32;
+/** One entry: the same data for every visitor. */
+export const HOME_PAGE_CACHE_KEY = "home";
+/** Stores in the strip when the admin selected none: up to 12, every city first (mixStoreCities). */
+export const HOME_STORES_LIMIT = 12;
 
-export type HomeCity = { id: string; name: string; slug: string };
 export type HomeStore = {
   id: string;
   name: string;
@@ -96,29 +100,34 @@ export function homeProductCardSelect(now: Date) {
   } satisfies Prisma.ProductSelect;
 }
 
-/** The database reads the home page ran on every request before B3 (same filters, order and limits). */
-export async function loadHomePageData(db: PrismaClient, city: HomeCity | null, now: Date): Promise<HomePageData> {
-  const cityStoreFilter = city ? { cityId: city.id } : { cityId: "__no_active_city__" };
-  const storeFilter = { ...publicStoreVisibilityWhere(), ...cityStoreFilter };
-  const productFilter = publicProductVisibilityWhere(storeFilter);
+/**
+ * REGION-ALL-PRODUCTS-1: the stores of the strip. One store of every city first, then the other stores by name, no store
+ * twice, at most `limit`. So a city with many stores cannot push the other cities off the home page.
+ */
+export function mixStoreCities<T extends { id: string }>(onePerCity: readonly T[], byName: readonly T[], limit = HOME_STORES_LIMIT): T[] {
+  return [...new Map([...onePerCity, ...byName].map((store) => [store.id, store])).values()].slice(0, limit);
+}
 
-  const [stores, newest, popularRows, discountCandidates, campaigns, promotionalCampaigns, banners, featuredProductLinks, featuredStoreLinks] = await Promise.all([
-    db.store.findMany({
-      where: storeFilter,
-      take: 4,
-      orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        logoUrl: true,
-        latitude: true,
-        longitude: true,
-        openingTime: true,
-        closingTime: true,
-        city: { select: { name: true } },
-      },
-    }),
+const homeStoreSelect = {
+  id: true,
+  name: true,
+  description: true,
+  logoUrl: true,
+  latitude: true,
+  longitude: true,
+  openingTime: true,
+  closingTime: true,
+  city: { select: { name: true } },
+} satisfies Prisma.StoreSelect;
+
+/** The database reads of the home page: every public store and product, whatever the city (REGION-ALL-PRODUCTS-1). */
+export async function loadHomePageData(db: PrismaClient, now: Date): Promise<HomePageData> {
+  const storeFilter = publicStoreVisibilityWhere();
+  const productFilter = publicProductVisibilityWhere();
+
+  const [cityStores, storesByName, newest, popularRows, discountCandidates, campaigns, promotionalCampaigns, banners, featuredProductLinks, featuredStoreLinks] = await Promise.all([
+    db.store.findMany({ where: storeFilter, distinct: ["cityId"], take: HOME_STORES_LIMIT, orderBy: [{ name: "asc" }, { id: "asc" }], select: homeStoreSelect }),
+    db.store.findMany({ where: storeFilter, take: HOME_STORES_LIMIT, orderBy: [{ name: "asc" }, { id: "asc" }], select: homeStoreSelect }),
     db.product.findMany({
       where: productFilter,
       take: 10,
@@ -179,7 +188,9 @@ export async function loadHomePageData(db: PrismaClient, city: HomeCity | null, 
     }),
     db.homepageFeaturedProduct.findMany({ orderBy: { position: "asc" }, select: { productId: true }, take: 12 }),
     db.homepageFeaturedStore.findMany({ orderBy: { position: "asc" }, select: { storeId: true }, take: 12 }),
-  ]) as [HomeStore[], HomeProduct[], PopularOrderRow[], HomeProduct[], HomepageCampaign[], HomepageCampaign[], HomeBanner[], { productId: string }[], { storeId: string }[]];
+  ]) as [HomeStore[], HomeStore[], HomeProduct[], PopularOrderRow[], HomeProduct[], HomepageCampaign[], HomepageCampaign[], HomeBanner[], { productId: string }[], { storeId: string }[]];
+
+  const stores = mixStoreCities(cityStores, storesByName);
 
   // One query for all campaigns (was one per campaign); first 10 per campaign, same filter and order.
   const campaignProductsByPromotion = await findHomepageCampaignProductBatches(db, promotionalCampaigns, storeFilter, 10);
@@ -203,7 +214,7 @@ export async function loadHomePageData(db: PrismaClient, city: HomeCity | null, 
     featuredStoreIds.length
       ? db.store.findMany({
           where: { ...storeFilter, id: { in: featuredStoreIds } },
-          select: { id: true, name: true, description: true, logoUrl: true, latitude: true, longitude: true, openingTime: true, closingTime: true, city: { select: { name: true } } },
+          select: homeStoreSelect,
         })
       : Promise.resolve([]),
   ]);
@@ -290,13 +301,8 @@ export async function loadHomePageData(db: PrismaClient, city: HomeCity | null, 
   };
 }
 
-/** Cache key: the resolved active city id; "" when there is no active city. Never the raw ?city= value. */
-export function homePageCacheKey(city: HomeCity | null): string {
-  return city?.id ?? "";
-}
-
 export type HomePageDataReaderDeps = {
-  load: (city: HomeCity | null, now: Date) => Promise<HomePageData>;
+  load: (now: Date) => Promise<HomePageData>;
   clock?: () => number;
   log?: (line: string) => void;
   /** Tests only: a cache to use instead of a new one. */
@@ -306,26 +312,26 @@ export type HomePageDataReaderDeps = {
 export function createHomePageDataReader(deps: HomePageDataReaderDeps) {
   const clock = deps.clock ?? Date.now;
   const log = deps.log ?? ((line: string) => console.error(line));
-  const cache = deps.cache ?? createKeyedTtlCache<string, HomePageData>({ ttlMs: HOME_PAGE_CACHE_TTL_MS, maxKeys: HOME_PAGE_CACHE_MAX_KEYS, clock });
+  const cache = deps.cache ?? createKeyedTtlCache<string, HomePageData>({ ttlMs: HOME_PAGE_CACHE_TTL_MS, maxKeys: 1, clock });
   // Errors thrown by the database read itself (as opposed to the cache layer).
   const loadErrors = new WeakSet<object>();
-  const load = (city: HomeCity | null) => async () => {
+  const load = async () => {
     try {
-      return await deps.load(city, new Date(clock()));
+      return await deps.load(new Date(clock()));
     } catch (error) {
       if (error && typeof error === "object") loadErrors.add(error);
       throw error;
     }
   };
   return {
-    async read(city: HomeCity | null): Promise<HomePageData> {
+    async read(): Promise<HomePageData> {
       try {
-        return await cache.get(homePageCacheKey(city), load(city));
+        return await cache.get(HOME_PAGE_CACHE_KEY, load);
       } catch (error) {
         if (error && typeof error === "object" && loadErrors.has(error)) throw error;
         const name = error instanceof Error ? error.name : "unknown";
         log(JSON.stringify({ event: "home_page_cache.failed", error: name }));
-        return deps.load(city, new Date(clock()));
+        return deps.load(new Date(clock()));
       }
     },
     invalidate: () => cache.invalidate(),
@@ -337,15 +343,15 @@ export function createHomePageDataReader(deps: HomePageDataReaderDeps) {
 const globalForHomeCache = globalThis as unknown as { bagatiHomePageReader?: ReturnType<typeof createHomePageDataReader> };
 function homePageReader() {
   return globalForHomeCache.bagatiHomePageReader ??= createHomePageDataReader({
-    load: async (city, now) => {
+    load: async (now) => {
       const { prisma } = await import("@/lib/prisma");
-      return loadHomePageData(prisma, city, now);
+      return loadHomePageData(prisma, now);
     },
   });
 }
 
-export function getHomePageData(city: HomeCity | null): Promise<HomePageData> {
-  return homePageReader().read(city);
+export function getHomePageData(): Promise<HomePageData> {
+  return homePageReader().read();
 }
 
 /** Call after a committed admin save of home banners or the homepage selections. */

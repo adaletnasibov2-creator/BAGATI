@@ -7,7 +7,6 @@ type SearchCategory = { id: string; name: string; slug: string; children?: { id:
 
 export function SearchForm({ mobile = false, categories = [] }: { mobile?: boolean; categories?: SearchCategory[] }) {
   const params = useSearchParams();
-  const city = params.get("city");
   const label = mobile ? "Məhsul və ya mağaza axtar" : "Məhsul, mağaza və ya kateqoriya axtar";
 
   return (
@@ -16,7 +15,6 @@ export function SearchForm({ mobile = false, categories = [] }: { mobile?: boole
       role="search"
       className={`flex w-full items-center gap-2 rounded-full border border-line-strong bg-white text-fg-body shadow-subtle transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_var(--bagati-brand-200)] motion-reduce:transition-none ${mobile ? "h-12 pl-4 pr-0.5" : "h-[52px] pl-4 pr-1"}`}
     >
-      {city && <input type="hidden" name="city" value={city} />}
       {categories.length > 0 && (
         <label className={`shrink-0 border-r border-line pr-2 ${mobile ? "hidden max-w-[108px] min-[420px]:block" : "hidden max-w-[158px] px-2 xl:block"}`}>
           <span className="sr-only">Kateqoriya seç</span>

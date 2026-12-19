@@ -165,7 +165,9 @@ test("public: store page line (server text) + dot next to the name; dot on /stor
 test("queries: the two columns ride in the existing selects (no extra query)", () => {
   assert.match(read("lib/public-store-discovery.ts"), /openingTime: true,\s+closingTime: true,\s+city: \{ select: \{ name: true, slug: true \} \},/);
   const home = read("lib/home-page-data.ts");
-  assert.equal(home.match(/openingTime: true/g)?.length, 2, "both home store selects");
+  // REGION-ALL-PRODUCTS-1: the home store reads (one per city, by name, the admin's selection) share one select.
+  assert.match(home, /const homeStoreSelect = \{[\s\S]*?openingTime: true,\s+closingTime: true,[\s\S]*?\} satisfies Prisma\.StoreSelect;/);
+  assert.equal(home.match(/select: homeStoreSelect/g)?.length, 3, "every home store read");
   assert.match(read("app/(customer)/stores/[storeId]/page.tsx"), /openingTime: true,\s+closingTime: true,/);
 });
 

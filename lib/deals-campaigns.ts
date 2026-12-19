@@ -70,8 +70,6 @@ export function dealsCampaignParam(value: string | string[] | undefined): string
   return raw && /^[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : null;
 }
 
-export function dealsCampaignHref(campaignId: string, city?: string | null): string {
-  const params = new URLSearchParams({ campaign: campaignId });
-  if (city) params.set("city", city);
-  return `/deals?${params.toString()}`;
+export function dealsCampaignHref(campaignId: string): string {
+  return `/deals?${new URLSearchParams({ campaign: campaignId }).toString()}`;
 }

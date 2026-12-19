@@ -69,7 +69,7 @@ export const CONTENT_PAGE_DEFAULTS: Record<ContentPageSlug, { title: string; bod
       "### Səbətimdə müxtəlif mağazalardan məhsul ola bilərmi?\nBəli. Səbət mağazalara görə qruplaşdırılır, sifariş isə mağaza sifarişlərinə bölünür.",
       "### Məhsul stokda yoxdursa nə baş verir?\nStok mövcudluğu məhsul səhifəsində göstərilir. Səbət və sifariş zamanı stok yenidən yoxlanılır.",
       "### Onlayn ödəniş edə bilərəmmi?\nÖdəniş provayderi hələ qoşulmayıb. Sifariş qeydi yaradıla bilər, lakin bu sayt onlayn ödəniş tutmur.",
-      "### Şəhərimi necə dəyişə bilərəm?\nSəhifənin yuxarı hissəsindəki şəhər seçicisindən aktiv şəhəri seçin. Məhsul və mağaza siyahıları həmin şəhərə görə süzülür.",
+      "### Şəhərimi necə dəyişə bilərəm?\nSəhifənin yuxarı hissəsindəki şəhər seçicisindən şəhəri seçin: həmin şəhərin mağazaları açılacaq. Məhsullar isə həmişə bütün şəhərlərdən göstərilir.",
       "Sualınız cavabsız qaldı? [Dəstək müraciəti göndərin.](/support)",
     ].join("\n\n"),
   },

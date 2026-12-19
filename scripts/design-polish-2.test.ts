@@ -109,7 +109,8 @@ test("texts: only the three approved labels are new; legal pages, admin and sell
   const fragments = (source: string) => new Set(source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*\*|\{\/\*)/.test(line)).join("\n").split(/["'`<>{}]|\$\{/).map((part) => part.trim()).filter((part) => AZ.test(part)));
   const before = new Set(changed.flatMap((path) => [...fragments(baseFile(path))]));
   const added = new Set(changed.flatMap((path) => [...fragments(read(path))].filter((fragment) => !before.has(fragment))));
-  assert.deepEqual([...added].sort(), ["Hesabım", "Hesabım,", "Sevimlilərim", "Səbətim"].sort());
+  // + REGION-ALL-PRODUCTS-1 (owner-approved 2026-12-19): "Bütün mağazalar" above the home stores (was "Şəhərinə uyğun").
+  assert.deepEqual([...added].sort(), ["Hesabım", "Hesabım,", "Sevimlilərim", "Səbətim", "Bütün mağazalar"].sort());
   for (const path of ["app/(customer)/terms/page.tsx", "app/(customer)/privacy/page.tsx", "app/(customer)/seller-terms/page.tsx"]) assert.equal(atTask(path), baseFile(path), path);
   // Seller files changed later on purpose by SELLER-ORDERS-DESIGN-1 (its own test pins them) and PRICE-SYMBOL-1 (dashboard
   // money "… ₼", scripts/price-symbol-1.test.ts); admin stays untouched.

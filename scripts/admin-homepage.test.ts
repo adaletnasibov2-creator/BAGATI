@@ -164,20 +164,18 @@ test("storefront layout uses data-backed sections and preserves the BAGATI brand
   assert.doesNotMatch(page, /qazax/i); // REGION-ALL-PRODUCTS-1: no city of its own on the home page
   assert.doesNotMatch(page, /CompactEmpty/);
   assert.match(hero, /object-cover/);
-  assert.match(hero, /<picture/);
-  assert.match(hero, /hero-electronics-devices-desktop\.webp/);
-  // Below 1024 px the hero photo is about square (DESIGN-PRO-1): slide 1 uses the square version of the 4:3 phone file.
-  assert.match(hero, /hero-electronics-devices-square\.webp/);
+  assert.match(hero, /hero-electronics-devices-tablet\.webp/);
+  // DESIGN-PRO-1-FIX-1: the photo is a wide strip on phones too, so one wide file serves every width (no <picture>).
   assert.doesNotMatch(hero, /hero-electronics-devices-mobile\.webp/);
   assert.match(hero, /hero-beauty-skincare\.webp/);
   assert.doesNotMatch(hero, /images\.pexels\.com/);
   assert.doesNotMatch(hero, /hero-tech-campaign\.svg/);
   assert.doesNotMatch(hero, /hero-tech\.webp/);
   assert.match(hero, /hero-fashion-collection\.webp/);
-  // Slide 3 uses art-directed crops of hero-home.webp (57-77 KB each instead of 348 KB).
-  for (const variant of ["desktop", "mobile"]) assert.match(hero, new RegExp(`/images/home/hero-home-${variant}\\.webp`));
+  // Slide 3 uses a wide crop of hero-home.webp (78 KB instead of 348 KB).
+  assert.match(hero, /\/images\/home\/hero-home-tablet\.webp/);
   const heroAssets = hero.match(/\/images\/home\/[\w-]+\.webp/g) ?? [];
-  assert.ok(heroAssets.length >= 6);
+  assert.ok(heroAssets.length >= 4);
   for (const asset of heroAssets) assert.ok(existsSync(resolve(root, "public", `.${asset}`)), `${asset} exists`);
   assert.match(hero, /id: "beauty"/);
   assert.match(hero, /onTouchStart/);

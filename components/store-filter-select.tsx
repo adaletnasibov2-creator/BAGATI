@@ -40,8 +40,8 @@ export function StoreFilterSelect({ initialOptions, initialSelected }: { initial
   }
 
   // DESIGN-T10: shared control style and buttons (visible focus ring, busy state); texts and requests unchanged.
-  return <div className="grid min-w-0 gap-2" aria-busy={busy || undefined}>
-    <label htmlFor="store-filter-search" className="text-xs font-medium text-fg-secondary">Mağaza axtarışı</label>
+  return <div className="grid min-w-0 gap-2 lg:col-span-3 lg:grid-cols-2 lg:gap-x-3" aria-busy={busy || undefined}>
+    <label htmlFor="store-filter-search" className="text-xs font-medium text-fg-secondary lg:sr-only">Mağaza axtarışı</label>
     <div className="flex gap-2">
       <input id="store-filter-search" value={term} onChange={(event) => setTerm(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} placeholder="Mağaza adı" maxLength={80} className={cx(controlClass(), "min-w-0 flex-1")} />
       <button type="button" onClick={() => void search()} disabled={busy} aria-busy={busy || undefined} className={cx(buttonClass({ variant: "secondary", size: "sm", pill: false }), "min-h-12 shrink-0")}>{busy ? "Axtarılır…" : "Axtar"}</button>
@@ -50,13 +50,13 @@ export function StoreFilterSelect({ initialOptions, initialSelected }: { initial
       <option value="">Bütün mağazalar</option>
       {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
     </select>
-    {page && <div className="flex items-center justify-between gap-2 text-xs text-fg-muted">
+    {page && <div className="flex items-center justify-between gap-2 text-xs text-fg-muted lg:col-span-2">
       <span>{page.items.length ? `“${activeTerm || "bütün"}” üzrə ${page.items.length} nəticə` : "Uyğun mağaza tapılmadı"}</span>
       <span className="flex gap-2">
         {page.hasPrevious && page.previousCursor && <button type="button" disabled={busy} onClick={() => void search(page.previousCursor!, activeTerm)} className={cx("min-h-11 rounded-sm underline disabled:opacity-60", focusRing)}>Əvvəlki</button>}
         {page.hasNext && page.nextCursor && <button type="button" disabled={busy} onClick={() => void search(page.nextCursor!, activeTerm)} className={cx("min-h-11 rounded-sm underline disabled:opacity-60", focusRing)}>Daha çox</button>}
       </span>
     </div>}
-    {error && <p role="alert" className="text-xs font-medium text-danger">{error}</p>}
+    {error && <p role="alert" className="text-xs font-medium text-danger lg:col-span-2">{error}</p>}
   </div>;
 }

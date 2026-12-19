@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ChevronRight, MapPin } from "lucide-react";
 import { ProductCard } from "@/components/product-card";
 import { CategoryIcon } from "@/components/category-icon";
+import { CategoryStrip } from "@/components/home/category-strip";
 import { HeroCarousel } from "@/components/home/hero-carousel";
 import { ProductShelf } from "@/components/home/product-shelf";
 import { HomeSectionHeading } from "@/components/home/section-heading";
@@ -45,7 +46,8 @@ const SALE_SECTION = "mt-2.5 bg-sale-tint pb-1 sm:mt-6 lg:mx-auto lg:w-[min(1440
 
 /**
  * Order (DESIGN-PRO-1): categories, banner, then products at once (discounts, campaigns, the admin's choice, popular, new),
- * so a phone shows whole product cards on its first screen; the trust points and stores follow.
+ * so a phone shows whole product cards on its first screen; the trust points and stores follow. From 1024 px the banner comes
+ * before the categories (DESIGN-PRO-1-FIX-1, `lg:order-*`); phones and tablets keep the approved order.
  */
 export default async function HomePage() {
   // REGION-ALL-PRODUCTS-1: products and stores of every city, for every visitor; an old ?city= link is ignored here.
@@ -64,23 +66,26 @@ export default async function HomePage() {
   return (
     <div className="overflow-hidden bg-white pb-2 text-fg">
       {siteJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(siteJsonLd) }}/>}
-      {categories.length > 0 && <section className="container pt-3.5 sm:pt-5" aria-labelledby="categories-title">
-        <h2 id="categories-title" className="sr-only">Nə axtarırsan?</h2>
-        <nav aria-label="Məhsul kateqoriyaları" className="-mx-3.5 flex gap-1 overflow-x-auto px-2 [scrollbar-width:none] sm:gap-3 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] lg:gap-x-1 lg:gap-y-4 lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
-          {categories.map((category, index) => (
-            <Link key={category.id} href={`/products?category=${encodeURIComponent(category.slug)}`} className="group flex w-[5.25rem] shrink-0 flex-col items-center gap-1.5 rounded-card text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus sm:w-24 sm:gap-2 lg:w-auto">
-              <span className={`block h-16 w-16 rounded-full p-1 transition-transform duration-200 ease-out motion-safe:group-active:scale-95 motion-reduce:transition-none sm:h-[84px] sm:w-[84px] sm:p-1.5 ${CATEGORY_RINGS[index % CATEGORY_RINGS.length]}`}>
-                <CategoryIcon category={category} size="large" round />
-              </span>
-              <span className="max-w-full break-words text-xs font-medium leading-[1.0625rem] text-fg transition-colors group-hover:text-primary sm:text-sm sm:leading-5">{category.name}</span>
-            </Link>
-          ))}
-        </nav>
-      </section>}
+      <div className="flex flex-col">
+        {categories.length > 0 && <section className="container pt-3.5 sm:pt-5 lg:order-2" aria-labelledby="categories-title">
+          <h2 id="categories-title" className="sr-only">Nə axtarırsan?</h2>
+          <CategoryStrip label="Məhsul kateqoriyaları">
+            {categories.map((category, index) => (
+              // min-w-min: a tile is never narrower than the longest word of its name, so no word is broken in the middle.
+              <Link key={category.id} href={`/products?category=${encodeURIComponent(category.slug)}`} className="group flex w-[5.25rem] min-w-min shrink-0 flex-col items-center gap-1.5 rounded-card text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus sm:w-24 sm:gap-2 lg:w-auto lg:max-w-36 lg:flex-[1_0_5rem]">
+                <span className={`block h-16 w-16 shrink-0 rounded-full p-1 transition-transform duration-200 ease-out motion-safe:group-active:scale-95 motion-reduce:transition-none sm:h-[84px] sm:w-[84px] sm:p-1.5 lg:h-[72px] lg:w-[72px] lg:p-1 ${CATEGORY_RINGS[index % CATEGORY_RINGS.length]}`}>
+                  <CategoryIcon category={category} size="large" round />
+                </span>
+                <span className="line-clamp-2 px-0.5 text-xs font-medium leading-[1.0625rem] text-fg transition-colors group-hover:text-primary sm:text-sm sm:leading-5 lg:text-[0.8125rem] lg:leading-[1.125rem]">{category.name}</span>
+              </Link>
+            ))}
+          </CategoryStrip>
+        </section>}
 
-      <section className="container pt-3 sm:pt-5">
-        <HeroCarousel banners={banners} />
-      </section>
+        <section className="container pt-3 sm:pt-5 lg:order-1">
+          <HeroCarousel banners={banners} />
+        </section>
+      </div>
 
       {discounted.length > 0 && (
         <div className={SALE_SECTION}>

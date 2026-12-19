@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { HERO_BOX } from "@/components/home/hero-box";
 
 type HeroBanner = {
@@ -26,10 +26,8 @@ type Slide = {
   secondaryHref: string;
   image: string | null;
   imageAlt: string;
-  // Focal point used when the photo is cropped to its side panel.
-  imagePosition?: string;
-  // Below 1024 px the photo is a panel between tall and square, so the square version of the same scene is used.
-  sources?: { media: string; srcSet: string }[];
+  // Built-in photos only: below 1024 px they fill the 4:1 strip around this point (an uploaded photo is never cropped).
+  stripFocus?: string;
   visualLabel: string;
 };
 
@@ -46,11 +44,9 @@ const defaultSlides: Slide[] = [
     href: "/products?category=elektronika",
     secondary: "Kateqoriyalar",
     secondaryHref: "/categories",
-    image: "/images/home/hero-electronics-devices-desktop.webp",
+    image: "/images/home/hero-electronics-devices-tablet.webp",
+    stripFocus: "50% 48%",
     imageAlt: "Noutbuk, baş qulaqlığı, ağıllı saat, planşet, smartfon və qutusu ilə simsiz qulaqcıqlardan ibarət elektronika kompozisiyası",
-    sources: [
-      { media: "(max-width: 1023px)", srcSet: "/images/home/hero-electronics-devices-square.webp" },
-    ],
     visualLabel: "Texnologiya",
   },
   {
@@ -65,7 +61,7 @@ const defaultSlides: Slide[] = [
     secondaryHref: "/stores",
     image: "/images/home/hero-fashion-collection.webp",
     imageAlt: "Ağ fonda müxtəlif rəngli dəri əl çantaları kolleksiyası",
-    imagePosition: "50% 55%",
+    stripFocus: "50% 64%",
     visualLabel: "Aksesuarlar",
   },
   {
@@ -79,12 +75,10 @@ const defaultSlides: Slide[] = [
     // Same label as slide 1, so both buttons fit on one line on a 390 px phone (the longer one wrapped below the fold).
     secondary: "Kateqoriyalar",
     secondaryHref: "/categories",
-    // Art-directed crops of hero-home.webp, each centred on the room (57-70 KB instead of 348 KB).
-    image: "/images/home/hero-home-desktop.webp",
+    // A wide crop of hero-home.webp, centred on the room (78 KB instead of 348 KB).
+    image: "/images/home/hero-home-tablet.webp",
+    stripFocus: "50% 62%",
     imageAlt: "Divan, jurnal masası və puflar olan işıqlı qonaq otağı",
-    sources: [
-      { media: "(max-width: 1023px)", srcSet: "/images/home/hero-home-mobile.webp" },
-    ],
     visualLabel: "Ev üçün",
   },
   {
@@ -99,7 +93,7 @@ const defaultSlides: Slide[] = [
     secondaryHref: "/new-products",
     image: "/images/home/hero-beauty-skincare.webp",
     imageAlt: "Damcılı serum şüşələri, krem qabları və sabundan ibarət dəriyə qulluq dəsti",
-    imagePosition: "50% 78%",
+    stripFocus: "50% 74%",
     visualLabel: "Gözəllik",
   },
 ];
@@ -141,9 +135,8 @@ export function buildHeroSlides(banners: HeroBanner[], max = HERO_MAX_SLIDES): S
       image: banner.imageUrl || visual.image,
       // Uploaded art sits next to the live title, so it is decorative (alt=""); a default photo keeps its alt.
       imageAlt: banner.imageUrl ? "" : visual.imageAlt,
-      // An uploaded banner image is a single file: drop the default slide's art direction.
-      imagePosition: banner.imageUrl ? undefined : visual.imagePosition,
-      sources: banner.imageUrl ? undefined : visual.sources,
+      // An uploaded photo is shown whole: no focal point.
+      stripFocus: banner.imageUrl ? undefined : visual.stripFocus,
       // The default slide's label ("Texnologiya", ...) belongs to its photo, not to an uploaded banner.
       visualLabel: banner.imageUrl ? "" : visual.visualLabel,
     };
@@ -261,24 +254,33 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
       className={HERO_BOX}
       style={{ touchAction: "pan-y" }}
     >
-      {/* DESIGN-PRO-1: a compact light banner, text left and photo right at every width. One fixed height per breakpoint
-          (HERO_BOX), so nothing below moves while photos load or slides change, and products follow right after it. */}
-      <div className="absolute inset-y-0 right-0 w-[42%] overflow-hidden bg-brand-100 lg:w-[56%]">
+      {/* DESIGN-PRO-1-FIX-1: an uploaded photo is never cut. Below 1024 px it is a full-width 4:1 strip above the text; from
+          1024 px the box itself is 4:1 and the photo stands whole at its right edge, behind the text. A 2000 x 500 banner fills
+          both; in the strip a photo of another shape stands on a blurred copy of itself (no bars, no stretching). */}
+      <div className="absolute inset-0">
         {/* Every slide image that is in the DOM is stacked here. The one underneath ("shown") stays visible until the
             active one has loaded and faded in on top, so a change never shows an empty grey box. */}
         {slides.map((item, index) => {
           if (!rendered.has(index)) return null;
           const isActive = index === active;
           const visible = index === shown || (isActive && (loaded.has(index) || !item.image));
-          const layer = `absolute inset-0 transition-opacity duration-500 ease-out motion-reduce:transition-none ${visible ? "opacity-100" : "opacity-0"} ${isActive ? "z-[2]" : index === shown ? "z-[1]" : "z-0"}`;
+          // Each layer covers the whole box, so a photo of another shape never shows next to the active one.
+          const layer = `absolute inset-0 bg-brand-50 transition-opacity duration-500 ease-out motion-reduce:transition-none ${visible ? "opacity-100" : "opacity-0"} ${isActive ? "z-[2]" : index === shown ? "z-[1]" : "z-0"}`;
           if (!item.image) {
             return <div key={item.id} aria-hidden={!isActive} className={`${layer} bg-gradient-to-br from-brand-100 to-brand-200`} />;
           }
           return (
-            <picture key={item.id}>
-              {item.sources?.map((source) => <source key={source.media} media={source.media} srcSet={source.srcSet} />)}
-              {/* Plain <img> inside <picture>: the sources are art-directed, pre-optimised WebP files. The first slide
-                  is the page's main image (high priority); the others are fetched ahead of their turn at low priority. */}
+            <div key={item.id} className={layer}>
+              {!item.stripFocus && (
+                // The same file as the photo, so it is downloaded once.
+                <div aria-hidden="true" className="absolute inset-x-0 top-0 aspect-[4/1] overflow-hidden bg-brand-100 lg:hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={item.image} alt="" decoding="async" loading={index === 0 ? "eager" : "lazy"} draggable={false} className="h-full w-full scale-125 object-cover blur-xl" />
+                </div>
+              )}
+              {/* The first slide is the page's main image (high priority); the others are fetched ahead of their turn at low
+                  priority. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 ref={(element) => {
                   // An image that finished before hydration fires no onLoad that React can see.
@@ -292,28 +294,31 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
                 fetchPriority={index === 0 ? "high" : "low"}
                 draggable={false}
                 onLoad={() => markLoaded(index)}
-                className={`${layer} h-full w-full object-cover`}
-                style={item.imagePosition ? { objectPosition: item.imagePosition } : undefined}
+                className={`absolute inset-x-0 top-0 aspect-[4/1] w-full ${item.stripFocus ? "bg-brand-100 object-cover object-[var(--strip-focus)]" : "object-contain"} lg:aspect-auto lg:h-full lg:bg-transparent lg:object-contain lg:object-right`}
+                style={item.stripFocus ? { "--strip-focus": item.stripFocus } as CSSProperties : undefined}
               />
-            </picture>
+            </div>
           );
         })}
+        {/* Laptops: the box colour behind the text, fading out before the middle of a full-width photo. */}
+        <div aria-hidden="true" className="absolute inset-y-0 left-0 z-[3] hidden w-1/2 bg-gradient-to-r from-brand-50 from-[70%] to-transparent lg:block xl:w-[46%]" />
       </div>
 
-      <div className="relative z-10 flex h-full w-[58%] flex-col items-start p-4 pr-3 sm:px-6 sm:pb-12 sm:pt-7 lg:w-[44%] lg:px-10 lg:pt-6 xl:px-12">
-        <p className="hidden max-w-full shrink-0 truncate text-kicker uppercase text-gold-700 sm:block">{slide.eyebrow}</p>
-        <h1 className="line-clamp-3 max-w-full shrink-0 text-[1.0625rem] font-bold leading-[1.3] tracking-tight text-fg [overflow-wrap:anywhere] sm:mt-1.5 sm:text-2xl sm:leading-[1.2] lg:line-clamp-2 lg:text-[1.875rem]">
+      {/* Below 1024 px: the title under the photo, the button on its right. */}
+      <div className="relative z-10 grid h-full grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 pb-5 pt-[25%] sm:gap-x-6 sm:px-6 sm:pb-10 lg:flex lg:w-[40%] lg:flex-col lg:items-start lg:justify-center lg:px-0 lg:pb-10 lg:pl-8 lg:pt-2 xl:w-[36%] xl:pl-12">
+        <p className="hidden max-w-full shrink-0 truncate text-kicker uppercase text-gold-700 lg:block">{slide.eyebrow}</p>
+        <h1 className="line-clamp-3 max-w-full shrink-0 text-[0.9375rem] font-bold leading-[1.25] tracking-tight text-fg [text-wrap:balance] sm:text-xl sm:leading-[1.2] lg:mt-1.5 lg:text-2xl lg:leading-[1.2] xl:text-[1.875rem]">
           {slide.title}
           {slide.highlight && <> <span className="text-primary">{slide.highlight}</span></>}
         </h1>
-        {/* Phones: no room for this text next to the photo; it stays in the page for screen readers. */}
-        {slide.description && <p className="sr-only sm:not-sr-only sm:!mt-2.5 sm:!line-clamp-2 sm:shrink-0 sm:text-body sm:leading-6 sm:text-fg-body">{slide.description}</p>}
-        <div className="mt-auto flex shrink-0 items-center gap-2 pb-1.5 sm:mt-4 sm:pb-0">
-          <Link href={slide.href} className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 text-center text-sm font-semibold leading-tight text-white transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none sm:min-h-12 sm:px-6 sm:text-body">
+        {/* Phones and 1024-1279 px: no room for this text; it stays in the page for screen readers. */}
+        {slide.description && <p className="sr-only sm:not-sr-only sm:!mt-2.5 sm:!line-clamp-2 sm:shrink-0 sm:text-body sm:leading-6 sm:text-fg-body lg:max-xl:!sr-only">{slide.description}</p>}
+        <div className="col-start-2 row-start-1 flex max-w-[9.5rem] shrink-0 items-center gap-2 sm:row-end-3 sm:max-w-none lg:mt-4">
+          <Link href={slide.href} className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 text-center text-sm font-semibold leading-tight text-white [text-wrap:balance] transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none max-[359px]:px-3 max-[359px]:text-xs sm:min-h-12 sm:px-6 sm:text-body lg:max-xl:px-4 lg:max-xl:text-sm">
             {slide.button}
           </Link>
           {/* Owner decision 2026-12-19: the second button starts at 768 px, where the phone layout ends. */}
-          <Link href={slide.secondaryHref} className="hidden min-h-12 items-center justify-center rounded-full border border-primary bg-white px-5 text-body font-semibold text-primary transition-colors hover:bg-primary-subtle active:bg-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none md:inline-flex">
+          <Link href={slide.secondaryHref} className="hidden min-h-12 items-center justify-center rounded-full border border-primary bg-white px-5 text-body font-semibold text-primary transition-colors hover:bg-primary-subtle active:bg-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none md:inline-flex lg:max-xl:px-4 lg:max-xl:text-sm">
             {slide.secondary}
           </Link>
         </div>
@@ -321,7 +326,7 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
 
       {/* Dots: centred at the bottom on phones (small there; swiping and the 44 px "next" button do the same), under the text
           from 640 px with 44 px targets. The active one holds the autoplay progress fill. */}
-      <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center sm:inset-x-auto sm:bottom-0.5 sm:left-4 lg:left-8 xl:left-10">
+      <div className="absolute inset-x-0 bottom-0 z-20 flex justify-center sm:inset-x-auto sm:bottom-0.5 sm:left-4 lg:left-6 xl:left-10">
         {slides.map((item, index) => {
           const isActive = index === active;
           return (
@@ -359,7 +364,7 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
       </div>
 
       {/* Controls on the photo: pause at every width, "previous" from 640 px, "next" always. */}
-      <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-2 sm:bottom-4 sm:right-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex aspect-[4/1] items-end justify-end gap-2 p-1.5 max-sm:[&>button]:h-9 max-sm:[&>button]:w-9 sm:p-3 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-auto lg:aspect-auto lg:items-center lg:p-0 [&>*]:pointer-events-auto">
         {slide.visualLabel && <span className="mr-1 hidden rounded-full bg-white/90 px-3 py-1.5 text-sm font-medium text-fg lg:inline-flex">
           {slide.visualLabel}
         </span>}

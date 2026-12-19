@@ -42,11 +42,10 @@ test("images: stacked with a crossfade, the next slide rendered ahead, slide 1 a
   assert.doesNotMatch(carousel, /<picture key=\{slide\.id\}>/, "the old single remounted <picture> is gone");
 });
 
-test("slide 3 uses art-directed crops of at most 80 KB each", () => {
-  for (const variant of ["desktop", "mobile"]) {
-    const file = `public/images/home/hero-home-${variant}.webp`;
-    assert.match(carousel, new RegExp(`/images/home/hero-home-${variant}\\.webp`));
-    assert.ok(statSync(resolve(root, file)).size <= 80 * 1024, `${file} is at most 80 KB`);
+test("built-in photos: one wide file of at most 80 KB for slides 1 and 3, for every width", () => {
+  for (const file of ["hero-electronics-devices-tablet", "hero-home-tablet"]) {
+    assert.ok(carousel.includes(`"/images/home/${file}.webp"`), file);
+    assert.ok(statSync(resolve(root, `public/images/home/${file}.webp`)).size <= 80 * 1024, `${file} is at most 80 KB`);
   }
   assert.doesNotMatch(carousel, /"\/images\/home\/hero-home\.webp"/);
 });
@@ -61,19 +60,17 @@ test("category tiles off screen load lazily; the default stays eager", () => {
   assert.match(read("app/(customer)/(home)/page.tsx"), /<CategoryIcon category=\{category\} size="large" round \/>/);
 });
 
-test("hero sizes (DESIGN-PRO-1): one fixed, compact height per breakpoint, text left and photo right; nothing can move", () => {
-  assert.match(read("components/home/hero-box.ts"), /h-\[164px\] [^"]*sm:h-\[320px\] lg:h-\[300px\]"/);
-  assert.match(carousel, /className="absolute inset-y-0 right-0 w-\[42%\] overflow-hidden bg-brand-100 lg:w-\[56%\]"/);
-  assert.match(carousel, /<h1 className="line-clamp-3 [^"]*lg:line-clamp-2/);
+test("hero (DESIGN-PRO-1-FIX-1): an uploaded photo is shown whole at every width, in a box whose size comes from CSS alone", () => {
+  assert.match(read("components/home/hero-box.ts"), /h-\[max\(168px,calc\(\(100vw-28px\)\/4\+76px\)\)\] [^"]*sm:h-\[calc\(\(100vw-56px\)\/4\+176px\)\] lg:aspect-\[4\/1\] lg:h-auto"/);
+  // Phones and tablets: a full-width 4:1 strip; laptops: whole at the right edge of the 4:1 box. Only built-in photos are fitted.
+  assert.match(carousel, /absolute inset-x-0 top-0 aspect-\[4\/1\] w-full \$\{item\.stripFocus \? "bg-brand-100 object-cover object-\[var\(--strip-focus\)\]" : "object-contain"\} [^`]*lg:object-contain lg:object-right`/);
+  assert.match(carousel, /\{!item\.stripFocus && \([\s\S]*?aria-hidden="true"[\s\S]*?src=\{item\.image\} alt=""[\s\S]*?blur-xl/, "another shape stands on a blurred copy of itself: no bars, no stretching");
   assert.match(carousel, /slide\.description && <p className="sr-only sm:not-sr-only/, "phones: for screen readers only");
-  assert.match(carousel, /<p className="hidden [^"]*sm:block">\{slide\.eyebrow\}<\/p>/, "owner decision: no small line on phones");
-  assert.match(carousel, /<Link href=\{slide\.secondaryHref\} className="hidden [^"]*md:inline-flex">/, "owner decision: no second button on phones");
-  assert.match(carousel, /\{ media: "\(max-width: 1023px\)", srcSet: "\/images\/home\/hero-electronics-devices-square\.webp" \}/);
-  assert.ok(statSync(resolve(root, "public/images/home/hero-electronics-devices-square.webp")).size <= 80 * 1024);
+  assert.match(carousel, /<Link href=\{slide\.secondaryHref\} className="hidden [^"]*md:inline-flex[^"]*">/, "owner decision: no second button on phones");
 });
 
 test("the text and the controls stay above the stacked images (z-10 / z-20 over z-[2] / z-[1])", () => {
-  assert.match(carousel, /className="relative z-10 flex h-full/);
+  assert.match(carousel, /className="relative z-10 grid h-full/);
   assert.equal(carousel.match(/ z-20 /g)?.length, 2, "dots and buttons");
 });
 
@@ -114,12 +111,11 @@ test("uploaded banners keep the T5 rules; built-in slides keep their labels and 
     assert.equal(uploaded.secondary, "Kateqoriyalar");
     assert.equal(uploaded.visualLabel, "", "no default label pill on an uploaded banner");
     assert.equal(uploaded.imageAlt, "", "uploaded art is decorative next to the live title");
-    assert.equal(uploaded.sources, undefined, "an uploaded image is one file, no art-directed sources");
+    assert.equal(uploaded.stripFocus, undefined, "an uploaded image is never cropped");
   }
   const builtIn = slides.slice(2);
   assert.deepEqual(builtIn.map((slide) => slide.visualLabel), ["Texnologiya", "Aksesuarlar", "Ev üçün", "Gözəllik"]);
-  assert.equal(builtIn[0].sources?.[0]?.srcSet, "/images/home/hero-electronics-devices-square.webp");
-  assert.equal(builtIn[2].sources?.length, 1, "slide 3 keeps its square crop below 1024 px");
+  assert.ok(builtIn.every((slide) => slide.stripFocus), "built-in photos fill the strip around their subject");
   assert.ok(builtIn.every((slide) => slide.imageAlt.length > 0), "built-in photos keep their alt text");
 });
 

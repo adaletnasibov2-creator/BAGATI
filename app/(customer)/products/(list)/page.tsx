@@ -26,6 +26,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { CategoryFilterTree } from "@/components/category-filter-tree";
 import { categoryFilterHref as buildCategoryFilterHref, type CategoryFilterLink } from "@/lib/category-filter-href";
 import { CategoryBreadcrumbs } from "@/components/category-breadcrumbs";
+import { NavigationWake } from "@/components/navigation-wake";
 import type { Metadata } from "next";
 import { buttonClass } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
@@ -220,6 +221,7 @@ export default async function ProductsPage({ searchParams }: Props) {
     />;
   };
   return <div className="container pb-10 pt-4 sm:pt-7 md:pb-14">
+    <NavigationWake page={JSON.stringify(params)}/>
     {selectedCategory && <CategoryBreadcrumbs crumbs={categoryBreadcrumbs(selectedCategory.category, selectedCategory.parent)} className="mb-2" jsonLd />}
     <p className="text-kicker uppercase text-gold-700">BAGATI kataloqu</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem] [overflow-wrap:anywhere]">{searchQuery ? `“${searchQuery}” üçün nəticələr` : selectedCategory ? selectedCategory.category.name : "Məhsullar"}</h1>
     {search.tooLong && <p role="alert" className="mt-3 rounded-control border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{"Axtar\u0131\u015f s\u00f6z\u00fc " + PRODUCT_SEARCH_MAX_LENGTH + " simvoldan uzun ola bilm\u0259z. Q\u0131sa axtar\u0131\u015f daxil edin."}</p>}

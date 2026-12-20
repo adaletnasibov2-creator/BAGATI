@@ -1,20 +1,19 @@
 "use client";
 
 import { DELIVERY_TEXT } from "@/lib/delivery-text";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight, MapPin, Minus, PackageCheck, Plus, ShoppingBag, Store, Truck } from "lucide-react";
 import { WhatsAppMark } from "@/components/brand-icons";
-import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
 import ProductGallery from "@/components/product-gallery";
 import { FavoriteToggle } from "@/components/favorite-toggle";
 import { ProductShareButton } from "@/components/product-share-button";
-import { getProductDiscount } from "@/lib/product-card-pricing";
+import { discountBadgeLabel, getProductDiscount } from "@/lib/product-card-pricing";
 import { addRememberedCartItem, browserSessionStorage, rememberPendingCartAdd } from "@/lib/pending-cart-add";
 import { notifyCartChanged } from "@/lib/cart-events";
 import { PILOT_READY_TEXT } from "@/lib/pilot-ready-text";
@@ -49,9 +48,15 @@ type ProductVariantPurchaseProps = {
   shareUrl?: string | null;
   /** PILOT-READY-1: wa.me link to the store (built on the server from its public mobile number); null hides the button. */
   storeWhatsAppUrl?: string | null;
+  /** DESIGN-PRO-1 phase 2: the line under the name (stars), made by the page; nothing without a real one. */
+  underName?: ReactNode;
+  /** The page's store block: right under the buy box. */
+  underBox?: ReactNode;
+  /** The page's description block: under the photo on laptops, after the store block on phones. */
+  children?: ReactNode;
 };
 
-export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false, shareUrl = null, storeWhatsAppUrl = null }: ProductVariantPurchaseProps) {
+export default function ProductVariantPurchase({ productId, name, productImages, variants, hasVariants, stock, basePrice, unitPrice, campaignName, store, category, sku, viewerIsCustomer = false, shareUrl = null, storeWhatsAppUrl = null, underName = null, underBox = null, children = null }: ProductVariantPurchaseProps) {
   const axes = useMemo<Axis[]>(() => variantAxes(variants), [variants]);
   const initialVariant = variants.find(variant => variant.isActive && variant.available > 0) || variants.find(variant => variant.isActive) || variants[0];
   // CUSTOMER-GALLERY-2: the page opens on the main-product card (no colour chosen); other groups start as before.
@@ -72,7 +77,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const selectedImages = gallery.images;
   // VARIANT-CHECK-1 F6: before a complete choice, the lowest price with text V2 when the active in-stock variants' prices differ.
   const fromPrice = hasVariants ? variantFromPrice(variants, complete) : null;
-  const { discounted } = getProductDiscount(currentPrice, currentBase);
+  const { discounted, percentOff } = getProductDiscount(currentPrice, currentBase);
   const priceIsDiscounted = !fromPrice && discounted;
   const maxQuantity = Math.min(selectedStock, 50);
 
@@ -138,10 +143,10 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const setClampedQuantity = (value: number) => setQuantity(Number.isFinite(value) ? Math.max(1, Math.min(maxQuantity || 1, Math.floor(value))) : 1);
   const addLabel = busy ? "Əlavə olunur…" : "Səbətə əlavə et";
   /** CUSTOMER-GALLERY-1: one option button; a sold-out value is struck through ("Tükənib" for screen readers only). */
-  const optionChip = (axis: string, value: string, state: { selected: boolean; soldOut: boolean; disabled: boolean }, label = value) => <button key={value || "main"} type="button" disabled={state.disabled} aria-pressed={state.selected} onClick={() => choose(axis, value)} className={cx("min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, state.selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary hover:text-primary")}><span className={state.soldOut ? "line-through decoration-2" : undefined}>{label}</span>{state.soldOut && <span className="sr-only"> · Tükənib</span>}</button>;
+  const optionChip = (axis: string, value: string, state: { selected: boolean; soldOut: boolean; disabled: boolean }, label = value) => <button key={value || "main"} type="button" disabled={state.disabled} aria-pressed={state.selected} onClick={() => choose(axis, value)} className={cx("min-h-11 min-w-12 rounded-control border px-4 py-2 text-sm font-medium transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, state.selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary hover:text-primary")}><span className={state.soldOut ? "line-through decoration-2" : undefined}>{label}</span>{state.soldOut && <span className="sr-only"> · Tükənib</span>}</button>;
   const price = <>
-    <span className="text-[1.75rem] font-semibold leading-none tracking-tight text-fg sm:text-[2rem]">{fromPrice ? variantFromPriceText(fromPrice) : <>{priceIsDiscounted ? currentPrice : currentBase} ₼</>}</span>
-    {priceIsDiscounted && <span className="text-base text-fg-muted line-through">{currentBase} ₼</span>}
+    <span className={cx("text-[1.75rem] font-bold leading-none tabular-nums tracking-tight sm:text-[2rem]", priceIsDiscounted ? "text-sale" : "text-fg")}>{fromPrice ? variantFromPriceText(fromPrice) : <>{priceIsDiscounted ? currentPrice : currentBase} ₼</>}</span>
+    {priceIsDiscounted && <span className="text-sm tabular-nums text-fg-muted line-through sm:text-base">{currentBase} ₼</span>}
   </>;
 
   // Mobile buy bar: rendered into the sticky slot at the end of the product page (app/(customer)/products/[productId]),
@@ -149,49 +154,50 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSlot(document.getElementById(PRODUCT_BUY_BAR_SLOT_ID)); }, []);
 
-  return <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(360px,.9fr)] lg:items-start lg:gap-10">
-    <div className="min-w-0 lg:sticky lg:top-6">
+  // DESIGN-PRO-1 phase 2: from 1024 px the photo and the description (children) share the left column; the buy box and the store
+  // block (underBox) share the right one. The second row takes the rest of the height, so no empty area opens under the photo.
+  // Phones: photo, buy box, store, description.
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-y-5 sm:gap-y-7 lg:grid-cols-[minmax(0,1.2fr)_minmax(380px,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-10 xl:gap-x-14">
+    <div className="relative min-w-0 lg:col-start-1 lg:row-start-1">
       <ProductGallery key={gallery.key} images={selectedImages} name={name}/>
-      {productImages.length > 1 && <p className="mt-2 text-center text-xs text-fg-muted">Şəkillərə toxunaraq digər görünüşlərə baxın</p>}
-    </div>
-    <section className="min-w-0 rounded-feature border border-line bg-white p-5 shadow-card sm:p-7" aria-labelledby="product-title">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          {category && <Link href={category.href} className={cx("rounded-sm text-kicker uppercase text-gold-700 hover:text-primary", focusRing)}>{category.name}</Link>}
-          <h1 id="product-title" className="mt-2 break-words font-display text-h1 text-fg">{name}</h1>
-        </div>
-        {/* PILOT-READY-1: the share button beside the heart (same 44 px round button). */}
-        <div className="flex shrink-0 items-center gap-2">
-          <ProductShareButton name={name} url={shareUrl}/>
-          <FavoriteToggle productId={productId}/>
-        </div>
+      {productImages.length > 1 && <p className="mt-2 text-xs text-fg-muted">Şəkillərə toxunaraq digər görünüşlərə baxın</p>}
+      {/* PILOT-READY-1: the share button beside the heart (same 44 px round button); both stand on the photo. */}
+      <div className="absolute right-0 top-3 z-10 flex flex-col gap-2 sm:right-3">
+        <FavoriteToggle productId={productId}/>
+        <ProductShareButton name={name} url={shareUrl}/>
       </div>
-      {sku && <p className="mt-2 text-xs text-fg-muted">SKU: {sku}</p>}
+    </div>
+    <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+    <section aria-labelledby="product-title">
+      {category && <Link href={category.href} className={cx("rounded-sm text-kicker uppercase text-gold-700 hover:text-primary max-sm:hidden", focusRing)}>{category.name}</Link>}
+      <h1 id="product-title" className={cx("break-words font-semibold leading-[1.3] tracking-tight text-fg [overflow-wrap:anywhere] sm:mt-1.5", name.length > 60 ? "text-base min-[360px]:text-lg lg:text-xl" : "text-xl min-[360px]:text-[1.375rem] lg:text-[1.625rem]")}>{name}</h1>
+      {(underName || sku) && <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">{underName}{sku && <p className="min-w-0 break-words text-xs text-fg-muted">SKU: {sku}</p>}</div>}
 
-      {/* CUSTOMER-GALLERY-1: option groups right under the name (colours as photo cards, then sizes), above the price. */}
+      <div data-product-price="" className="mt-4">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+          {price}
+          {priceIsDiscounted && <span className="rounded-md bg-sale px-2 py-1 text-sm font-bold leading-none text-white">{discountBadgeLabel(percentOff)}</span>}
+          {priceIsDiscounted && currentCampaign && <span className="min-w-0 break-words text-sm font-medium text-sale">Kampaniya: {currentCampaign}</span>}
+        </div>
+        <p data-delivery-notice="" className="mt-2.5 text-xs leading-5 text-fg-muted">{DELIVERY_TEXT.notice}</p>
+      </div>
+
+      {/* CUSTOMER-GALLERY-1: option groups (colours as photo cards, then sizes). DESIGN-PRO-1 phase 2: the price comes first. */}
       {hasVariants && axes.map((axis, axisIndex) => {
         // CUSTOMER-GALLERY-2: the colour row starts with the main-product card (main photo, product name), then the colours.
         const cards = axisIndex === 0 ? colourRow({ variants, axes, selection, productImages }) : null;
         return <fieldset key={axis.name} ref={node => { groups.current[axisIndex] = node; }} className="mt-5 scroll-mt-24">
           <legend className="text-sm font-semibold text-fg">{axis.name} seçin{selection[axis.name] ? <span className="font-normal text-fg-muted"> · {selection[axis.name]}</span> : ""}</legend>
           <div className="mt-2.5 flex flex-wrap items-start gap-2">{cards ? cards.map(card => card.image
-            ? <button key={card.value || "main"} type="button" disabled={card.disabled} aria-pressed={card.selected} onClick={() => choose(axis.name, card.value)} className={cx("flex w-[5.25rem] flex-col items-center gap-1.5 rounded-card border-2 bg-white p-1.5 text-xs font-medium text-fg transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, card.selected ? "border-primary" : "border-line hover:border-brand-300")}>
-                <span className="relative block aspect-square w-full overflow-hidden rounded-control bg-surface-sunken"><Image src={card.image} alt="" fill sizes="80px" unoptimized={/^https?:\/\//i.test(card.image)} className={cx("object-contain p-0.5", card.soldOut && "grayscale")}/></span>
-                <span className={cx("w-full truncate text-center", card.soldOut && "line-through decoration-2")}>{card.kind === "main" ? name : card.value}</span>{card.soldOut && <span className="sr-only"> · Tükənib</span>}
+            ? <button key={card.value || "main"} type="button" disabled={card.disabled} aria-pressed={card.selected} onClick={() => choose(axis.name, card.value)} className={cx("flex flex-col items-center gap-1.5 rounded-card border-2 bg-white p-1.5", card.kind === "main" ? "w-32" : "w-[5.25rem]", "text-xs font-medium text-fg transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, card.selected ? "border-primary" : "border-line hover:border-brand-300")}>
+                <span className="relative block h-[4.25rem] w-full overflow-hidden rounded-md bg-surface-sunken"><Image src={card.image} alt="" fill sizes="80px" unoptimized={/^https?:\/\//i.test(card.image)} className={cx("object-contain p-0.5", card.soldOut && "grayscale")}/></span>
+                <span className={cx("line-clamp-3 w-full break-words text-center leading-4", card.soldOut && "line-through decoration-2")}>{card.kind === "main" ? name : card.value}</span>{card.soldOut && <span className="sr-only"> · Tükənib</span>}
               </button>
             : optionChip(axis.name, card.value, card, card.kind === "main" ? name : card.value))
             : axis.values.map(value => optionChip(axis.name, value, chipState({ variants, axes, axisIndex, value, selection })))}</div>
         </fieldset>;
       })}
       {hasVariants && selectedVariant && <p className="mt-2 text-xs text-fg-muted">{selectedVariant.name}</p>}
-
-      <div className="mt-5 border-y border-line py-5">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-          {price}
-          {priceIsDiscounted && <Badge tone="gold" size="md">{currentCampaign ? `Kampaniya: ${currentCampaign}` : "Endirim"}</Badge>}
-        </div>
-        <p data-delivery-notice="" className="mt-2 text-xs leading-5 text-fg-muted">{DELIVERY_TEXT.notice}</p>
-      </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <div className="flex h-12 shrink-0 items-center rounded-full border border-line-strong bg-white">
@@ -200,28 +206,31 @@ export default function ProductVariantPurchase({ productId, name, productImages,
           <input id="product-quantity" type="number" inputMode="numeric" min={1} max={Math.max(maxQuantity, 1)} step={1} value={quantity} onChange={event => setClampedQuantity(event.currentTarget.valueAsNumber)} className={cx("h-10 w-12 border-0 bg-transparent text-center text-base font-semibold text-fg [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none", focusRing)}/>
           <button type="button" aria-label="Miqdarı artır" disabled={quantity >= Math.max(maxQuantity, 1)} onClick={() => setClampedQuantity(quantity + 1)} className={cx("grid h-12 w-11 place-items-center rounded-r-full text-fg transition-colors hover:text-primary disabled:text-fg-muted disabled:opacity-50", focusRing)}><Plus aria-hidden="true" size={16}/></button>
         </div>
-        <button type="button" onClick={() => void add()} disabled={!canAdd} className={cx(buttonClass({ size: "lg" }), "min-w-0 flex-1")}><ShoppingBag aria-hidden="true" size={18}/>{addLabel}</button>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {(!hasVariants || selectedVariant) && <span aria-hidden="true" className={cx("h-2.5 w-2.5 shrink-0 rounded-full", selectedStock > 0 ? "bg-primary" : "bg-danger")}/>}
-        <p className={cx("text-sm font-medium", selectedStock > 0 ? "text-primary" : "text-fg-secondary")} aria-live="polite">{stockText}</p>
+        <button type="button" onClick={() => void add()} disabled={!canAdd} className={cx(buttonClass({ size: "lg" }), "order-3 w-full whitespace-nowrap disabled:bg-surface-sunken disabled:text-fg-secondary disabled:!opacity-100 disabled:shadow-none sm:order-2 sm:w-auto sm:flex-1")}><ShoppingBag aria-hidden="true" size={18}/>{addLabel}</button>
+        <div className="order-2 flex min-w-0 flex-1 items-center gap-2 sm:order-3 sm:flex-none sm:basis-full">
+          {(!hasVariants || selectedVariant) && <span aria-hidden="true" className={cx("h-2.5 w-2.5 shrink-0 rounded-full", selectedStock > 0 ? "bg-primary" : "bg-danger")}/>}
+          <p className={cx("min-w-0 text-sm font-medium", selectedStock > 0 ? "text-primary" : "text-fg-secondary")} aria-live="polite">{stockText}</p>
+        </div>
       </div>
       {message && <p role="status" className="mt-3 rounded-control bg-primary-subtle px-3 py-2 text-sm font-medium text-primary">{message}{(message === ADDED_TO_CART_MESSAGE || message === PENDING_CART_ADDED_MESSAGE) && <> <Link href="/cart" className="underline underline-offset-4">Səbətə keç</Link></>}</p>}
 
-      <Link href={`/stores/${store.id}`} className={cx("mt-6 flex min-h-14 items-center gap-3 rounded-card border border-line bg-surface-page px-4 py-3 transition-colors hover:border-brand-300 hover:bg-primary-subtle", focusRing)}>
-        <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-primary ring-1 ring-inset ring-brand-100"><Store size={18}/></span>
-        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-fg">{store.name}</span><span className="flex items-center gap-1 text-xs text-fg-muted"><MapPin aria-hidden="true" size={13} className="shrink-0"/>{store.city}</span></span>
-        <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-fg-muted"/>
-      </Link>
-      {storeWhatsAppUrl && <a href={storeWhatsAppUrl} target="_blank" rel="noopener noreferrer" data-store-whatsapp="" className={cx(buttonClass({ variant: "secondary", size: "md", fullWidth: true }), "mt-3")}><WhatsAppMark size={20}/>{PILOT_READY_TEXT.contactWhatsApp}</a>}
-      <div className="mt-4 grid gap-3 text-sm text-fg-secondary">
-        {(store.deliveryRule || store.deliveryNote) && <div className="flex items-start gap-3"><Truck aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-primary"/><div className="min-w-0">{store.deliveryRule && <p data-delivery-rule="">{store.deliveryRule}</p>}{store.deliveryNote && <p data-delivery-note="" className={cx("whitespace-pre-line break-words text-xs text-fg-muted [overflow-wrap:anywhere]", store.deliveryRule && "mt-1")}>{store.deliveryNote}</p>}</div></div>}
-        <Link href="/delivery-returns" className={cx("flex min-h-11 items-center gap-3 rounded-control font-medium text-primary hover:text-primary-hover", focusRing)}><PackageCheck aria-hidden="true" size={18} className="shrink-0"/><span>Çatdırılma şərtləri</span></Link>
+      <div className="mt-6 divide-y divide-line rounded-card border border-line text-sm text-fg-secondary">
+        <Link href={`/stores/${store.id}`} className={cx("flex min-h-14 items-center gap-3 rounded-t-card px-4 py-3 transition-colors hover:bg-primary-subtle motion-reduce:transition-none", focusRing)}>
+          <Store aria-hidden="true" size={19} className="shrink-0 text-primary"/>
+          <span className="min-w-0 flex-1"><span className="block break-words font-semibold text-fg">{store.name}</span><span className="flex items-center gap-1 text-xs text-fg-muted"><MapPin aria-hidden="true" size={13} className="shrink-0"/>{store.city}</span></span>
+          <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-fg-muted"/>
+        </Link>
+        {(store.deliveryRule || store.deliveryNote) && <div className="flex items-start gap-3 px-4 py-3"><Truck aria-hidden="true" size={19} className="mt-0.5 shrink-0 text-primary"/><div className="min-w-0">{store.deliveryRule && <p data-delivery-rule="" className="font-medium text-fg">{store.deliveryRule}</p>}{store.deliveryNote && <p data-delivery-note="" className={cx("whitespace-pre-line break-words text-xs leading-5 text-fg-muted [overflow-wrap:anywhere]", store.deliveryRule && "mt-0.5")}>{store.deliveryNote}</p>}</div></div>}
+        <Link href="/delivery-returns" className={cx("flex min-h-12 items-center gap-3 rounded-b-card px-4 py-2 font-medium text-primary transition-colors hover:bg-primary-subtle motion-reduce:transition-none", focusRing)}><PackageCheck aria-hidden="true" size={19} className="shrink-0"/><span>Çatdırılma şərtləri</span></Link>
       </div>
+      {storeWhatsAppUrl && <a href={storeWhatsAppUrl} target="_blank" rel="noopener noreferrer" data-store-whatsapp="" className={cx(buttonClass({ variant: "secondary", size: "md", fullWidth: true }), "mt-3")}><WhatsAppMark size={20}/>{PILOT_READY_TEXT.contactWhatsApp}</a>}
     </section>
+    {underBox}
+    </div>
+    {children && <div className="min-w-0 lg:col-start-1 lg:row-start-2">{children}</div>}
     {slot && createPortal(<div data-product-buy-bar="" className="flex items-center gap-3">
-      <div className="min-w-0 flex-1"><p className="flex flex-wrap items-baseline gap-x-2 leading-tight"><span className="text-lg font-semibold text-fg">{fromPrice ? variantFromPriceText(fromPrice) : <>{priceIsDiscounted ? currentPrice : currentBase} ₼</>}</span>{priceIsDiscounted && <span className="text-xs text-fg-muted line-through">{currentBase} ₼</span>}</p><p className="truncate text-xs text-fg-muted">{stockText}</p></div>
-      <button type="button" onClick={() => missingAxis === null ? void add() : goToMissingChoice(missingAxis)} disabled={missingAxis === null && !canAdd} className={cx(buttonClass({ size: "md" }), "shrink-0")}><ShoppingBag aria-hidden="true" size={17}/>{addLabel}</button>
+      <div className="min-w-0 flex-1"><p className="flex flex-wrap items-baseline gap-x-2 leading-tight"><span className={cx("text-lg font-bold tabular-nums", priceIsDiscounted ? "text-sale" : "text-fg")}>{fromPrice ? variantFromPriceText(fromPrice) : <>{priceIsDiscounted ? currentPrice : currentBase} ₼</>}</span>{priceIsDiscounted && <span className="text-xs text-fg-muted line-through">{currentBase} ₼</span>}</p><p className="truncate text-xs text-fg-muted">{stockText}</p></div>
+      <button type="button" onClick={() => missingAxis === null ? void add() : goToMissingChoice(missingAxis)} disabled={missingAxis === null && !canAdd} className={cx(buttonClass({ size: "md" }), "shrink-0 whitespace-nowrap max-[359px]:px-4 max-[359px]:text-sm")}><ShoppingBag aria-hidden="true" size={17}/>{addLabel}</button>
     </div>, slot)}
   </div>;
 }

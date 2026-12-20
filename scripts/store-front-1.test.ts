@@ -580,9 +580,9 @@ test("nothing else changes: only the store page, the seller profile and the admi
 
 test("product page: no returns card; owner-approved labels 'Çatdırılma məlumatı' and 'Çatdırılma şərtləri'", () => {
   const page = read("app/(customer)/products/[productId]/page.tsx");
-  assert.match(page, /<section className="mt-5 grid gap-5" aria-label="Çatdırılma məlumatı">/);
+  assert.match(page, /<section className="[^"]*" aria-label="Çatdırılma məlumatı">/);
   assert.doesNotMatch(page, /Qaytarılma|qaytarılma|returnsInfo|RotateCcw/);
-  assert.match(page, /<section className="mt-5 grid gap-5" aria-label="Çatdırılma məlumatı">\n\s*<article [^>]*>\n\s*<h2[^>]*><Truck[^>]*\/>Çatdırılma məlumatı<\/h2>/, "the delivery card stays");
+  assert.match(page, /<section className="[^"]*" aria-label="Çatdırılma məlumatı">\n\s*<article>\n\s*<h2[^>]*><Truck[^>]*\/>Çatdırılma məlumatı<\/h2>/, "the delivery card stays");
   assert.match(page, /Çatdırılma məlumatı<\/h2>[\s\S]*?<\/article>\n\s*<\/section>/, "and it is the only card of the section");
   const purchase = read("components/product-variant-purchase.tsx");
   assert.match(purchase, /<span>Çatdırılma şərtləri<\/span><\/Link>/);

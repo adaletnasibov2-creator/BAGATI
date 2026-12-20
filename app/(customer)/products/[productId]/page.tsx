@@ -2,7 +2,7 @@ import { deliveryRuleLine } from "@/lib/delivery-text";
 import { publicStorePolicyText } from "@/lib/store-policy";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cache, Fragment } from "react";
+import { cache } from "react";
 import { categoryHref, type Crumb } from "@/lib/category-tree";
 import { notFound } from "next/navigation";
 import { ChevronRight, MapPin, MessageCircle, Store, Truck } from "lucide-react";
@@ -211,16 +211,16 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
   const breadcrumbData = breadcrumbJsonLd(crumbs);
 
   return (
-    <div className="container py-6 md:py-10">
+    <div className="container pb-6 pt-3.5 md:pb-10 lg:pt-5">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }}/>
       {breadcrumbData && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbData) }}/>}
-      <nav aria-label="Breadcrumb" className="mb-6 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted">
-        {crumbs.map((crumb, index) => <Fragment key={`${index}-${crumb.name}`}>
+      <nav aria-label="Breadcrumb" className="mb-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted">
+        {crumbs.map((crumb, index) => <span key={`${index}-${crumb.name}`} className="flex min-w-0 max-w-full items-center gap-x-2">
           {index > 0 && <ChevronRight aria-hidden="true" size={14} className="shrink-0"/>}
           {crumb.href
             ? <Link href={crumb.href} className="shrink-0 hover:text-primary">{crumb.name}</Link>
             : <span aria-current="page" className="min-w-0 truncate text-fg">{crumb.name}</span>}
-        </Fragment>)}
+        </span>)}
       </nav>
 
       <ProductVariantPurchase
@@ -248,66 +248,68 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
         sku={product.sku}
         shareUrl={productUrl}
         storeWhatsAppUrl={storeWhatsAppUrl}
-      />
-
-      <div className="mt-10 grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,.65fr)]">
-        <section className="rounded-feature border border-line bg-white p-5 sm:p-7" aria-labelledby="product-description-title">
-          <p className="text-kicker uppercase text-gold-700">Məhsul haqqında</p>
-          <h2 id="product-description-title" className="mt-2 font-display text-h2 text-fg">Təsvir və məlumat</h2>
-          <p className="mt-4 max-w-[68ch] whitespace-pre-wrap break-words text-body-lg leading-8 text-fg-body">
+        // DESIGN-PRO-1 phase 2: the store block stands under the buy box, the description (children) under the photo.
+        underBox={
+          <section className="mt-6 border-t border-line pt-5 sm:pt-6" aria-labelledby="product-store-title">
+            <p className="text-kicker uppercase text-gold-700">Satıcı mağazası</p>
+            <Link id="product-store-title" href={`/stores/${product.store.id}`} className="mt-2 flex min-h-11 items-center gap-3 rounded-control font-display text-h3 text-fg hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary-subtle text-primary ring-1 ring-inset ring-brand-100"><Store size={19}/></span>
+              <span className="min-w-0 break-words">{product.store.name}</span>
+            </Link>
+            <p className="mt-3 flex items-start gap-2 text-sm text-fg-secondary">
+              <MapPin aria-hidden="true" size={16} className="mt-0.5 shrink-0"/>
+              <span>{product.store.city.name}{product.store.address ? ` · ${product.store.address}` : ""}</span>
+            </p>
+            {product.store.latitude !== null && product.store.longitude !== null ? (
+              <iframe
+                title={`${product.store.name} xəritə mövqeyi`}
+                loading="lazy"
+                className="mt-4 h-48 w-full rounded-card border-0"
+                src={`https://www.openstreetmap.org/export/embed.html?bbox=${product.store.longitude - 0.01}%2C${product.store.latitude - 0.01}%2C${product.store.longitude + 0.01}%2C${product.store.latitude + 0.01}&layer=mapnik&marker=${product.store.latitude}%2C${product.store.longitude}`}
+              />
+            ) : <p className="mt-4 rounded-control bg-surface-page p-3 text-xs text-fg-muted">Mağaza xəritə mövqeyini hələ əlavə etməyib.</p>}
+            {storeMapUrl && <a href={storeMapUrl} target="_blank" rel="noopener noreferrer"className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus mt-3">Mağaza xəritəsinə bax →</a>}
+            {askHref && <Link href={askHref} className={`mt-4 ${buttonClass({ variant: "secondary", size: "sm", fullWidth: true })}`}><MessageCircle aria-hidden="true" size={17}/>Bu məhsul haqqında soruş</Link>}
+          </section>
+        }
+        // The cards' star line right under the name; only with real reviews (REVIEWS-1).
+        underName={rating && <p className="flex items-center gap-1.5 text-sm font-medium text-fg-secondary"><ReviewStars value={Number(rating.average)} label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)}/><span aria-hidden="true">{rating.average} ({rating.count})</span></p>}
+      >
+        <section className="border-t border-line pt-5 sm:pt-6" aria-labelledby="product-description-title">
+          <p className="text-kicker uppercase text-gold-700 max-sm:hidden">Məhsul haqqında</p>
+          <h2 id="product-description-title" className="font-display text-h2 text-fg sm:mt-1.5">Təsvir və məlumat</h2>
+          <p className="mt-3 max-w-[68ch] whitespace-pre-wrap break-words text-body leading-7 text-fg-body [overflow-wrap:anywhere]">
             {product.description || "Satıcı bu məhsul üçün əlavə təsvir təqdim etməyib."}
           </p>
-          {publicCategory && <p className="mt-6 border-t border-line pt-4 text-sm text-fg-secondary">
+          {publicCategory && <p className="mt-4 text-sm text-fg-secondary">
             Kateqoriya: {publicCategory.parent && <><Link href={categoryHref(publicCategory.parent.slug)} className="font-medium text-fg hover:text-primary">{publicCategory.parent.name}</Link>{" › "}</>}<Link href={categoryHref(publicCategory.slug)} className="font-medium text-fg hover:text-primary">{publicCategory.name}</Link>
           </p>}
         </section>
 
-        <section className="rounded-feature border border-line bg-white p-5 sm:p-7" aria-labelledby="product-store-title">
-          <p className="text-kicker uppercase text-gold-700">Satıcı mağazası</p>
-          <Link id="product-store-title" href={`/stores/${product.store.id}`} className="mt-3 flex min-h-11 items-center gap-3 rounded-control font-display text-h3 text-fg hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-            <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary-subtle text-primary ring-1 ring-inset ring-brand-100"><Store size={19}/></span>
-            <span className="min-w-0 break-words">{product.store.name}</span>
-          </Link>
-          <p className="mt-3 flex items-start gap-2 text-sm text-fg-secondary">
-            <MapPin aria-hidden="true" size={16} className="mt-0.5 shrink-0"/>
-            <span>{product.store.city.name}{product.store.address ? ` · ${product.store.address}` : ""}</span>
-          </p>
-          {product.store.latitude !== null && product.store.longitude !== null ? (
-            <iframe
-              title={`${product.store.name} xəritə mövqeyi`}
-              loading="lazy"
-              className="mt-5 h-48 w-full rounded-card border-0"
-              src={`https://www.openstreetmap.org/export/embed.html?bbox=${product.store.longitude - 0.01}%2C${product.store.latitude - 0.01}%2C${product.store.longitude + 0.01}%2C${product.store.latitude + 0.01}&layer=mapnik&marker=${product.store.latitude}%2C${product.store.longitude}`}
-            />
-          ) : <p className="mt-5 rounded-control bg-surface-page p-3 text-xs text-fg-muted">Mağaza xəritə mövqeyini hələ əlavə etməyib.</p>}
-          {storeMapUrl && <a href={storeMapUrl} target="_blank" rel="noopener noreferrer"className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus mt-3">Mağaza xəritəsinə bax →</a>}
-          {askHref && <Link href={askHref} className={`mt-4 ${buttonClass({ variant: "secondary", size: "sm", fullWidth: true })}`}><MessageCircle aria-hidden="true" size={17}/>Bu məhsul haqqında soruş</Link>}
+        {/* STORE-FRONT-1 (owner rule: the site has no return flow): delivery only; the returns card was removed. */}
+        <section className="mt-6 border-t border-line pt-5 sm:pt-6" aria-label="Çatdırılma məlumatı">
+          <article>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-fg"><Truck aria-hidden="true" size={18} className="text-primary"/>Çatdırılma məlumatı</h2>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-fg-secondary">{siteSettings.deliveryInfo || "Çatdırılma şərtləri sifariş və mağazaya görə göstərilir."}</p>
+            <Link href="/delivery-returns" className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus mt-1">Ətraflı məlumat →</Link>
+          </article>
         </section>
-      </div>
-
-      {/* STORE-FRONT-1 (owner rule: the site has no return flow): delivery only; the returns card was removed. */}
-      <section className="mt-5 grid gap-5" aria-label="Çatdırılma məlumatı">
-        <article className="rounded-card border border-line bg-surface-page p-5 sm:p-6">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-fg"><Truck aria-hidden="true" size={18} className="text-primary"/>Çatdırılma məlumatı</h2>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-fg-secondary">{siteSettings.deliveryInfo || "Çatdırılma şərtləri sifariş və mağazaya görə göstərilir."}</p>
-          <Link href="/delivery-returns" className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus mt-2">Ətraflı məlumat →</Link>
-        </article>
-      </section>
+      </ProductVariantPurchase>
 
       {/* Customer reviews only when real reviews exist (DESIGN-T7 fix c): no empty section, no rating claim. */}
-      {product.reviews.length > 0 && <section className="mt-8 rounded-feature border border-line bg-white p-5 sm:p-7" aria-labelledby="product-reviews-title">
+      {product.reviews.length > 0 && <section className="mt-6 border-t border-line pt-5 sm:mt-8 sm:pt-6" aria-labelledby="product-reviews-title">
         <div>
-          <p className="text-kicker uppercase text-gold-700">Alıcı rəyləri</p>
-          <h2 id="product-reviews-title" className="mt-2 font-display text-h2 text-fg">
+          <p className="text-kicker uppercase text-gold-700 max-sm:hidden">Alıcı rəyləri</p>
+          <h2 id="product-reviews-title" className="font-display text-h2 text-fg sm:mt-1.5">
             Rəylər <span className="font-sans text-sm font-normal text-fg-muted">({product._count.reviews})</span>
           </h2>
           {/* REVIEWS-1: average of ALL reviews, cut to one decimal (never rounded up), and their number. */}
           {rating && <p data-product-rating="" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-fg"><ReviewStars value={Number(rating.average)} label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)} className="text-lg"/><span aria-hidden="true">{REVIEW_TEXT.summary(rating.average, rating.count)}</span></p>}
           {product._count.reviews > product.reviews.length && <p className="mt-1 text-xs text-fg-muted">{REVIEW_TEXT.newestOnly}</p>}
         </div>
-        <div className="mt-5 divide-y divide-line">
+        <div className="mt-4 grid lg:grid-cols-2 lg:gap-x-10">
             {product.reviews.map(review => (
-              <article key={review.id} className="py-4 first:pt-0">
+              <article key={review.id} className="min-w-0 border-t border-line py-4">
                 <p className="text-sm tracking-widest text-gold-700" aria-label={`${review.rating} / 5`}>
                   {"★".repeat(review.rating)}<span className="text-line-strong">{"★".repeat(Math.max(0, 5 - review.rating))}</span>
                 </p>

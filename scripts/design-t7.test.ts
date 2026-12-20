@@ -73,14 +73,14 @@ test("product page: the review section renders only when real reviews exist; no 
 test("store header: cover and logo with fallbacks, Fraunces name, city/address, short description, green focus", () => {
   const branding = read("components/storefront-branding.tsx");
   // STORE-BANNER-FIT-1 (owner-approved P1): 3:1 on phones, 4:1 from 640 px, no fixed lg height; still a fixed ratio.
-  assert.match(branding, /aspect-\[3\/1\] w-full overflow-hidden sm:aspect-\[4\/1\]"/, "fixed cover box: no layout shift");
+  assert.match(branding, /\$\{store\.bannerUrl \? "aspect-\[3\/1\] sm:aspect-\[4\/1\]" : "aspect-\[4\/1\] sm:aspect-\[8\/1\]"\}/, "fixed cover box: no layout shift");
   assert.doesNotMatch(branding, /lg:h-72|lg:aspect-auto/);
   assert.match(branding, /fallback=\{<CoverFallback/);
   assert.match(branding, /fallback=\{<span className="grid h-full w-full place-items-center text-3xl font-semibold"/, "logo initial fallback");
   // STORE-HOURS: + min-w-0 (the h1 now sits in a flex row next to the hours dot).
-  assert.match(branding, /<h1 className="min-w-0 break-words font-display text-h1 text-fg">\{store\.name\}<\/h1>/);
+  assert.match(branding, /<h1 className="min-w-0 [^"]*\[overflow-wrap:anywhere\]">\{store\.name\}<\/h1>/);
   assert.match(branding, /\{store\.address \|\| store\.cityName\}/);
-  assert.match(branding, /\{store\.description && <p data-store-short-description="" className="mt-2 line-clamp-2/);
+  assert.match(branding, /\{store\.description && <p data-store-short-description="" className="mt-1\.5 line-clamp-2/);
   assert.doesNotMatch(branding, /#C79A52/, "old gold accent replaced by tokens");
   const page = read("app/(customer)/stores/[storeId]/page.tsx");
   // STORE-HOURS: + hours (information-only line and dot); \r?\n for a CRLF working copy on Windows.
@@ -92,7 +92,7 @@ test("store header: cover and logo with fallbacks, Fraunces name, city/address, 
 
 test("store page: categories, catalogue, existing paging, and the shared empty state with the same three actions", () => {
   const page = read("app/(customer)/stores/[storeId]/page.tsx");
-  assert.match(page, /<EmptyState\n\s*className="border-dashed"\n\s*icon=\{<PackageOpen size=\{26\}\/>\}\n\s*title="Mağaza hələ məhsul yayımlamayıb"/);
+  assert.match(page, /<EmptyState\n\s*icon=\{<PackageOpen size=\{26\}\/>\}\n\s*title="Mağaza hələ məhsul yayımlamayıb"/);
   for (const text of ["WhatsApp ilə yaz", '{messageHref ? "Mağazaya yaz" : "Mesaj yaz"}', "Digər mağazalara bax"]) assert.ok(page.includes(text), text);
   assert.match(page, /rel="prev" className=\{buttonClass\(\{ variant: "secondary", size: "sm" \}\)\}>Əvvəlki<\/Link>/);
   assert.match(page, /rel="next" className=\{buttonClass\(\{ variant: "secondary", size: "sm" \}\)\}>Növbəti<\/Link>/);

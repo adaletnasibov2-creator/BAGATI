@@ -20,6 +20,8 @@ import { CategoryBreadcrumbs } from "@/components/category-breadcrumbs";
 import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 // REGION-ALL-PRODUCTS-1 (owner decision 2026-12-19): products of every city, always; an old ?city= link is ignored.
+// DESIGN-PRO-1 phase 4 (look only): the pale rings of the home page's category circles.
+const RINGS = ["ring-tile-1", "ring-tile-2", "ring-tile-3", "ring-tile-4", "ring-tile-5", "ring-tile-6", "ring-tile-7", "ring-tile-8"];
 type Props = { searchParams: Promise<{ category?: string }> };
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
@@ -49,25 +51,25 @@ export default async function CategoriesPage({ searchParams }: Props) {
   const eligibleProductRows = productRows ? await filterEligiblePublicProducts(productRows, prisma, now) : null;
   const products = eligibleProductRows?.map((product: any) => { const effective=calculateEffectivePrice(product.price,product.discountPrice,productPromotions(product.promotionProducts,product.store.id),now); return {...product,storeId:product.store.id,effectivePrice:effective.unitPrice.toFixed(2),campaignName:effective.promotion?.name||null}; }) || null;
   const ratings = await loadProductRatings(prisma, (eligibleProductRows ?? []).map((product) => product.id)); // REVIEWS-1
-  return <main className="container py-8 sm:py-10 md:py-14">
+  return <main className="container pb-10 pt-4 sm:pt-7 md:pb-14">
     <header className="max-w-2xl">
-      <p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald">BAGATI kataloqu</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink md:text-4xl">Kateqoriyalar</h1>
-      <p className="mt-3 text-sm leading-6 text-muted sm:text-base">Mağazalarda təqdim olunan kateqoriyalar arasından axtardığınızı seçin.</p>
+      <p className="text-kicker uppercase text-gold-700">BAGATI kataloqu</p>
+      <h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem]">Kateqoriyalar</h1>
+      <p className="mt-1.5 text-sm text-fg-secondary">Mağazalarda təqdim olunan kateqoriyalar arasından axtardığınızı seçin.</p>
     </header>
-    {categories.length ? <div className="mt-7 grid grid-cols-2 gap-3 sm:mt-8 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">{categories.map((item) => {
+    {selected && products && <section className="mt-4 border-t border-line pt-3 sm:mt-6"><CategoryBreadcrumbs crumbs={categoryBreadcrumbs(selected, found?.parent ?? null, (parentSlug) => `/categories?category=${parentSlug}`)} className="mb-1" /><div className="flex flex-wrap items-end justify-between gap-x-3"><div><p className="text-kicker uppercase text-gold-700">Kateqoriya</p><h2 className="mt-1 text-xl font-semibold tracking-tight text-fg">{selected.name}</h2></div><Link href={categoryHref(selected.slug)} className="inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Bütün məhsullara bax →</Link></div><div className="mt-3">{products.length ? <ProductGrid products={products as DisplayProduct[]} ratings={ratings}emptyTitle="Bu kateqoriyada məhsul yoxdur" emptyDetail="Başqa kateqoriyalara baxa bilərsiniz."/> : <CategoryEmptyState links={categorySiblingLinks(categories, selected.id)} hrefFor={(slug) => `/categories?category=${slug}`} />}</div></section>}
+    {categories.length ? <div className="mt-4 grid border-t border-line sm:mt-6 sm:grid-cols-2 sm:gap-3 sm:border-0 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4">{categories.map((item) => {
       const selectedCategory = slug === item.slug || item.children.some((child) => child.slug === slug);
-      return <section key={item.id} className={`group rounded-[22px] border p-3 transition duration-200 sm:p-5 motion-reduce:transition-none ${selectedCategory ? "border-[#c7ad76] bg-[#fbf8f0] shadow-[0_8px_24px_rgba(23,58,58,.07)]" : "border-line bg-white hover:-translate-y-0.5 hover:border-[#c5d3cb] hover:shadow-[0_12px_28px_rgba(23,58,58,.09)]"}`}>
-        <Link href={`/categories?category=${item.slug}`} aria-current={selectedCategory ? "page" : undefined} className="flex min-h-[136px] flex-col items-start justify-between gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald focus-visible:ring-offset-2 sm:min-h-[148px]">
-          <CategoryIcon category={item} size="large" />
+      return <section key={item.id} className={`group min-w-0 border-b py-2 transition-colors duration-200 motion-reduce:transition-none sm:rounded-card sm:border sm:p-3 ${selectedCategory ? "border-line bg-primary-subtle sm:border-primary" : "border-line bg-white sm:hover:border-brand-300"}`}>
+        <Link href={`/categories?category=${item.slug}`} aria-current={selectedCategory ? "page" : undefined} className="flex min-h-16 items-center gap-3.5 rounded-control px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          <CategoryIcon category={item} size="large" className={`!h-14 !w-14 !rounded-full !shadow-none ring-4 ${RINGS[categories.indexOf(item) % RINGS.length]}`} />
           <span className="flex w-full min-w-0 items-center gap-2">
-            <span className="min-w-0 flex-1 font-semibold leading-5 text-ink">{item.name}</span>
-            <span aria-hidden="true" className="text-lg text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-emerald">›</span>
+            <span className="min-w-0 flex-1 text-base font-semibold leading-5 text-fg group-hover:text-primary">{item.name}</span>
+            <span aria-hidden="true" className="text-lg text-fg-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary motion-reduce:transition-none">›</span>
           </span>
         </Link>
-        {item.children.length > 0 && <div className="mt-4 flex flex-wrap gap-2 border-t border-line/70 pt-3">{item.children.map((child) => <Link key={child.id} href={`/categories?category=${child.slug}`} aria-current={slug === child.slug ? "page" : undefined} className={`inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald ${slug === child.slug ? "bg-ink text-white" : "bg-paper text-muted hover:bg-[#edf1ed] hover:text-emerald"}`}><CategoryGlyph category={child} size={14} /><span className="truncate">{child.name}</span>{child.count ? <span className="opacity-70">{child.count}</span> : null}</Link>)}</div>}
+        {item.children.length > 0 && <div className="flex flex-wrap gap-1.5 pb-1 pl-[4.625rem] pt-1 sm:mt-2 sm:border-t sm:border-line sm:pb-0 sm:pl-0 sm:pt-3">{item.children.map((child) => <Link key={child.id} href={`/categories?category=${child.slug}`} aria-current={slug === child.slug ? "page" : undefined} className={`inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors motion-reduce:transition-none sm:min-h-9 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${slug === child.slug ? "bg-primary text-white" : "bg-surface-page text-fg-secondary hover:bg-primary-tint hover:text-primary"}`}><CategoryGlyph category={child} size={14} /><span className="truncate">{child.name}</span>{child.count ? <span className="opacity-70">{child.count}</span> : null}</Link>)}</div>}
       </section>;
-    })}</div> : <div className="mt-6 rounded-2xl border border-line bg-white px-5 py-6 sm:px-6"><EmptyState title="Kateqoriyalar əlavə olunur" detail="Məhsullar kateqoriyalara ayrıldıqca burada görünəcək."/></div>}
-    {selected && products && <section className="mt-14"><CategoryBreadcrumbs crumbs={categoryBreadcrumbs(selected, found?.parent ?? null, (parentSlug) => `/categories?category=${parentSlug}`)} className="mb-3" /><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs uppercase tracking-[.18em] text-emerald">Kateqoriya</p><h2 className="mt-2 text-2xl font-semibold">{selected.name}</h2></div><Link href={categoryHref(selected.slug)} className="text-sm text-emerald">Bütün məhsullara bax →</Link></div><div className="mt-6">{products.length ? <ProductGrid products={products as DisplayProduct[]} ratings={ratings}emptyTitle="Bu kateqoriyada məhsul yoxdur" emptyDetail="Başqa kateqoriyalara baxa bilərsiniz."/> : <CategoryEmptyState links={categorySiblingLinks(categories, selected.id)} hrefFor={(slug) => `/categories?category=${slug}`} />}</div></section>}
+    })}</div> : <div className="mt-5 [&>div]:rounded-card [&>div]:border-line"><EmptyState title="Kateqoriyalar əlavə olunur" detail="Məhsullar kateqoriyalara ayrıldıqca burada görünəcək."/></div>}
   </main>;
 }

@@ -287,7 +287,7 @@ test("seller order page: the customer's phone (already shown) is a tel: link plu
 
 test("store header buttons never break their label (they wrap as whole buttons on narrow screens)", () => {
   const branding = read("components/storefront-branding.tsx");
-  assert.equal(branding.match(/inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 whitespace-nowrap text-sm font-semibold/g)?.length, 2);
+  assert.equal(branding.match(/inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 whitespace-nowrap text-sm font-semibold/g)?.length, 2);
   // STORE-FRONT-1: the same wrapping row, now the action bar (+ a data marker and centred icon buttons).
-  assert.match(branding, /<div data-store-actions="" className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:pt-4">/);
+  assert.match(branding, /<div data-store-actions="" className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:pt-3">/);
 });

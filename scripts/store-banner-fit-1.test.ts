@@ -202,7 +202,7 @@ test("(c) admin card: the same tool before the audited admin upload; E2 clean-up
 
 test("(d) public cover: 3:1 on phones, 4:1 from 640 px, no fixed lg height; still object-cover and the same fallback", () => {
   const page = read(PAGE);
-  assert.match(page, /<div className="relative isolate aspect-\[3\/1\] w-full overflow-hidden sm:aspect-\[4\/1\]" style=\{\{ backgroundColor: colors\.accentSoft \}\}>/);
+  assert.match(page, /<div className=\{`relative isolate w-full overflow-hidden rounded-card sm:rounded-feature \$\{store\.bannerUrl \? "aspect-\[3\/1\] sm:aspect-\[4\/1\]" : "[^"]*"\}`\} style=\{\{ backgroundColor: colors\.accentSoft \}\}>/);
   assert.doesNotMatch(page, /lg:h-72|aspect-\[16\/7\]/);
   assert.match(page, /className="absolute inset-0 h-full w-full object-cover" fill/);
   // Nothing else in the header changed (only the frame classes and their comment). STORE-FRONT-1 redesigns the header

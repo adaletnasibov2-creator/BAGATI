@@ -56,45 +56,45 @@ const SOCIAL_ICONS = [
 // Green focus ring of the public design system (DESIGN-T7; gold on white was 2.57:1).
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 // STORE-FRONT-1: 44 px round icon buttons of the action bar (same look as the product page share and heart buttons).
-const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-white text-icon shadow-subtle transition-colors hover:border-brand-300 hover:bg-brand-50";
+const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-white text-icon transition-colors hover:border-brand-300 hover:bg-brand-50";
 
 export default function StorefrontBranding({ store }: { store: StorefrontBrand }) {
   const colors = getStorefrontTheme(store.theme);
   const initial = store.name.trim().slice(0, 1).toLocaleUpperCase("az-AZ") || "M";
 
   // One button, two targets: a conversation for a logged-in customer (messaging ON), otherwise the anonymous form.
-  const messageButtonClass = `inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 whitespace-nowrap text-sm font-semibold sm:flex-none ${store.whatsappUrl ? "border bg-white" : "text-white shadow-sm"} ${focusRing}`;
+  const messageButtonClass = `inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 whitespace-nowrap text-sm font-semibold sm:flex-none ${store.whatsappUrl ? "border bg-white" : "text-white"} ${focusRing}`;
   const messageButtonStyle = store.whatsappUrl ? { color: colors.accent, borderColor: colors.accent } : { backgroundColor: colors.accent };
-  return <header id="top" className="overflow-hidden rounded-feature border border-line bg-white shadow-card">
+  return <header id="top" className="border-b border-line bg-white">
     {/* Fixed aspect ratio: the cover never pushes or hides the content below it. STORE-BANNER-FIT-1: 4:1 from 640 px up
-        (exactly the 2000 x 500 banner the crop tool makes) and 3:1 on phones (the middle 75 % of it). */}
-    <div className="relative isolate aspect-[3/1] w-full overflow-hidden sm:aspect-[4/1]" style={{ backgroundColor: colors.accentSoft }}>
+        (exactly the 2000 x 500 banner the crop tool makes) and 3:1 on phones (the middle 75 % of it). DESIGN-PRO-1 phase 4: without a banner the coloured cover is only half as tall. */}
+    <div className={`relative isolate w-full overflow-hidden rounded-card sm:rounded-feature ${store.bannerUrl ? "aspect-[3/1] sm:aspect-[4/1]" : "aspect-[4/1] sm:aspect-[8/1]"}`} style={{ backgroundColor: colors.accentSoft }}>
       {store.bannerUrl
         ? <StorefrontImage src={store.bannerUrl} alt={`${store.name} mağazasının örtük şəkli`} className="absolute inset-0 h-full w-full object-cover" fill sizes="(max-width: 1280px) 100vw, 1280px" priority fallback={<CoverFallback accent={colors.accent} highlight={colors.highlight} initial={initial}/>}/>
         : <CoverFallback accent={colors.accent} highlight={colors.highlight} initial={initial}/>}
       {store.bannerUrl && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#122E2E]/30 via-transparent to-transparent"/>}
     </div>
 
-    <div className="px-4 pb-4 sm:px-8 sm:pb-6">
+    <div className="px-1 sm:px-6">
       {/* The row wraps when the name column would get narrower than 18rem (768 px with two buttons), so a font swap of the
           name cannot re-wrap it and move the page (DESIGN-T7 CLS check). */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-6 lg:flex-nowrap">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-5 xl:flex-nowrap">
         {/* Only the logo overlaps the cover; the name block stays in normal flow, so it is never clipped. */}
-        <div className="relative -mt-10 h-20 w-20 shrink-0 overflow-hidden rounded-card border-4 border-white bg-surface-page shadow-card sm:-mt-14 sm:h-28 sm:w-28">
+        <div className="relative -mt-10 h-20 w-20 shrink-0 overflow-hidden rounded-card border-4 border-white bg-white ring-1 ring-line sm:-mt-12 sm:h-28 sm:w-28">
           <StorefrontImage
             src={store.logoUrl}
             alt={`${store.name} loqosu`}
-            className="h-full w-full object-contain p-2"
+            className="h-full w-full object-contain p-1.5"
             fallback={<span className="grid h-full w-full place-items-center text-3xl font-semibold" style={{ color: colors.accent, backgroundColor: colors.accentSoft }}>{initial}</span>}
           />
         </div>
-        <div className="min-w-0 flex-1 sm:min-w-[18rem] sm:pt-4">
+        <div className="min-w-0 flex-1 sm:min-w-[18rem] sm:pt-3">
           {/* STORE-HOURS: the dot sits next to the name, outside the h1 (the heading stays the store name only). */}
           <div className="flex items-center gap-2.5">
-            <h1 className="min-w-0 break-words font-display text-h1 text-fg">{store.name}</h1>
+            <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem] [overflow-wrap:anywhere]">{store.name}</h1>
             {store.hours && <StoreHoursDot openingTime={store.hours.openingTime} closingTime={store.hours.closingTime}/>}
           </div>
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary">
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-fg-secondary">
             {store.sellerVerified && <>
               <span data-seller-verified className="inline-flex items-center gap-1.5 font-medium" style={{ color: colors.accent }}><BadgeCheck size={16} aria-hidden="true"/>Təsdiqlənmiş satıcı</span>
               <span aria-hidden="true" className="text-line">•</span>
@@ -110,12 +110,12 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
               <span data-store-since="" className="inline-flex items-center gap-1.5"><CalendarDays size={15} aria-hidden="true"/>{store.since}</span>
             </>}
           </p>
-          {store.description && <p data-store-short-description="" className="mt-2 line-clamp-2 max-w-2xl break-words text-sm leading-6 text-fg-secondary">{store.description}</p>}
+          {store.description && <p data-store-short-description="" className="mt-1.5 line-clamp-2 max-w-2xl break-words text-sm text-fg-secondary">{store.description}</p>}
         </div>
         {/* STORE-FRONT-1 action bar: WhatsApp (local brand mark) and the message button, then 44 px icon buttons for
             the phone, the map and sharing; each only when the store has it. The icon group wraps as one row. */}
-        <div data-store-actions="" className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:pt-4">
-          {store.whatsappUrl && <a href={store.whatsappUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 whitespace-nowrap text-sm font-semibold text-white shadow-sm sm:flex-none ${focusRing}`} style={{ backgroundColor: colors.accent }}><span className="grid h-6 w-6 place-items-center rounded-full bg-white"><WhatsAppMark size={18}/></span>{STOREFRONT_TEXT.whatsapp}</a>}
+        <div data-store-actions="" className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:pt-3">
+          {store.whatsappUrl && <a href={store.whatsappUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 whitespace-nowrap text-sm font-semibold text-white sm:flex-none ${focusRing}`} style={{ backgroundColor: colors.accent }}><span className="grid h-6 w-6 place-items-center rounded-full bg-white"><WhatsAppMark size={18}/></span>{STOREFRONT_TEXT.whatsapp}</a>}
           {store.messageHref
             ? <a href={store.messageHref} className={messageButtonClass} style={messageButtonStyle}><Mail size={16} aria-hidden="true"/>Mağazaya yaz</a>
             : <a href="#store-message" className={messageButtonClass} style={messageButtonStyle}><Mail size={16} aria-hidden="true"/>Mesaj yaz</a>}
@@ -131,11 +131,11 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
         </div>
       </div>
 
-      <nav aria-label="Mağaza bölmələri" className="mt-4 flex gap-1 overflow-x-auto border-t border-line pt-2 text-sm font-medium sm:gap-2">
-        <a href="#store-products" className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 hover:bg-primary-subtle ${focusRing}`} style={{ color: colors.accent }}>Məhsullar <span className="rounded-full bg-primary-tint px-2 py-0.5 text-xs font-semibold text-primary">{store.productCount}</span></a>
-        {store.hasAbout && <a href="#store-about" className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-fg-secondary hover:bg-primary-subtle hover:text-fg ${focusRing}`}>Haqqında</a>}
-        <a href="#store-contact" className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-fg-secondary hover:bg-primary-subtle hover:text-fg ${focusRing}`}>Əlaqə</a>
-        <Link href="/stores" className={`ml-auto hidden min-h-11 shrink-0 items-center sm:inline-flex rounded-lg px-3 text-fg-secondary hover:bg-primary-subtle hover:text-fg ${focusRing}`}>Bütün mağazalar</Link>
+      <nav aria-label="Mağaza bölmələri" className="-mx-1 mt-3 flex gap-1 overflow-x-auto p-1 text-sm font-medium [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden">
+        <a href="#store-products" className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 hover:bg-primary-subtle ${focusRing}`} style={{ color: colors.accent }}>Məhsullar <span className="rounded-full bg-primary-tint px-2 py-0.5 text-xs font-semibold text-primary">{store.productCount}</span></a>
+        {store.hasAbout && <a href="#store-about" className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-fg-secondary hover:bg-primary-subtle hover:text-fg ${focusRing}`}>Haqqında</a>}
+        <a href="#store-contact" className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-fg-secondary hover:bg-primary-subtle hover:text-fg ${focusRing}`}>Əlaqə</a>
+        <Link href="/stores" className={`ml-auto hidden min-h-11 shrink-0 items-center sm:inline-flex rounded-full px-3 text-fg-secondary hover:bg-primary-subtle hover:text-fg ${focusRing}`}>Bütün mağazalar</Link>
       </nav>
     </div>
   </header>;

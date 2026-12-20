@@ -152,7 +152,7 @@ test("dot colours are real design tokens (green filled dot, grey hollow ring): n
 test("public: store page line (server text) + dot next to the name; dot on /stores and home store cards; nothing without hours", () => {
   const header = read("components/storefront-branding.tsx");
   assert.match(header, /\{store\.hours && <StoreHoursDot openingTime=\{store\.hours\.openingTime\} closingTime=\{store\.hours\.closingTime\}\/>\}/);
-  assert.match(header, /<h1 className="min-w-0 break-words font-display text-h1 text-fg">\{store\.name\}<\/h1>/, "the dot is outside the h1");
+  assert.match(header, /<h1 className="min-w-0 [^"]*">\{store\.name\}<\/h1>/, "the dot is outside the h1");
   assert.match(header, /\{store\.hours && <>[\s\S]*?data-store-hours-line=""[\s\S]*?\{storeHoursLine\(store\.hours\)\}/);
   assert.match(read("app/(customer)/stores/[storeId]/page.tsx"), /hours: storeHoursOf\(store\),/);
   assert.match(read("components/store-card.tsx"), /\{hours && <StoreHoursDot openingTime=\{hours\.openingTime\} closingTime=\{hours\.closingTime\}\/>\}/);

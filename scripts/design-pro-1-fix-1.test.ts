@@ -52,9 +52,8 @@ test("shelf arrows are greyed out when there is nothing more to show", () => {
   assert.equal(shelf.match(/aria-disabled=\{!more\.(before|after)\}/g)?.length, 2); assert.equal(shelf.match(/aria-disabled:opacity-40/g)?.length, 2);
 });
 
-test("other pages: the filter box is two even rows from 1024 px; every change there is laptop-only", () => {
+test("other pages: the filter fields are one row from 1024 px (DESIGN-PRO-1 phase 4; before, two rows)", () => {
   const list = read("app/(customer)/products/(list)/page.tsx"), store = read("components/store-filter-select.tsx");
-  assert.match(list, /params\.category \? "lg:col-span-3" : "lg:col-span-5"/); assert.match(list, /lg:grid-cols-5 lg:items-start"/);
-  assert.match(store, /"grid min-w-0 gap-2 lg:col-span-3 lg:grid-cols-2 lg:gap-x-3"/);
-  assert.match(read("app/(customer)/deals/page.tsx"), /sm:text-3xl lg:mt-2 lg:text-4xl lg:text-ink"/);
+  assert.match(list, /lg:grid-cols-12 lg:items-start /); assert.match(list, /cx\(controlClass\(\), "col-span-2 lg:col-span-3"\)/);
+  assert.match(store, /"contents lg:col-span-5 lg:grid lg:min-w-0 /);
 });

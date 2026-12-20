@@ -13,14 +13,14 @@ export type StorefrontTrustInfo = {
   verifiedSeller: string | null;
 };
 
-const card = "flex min-h-14 min-w-0 items-center gap-3 rounded-card border border-line bg-white px-4 py-3 text-sm text-fg-body";
-const icon = "grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-subtle text-primary";
+const card = "flex min-h-14 min-w-0 items-center gap-3 rounded-card bg-primary-subtle px-3.5 py-2.5 text-sm text-fg";
+const icon = "grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-primary";
 
 export default function StorefrontTrust({ info }: { info: StorefrontTrustInfo }) {
   return <ul data-store-trust="" className={`mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 ${info.verifiedSeller ? "sm:grid-cols-2" : ""}`}>
     <li data-store-trust-delivery="" className={card}>
       <span aria-hidden="true" className={icon}><Truck size={17}/></span>
-      <span className="min-w-0 break-words">{info.deliveryRule && <span data-delivery-rule="" className="block font-medium">{info.deliveryRule}</span>}<span data-delivery-notice="" className={info.deliveryRule ? "mt-1 block text-xs leading-5 text-fg-muted" : "block"}>{DELIVERY_TEXT.notice}</span></span>
+      <span className="min-w-0 break-words">{info.deliveryRule && <span data-delivery-rule="" className="block font-medium">{info.deliveryRule}</span>}<span data-delivery-notice="" className={info.deliveryRule ? "mt-0.5 block text-xs text-fg-secondary" : "block"}>{DELIVERY_TEXT.notice}</span></span>
     </li>
     {info.verifiedSeller && <li data-store-trust-seller="" className={card}>
       <span aria-hidden="true" className={icon}><BadgeCheck size={17}/></span>

@@ -312,7 +312,7 @@ export default async function StorefrontPage({
   });
   const breadcrumbData = breadcrumbJsonLd(storeBreadcrumbs(store.name));
 
-  return <div className="container py-6 sm:py-9">
+  return <div className="container pb-10 pt-3.5 sm:pt-6">
     <JsonLdScript data={storeData}/>
     <JsonLdScript data={breadcrumbData}/>
     <StorefrontBranding store={{
@@ -342,9 +342,8 @@ export default async function StorefrontPage({
     }}/>
 
     {storeProductCount === 0
-      ? <section id="store-products" className="mt-6 scroll-mt-6">
+      ? <section id="store-products" className="mt-5 scroll-mt-32">
         <EmptyState
-          className="border-dashed"
           icon={<PackageOpen size={26}/>}
           title="Mağaza hələ məhsul yayımlamayıb"
           description="Satıcı məhsullarını hazırlayır. Axtardığınız məhsul barədə soruşmaq istəyirsinizsə, satıcıya birbaşa yazın."
@@ -356,7 +355,7 @@ export default async function StorefrontPage({
         />
       </section>
       : <>
-    {availableCategories.length > 0 && <nav id="store-categories" aria-label="Mağaza kateqoriyaları" className="mt-5 flex gap-2 overflow-x-auto pb-2 sm:flex-wrap sm:overflow-visible">
+    {availableCategories.length > 0 && <nav id="store-categories" aria-label="Mağaza kateqoriyaları" className="mt-4 flex gap-2 overflow-x-auto p-1 [&>a]:inline-flex [&>a]:items-center max-sm:-mx-3.5 max-sm:px-3.5 [scrollbar-width:none] sm:-mx-1 sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
       <Link
         href={storefrontPageHref(store.id, 1, { ...filterParams, category: "" })}
         aria-current={!category ? "page" : undefined}
@@ -370,12 +369,12 @@ export default async function StorefrontPage({
       >{item.name}</Link>)}
     </nav>}
 
-    <section id="store-products" className="mt-6 scroll-mt-6">
+    <section id="store-products" className="mt-5 scroll-mt-32">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-kicker uppercase text-gold-700">Mağazanın kataloqu</p>
-          <h2 className="mt-1 font-display text-h2 text-fg">Məhsullar</h2>
-          <p className="mt-1 text-sm text-fg-secondary">{catalogCount} {hasFilters ? "uyğun məhsul" : "yayımlanmış məhsul"}</p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-fg sm:text-2xl">Məhsullar</h2>
+          <p className="mt-0.5 text-sm text-fg-secondary">{catalogCount} {hasFilters ? "uyğun məhsul" : "yayımlanmış məhsul"}</p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <form action={`/stores/${store.id}`} className="flex min-w-0 flex-1 gap-2 sm:w-auto">
@@ -417,7 +416,7 @@ export default async function StorefrontPage({
         {priceSortLabel && <span data-store-price-sort-chip="" className="rounded-full bg-primary-subtle px-3 py-1 text-fg-body">{storeSortChip(priceSortLabel)}</span>}
         <Link href={`/stores/${store.id}#store-products`} className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Seçimləri sıfırla</Link>
       </div>}
-      <div className="mt-5">
+      <div className="mt-4">
         <ProductGrid
           products={storefrontProducts}
           ratings={ratings}
@@ -448,6 +447,6 @@ export default async function StorefrontPage({
       messageHref,
     }}/>
     <StorefrontPolicies info={{ returnPolicy: publicStorePolicyText(store.returnPolicy), deliveryNote: publicStorePolicyText(store.deliveryNote) }}/>
-    <div className="mt-8 text-right"><a href="#top" className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-fg-secondary hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Səhifənin əvvəlinə ↑</a></div>
+    <div className="mt-4 text-right"><a href="#top" className="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-fg-secondary hover:text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Səhifənin əvvəlinə ↑</a></div>
   </div>;
 }

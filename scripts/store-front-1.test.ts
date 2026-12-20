@@ -322,12 +322,12 @@ test("card facts: fail closed: errors hide the count and never mark a store veri
 test("/stores page: tokens, shared control and buttons with focus ring, new empty state, same texts and data path", () => {
   const page = read("app/(customer)/stores/page.tsx");
   assert.doesNotMatch(page, /text-emerald|text-ink|bg-ink|text-muted|outline-none|focus:border-emerald|components\/state-panel/);
-  assert.match(page, /<p className="text-kicker uppercase text-gold-700">Yerli mağazalar<\/p><h1 className="mt-2 font-display text-h1 text-fg">Mağazaları kəşf et<\/h1>/);
+  assert.match(page, /<p className="text-kicker uppercase text-gold-700">Yerli mağazalar<\/p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg lg:text-\[1\.75rem\]">Mağazaları kəşf et<\/h1>/);
   assert.match(page, /className=\{cx\(controlClass\(\), "min-w-0 flex-1"\)\}/);
   assert.match(page, /<button className=\{buttonClass\(\)\}>Axtar<\/button>/);
   assert.match(page, /import \{ EmptyState \} from "@\/components\/ui\/empty-state";/);
-  assert.match(page, /<EmptyState className="border-dashed" icon=\{<Store size=\{26\}\/>\} title=\{q \|\| city \? "Uyğun mağaza tapılmadı" : "Hazırda ictimai mağaza yoxdur"\} description=\{/);
-  assert.match(page, /grid grid-cols-\[minmax\(0,1fr\)\] gap-4 sm:grid-cols-2 lg:grid-cols-3/, "no overflow at 375 px");
+  assert.match(page, /<EmptyState icon=\{<Store size=\{26\}\/>\} title=\{q \|\| city \? "Uyğun mağaza tapılmadı" : "Hazırda ictimai mağaza yoxdur"\} description=\{/);
+  assert.match(page, /grid grid-cols-\[minmax\(0,1fr\)\] gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4/, "no overflow at 375 px");
   assert.match(page, /const facts = await loadStoreCardFacts\(prisma, stores\.map\(\(store\) => store\.id\)\);/);
   for (const text of ["Mağaza axtar", "Xəritədə bax", "{stores.length} mağaza", "← Əvvəlki mağazalar", "Daha çox mağaza →", "Bütün uyğun mağazalar göstərildi", "Axtarış sözünü və ya şəhəri dəyişərək yenidən yoxlayın."]) {
     assert.ok(page.includes(text), text);
@@ -500,7 +500,7 @@ test("policy text: trimmed, control characters removed, line breaks kept, 1000 c
 test("public board: at the very bottom, plain text escaped, line breaks kept, hidden when both are empty", async () => {
   const StorefrontPolicies = (await import("../components/storefront-policies")).default;
   const both = renderToStaticMarkup(h(StorefrontPolicies, { info: { returnPolicy: "Qəbzlə <b>gətirin</b>\nhttps://evil.az", deliveryNote: "1-2 gün" } }));
-  assert.match(both, /<h2 id="store-policies-title" class="font-display text-h3 text-fg">Mağaza şərtləri<\/h2>/);
+  assert.match(both, /<h2 id="store-policies-title" class="text-lg font-semibold tracking-tight text-fg">Mağaza şərtləri<\/h2>/);
   assert.match(both, /<h3[^>]*>Qaytarılma və dəyişdirilmə<\/h3><p class="[^"]*whitespace-pre-line[^"]*">Qəbzlə &lt;b&gt;gətirin&lt;\/b&gt;\nhttps:\/\/evil\.az<\/p>/);
   assert.match(both, /<h3[^>]*>Çatdırılma<\/h3><p[^>]*>1-2 gün<\/p>/);
   assert.match(both, /Bu şərtləri mağaza özü müəyyən edir\.<\/p><\/section>$/);
@@ -512,7 +512,7 @@ test("public board: at the very bottom, plain text escaped, line breaks kept, hi
   assert.equal(renderToStaticMarkup(h(StorefrontPolicies, { info: { returnPolicy: null, deliveryNote: null } })), "", "no placeholder");
   assert.match(both, /\[overflow-wrap:anywhere\]/, "a long word wraps");
   const page = read("app/(customer)/stores/[storeId]/page.tsx");
-  assert.match(page, /<StorefrontPolicies info=\{\{ returnPolicy: publicStorePolicyText\(store\.returnPolicy\), deliveryNote: publicStorePolicyText\(store\.deliveryNote\) \}\}\/>\n\s*<div className="mt-8 text-right"><a href="#top"/);
+  assert.match(page, /<StorefrontPolicies info=\{\{ returnPolicy: publicStorePolicyText\(store\.returnPolicy\), deliveryNote: publicStorePolicyText\(store\.deliveryNote\) \}\}\/>\n\s*<div className="mt-4 text-right"><a href="#top"/);
   assert.ok(page.indexOf("<StorefrontPolicies") > page.indexOf("<StorefrontContact"), "after products and the about/contact part");
 });
 

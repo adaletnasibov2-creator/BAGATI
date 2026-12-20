@@ -27,25 +27,25 @@ const rowLink ="inline-flex min-h-11 items-center gap-1 font-medium text-primary
 
 function Row({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return <li className="flex gap-3 py-3">
-    <span aria-hidden="true" className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-subtle text-primary ring-1 ring-inset ring-brand-100">{icon}</span>
+    <span aria-hidden="true" className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-subtle text-primary">{icon}</span>
     <div className="min-w-0 flex-1">
-      <p className="text-xs font-semibold uppercase tracking-[.12em] text-gold-700">{label}</p>
+      <p className="text-xs font-medium text-fg-muted">{label}</p>
       <div className="mt-0.5 break-words text-sm text-fg">{children}</div>
     </div>
   </li>;
 }
 
 export default function StorefrontContact({ info }: { info: StorefrontContactInfo }) {
-  return <div className="mt-10 grid gap-5 lg:grid-cols-[1.15fr_1fr]">
-    <div className="grid gap-5">
-      {info.description && <section id="store-about" className="scroll-mt-6 rounded-card border border-line bg-white p-5 sm:p-7">
+  return <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 border-t border-line pt-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12">
+    <div className="grid min-w-0 content-start gap-6">
+      {info.description && <section id="store-about" className="scroll-mt-32 border-b border-line pb-6">
         <p className="text-kicker uppercase text-gold-700">Mağaza haqqında</p>
-        <h2 className="mt-1 font-display text-h3 text-fg">{info.storeName}</h2>
-        <p className="mt-3 whitespace-pre-line text-sm leading-7 text-fg-body">{info.description}</p>
+        <h2 className="mt-1 text-lg font-semibold tracking-tight text-fg [overflow-wrap:anywhere]">{info.storeName}</h2>
+        <p className="mt-2 whitespace-pre-line text-sm leading-6 text-fg-body [overflow-wrap:anywhere]">{info.description}</p>
       </section>}
-      <section id="store-message" className="scroll-mt-6 rounded-card border border-line bg-white p-5 sm:p-7">
+      <section id="store-message" className="scroll-mt-32">
         <p className="text-kicker uppercase text-gold-700">{info.messageHref ? "Mağazaya yaz" : "Mesaj yaz"}</p>
-        <h2 className="mt-1 font-display text-h3 text-fg">Satıcıya sual verin</h2>
+        <h2 className="mt-1 text-lg font-semibold tracking-tight text-fg [overflow-wrap:anywhere]">Satıcıya sual verin</h2>
         {info.messageHref
           ? <>
             <p className="mt-1 text-sm leading-6 text-fg-secondary">Sualınızı yazın; mağazanın cavabı hesabınızdakı “Mesajlarım” bölməsinə gələcək.</p>
@@ -58,9 +58,9 @@ export default function StorefrontContact({ info }: { info: StorefrontContactInf
       </section>
     </div>
 
-    <section id="store-contact" aria-labelledby="store-contact-title" className="h-fit scroll-mt-6 rounded-card border border-line bg-white p-5 sm:p-7 lg:sticky lg:top-24">
+    <section id="store-contact" aria-labelledby="store-contact-title" className="h-fit scroll-mt-32 max-lg:border-t max-lg:border-line max-lg:pt-6 lg:sticky lg:top-32 lg:rounded-card lg:border lg:border-line lg:bg-white lg:p-6">
       <p className="text-kicker uppercase text-gold-700">Əlaqə</p>
-      <h2 id="store-contact-title" className="mt-1 font-display text-h3 text-fg">Mağaza ilə əlaqə</h2>
+      <h2 id="store-contact-title" className="mt-1 text-lg font-semibold tracking-tight text-fg [overflow-wrap:anywhere]">Mağaza ilə əlaqə</h2>
       <ul className="mt-3 divide-y divide-line">
         {/* STORE-FRONT-1: the number once, then two buttons (WhatsApp only for a mobile number, "Zəng et" for any). */}
         {info.phoneDisplay && (info.whatsappUrl || info.telHref) && <Row icon={<Phone size={17}/>} label="Telefon">

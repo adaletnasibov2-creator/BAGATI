@@ -5,11 +5,11 @@ import { PublicTheme } from "@/components/public-theme";
 
 export default function ForgotPasswordPage() {
   return (
-    <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-10">
-      <section className="w-full max-w-md rounded-[28px] border border-[#E6E9EC] border-t-[3px] border-t-[#C49A50] bg-white p-6 shadow-[0_24px_70px_rgba(11,23,38,.09)] sm:p-9">
+    <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-6 sm:py-10">
+      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8">
         <BrandLogo variant="full" />
-        <h1 className="mt-8 font-display text-h1 text-fg">Şifrəni bərpa et</h1>
-        <p className="mt-3 text-sm leading-6 text-fg-secondary">Hesab e-poçtunuzu yazın. Ünvan aktiv hesabla uyğun gəlsə, bərpa keçidi göndəriləcək.</p>
+        <h1 className="mt-6 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem]">Şifrəni bərpa et</h1>
+        <p className="mt-2 text-sm text-fg-secondary">Hesab e-poçtunuzu yazın. Ünvan aktiv hesabla uyğun gəlsə, bərpa keçidi göndəriləcək.</p>
         <ForgotPasswordForm />
         <TextLink href="/login" underline={false} className="mx-auto mt-4 flex min-h-11 w-fit items-center text-sm">Giriş səhifəsinə qayıt</TextLink>
       </section>

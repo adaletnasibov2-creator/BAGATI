@@ -229,7 +229,7 @@ test("L8 search pages: over the budget the search query is not run at all; under
     const source = read(path);
     assert.match(source, /const searchLimited = Boolean\((searchQuery|q)\) && !allowPublicSearch\(await headers\(\)\);/, path);
     assert.match(source, /limitedSearch\(searchLimited, \(\) => /, path);
-    assert.match(source, /\{searchLimited && <p role="alert" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">\{RATE_LIMITED_MESSAGE\}<\/p>\}/, path);
+    assert.match(source, /\{searchLimited && <p role="alert" className="mt-3 rounded-control border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">\{RATE_LIMITED_MESSAGE\}<\/p>\}/, path);
   }
 });
 

@@ -96,9 +96,8 @@ test("same icon family: card heart 20 px with the filled state, bottom-bar cart,
   assert.match(read("components/quick-add-to-cart.tsx"), /<BagIcon size=\{20\} \/>/);
 });
 
-test("gold accents: the store cards on /stores keep their 2 px gold line on hover (the home page lost its accents in DESIGN-PRO-1)", () => {
-  assert.match(read("components/store-card.tsx"), /after:bottom-0 after:h-0\.5 after:rounded-full after:bg-gold-400 after:opacity-0 .*hover:after:opacity-100 motion-reduce:after:transition-none/);
-  for (const path of ["app/(customer)/(home)/page.tsx", "components/home/store-strip.tsx", "components/home/section-heading.tsx"]) assert.doesNotMatch(read(path), /after:bg-gold-400|data-heading-accent/, path);
+test("gold accents: gone from the store cards (DESIGN-PRO-1 phase 4) and the home page (phase 1)", () => {
+  for (const path of ["components/store-card.tsx", "app/(customer)/(home)/page.tsx", "components/home/store-strip.tsx", "components/home/section-heading.tsx"]) assert.doesNotMatch(read(path), /after:bg-gold-400|data-heading-accent/, path);
 });
 
 const AZ = /[əğıöşüçƏĞİÖŞÜÇ]/;

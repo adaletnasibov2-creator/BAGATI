@@ -62,9 +62,9 @@ test("category tiles off screen load lazily; the default stays eager", () => {
 
 test("hero (DESIGN-PRO-1-FIX-1): an uploaded photo is shown whole at every width, in a box whose size comes from CSS alone", () => {
   assert.match(read("components/home/hero-box.ts"), /h-\[max\(168px,calc\(\(100vw-28px\)\/4\+76px\)\)\] [^"]*sm:h-\[calc\(\(100vw-56px\)\/4\+176px\)\] lg:aspect-\[4\/1\] lg:h-auto"/);
-  // Phones and tablets: a full-width 4:1 strip; laptops: whole at the right edge of the 4:1 box. Only built-in photos are fitted.
-  assert.match(carousel, /absolute inset-x-0 top-0 aspect-\[4\/1\] w-full \$\{item\.stripFocus \? "bg-brand-100 object-cover object-\[var\(--strip-focus\)\]" : "object-contain"\} [^`]*lg:object-contain lg:object-right`/);
-  assert.match(carousel, /\{!item\.stripFocus && \([\s\S]*?aria-hidden="true"[\s\S]*?src=\{item\.image\} alt=""[\s\S]*?blur-xl/, "another shape stands on a blurred copy of itself: no bars, no stretching");
+  // Phones and tablets: a full-width 4:1 strip; laptops: whole in the fixed panel (DESIGN-PRO-1-FIX-2). Only built-in photos are fitted.
+  assert.match(carousel, /absolute inset-x-0 top-0 aspect-\[4\/1\] w-full \$\{item\.stripFocus \? "bg-brand-100 object-cover object-\[var\(--strip-focus\)\]" : "object-contain"\} \$\{HERO_PANEL\} [^`]*lg:object-contain lg:object-center`/);
+  assert.match(carousel, /<div aria-hidden="true" className=\{`[^`]*\$\{HERO_PANEL\} \$\{item\.stripFocus \? "max-lg:hidden" : ""\}`\}>[\s\S]*?src=\{item\.image\} alt=""[\s\S]*?blur-xl/, "another shape stands on a blurred copy of itself: no bars, no stretching");
   assert.match(carousel, /slide\.description && <p className="sr-only sm:not-sr-only/, "phones: for screen readers only");
   assert.match(carousel, /<Link href=\{slide\.secondaryHref\} className="hidden [^"]*md:inline-flex[^"]*">/, "owner decision: no second button on phones");
 });

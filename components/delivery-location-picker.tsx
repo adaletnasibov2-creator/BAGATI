@@ -9,7 +9,7 @@ import { formatCoordinates, normalizeDeliveryCoordinates } from "@/lib/delivery-
  * "Mənim yerim" sets it, "Nöqtəni sil" removes it. A point outside Azerbaijan is not kept (the order then goes with
  * the address text only) and the customer is told so here, before ordering. No reverse geocoding.
  */
-export function DeliveryLocationPicker({ value, onChange, title, description, mapClassName = "h-64 sm:h-72" }: {
+export function DeliveryLocationPicker({ value, onChange, title, description, mapClassName = "h-48 sm:h-60" }: {
   value: MapPoint | null;
   onChange: (point: MapPoint | null) => void;
   title: string;
@@ -50,15 +50,16 @@ export function DeliveryLocationPicker({ value, onChange, title, description, ma
   }
 
   return <div data-delivery-location-picker>
-    <h3 className="text-sm font-medium">{title}</h3>
-    {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+    <h3 className="text-sm font-semibold text-fg">{title}</h3>
+    {description && <p className="mt-1 text-sm leading-6 text-fg-secondary">{description}</p>}
     <p className="mt-1 text-xs text-muted">İstəyə bağlıdır: nöqtə seçmədən də sifariş verə bilərsiniz. Cihaz mövqeyi yalnız “Mənim yerim” düyməsinə basdıqda soruşulur.</p>
     <div className="mt-3 flex flex-wrap gap-2">
-      <button type="button" onClick={locate} disabled={locating} className="min-h-10 rounded-xl border border-line px-4 py-2 text-sm disabled:opacity-60">{locating ? "Mövqe alınır…" : "Mənim yerim"}</button>
-      {value && <button type="button" onClick={() => { onChange(null); setMessage(""); }} className="min-h-10 rounded-xl border border-line px-4 py-2 text-sm">Nöqtəni sil</button>}
+      <button type="button" onClick={locate} disabled={locating} className="min-h-11 rounded-full border border-line-strong bg-white px-4 py-2 text-sm font-medium text-fg transition-colors hover:border-primary hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60 motion-reduce:transition-none">{locating ? "Mövqe alınır…" : "Mənim yerim"}</button>
+      {value && <button type="button" onClick={() => { onChange(null); setMessage(""); }} className="min-h-11 rounded-full border border-line-strong bg-white px-4 py-2 text-sm font-medium text-fg transition-colors hover:border-primary hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">Nöqtəni sil</button>}
     </div>
     {message && <p role="status" className="mt-2 text-xs text-muted">{message}</p>}
-    <div className="mt-3"><InteractiveMap selected={value} onSelect={(point) => choose(point)} className={mapClassName} zoom={value ? 15 : 6} /></div>
+    {/* DESIGN-PRO-1 phase 3: the frame has the map's own height, so the taller loading picture does not move the page. */}
+    <div className={`mt-3 overflow-hidden rounded-card ${mapClassName}`}><InteractiveMap selected={value} onSelect={(point) => choose(point)} className={mapClassName} zoom={value ? 15 : 6} /></div>
     <p className="mt-2 text-xs text-muted">{value ? `Seçilmiş nöqtə: ${formatCoordinates(value)}` : "Nöqtə seçilməyib — sifariş ünvan mətni ilə göndəriləcək."}</p>
   </div>;
 }

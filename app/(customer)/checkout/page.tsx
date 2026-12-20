@@ -14,6 +14,7 @@ import { calculateVariantEffectivePrice } from "@/lib/product-variants";
 import { hasAcceptedCurrent } from "@/lib/legal-acceptance";
 import { resolvePublicProductEligibility } from "@/lib/store-eligibility";
 import { cartItemAvailability } from "@/lib/cart-item-availability";
+import { oldestFirst } from "@/lib/cart-order";
 import { activeStoreGoodsLimit, isOverStoreGoodsLimit } from "@/lib/payments/store-goods-limit";
 export const dynamic="force-dynamic";
 type CartLine={id:string;quantity:number;variantId:string|null;variant:{name:string;options:any;price:Prisma.Decimal|null;discountPrice:Prisma.Decimal|null;isActive:boolean;sku:string|null}|null;product:{id:string;status:string;storeId:string;name:string;price:Prisma.Decimal;discountPrice:Prisma.Decimal|null;inventory:{id:string;variantId:string|null;quantity:number;reserved:number}[];variants:{id:string;productId:string;isActive:boolean}[];store:{id:string;name:string;freeDeliveryThreshold:Prisma.Decimal;deliveryNote:string|null;city:{id:string;name:string}};promotionProducts:{promotion:any}[]}};
@@ -30,7 +31,7 @@ export default async function CheckoutPage(){
     // The checkbox shows only while the CURRENT customer terms are not accepted; POST /api/orders checks again.
     hasAcceptedCurrent(prisma,user.id,"CUSTOMER_TERMS"),
   ]);
-  const items=(cartResult?.items??[]) as CartLine[];const addresses=addressResult as AddressView[];const cities=cityResult as CityView[];
+  const items=oldestFirst((cartResult?.items??[]) as CartLine[]);const addresses=addressResult as AddressView[];const cities=cityResult as CityView[];
   // CART-DELIVERY: the same per-item notes as the cart (lib/cart-item-availability.ts). Display only: POST /api/orders
   // still checks everything itself and refuses with its own codes.
   const eligibleProductIds=items.length?await resolvePublicProductEligibility(items.map(item=>item.product)):new Set<string>();

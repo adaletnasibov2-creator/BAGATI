@@ -257,12 +257,24 @@ body:has(> .bagati-public) {
   box-shadow: 0 12px 30px rgba(23, 58, 58, 0.1);
 }
 
-/* 56 px row on phones (never changes there), 76 px from 768 px and 64 px once the page is scrolled. */
+/* 56 px row on phones (never changes there), 76 px from 768 px and 64 px once the page is scrolled.
+   SMALL-FIXES-1: the 12 px the row loses become a margin under the header, with the same duration and curve, so the header
+   always takes the same place in the page. Before, the page itself got 12 px shorter, the browser moved the scroll position
+   back under the limit (components/sticky-header.tsx), the header grew again, and a page resting 13-24 px below the top
+   flickered without end. Keep 76 = 64 + 12. */
 .storefront-header-main {
   min-height: 56px;
 }
 
 @media (min-width: 768px) {
+  .bagati-sticky-header {
+    transition: box-shadow 220ms ease, background-color 220ms ease, margin-bottom 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .bagati-sticky-header[data-scrolled="true"] {
+    margin-bottom: 12px;
+  }
+
   .storefront-header-main {
     min-height: 76px;
   }

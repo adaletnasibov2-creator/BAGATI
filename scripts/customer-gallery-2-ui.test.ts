@@ -24,8 +24,8 @@ const at = (path: string) => (TASK ? showAt(TASK, path) : read(path));
 
 test("gallery stage: square on phones; from 1024 px the photo's ratio within the screen height; smaller padding", () => {
   const markup = renderToStaticMarkup(h(ProductGallery, { images: ["/a.webp", "/b.webp"], name: "Üzük" }));
-  assert.match(markup, /<div style="--photo-ratio:1" class="relative flex aspect-square max-h-\[680px\] [^"]* lg:aspect-\[var\(--photo-ratio\)\] lg:max-h-\[max\(20rem,calc\(100dvh_-_18rem\)\)\]"/, "square until the photo has loaded");
-  assert.match(markup, /class="object-contain p-3 sm:p-4"/);
+  assert.match(markup, /<div class="relative flex aspect-square max-h-\[680px\] [^"]* sm:w-full lg:aspect-\[4\/3\] lg:max-h-\[max\(20rem,calc\(100dvh_-_18rem\)\)\]"/, "DESIGN-PRO-1 phase 2: one fixed shape, so nothing moves when the photo loads");
+  assert.match(markup, /class="object-contain"/); // DESIGN-PRO-1 phase 2: the photo fills the stage, no inner margin
   const source = at(GALLERY);
   assert.match(source, /onLoad=\{event => readRatio\(image, event\.currentTarget\)\}/);
   assert.match(source, /Math\.min\(2\.5, Math\.max\(0\.5, img\.naturalWidth \/ img\.naturalHeight\)\)/, "extreme shapes are bounded");

@@ -118,7 +118,7 @@ test("buy box: same add-to-cart request and rules; stepper, large button, store 
   assert.match(box, /aria-label="Miqdarı azalt"/);
   assert.match(box, /aria-label="Miqdarı artır"/);
   assert.match(box, /<label className="sr-only" htmlFor="product-quantity">Miqdar<\/label>/);
-  assert.match(box, /className=\{cx\(buttonClass\(\{ size: "lg" \}\), "min-w-0 flex-1"\)\}><ShoppingBag aria-hidden="true" size=\{18\}\/>\{addLabel\}<\/button>/);
+  assert.match(box, /className=\{cx\(buttonClass\(\{ size: "lg" \}\), "order-3 w-full whitespace-nowrap [^"]*sm:flex-1"\)\}><ShoppingBag aria-hidden="true" size=\{18\}\/>\{addLabel\}<\/button>/);
   assert.match(box, /<Link href=\{`\/stores\/\$\{store\.id\}`\}/);
   assert.match(box, /`Stokda \$\{selectedStock\} ədəd` : "Tükənib"/);
   // CUSTOMER-GALLERY-1: the option button moved into optionChip / the colour cards; still a pressed-state toggle.
@@ -143,7 +143,7 @@ test("mobile buy bar: sticky slot with reserved height above the bottom nav, hid
 
 test("product page: description readable, store card, delivery/returns from existing settings, no new queries", () => {
   const page = read("app/(customer)/products/[productId]/page.tsx");
-  assert.match(page, /max-w-\[68ch\] whitespace-pre-wrap break-words text-body-lg leading-8/);
+  assert.match(page, /max-w-\[68ch\] whitespace-pre-wrap break-words text-body leading-7/);
   assert.match(page, /siteSettings\.deliveryInfo/);
   // STORE-FRONT-1 (owner rule: the site has no return flow): the returns card is gone from the product page.
   assert.doesNotMatch(page, /siteSettings\.returnsInfo|Qaytarılma/);

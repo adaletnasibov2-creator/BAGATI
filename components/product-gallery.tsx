@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type TouchEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
 import { cx, focusRing } from "@/components/ui/cx";
@@ -49,20 +49,15 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
     if (!many || start === null || end === undefined || Math.abs(end - start) < 50) return;
     show(selected + (end < start ? 1 : -1));
   }
-  // CUSTOMER-GALLERY-2: from 1024 px the stage follows the photo's own shape (its ratio, read when it loads; square until
-  // then) and is never taller than the screen allows, so the whole photo shows on a laptop with no empty band above it.
-  // Phones keep the square stage.
-  const [ratios, setRatios] = useState<Record<string, number>>({});
-  const ratio = image ? ratios[image] ?? 1 : 1;
-  const readRatio = (url: string, img: HTMLImageElement) => {
-    if (!img.naturalWidth || !img.naturalHeight) return;
-    const next = Math.min(2.5, Math.max(0.5, img.naturalWidth / img.naturalHeight));
-    setRatios(current => current[url] === next ? current : { ...current, [url]: next });
-  };
-
+  // CUSTOMER-GALLERY-2: the whole photo shows and the stage is never taller than the screen allows. DESIGN-PRO-1 phase 2: the
+  // stage has one shape (square, 4:3 from 1024 px) whatever the photo's own shape, so the description under it never moves
+  // while a photo loads; a soft copy of the photo fills the rest.
   return <div className="min-w-0">
-    <div style={{ "--photo-ratio": String(ratio) } as CSSProperties} className="relative flex aspect-square max-h-[680px] items-center justify-center overflow-hidden rounded-feature border border-line bg-surface-sunken text-sm text-fg-muted lg:aspect-[var(--photo-ratio)] lg:max-h-[max(20rem,calc(100dvh_-_18rem))]" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {image && !imageFailed ? <button ref={zoom} type="button" onPointerEnter={large.preload} onClick={() => void large.open(images, selected)} className={cx("absolute inset-0 cursor-zoom-in rounded-feature", focusRing)}>
+    <div className="relative flex aspect-square max-h-[680px] items-center justify-center overflow-hidden rounded-card bg-surface-sunken text-sm text-fg-muted max-sm:-mx-[14px] max-sm:rounded-none sm:w-full lg:aspect-[4/3] lg:max-h-[max(20rem,calc(100dvh_-_18rem))]" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      {/* DESIGN-PRO-1 phase 2: a photo of another shape stands on a soft copy of itself (the same file: one download), so no
+          empty band shows above or below it. */}
+      {image && !imageFailed && <span aria-hidden="true" className="absolute inset-0"><Image src={image} alt="" fill sizes="(min-width: 1024px) 55vw, 100vw" unoptimized={/^https?:\/\//i.test(image)} className="scale-125 object-cover opacity-60 blur-3xl"/></span>}
+      {image && !imageFailed ? <button ref={zoom} type="button" onPointerEnter={large.preload} onClick={() => void large.open(images, selected)} className="absolute inset-0 cursor-zoom-in rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-focus max-sm:rounded-none">
         <Image
           src={image}
           alt={alt}
@@ -71,8 +66,8 @@ export default function ProductGallery({ images, name }: { images: string[]; nam
           sizes="(min-width: 1024px) 55vw, 100vw"
           unoptimized={/^https?:\/\//i.test(image)}
           onError={() => markImageFailed(image)}
-          onLoad={event => { readRatio(image, event.currentTarget); large.preload(); }}
-          className="object-contain p-3 sm:p-4"
+          onLoad={() => large.preload()}
+          className="object-contain"
         />
       </button> : <div className="text-center"><ImageOff aria-hidden="true" size={30} className="mx-auto text-fg-muted"/><p className="mt-3">Şəkil yoxdur</p></div>}
       {many && <>

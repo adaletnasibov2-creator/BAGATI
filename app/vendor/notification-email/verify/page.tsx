@@ -7,10 +7,10 @@ export const metadata: Metadata = { title: "Əlavə bildiriş e-poçtu", robots:
 
 export default function NotificationEmailVerifyPage() {
   return (
-    <div className="container grid min-h-[68vh] place-items-center py-10 sm:py-14">
-      <section className="w-full max-w-md rounded-[28px] border border-[#E6E9EC] border-t-[3px] border-t-[#C49A50] bg-white p-6 shadow-[0_24px_70px_rgba(11,23,38,.09)] sm:p-9">
+    <div className="container grid min-h-[68vh] place-items-center py-6 sm:py-10">
+      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8">
         <BrandLogo variant="full" />
-        <h1 className="mt-8 text-3xl font-semibold tracking-tight text-[#0B1726]">Əlavə bildiriş e-poçtu</h1>
+        <h1 className="mt-6 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem]">Əlavə bildiriş e-poçtu</h1>
         <NotificationEmailVerify />
       </section>
     </div>

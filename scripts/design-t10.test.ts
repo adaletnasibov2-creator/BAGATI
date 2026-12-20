@@ -3,6 +3,7 @@
  * names and requests), the home canonical, the seller reviews note; /vendor/login and the legal pages unchanged.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,23 +101,28 @@ test("field names, limits, requests and hooks are unchanged", () => {
   assert.match(read("components/store-filter-select.tsx"), /fetch\(`\/api\/store-options\?\$\{params\}`/);
 });
 
-test("auth headings: display font tokens on /login and /register; the card frame is unchanged", () => {
-  const frame = 'border-t-[3px] border-t-[#C49A50] bg-white p-6 shadow-[0_24px_70px_rgba(11,23,38,.09)] sm:p-9"';
+test("auth headings: the same title on /login and /register; the card frame of DESIGN-PRO-1 phase 4", () => {
+  const frame = 'rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8"';
   for (const [path, title] of [["app/(customer)/login/page.tsx", "Xoş gəlmisiniz"], ["app/(customer)/register/page.tsx", "Hesab yarat"]]) {
     const page = read(path);
-    assert.match(page, new RegExp(`<h1 className="mt-2 font-display text-h1 text-fg">${title}</h1>`), path);
+    assert.match(page, new RegExp(`<h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg lg:text-\\[1\\.75rem\\]">${title}</h1>`), path);
     assert.match(page, /<p className="text-kicker uppercase text-gold-700">BAGATI hesabı<\/p>/, path);
     assert.ok(page.includes(frame), `${path}: same card frame`);
   }
   assert.match(read("app/(customer)/register/page.tsx"), /Artıq hesabın var\? <TextLink href=\{authTabHref\("\/login", nextPath\)\} className="font-semibold">Daxil ol<\/TextLink>/);
 });
 
+/** The file as it was before DESIGN-PRO-1 phase 4 changed its class names. */
+const atPhase3 = (path: string) => execFileSync("git", ["show", `705d1cd:${path}`], { encoding: "utf8" }).replace(/\r\n/g, "\n");
+
 test("/vendor/login and the legal pages are byte-identical to main", () => {
   const pinned: Record<string, string> = {
     // Owner decision (T8): the seller login keeps the system font and stays outside the public theme.
     // MAINTENANCE-PAGE 3A (owner-approved text): one sentence changed (raw "/vendor/apply" replaced); the hash is the new
     // file, and the check below proves every other byte is still the DESIGN-T10 file (old hash 4164d8d3…).
-    "app/vendor/login/page.tsx": "6faed9767dbd69820a3f8a39f0a7356818b2f377ee3e293702ca06f6ad7d6130",
+    // DESIGN-PRO-1 phase 4 (owner, 2026-12-20): the new card frame, class names only (proven by scripts/design-pro-1-phase-4.test.ts);
+    // previous file hash 6faed976….
+    "app/vendor/login/page.tsx": "a0e77dc88999466fce8fdafbcf2c3ddc5210d34e6ef694deb8caf7fbcc3a2bf5",
     "components/vendor-login-form.tsx": "9ed3fc560723c3324cb4e2c95bd6c4617fc814882f7dda39b86abc59bbb560f8",
     // ABOUT-OWNER-INFO-2 (owner decision 2026-11-26): operator sentence moved to the end and new "Son yenilənmə" date on
     // the three legal pages; previous file hashes: terms d9eee922…, privacy 3d645770…, seller-terms 028f51c7….
@@ -132,7 +138,7 @@ test("/vendor/login and the legal pages are byte-identical to main", () => {
   assert.doesNotMatch(read("app/vendor/login/page.tsx"), /PublicTheme|font-display/);
   const oldSentence = "Satıcı müraciəti üçün müştəri hesabınızla daxil olun və /vendor/apply səhifəsinə keçin.";
   const newSentence = "Satıcı müraciəti üçün müştəri hesabınızla daxil olun və “Satıcı olmaq istəyirəm” keçidinə basın.";
-  assert.equal(sha256(read("app/vendor/login/page.tsx").replace(newSentence, oldSentence)), "4164d8d38780ef939e82ebf950d683493b2960e989052eadf675fe6a09e3a2a8", "only that sentence changed");
+  assert.equal(sha256(atPhase3("app/vendor/login/page.tsx").replace(newSentence, oldSentence)), "4164d8d38780ef939e82ebf950d683493b2960e989052eadf675fe6a09e3a2a8", "only that sentence changed");
 });
 
 test("SMALL-FIXES-2: home canonical, store eligibility fields kept, reviews note without the promise", () => {

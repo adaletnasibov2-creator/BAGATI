@@ -210,10 +210,10 @@ test("3B: rendered texts are byte-identical to main (captured from main b654051 
 });
 
 test("3B: display-font headings and tokens; no fixed colours except the pinned card frame; Google-link height reserved", () => {
-  const frame = "rounded-[28px] border border-[#E6E9EC] border-t-[3px] border-t-[#C49A50] bg-white p-6 shadow-[0_24px_70px_rgba(11,23,38,.09)] sm:p-9";
+  const frame = "rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8";
   for (const path of ["app/forgot-password/page.tsx", "app/reset-password/page.tsx", "app/(customer)/verify-email/page.tsx", "app/auth/google/link/page.tsx"]) {
     const page = read(path);
-    assert.match(page, /<h1 className="mt-[28] font-display text-h1 text-fg">/, path);
+    assert.match(page, /<h1 className="mt-[16] text-2xl font-semibold tracking-tight text-fg lg:text-\[1\.75rem\]">/, path);
     assert.ok(page.includes(frame), `${path}: same card frame`);
     assert.deepEqual(page.replace(frame, "").match(/#[0-9A-Fa-f]{3,8}\b/g), null, `${path}: no other fixed colours`);
   }
@@ -223,7 +223,7 @@ test("3B: display-font headings and tokens; no fixed colours except the pinned c
   assert.equal(panel.match(/<TextLink href="\/(login|vendor\/login)" className="inline-flex min-h-11 items-center">/g)?.length, 2);
   assert.match(read("app/auth/google/link/page.tsx"), /<div className="min-h-\[19\.5rem\]"><GoogleLinkPanel \/><\/div>/);
   // The Google-link page gets the public fonts and a <main> landmark, like /forgot-password.
-  assert.match(read("app/auth/google/link/page.tsx"), /<PublicTheme><main className="container grid min-h-\[68vh\] place-items-center py-10">/);
+  assert.match(read("app/auth/google/link/page.tsx"), /<PublicTheme><main className="container grid min-h-\[68vh\] place-items-center py-6 sm:py-10">/);
   assert.match(read("app/reset-password/page.tsx"), /<div className="min-h-\[17rem\]"><ResetPasswordForm token=\{token\} \/><\/div>/, "T9 reservation kept");
   // Unchanged requests and field names.
   assert.match(panel, /fetch\("\/api\/auth\/google\/link", \{ cache: "no-store", signal: controller\.signal \}\)/);

@@ -10,15 +10,15 @@ export default async function GoogleLinkPage({ searchParams }: { searchParams: P
   // MAINTENANCE-PAGE 3B: PublicTheme (fonts and public tokens, no visible chrome) and a <main> landmark, like
   // /forgot-password; before, the heading fell back to the system font and the page had no main landmark.
   return (
-    <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-10">
-      <section className="w-full max-w-md rounded-[28px] border border-[#E6E9EC] border-t-[3px] border-t-[#C49A50] bg-white p-6 shadow-[0_24px_70px_rgba(11,23,38,.09)] sm:p-9">
+    <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-6 sm:py-10">
+      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8">
         <BrandLogo variant="full" />
-        <div className="mt-8">
+        <div className="mt-6">
           <p className="text-kicker uppercase text-gold-700">BAGATI</p>
-          <h1 className="mt-2 font-display text-h1 text-fg">Google hesabını təsdiqləyin</h1>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem]">Google hesabını təsdiqləyin</h1>
           {params.status === "unavailable" ? (
             <>
-              <p className="mt-3 text-sm leading-6 text-fg-secondary">Google bağlantısı bu serverdə hələ saxlanıla bilmir. E-poçt və şifrə ilə daxil olun.</p>
+              <p className="mt-2 text-sm text-fg-secondary">Google bağlantısı bu serverdə hələ saxlanıla bilmir. E-poçt və şifrə ilə daxil olun.</p>
               <nav className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">
                 <TextLink href="/login" className="inline-flex min-h-11 items-center">Müştəri girişi</TextLink>
                 <TextLink href="/vendor/login" className="inline-flex min-h-11 items-center">Satıcı girişi</TextLink>

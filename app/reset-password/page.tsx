@@ -14,11 +14,11 @@ export const dynamic = "force-dynamic";
 export default async function ResetPasswordPage({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
   const { token = "" } = await searchParams;
   return (
-    <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-10">
-      <section className="w-full max-w-md rounded-[28px] border border-[#E6E9EC] border-t-[3px] border-t-[#C49A50] bg-white p-6 shadow-[0_24px_70px_rgba(11,23,38,.09)] sm:p-9">
+    <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-6 sm:py-10">
+      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8">
         <BrandLogo variant="full" />
-        <h1 className="mt-8 font-display text-h1 text-fg">Yeni şifrə təyin et</h1>
-        <p className="mt-3 text-sm leading-6 text-fg-secondary">Yeni şifrəniz ən azı 12 simvol olmalıdır. Bərpa keçidi 30 dəqiqə sonra qüvvədən düşür.</p>
+        <h1 className="mt-6 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem]">Yeni şifrə təyin et</h1>
+        <p className="mt-2 text-sm text-fg-secondary">Yeni şifrəniz ən azı 12 simvol olmalıdır. Bərpa keçidi 30 dəqiqə sonra qüvvədən düşür.</p>
         {/* DESIGN-T9: the form decides its state after load (token from the fragment); this box keeps the card the same
             height for "yoxlanılır", "no link" and the form, so the centred card does not jump. */}
         <div className="min-h-[17rem]"><ResetPasswordForm token={token} /></div>

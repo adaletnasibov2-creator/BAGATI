@@ -35,18 +35,18 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
   const socialLinks = social.filter(([, href]) => Boolean(href));
 
   return (
-    <footer className="bagati-on-dark mt-14 border-t-[3px] border-gold-400 bg-surface-inverse pb-[calc(72px+env(safe-area-inset-bottom))] text-white/90 md:pb-0">
+    <footer className="bagati-on-dark mt-8 bg-head pb-[calc(72px+env(safe-area-inset-bottom))] text-white/90 sm:mt-12 md:pb-0">
       {/* Phones and tablets: the brand block over the whole width, then the link columns two by two (four from 1024 px);
           from 1280 px one row of five columns. */}
-      <div className="container grid grid-cols-2 gap-x-6 gap-y-9 py-10 sm:gap-x-8 sm:py-12 lg:grid-cols-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
+      <div className="container grid grid-cols-2 gap-x-6 gap-y-5 pb-5 pt-7 sm:gap-x-8 sm:gap-y-8 sm:py-10 lg:grid-cols-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
         <section aria-labelledby="footer-brand-title" className="col-span-full min-w-0 xl:col-span-1">
           <h2 id="footer-brand-title" className="sr-only">{settings.siteName}</h2>
           <BrandLogo variant="full" light siteName={settings.siteName} logoUrl={settings.logoUrl} />
-          <p className="mt-4 max-w-xs text-sm leading-6 text-gold-200">
+          <p className="mt-3 max-w-xs text-sm leading-6 text-gold-200 max-sm:max-w-none">
             {contact?.tagline ?? "Azərbaycan mağazalarını və məhsullarını bir məkanda kəşf et."}
           </p>
           {(whatsappHref || telephoneHref || settings.contactEmail) ? (
-            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap xl:flex-col">
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-2.5 xl:flex-col">
               {whatsappHref && whatsapp.display && (
                 <a
                   href={whatsappHref}
@@ -84,15 +84,15 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
               )}
             </div>
           ) : (
-            <p className="mt-4 max-w-xs text-sm leading-6 text-white/70">
+            <p className="mt-2 max-w-xs text-sm leading-6 text-white/75 max-sm:max-w-none">
               Əlaqə məlumatları mövcud olduqda burada göstəriləcək.
             </p>
           )}
-          {(contact?.address || contact?.workingHours) && <div className="mt-5 grid gap-1 text-sm leading-6 text-white/75">
+          {(contact?.address || contact?.workingHours) && <div className="mt-4 grid gap-1 text-sm leading-6 text-white/75">
             {contact.address && <p><span className="sr-only">Ünvan: </span>{contact.address}</p>}
-            {contact.workingHours && <p><span className="text-white/70">İş saatları: </span>{contact.workingHours}</p>}
+            {contact.workingHours && <p><span className="text-white/75">İş saatları: </span>{contact.workingHours}</p>}
           </div>}
-          {socialLinks.length > 0 && <div data-footer-social="" className="mt-5 flex flex-wrap gap-2.5">
+          {socialLinks.length > 0 && <div data-footer-social="" className="mt-4 flex flex-wrap gap-2.5">
             {socialLinks.map(([name, href, icon]) => <a key={name} href={href!} target="_blank" rel="noopener noreferrer" aria-label={name} className={socialButton}>{icon}</a>)}
           </div>}
         </section>
@@ -122,7 +122,7 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
         ]} />
       </div>
       <div className="border-t border-white/15">
-        <div className="container flex flex-col gap-x-8 py-3 text-xs text-white/70 sm:flex-row sm:items-center sm:justify-between">
+        <div className="container flex flex-col gap-x-8 py-2 text-xs text-white/75 sm:flex-row sm:items-center sm:justify-between">
           <span className="inline-flex min-h-11 items-center">© {new Date().getFullYear()} {settings.siteName}</span>
           <nav aria-label="Footer keçidləri" className="flex flex-wrap gap-x-6">
             {bottomLinks.map((link) => <Link key={link.href + link.label} href={link.href} className={cx("inline-flex min-h-11 min-w-11 items-center rounded-sm decoration-gold-400 underline-offset-4 transition-colors hover:text-white hover:underline motion-reduce:transition-none", focusRingInverse)}>{link.label}</Link>)}
@@ -139,8 +139,8 @@ function FooterColumn({ title, links }: { title: string; links: [string, string]
       {/* font-sans: small headings are meant to stay in Inter (app/globals.css), but `@apply text-sm` in .legal-prose makes
           Tailwind emit a copy of that rule without the .text-sm exception, so it is said here. */}
       <h2 className="font-sans text-sm font-semibold leading-5 text-gold-200">{title}</h2>
-      <span aria-hidden="true" className="mt-2.5 block h-0.5 w-6 rounded-full bg-gold-400" />
-      <ul className="mt-2 grid">
+      <span aria-hidden="true" className="hidden" />
+      <ul className="mt-1 grid">
         {links.map(([href, label]) => (
           <li key={href + label} className="min-w-0">
             <TextLink href={href} tone="inverse" underline={false} className="inline-flex min-h-11 min-w-11 items-center text-sm leading-5 decoration-gold-400 underline-offset-4 hover:underline">

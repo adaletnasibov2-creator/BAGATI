@@ -1,4 +1,4 @@
-import { HERO_BOX } from "@/components/home/hero-box";
+import { HERO_BOX, HERO_PANEL } from "@/components/home/hero-box";
 import { PRODUCT_SHELF_TRACK_CLASS } from "@/components/product-layout";
 import { ProductCardSkeleton } from "@/components/product-card";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
@@ -22,7 +22,7 @@ export default function HomeLoading() {
         </div>
       </div>
       <div className="container pt-3 sm:pt-5 lg:order-1">
-        <div className={HERO_BOX}><Skeleton rounded="none" className="absolute inset-x-0 top-0 aspect-[4/1] lg:left-auto lg:h-full lg:w-1/2" /></div>
+        <div className={HERO_BOX}><Skeleton rounded="none" className={`absolute inset-x-0 top-0 aspect-[4/1] ${HERO_PANEL}`} /></div>
       </div>
     </div>
     <div className="container mt-2.5 pt-1 sm:mt-6 sm:py-5">

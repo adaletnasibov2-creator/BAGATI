@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { HERO_BOX } from "@/components/home/hero-box";
+import { HERO_BOX, HERO_PANEL } from "@/components/home/hero-box";
 
 type HeroBanner = {
   id: string;
@@ -254,9 +254,9 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
       className={HERO_BOX}
       style={{ touchAction: "pan-y" }}
     >
-      {/* DESIGN-PRO-1-FIX-1: an uploaded photo is never cut. Below 1024 px it is a full-width 4:1 strip above the text; from
-          1024 px the box itself is 4:1 and the photo stands whole at its right edge, behind the text. A 2000 x 500 banner fills
-          both; in the strip a photo of another shape stands on a blurred copy of itself (no bars, no stretching). */}
+      {/* DESIGN-PRO-1-FIX-1/2: an uploaded photo is never cut. Below 1024 px it stands in a full-width 4:1 strip above the text;
+          from 1024 px in a panel that is the right 60% of the box on every slide, whatever the photo's shape (the text has the
+          other 40%). What the photo leaves free shows a blurred copy of it (no bars, no stretching). */}
       <div className="absolute inset-0">
         {/* Every slide image that is in the DOM is stacked here. The one underneath ("shown") stays visible until the
             active one has loaded and faded in on top, so a change never shows an empty grey box. */}
@@ -271,13 +271,12 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
           }
           return (
             <div key={item.id} className={layer}>
-              {!item.stripFocus && (
-                // The same file as the photo, so it is downloaded once.
-                <div aria-hidden="true" className="absolute inset-x-0 top-0 aspect-[4/1] overflow-hidden bg-brand-100 lg:hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.image} alt="" decoding="async" loading={index === 0 ? "eager" : "lazy"} draggable={false} className="h-full w-full scale-125 object-cover blur-xl" />
-                </div>
-              )}
+              {/* The same file as the photo, so it is downloaded once. A built-in photo fills the strip, so it needs this only
+                  from 1024 px. */}
+              <div aria-hidden="true" className={`absolute inset-x-0 top-0 aspect-[4/1] overflow-hidden bg-brand-100 ${HERO_PANEL} ${item.stripFocus ? "max-lg:hidden" : ""}`}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.image} alt="" decoding="async" loading={index === 0 ? "eager" : "lazy"} draggable={false} className="h-full w-full scale-125 object-cover blur-xl lg:blur-3xl" />
+              </div>
               {/* The first slide is the page's main image (high priority); the others are fetched ahead of their turn at low
                   priority. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -294,18 +293,17 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
                 fetchPriority={index === 0 ? "high" : "low"}
                 draggable={false}
                 onLoad={() => markLoaded(index)}
-                className={`absolute inset-x-0 top-0 aspect-[4/1] w-full ${item.stripFocus ? "bg-brand-100 object-cover object-[var(--strip-focus)]" : "object-contain"} lg:aspect-auto lg:h-full lg:bg-transparent lg:object-contain lg:object-right`}
+                className={`absolute inset-x-0 top-0 aspect-[4/1] w-full ${item.stripFocus ? "bg-brand-100 object-cover object-[var(--strip-focus)]" : "object-contain"} ${HERO_PANEL} lg:bg-transparent lg:object-contain lg:object-center`}
                 style={item.stripFocus ? { "--strip-focus": item.stripFocus } as CSSProperties : undefined}
               />
             </div>
           );
         })}
-        {/* Laptops: the box colour behind the text, fading out before the middle of a full-width photo. */}
-        <div aria-hidden="true" className="absolute inset-y-0 left-0 z-[3] hidden w-1/2 bg-gradient-to-r from-brand-50 from-[70%] to-transparent lg:block xl:w-[46%]" />
       </div>
 
-      {/* Below 1024 px: the title under the photo, the button on its right. */}
-      <div className="relative z-10 grid h-full grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 pb-5 pt-[25%] sm:gap-x-6 sm:px-6 sm:pb-10 lg:flex lg:w-[40%] lg:flex-col lg:items-start lg:justify-center lg:px-0 lg:pb-10 lg:pl-8 lg:pt-2 xl:w-[36%] xl:pl-12">
+      {/* Below 1024 px: the title under the photo, the button on its right. From 1024 px: the left 40%; the text starts at the same
+          height and the buttons stand at the same place on every slide, however long the title is. */}
+      <div className="relative z-10 grid h-full grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 pb-5 pt-[25%] sm:gap-x-6 sm:px-6 sm:pb-10 lg:flex lg:w-[40%] lg:flex-col lg:items-start lg:justify-start lg:pb-12 lg:pl-8 lg:pr-2 lg:pt-4 xl:pl-12 xl:pr-8 min-[1360px]:pt-8">
         <p className="hidden max-w-full shrink-0 truncate text-kicker uppercase text-gold-700 lg:block">{slide.eyebrow}</p>
         <h1 className="line-clamp-3 max-w-full shrink-0 text-[0.9375rem] font-bold leading-[1.25] tracking-tight text-fg [text-wrap:balance] sm:text-xl sm:leading-[1.2] lg:mt-1.5 lg:text-2xl lg:leading-[1.2] xl:text-[1.875rem]">
           {slide.title}
@@ -313,7 +311,7 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
         </h1>
         {/* Phones and 1024-1279 px: no room for this text; it stays in the page for screen readers. */}
         {slide.description && <p className="sr-only sm:not-sr-only sm:!mt-2.5 sm:!line-clamp-2 sm:shrink-0 sm:text-body sm:leading-6 sm:text-fg-body lg:max-xl:!sr-only">{slide.description}</p>}
-        <div className="col-start-2 row-start-1 flex max-w-[9.5rem] shrink-0 items-center gap-2 sm:row-end-3 sm:max-w-none lg:mt-4">
+        <div className="col-start-2 row-start-1 flex max-w-[9.5rem] shrink-0 items-center gap-2 sm:row-end-3 sm:max-w-none lg:mt-auto">
           <Link href={slide.href} className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 text-center text-sm font-semibold leading-tight text-white [text-wrap:balance] transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none max-[359px]:px-3 max-[359px]:text-xs sm:min-h-12 sm:px-6 sm:text-body lg:max-xl:px-4 lg:max-xl:text-sm">
             {slide.button}
           </Link>

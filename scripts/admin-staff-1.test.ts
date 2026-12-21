@@ -221,6 +221,8 @@ test("every admin page asks for the owner before anything else, and no code deci
     "app/api/account/security/password/route.ts", "app/api/admin/login/route.ts", "app/api/auth/reset-password/route.ts",
     "components/customer-account-menu.tsx", "components/mobile-bottom-nav.tsx", "components/mobile-menu.tsx",
     "lib/admin-2fa.ts", "lib/admin-login-audit.ts", "lib/admin-staff-manage.ts", "lib/auth.ts", "lib/login-portal.ts", "lib/security-monitoring/admin.ts", "lib/session-policy.ts",
+    // ADMIN-STAFF-3: the TARGET of a device action / the people listed in the "İşçilər" tab (who acts: requireRole only).
+    "lib/staff-devices.ts", "lib/user-devices-http.ts",
   ]);
 });
 

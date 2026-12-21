@@ -94,7 +94,8 @@ test("DEVICES-1: audit labels D20-D24, admin actions in the security summary, th
   assert.equal(auditActionLabel(DEVICE_AUDIT_ACTIONS.unblocked), "Admin cihazın blokunu götürdü");
   assert.equal(auditActionLabel(DEVICE_AUDIT_ACTIONS.sellerClosed), "Satıcı öz cihazını bağladı");
   for (const action of ["USER_DEVICE_CLOSED", "USER_DEVICES_CLOSED", "USER_DEVICE_BLOCKED", "USER_DEVICE_UNBLOCKED"]) assert.ok((SECURITY_AUDIT_ACTIONS as readonly string[]).includes(action), action);
-  assert.deepEqual(SECURITY_TABS.at(-1), { id: "devices", href: "/admin/security-center/devices", label: "Cihazlar" });
+  // ADMIN-STAFF-3 added the "İşçilər" tab after it.
+  assert.deepEqual(SECURITY_TABS.find((tab) => tab.id === "devices"), { id: "devices", href: "/admin/security-center/devices", label: "Cihazlar" });
 });
 
 // ------------------------------------------------------------------------------------------------- device cookie
@@ -299,7 +300,9 @@ test("DEVICES-1: createSession checks the block BEFORE creating anything, stores
   const blockCheck = create.indexOf("prisma.deviceBlock.findFirst({ where: { userId, deviceHash, unblockedAt: null }");
   assert.ok(blockCheck > 0 && blockCheck < create.indexOf("prisma.authSession.create"), "block check first");
   assert.match(create, /throw new DeviceBlockedError\(\)/);
-  assert.match(create, /prisma\.authSession\.create\(\{ data: \{ id: sessionId, userId, expiresAt, deviceHash, \.\.\.activity \} \}\)/);
+  // ADMIN-STAFF-3: ADMIN accounts add country + newDevice; every other role writes exactly the DEVICES-1 data (null spread).
+  assert.match(create, /prisma\.authSession\.create\(\{ data: \{ id: sessionId, userId, expiresAt, deviceHash, \.\.\.activity, \.\.\.\(staffFacts \?\? \{\}\) \} \}\)/);
+  assert.match(create, /const staffFacts = role === "ADMIN" \? \{ country: await sessionCountry\(\), newDevice: await staffNewDevice\(prisma, \{ userId, deviceHash \}\) \} : null;/);
   assert.match(create, /const activity = \{ lastSeenAt: now, \.\.\.\(await sessionClientMetadata\(\)\) \};/);
   assert.doesNotMatch(create, /cookieStore\.set/, "cookies are returned, never written through the store");
   const current = auth.slice(auth.indexOf("export async function currentUser"), auth.indexOf("export async function requireRole"));

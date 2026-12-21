@@ -12,6 +12,9 @@ import { maskIpAddress } from "@/lib/admin-system-status";
 import { adminMayUseSession, isAdmin2faRequired } from "@/lib/admin-2fa-policy";
 import { isSessionIdleExpired, sessionClientFill, sessionTtlSeconds, shouldWriteLastSeen, summarizeUserAgent } from "@/lib/session-policy";
 import { DEVICE_COOKIE, deviceCookie, deviceHashOf, newDeviceToken, readDeviceToken } from "@/lib/device-cookie";
+import { SESSION_END } from "@/lib/staff-devices-text";
+import { queueNewDeviceEmail, staffNewDevice, trustedCloudflareCountry } from "@/lib/staff-devices";
+import { enqueueEmail } from "@/lib/email-outbox";
 import type { Role } from "@prisma/client";
 
 /** DEVICES-1: thrown by createSession when this browser is blocked for this account (nothing is created). */
@@ -60,7 +63,8 @@ async function revokeCookieSession(token?: string) {
   try {
     claims = await readSessionClaims(token);
   } catch { /* Invalid/expired cookies are still cleared during login and logout. */ }
-  if (claims) await prisma.authSession.updateMany({ where: { id: claims.sessionId, userId: claims.userId, revokedAt: null }, data: { revokedAt: new Date() } });
+  // ADMIN-STAFF-3: logout, or a new login in the same browser: the person ended it.
+  if (claims) await prisma.authSession.updateMany({ where: { id: claims.sessionId, userId: claims.userId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: SESSION_END.self } });
 }
 
 function sessionCookie(value: string, maxAge = SESSION_TTL_SECONDS, secure?: boolean) {
@@ -71,6 +75,11 @@ function sessionCookie(value: string, maxAge = SESSION_TTL_SECONDS, secure?: boo
  * Masked IP and short browser summary for the session lists; never the full User-Agent. DEVICES-2 (R4): also the full
  * IP, only from the trusted Cloudflare header (shown to admins only after the audited reveal; cleared after 30 days).
  */
+/** ADMIN-STAFF-3: Cloudflare's country of this request (trusted Cloudflare IP only), else null. */
+async function sessionCountry(): Promise<string | null> {
+  try { return trustedCloudflareCountry(await headers()); } catch { return null; }
+}
+
 async function sessionClientMetadata() {
   try {
     const list = await headers();
@@ -112,7 +121,13 @@ export async function createSession(userId: string) {
   // DEVICES-1: browser summary, masked IP and first activity for every role (before: admin only). The 2-hour idle
   // timeout stays admin-only (isSessionIdleExpired).
   const activity = { lastSeenAt: now, ...(await sessionClientMetadata()) };
-  await prisma.authSession.create({ data: { id: sessionId, userId, expiresAt, deviceHash, ...activity } });
+  // ADMIN-STAFF-3 (ADMIN accounts only; other roles write exactly what they wrote before): the login's country and whether
+  // it is a staff login from a never-seen device (the owner's alert). Neither can fail or block the login.
+  const staffFacts = role === "ADMIN" ? { country: await sessionCountry(), newDevice: await staffNewDevice(prisma, { userId, deviceHash }) } : null;
+  await prisma.authSession.create({ data: { id: sessionId, userId, expiresAt, deviceHash, ...activity, ...(staffFacts ?? {}) } });
+  // The owner's e-mail goes to the outbox after the session exists and is never awaited here: a slow or failing outbox
+  // write cannot delay or fail the login (the panel alert does not depend on it).
+  if (staffFacts?.newDevice) void queueNewDeviceEmail(prisma, enqueueEmail, { sessionId }).catch((error) => logAuthFailure("staff_new_device_email", error));
   await revokeCookieSession(cookieStore.get(AUTH_SESSION_COOKIE)?.value);
   const secure = await requestCookieSecure();
   const session = sessionCookie(token, ttlSeconds, secure);
@@ -137,7 +152,7 @@ export async function currentUser() {
     if (!user || emailVerificationRequired(user.role, user.emailVerifiedAt)) return null;
     if (user.role === "ADMIN") {
       if (isSessionIdleExpired({ role: user.role, lastSeenAt: session.lastSeenAt, createdAt: session.createdAt, now })) {
-        await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { revokedAt: now } });
+        await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { revokedAt: now, revokedReason: SESSION_END.expired } });
         return null;
       }
       // With BAGATI_ADMIN_2FA_REQUIRED=true an admin without 2FA cannot use any admin page or API, even with an older session.
@@ -145,7 +160,8 @@ export async function currentUser() {
       // ADMIN-STAFF-1: the block is checked on every admin request, so a session created in the same moment as the block
       // does not survive it.
       if (session.deviceHash && await prisma.deviceBlock.findFirst({ where: { userId: user.id, deviceHash: session.deviceHash, unblockedAt: null }, select: { id: true } })) {
-        await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { revokedAt: now } });
+        // ADMIN-STAFF-3: only the owner blocks admin devices.
+        await prisma.authSession.updateMany({ where: { id: claims.sessionId, revokedAt: null }, data: { revokedAt: now, revokedReason: SESSION_END.owner } });
         return null;
       }
     }

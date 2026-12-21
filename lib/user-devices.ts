@@ -10,7 +10,11 @@
  *    hash never leaves the server.
  * The caller checks who may act (admin: security.respond + CUSTOMER / VENDOR accounts only; seller: own account).
  */
+import { SESSION_END, type SessionEndReason } from "@/lib/staff-devices-text";
+
 export const DEVICE_LIST_DAYS = 90;
+/** ADMIN-STAFF-3: who ended the sessions: the admin (owner) closing them, or the seller closing their own. */
+const endedBy = (by: "admin" | "seller"): SessionEndReason => (by === "admin" ? SESSION_END.owner : SESSION_END.self);
 export const DEVICE_LIST_MAX_SESSIONS = 200;
 
 export const DEVICE_AUDIT_ACTIONS = {
@@ -101,7 +105,7 @@ export type DevicesTx = {
   authSession: {
     findMany(args: { where: Where; orderBy: Where; take: number; select: Where }): Promise<SessionRow[]>;
     findFirst(args: { where: Where; select: Where }): Promise<{ id: string; deviceHash: string | null; userAgent: string | null } | null>;
-    updateMany(args: { where: Where; data: { revokedAt: Date } }): Promise<{ count: number }>;
+    updateMany(args: { where: Where; data: { revokedAt: Date; revokedReason?: SessionEndReason } }): Promise<{ count: number }>;
   };
   deviceBlock: {
     findMany(args: { where: Where; select: Where }): Promise<BlockRow[]>;
@@ -153,7 +157,7 @@ export async function closeDevice(db: DevicesDb, input: { actorId: string; userI
       const current = await findDevice(tx, input.userId, input.keepSessionId);
       if (current && (current.id === device.id || (current.deviceHash && current.deviceHash === device.deviceHash))) return { ok: false, reason: "current" } as const;
     }
-    const { count } = await tx.authSession.updateMany({ where: deviceSessions(input.userId, device), data: { revokedAt: input.now ?? new Date() } });
+    const { count } = await tx.authSession.updateMany({ where: deviceSessions(input.userId, device), data: { revokedAt: input.now ?? new Date(), revokedReason: endedBy(input.by) } });
     await tx.auditLog.create({ data: { actorId: input.actorId, action: input.by === "admin" ? DEVICE_AUDIT_ACTIONS.adminClosed : DEVICE_AUDIT_ACTIONS.sellerClosed, entityType: "User", entityId: input.userId, metadata: { scope: "single", session: sessionRef(device.id), count } } });
     return { ok: true, count } as const;
   });
@@ -163,25 +167,32 @@ export async function closeDevice(db: DevicesDb, input: { actorId: string; userI
 export async function closeAllDevices(db: DevicesDb, input: { actorId: string; userId: string; by: "admin" | "seller"; keepSessionId?: string | null; now?: Date }): Promise<DeviceActionResult> {
   return db.$transaction(async (tx) => {
     const keep = input.keepSessionId ? { id: { not: input.keepSessionId } } : {};
-    const { count } = await tx.authSession.updateMany({ where: { userId: input.userId, revokedAt: null, ...keep }, data: { revokedAt: input.now ?? new Date() } });
+    const { count } = await tx.authSession.updateMany({ where: { userId: input.userId, revokedAt: null, ...keep }, data: { revokedAt: input.now ?? new Date(), revokedReason: endedBy(input.by) } });
     await tx.auditLog.create({ data: { actorId: input.actorId, action: input.by === "admin" ? DEVICE_AUDIT_ACTIONS.adminClosedAll : DEVICE_AUDIT_ACTIONS.sellerClosed, entityType: "User", entityId: input.userId, metadata: { scope: input.keepSessionId ? "others" : "all", count } } });
     return { ok: true, count } as const;
   });
 }
 
-/** Block a device (admin): one DeviceBlock row per (account, device) + its open sessions revoked. Old sessions: refused. */
-export async function blockDevice(db: DevicesDb, input: { adminId: string; userId: string; sessionId: string; now?: Date }): Promise<DeviceActionResult> {
+/**
+ * Block a device (admin): one DeviceBlock row per (account, device) + its open sessions revoked. Old sessions: refused.
+ * ADMIN-STAFF-3: `keepSessionId` (the owner on their own account): the device holding this session is refused ("current").
+ */
+export async function blockDevice(db: DevicesDb, input: { adminId: string; userId: string; sessionId: string; keepSessionId?: string | null; now?: Date }): Promise<DeviceActionResult> {
   const now = input.now ?? new Date();
   return db.$transaction(async (tx) => {
     const device = await findDevice(tx, input.userId, input.sessionId);
     if (!device) return { ok: false, reason: "not-found" } as const;
+    if (input.keepSessionId) {
+      const current = await findDevice(tx, input.userId, input.keepSessionId);
+      if (current && (current.id === device.id || (current.deviceHash && current.deviceHash === device.deviceHash))) return { ok: false, reason: "current" } as const;
+    }
     if (!device.deviceHash) return { ok: false, reason: "not-blockable" } as const;
     await tx.deviceBlock.upsert({
       where: { userId_deviceHash: { userId: input.userId, deviceHash: device.deviceHash } },
       create: { userId: input.userId, deviceHash: device.deviceHash, label: device.userAgent, blockedAt: now, blockedById: input.adminId },
       update: { label: device.userAgent, blockedAt: now, blockedById: input.adminId, unblockedAt: null, unblockedById: null },
     });
-    const { count } = await tx.authSession.updateMany({ where: deviceSessions(input.userId, device), data: { revokedAt: now } });
+    const { count } = await tx.authSession.updateMany({ where: deviceSessions(input.userId, device), data: { revokedAt: now, revokedReason: SESSION_END.owner } });
     await tx.auditLog.create({ data: { actorId: input.adminId, action: DEVICE_AUDIT_ACTIONS.blocked, entityType: "User", entityId: input.userId, metadata: { session: sessionRef(device.id), count } } });
     return { ok: true, count } as const;
   });

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { consumeAuthRateLimit, PASSWORD_CHECK_RATE_LIMIT, passwordCheckRateLimitKey } from "@/lib/auth-rate-limit";
 import { checkCurrentPassword } from "@/lib/password-check";
+import { SESSION_END } from "@/lib/staff-devices-text";
 
 const schema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: z.string().min(12).max(128) });
 
@@ -32,7 +33,8 @@ export async function PATCH(request: NextRequest) {
   if (check === "invalid") return NextResponse.json({ error: "Cari şifrə yanlışdır" }, { status: 400 });
   const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
   await prisma.$transaction(async (transaction) => {
-    await transaction.authSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    // ADMIN-STAFF-3: own password change = the person ended the other sessions ("Özü çıxıb").
+    await transaction.authSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: SESSION_END.self } });
     const updated = await transaction.user.update({ where: { id: user.id }, data: { passwordHash }, select: { id: true, email: true, updatedAt: true } });
     if (user.role === "ADMIN") await transaction.auditLog.create({ data: { actorId: user.id, action: "PASSWORD_CHANGE", entityType: "User", entityId: user.id } });
     await enqueueEmail(transaction, { eventKey: `account-security:${updated.id}:${updated.updatedAt.toISOString()}`, recipient: updated.email, template: "ACCOUNT_SECURITY", payload: {} });

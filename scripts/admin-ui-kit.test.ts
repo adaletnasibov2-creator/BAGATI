@@ -117,6 +117,8 @@ test("no admin component uses window.confirm any more; each uses the dialog and 
     // ADMIN-3-TODAY-1: the city status button asks before deactivating (approved text of ADMIN-3-SAFETY-1).
     "admin-city-status-button.tsx",
     "admin-complimentary-manager.tsx", "admin-content-page-editor.tsx", "admin-mutation-form.tsx",
+    // ADMIN-ORDER-DELETE-1: "Sifarişi sil" asks first (owner-approved warning and "Bəli, sil").
+    "admin-order-delete.tsx",
     // EPOINT-F: "Geri ödənilib kimi qeyd et" asks first (owner-approved confirm text).
     "admin-payment-actions.tsx",
     // PLAN-RENEW-1: "+1 ay" asks once (owner-approved R11).

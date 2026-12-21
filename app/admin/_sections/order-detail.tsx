@@ -18,8 +18,10 @@ import { CANCELLATION_TEXT, refundNeeded } from "@/lib/order-cancellation";
 // SIZE-1 S1: the ordered variant (size, colour) from the line's own snapshot, not the live variant.
 import { orderLineVariantText } from "@/lib/order-line-variant";
 import { storeNameOfPayment } from "@/lib/payments/store-order-paid";
+import { mayDeleteOrders, orderDeleteRefusal, readOrderDeleteFacts } from "@/lib/admin-order-delete";
+import AdminOrderDelete from "@/components/admin-order-delete";
 
-export async function renderOrderDetail({ parts, owner, mayChange, shell }: SectionContext) {
+export async function renderOrderDetail({ admin, parts, owner, mayChange, shell }: SectionContext) {
   const order = await prisma.order.findUnique({
    where: { id: parts[1] },
    include: {
@@ -40,6 +42,10 @@ export async function renderOrderDetail({ parts, owner, mayChange, shell }: Sect
   // Formatted address; the coordinates stay masked (not in the HTML) until revealed, which is audited.
   const delivery = readAddressSnapshot(order.addressSnapshot);
   const allowedOrderStatuses = allowedAdminOrderTransitions(order.storeOrders.map((group: any) => group.status));
+  // ADMIN-ORDER-DELETE-1: "Sifarişi sil" only for a cancelled order that passes every delete rule, and only for the OWNER or a
+  // CEO with the orders "change" tick. The rule is read (two counts) only for a cancelled order; the API checks it all again.
+  const deleteFacts = order.status === "CANCELLED" && mayDeleteOrders(admin.access) ? await readOrderDeleteFacts(prisma, order.id) : null;
+  const mayDelete = Boolean(deleteFacts && !orderDeleteRefusal(deleteFacts));
   return shell(<>
    <AdminDetailHeader back={ADMIN_BACK_LINKS.orders} title={`Sifariş · ${order.id.slice(-8).toUpperCase()}`} detail={`Yaradılıb ${order.createdAt.toLocaleString("az-AZ")} · Ümumi status ${adminStatusLabel("order", order.status)}`} badge={<AdminStatusBadge kind="order" value={order.status} />} facts={[["Müştəri", order.user.email], ["Mağazalar", order.storeOrders.map((group: any) => group.store.name).join(", ")], ["Cəmi", formatPrice(order.total)]]} />
    <div className="grid gap-5 xl:grid-cols-2">
@@ -64,6 +70,7 @@ export async function renderOrderDetail({ parts, owner, mayChange, shell }: Sect
     </section>
    </div>
    {mayChange("orders") && <div className="mt-5"><StatusForm resource="orders" id={order.id} status={order.status} options={allowedOrderStatuses} button="Statusu saxla" confirm="Sifarişin statusunu dəyişmək istədiyinizə əminsiniz?" /></div>}
+   {mayDelete && <div className="mt-5"><AdminOrderDelete orderId={order.id} /></div>}
    <div className="mt-5 grid gap-4">
     {order.storeOrders.map((group: any) => <section key={group.id} className={card}>
      <h2 className="font-semibold">{group.store.name} · {adminStatusLabel("order", group.status)} · {formatPrice(group.subtotal)}</h2>

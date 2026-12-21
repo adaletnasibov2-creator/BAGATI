@@ -260,7 +260,13 @@ test("sellers: the reviews section is one read, in GET only; the panel offers no
 });
 
 test("sellers: no indirect way either; a product with an order line is never deleted, orders are never deleted", () => {
-  for (const [path, source] of sources) assert.doesNotMatch(source, /\.(order|orderItem|storeOrder|user)\.delete(Many)?\(/, path);
+  // ADMIN-ORDER-DELETE-1: the one exception is the admin's delete of a cancelled, never-paid order (owner rule 2026-12-21),
+  // which refuses an order with a review on any of its lines (the review would go with the line).
+  for (const [path, source] of sources) if (path !== "lib/admin-order-delete.ts") assert.doesNotMatch(source, /\.(order|orderItem|storeOrder|user)\.delete(Many)?\(/, path);
+  const orderDelete = sources.get("lib/admin-order-delete.ts")!;
+  assert.doesNotMatch(orderDelete, /\.user\.delete(Many)?\(/);
+  assert.ok(orderDelete.includes("if (facts.returnRequests > 0 || facts.reviews > 0) return \"KEPT_RECORD\";"));
+  assert.ok(orderDelete.indexOf("const refusal = orderDeleteRefusal(facts);") < orderDelete.indexOf("tx.orderItem.deleteMany("), "the rule before any delete");
   assert.deepEqual([...sources].filter(([, source]) => /\.product\.delete(Many)?\(/.test(source)).map(([path]) => path), ["lib/product-removal.ts"]);
   const removal = sources.get("lib/product-removal.ts")!;
   assert.ok(removal.indexOf("if (orderLines > 0) {") > 0 && removal.indexOf("if (orderLines > 0) {") < removal.indexOf("tx.product.delete("));

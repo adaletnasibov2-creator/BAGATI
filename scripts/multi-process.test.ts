@@ -207,6 +207,8 @@ const WRAPPER_CALLS: Record<string, number> = {
   "app/api/admin/staff/[userId]/route.ts": 1,
   // DEVICES-1: admin closes / blocks / unblocks an account's devices (30 per minute per admin and IP; audited).
   "app/api/admin/users/[userId]/devices/route.ts": 1,
+  // ADMIN-ORDER-DELETE-1: "Sifarişi sil" (20 per minute per admin and IP; OWNER / CEO only, audited, one locked transaction).
+  "app/api/admin/order-delete/[orderId]/route.ts": 1,
   // ADMIN-PRODUCTS-3: admin adds one product to a store (30 per minute per admin and IP).
   "app/api/admin/stores/[storeId]/products/route.ts": 1,
   // ADMIN-STORE-BRANDING-1: saving a store's logo / cover image (30 per minute per admin and IP; admin-only, audited).

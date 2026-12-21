@@ -41,6 +41,8 @@ const PAGES = {
   events: "app/admin/security-center/events/page.tsx",
   audit: "app/admin/security-center/audit/page.tsx",
   devices: "app/admin/security-center/devices/page.tsx",
+  // ADMIN-STAFF-3: staff devices and logins (owner-approved T28).
+  staff: "app/admin/security-center/staff/page.tsx",
 } as const;
 
 // ================================================================= verdict reasons
@@ -206,6 +208,8 @@ test("tabs: five sections with existing titles where they exist, each page admin
     ["audit", "/admin/security-center/audit", "Audit"],
     // DEVICES-1 (owner-approved D1).
     ["devices", "/admin/security-center/devices", "Cihazlar"],
+    // ADMIN-STAFF-3 (owner-approved T28).
+    ["staff", "/admin/security-center/staff", "İşçilər"],
   ]);
   const ui = read("components/security-center-ui.tsx");
   assert.match(ui, /aria-current=\{active === tab\.id \? "page" : undefined\}/);
@@ -348,6 +352,8 @@ test("texts: only the listed new texts appear in the changed files (scan against
     "Son yenilənmə:", "Məlumatlar yeniləndi.", "Yenilənmədi. Bir az sonra yenidən cəhd edin.", "Avtomatik yenilə (60 san)",
     "Avtomatik yeniləmə bir saatdan sonra dayandırıldı.", "Bütün sessiyalar →",
     "Tam IP-lər göstərilərkən avtomatik yeniləmə işləmir.", // text 41, added after "mətnlər ok" (flagged in the report)
+    "İşçilər", // ADMIN-STAFF-3 T28 (owner-approved 2026-12-21): the new tab; its page's texts are pinned in scripts/admin-staff-3.test.ts
+
     ...Object.values(INCIDENT_HELP).map((help) => help.text),
   ];
   // Existing texts reused in a new place (each must exist in the base commit).

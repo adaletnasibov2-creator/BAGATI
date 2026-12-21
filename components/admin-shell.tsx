@@ -11,6 +11,7 @@ import { AdminGlobalSearch } from "@/components/admin-global-search";
 import { AdminFontVariables } from "@/components/admin-theme";
 import { ADMIN_POWER_1_TEXT } from "@/lib/admin-power-1";
 import { mayOpenMenuItem, type AdminAccess } from "@/lib/admin-sections";
+import { AdminNewDeviceStrip } from "@/components/admin-new-device-strip";
 
 // Menu groups and items: lib/admin-nav.ts (Ödənişlər and Geri ödənişlər are hidden stubs).
 // ADMIN-DESIGN-1: the seller panel's look (components/vendor-navigation.tsx): white sidebar with a hairline, gold group
@@ -191,6 +192,8 @@ export default function AdminShell({ children, email, messagingEnabled = false, 
         </div>
       </header>
       {searchOpen && <div className="sticky top-[68px] z-20 border-b border-line bg-white px-4 py-3 sm:px-7 lg:hidden"><AdminGlobalSearch autoFocus onClose={() => setSearchOpen(false)} /></div>}
+      {/* ADMIN-STAFF-3: the owner's new-device alerts (asked for only on the owner's pages; fixed, never moves content). */}
+      <AdminNewDeviceStrip enabled={!access || access.level === "OWNER"} />
       <main className="mx-auto max-w-[1600px] p-4 sm:p-7 lg:p-9">{children}</main>
     </div>
     {open && <div

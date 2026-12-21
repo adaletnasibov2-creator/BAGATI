@@ -1,6 +1,6 @@
 /** DEVICES-1: admin closes / blocks / unblocks a seller's or customer's devices (logic in lib/user-devices-http.ts). */
 import { NextRequest, NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { currentSessionId, requireRole } from "@/lib/auth";
 import { csrfRejection } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
 import { allowAdminRequest } from "@/lib/admin-request-limit";
@@ -20,7 +20,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       try { return { ok: true, value: await readJsonCapped(request, JSON_BODY_LIMITS.small) }; }
       catch (error) { return { ok: false, response: bodyTooLargeResponse(error) ?? NextResponse.json({ error: "Sorğu məlumatı yanlışdır" }, { status: 400, headers: { "Cache-Control": "no-store" } }) }; }
     },
-    findUser: (id) => prisma.user.findUnique({ where: { id }, select: { id: true, role: true } }),
+    // ADMIN-STAFF-3: the AdminStaff level decides whether an ADMIN account is a target (staff, or the owner's own).
+    findUser: async (id) => {
+      const user = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, adminStaff: { select: { level: true } } } });
+      return user ? { id: user.id, role: user.role, staffLevel: user.adminStaff?.level ?? null } : null;
+    },
+    currentSessionId: () => currentSessionId(),
     db: prisma as unknown as DevicesDb,
   });
 }

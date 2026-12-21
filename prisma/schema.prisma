@@ -282,6 +282,18 @@ model AuthSession {
   /// DEVICES-1: SHA-256 (hex) of the browser's random `bagati_device` cookie; never the cookie itself. Null for sessions
   /// created before DEVICES-1 (shown as "Naməlum cihaz": they can be closed, not blocked).
   deviceHash String?   @db.VarChar(64)
+  /// ADMIN-STAFF-3: why the session ended, written with revokedAt: SELF (logout, own close, a new login in the same
+  /// browser, own password change), OWNER (closed / blocked by the owner, staff account blocked, new set-up link) or EXPIRED
+  /// (the admin idle timeout). NULL for a session that is open, simply ran out, or ended before this column existed.
+  /// CHECK "AuthSession_revokedReason_check" in migration 20261221120000_admin_staff_devices.
+  revokedReason   String?   @db.VarChar(16)
+  /// ADMIN-STAFF-3: Cloudflare's 2-letter country of the login (CF-IPCountry, only with the trusted Cloudflare IP), ADMIN
+  /// sessions only; NULL when unknown. CHECK "AuthSession_country_check" (two capital letters).
+  country         String?   @db.VarChar(2)
+  /// ADMIN-STAFF-3: a STAFF login from a device (device cookie) this account had no session from before: an alert for the
+  /// owner until newDeviceSeenAt ("Tanıyıram"). Partial index "AuthSession_newDevice_open_idx" (open alerts) in the migration.
+  newDevice       Boolean   @default(false)
+  newDeviceSeenAt DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])

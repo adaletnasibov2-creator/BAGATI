@@ -7,6 +7,7 @@ import { portalForPath } from "@/lib/security-center-view";
 import { getAlertRule } from "@/lib/security-monitoring/rules";
 import { ADMIN_IDLE_TIMEOUT_MS } from "@/lib/session-policy";
 import { DEVICES_1_TEXT } from "@/lib/devices-text";
+import { STAFF_DEVICES_TEXT } from "@/lib/staff-devices-text";
 
 export type StatusLevel = "ok" | "attention" | "problem";
 
@@ -100,6 +101,8 @@ export const SECURITY_TABS = [
   { id: "audit", href: "/admin/security-center/audit", label: "Audit" },
   // DEVICES-1 (D1): one account's devices (close / close all / block / unblock).
   { id: "devices", href: "/admin/security-center/devices", label: DEVICES_1_TEXT.tab },
+  // ADMIN-STAFF-3 (T28): the devices and logins of the owner and every staff member.
+  { id: "staff", href: "/admin/security-center/staff", label: STAFF_DEVICES_TEXT.tab },
 ] as const;
 export type SecurityTab = (typeof SECURITY_TABS)[number]["id"];
 

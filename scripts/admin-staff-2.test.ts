@@ -153,7 +153,9 @@ const RULES: Record<string, Rule> = {
     "GET security/events", "POST security/incidents/[id]/notes", "GET security/incidents/[id]", "PATCH security/incidents/[id]", "GET security/incidents", "GET security/live", "PUT security/rules/[key]",
     "DELETE security/rules/[key]", "GET security/rules", "POST seller-api/keys/[keyId]/revoke", "POST seller-api/switch", "POST settings/[key]/reset", "POST settings/[key]/restore", "PUT settings/[key]",
     "GET site-settings", "PUT site-settings", "GET store-options", "POST stores/[storeId]/archive", "DELETE stores/[storeId]/assets", "POST stores/[storeId]/complimentary", "POST stores/[storeId]/epoint-id",
-    "POST stores/[storeId]/plan-renew", "DELETE stores/[storeId]", "GET system", "POST users/[userId]/devices", "POST vendors", "POST staff", "PATCH staff/[userId]", "POST staff/[userId]"),
+    "POST stores/[storeId]/plan-renew", "DELETE stores/[storeId]", "GET system", "POST users/[userId]/devices", "POST vendors", "POST staff", "PATCH staff/[userId]", "POST staff/[userId]",
+    // ADMIN-STAFF-3: the owner's new-device alerts and "Tanıyıram".
+    "GET staff-alerts", "POST staff-alerts"),
   ...many(["catalog", "change"], "POST category-tree", "PATCH category-tree/[categoryId]", "POST category-tree/[categoryId]/reorder", "POST category-tree/move-products"),
   ...many(["homepage", "look"], "GET homepage/banners", "GET homepage/featured", "GET promotions"),
   ...many(["homepage", "change"], "POST homepage/assets", "POST homepage/banners", "PATCH homepage/banners/[bannerId]", "DELETE homepage/banners/[bannerId]", "PUT homepage/featured", "POST promotions", "PATCH promotions", "DELETE promotions"),

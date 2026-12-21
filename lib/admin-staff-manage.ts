@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { generatePasswordResetToken, hashPasswordResetToken } from "@/lib/password-reset";
 import { parseStaffSections, STAFF_LEVELS, type StaffLevel } from "@/lib/admin-sections";
 import { STAFF_AUDIT } from "@/lib/staff-text";
+import { SESSION_END, type SessionEndReason } from "@/lib/staff-devices-text";
 
 export const STAFF_LINK_TTL_MS = 24 * 60 * 60 * 1000;
 export const STAFF_NAME_MAX = 100;
@@ -44,7 +45,8 @@ async function lockStaff(tx: Tx, userId: string): Promise<{ level: StaffLevel; s
 }
 const audit = (tx: Tx, actorId: string, action: string, userId: string, metadata: Record<string, unknown> = {}) =>
   tx.auditLog.create({ data: { actorId, action, entityType: "User", entityId: userId, metadata } });
-const closeSessions = (tx: Tx, userId: string, now: Date) => tx.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+/** ADMIN-STAFF-3: `reason` = who ended the sessions (OWNER: block / new link; SELF: the person's own set-up). */
+const closeSessions = (tx: Tx, userId: string, now: Date, reason: SessionEndReason) => tx.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now, revokedReason: reason } });
 
 export type CreateStaffResult = { ok: true; userId: string; token: string } | { ok: false; reason: "email-taken" | "owner-2fa" };
 
@@ -94,7 +96,7 @@ export function replaceStaffLink(db: StaffDb, input: { ownerId: string; userId: 
     await tx.adminRecoveryCode.deleteMany({ where: { userId: input.userId } });
     await tx.adminTwoFactor.deleteMany({ where: { userId: input.userId } });
     await tx.passwordResetToken.deleteMany({ where: { userId: input.userId } });
-    const { count } = await closeSessions(tx, input.userId, now);
+    const { count } = await closeSessions(tx, input.userId, now, SESSION_END.owner);
     await audit(tx, input.ownerId, STAFF_AUDIT.linkCreated, input.userId, { sessionsRevoked: count });
     return link.token;
   });
@@ -112,7 +114,7 @@ export function setStaffBlocked(db: StaffDb, input: { ownerId: string; userId: s
     if (input.blocked) {
       await tx.adminStaff.update({ where: { userId: input.userId }, data: { setupTokenHash: null, setupExpiresAt: null } });
       await tx.passwordResetToken.deleteMany({ where: { userId: input.userId } });
-      sessionsRevoked = (await closeSessions(tx, input.userId, now)).count;
+      sessionsRevoked = (await closeSessions(tx, input.userId, now, SESSION_END.owner)).count;
     }
     await audit(tx, input.ownerId, input.blocked ? STAFF_AUDIT.blocked : STAFF_AUDIT.unblocked, input.userId, input.blocked ? { sessionsRevoked } : {});
     return true;
@@ -142,7 +144,7 @@ export function completeStaffSetup(db: StaffDb, input: { token: string; userId: 
     await tx.user.update({ where: { id: input.userId }, data: { passwordHash: input.passwordHash, passwordAuthEnabled: true } });
     await tx.adminRecoveryCode.deleteMany({ where: { userId: input.userId } });
     await tx.adminTwoFactor.deleteMany({ where: { userId: input.userId } });
-    await closeSessions(tx, input.userId, now);
+    await closeSessions(tx, input.userId, now, SESSION_END.self);
     await audit(tx, input.userId, STAFF_AUDIT.setupDone, input.userId);
     return true;
   });

@@ -11,6 +11,7 @@ import { PHOTO_BATCH_AUDIT, PHOTO_BATCH_TEXT } from "@/lib/photo-batch-text";
 import { DELIVERY_CONFIRMED_AUDIT } from "@/lib/delivery-confirmation";
 import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import { STAFF_AUDIT_LABELS } from "@/lib/staff-text";
+import { STAFF_DEVICES_TEXT } from "@/lib/staff-devices-text";
 
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // ADMIN-STAFF-2 (T37)
@@ -31,6 +32,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   USER_DEVICE_CLOSED: DEVICES_1_TEXT.auditAdminClosed,
   USER_DEVICES_CLOSED: DEVICES_1_TEXT.auditAdminClosedAll,
   USER_DEVICE_BLOCKED: DEVICES_1_TEXT.auditBlocked,
+  // ADMIN-STAFF-3 (X3): the owner pressed "Tanıyıram" on a staff member's new-device alert.
+  ADMIN_NEW_DEVICE_ACKNOWLEDGED: STAFF_DEVICES_TEXT.auditAcknowledged,
   USER_DEVICE_UNBLOCKED: DEVICES_1_TEXT.auditUnblocked,
   SELLER_DEVICE_CLOSED: DEVICES_1_TEXT.auditSellerClosed,
   // Security center

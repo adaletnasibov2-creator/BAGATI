@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { SESSION_END } from "@/lib/staff-devices-text";
 
 export type AdminSessionView = {
   id: string;
@@ -31,7 +32,7 @@ export function sessionReference(sessionId: string) {
 export async function revokeOwnSession(userId: string, sessionId: string, currentSessionId: string | null) {
   if (sessionId === currentSessionId) return { revoked: 0, reason: "current" as const };
   const count = await prisma.$transaction(async (tx) => {
-    const result = await tx.authSession.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    const result = await tx.authSession.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: SESSION_END.self } });
     if (result.count) {
       await tx.auditLog.create({ data: { actorId: userId, action: "ADMIN_SESSION_REVOKED", entityType: "AuthSession", entityId: sessionReference(sessionId), metadata: { scope: "single" } } });
     }
@@ -45,7 +46,8 @@ export async function revokeOtherOwnSessions(userId: string, currentSessionId: s
     // The same rows lib/auth.ts revokeUserSessions revokes, on the transaction client.
     const revoked = (await tx.authSession.updateMany({
       where: { userId, revokedAt: null, ...(currentSessionId ? { id: { not: currentSessionId } } : {}) },
-      data: { revokedAt: new Date() },
+      // ADMIN-STAFF-3: the admin closed their own sessions ("Özü çıxıb").
+      data: { revokedAt: new Date(), revokedReason: SESSION_END.self },
     })).count;
     await tx.auditLog.create({ data: { actorId: userId, action: "ADMIN_SESSIONS_REVOKED", entityType: "User", entityId: userId, metadata: { scope: currentSessionId ? "others" : "all", reason, count: revoked } } });
     return revoked;

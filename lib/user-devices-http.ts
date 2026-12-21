@@ -2,7 +2,8 @@
  * DEVICES-1: the two device routes, with injected dependencies (unit-tested without a server or database).
  *  - Admin  POST /api/admin/users/<userId>/devices: CSRF -> ADMIN -> security.respond -> flood cap (allowAdminRequest
  *    "admin-user-devices") -> body -> the account must be a CUSTOMER or VENDOR (admins manage their own sessions on
- *    /admin/security/sessions) -> close / close-all / block / unblock.
+ *    /admin/security/sessions) -> close / close-all / block / unblock. ADMIN-STAFF-3: also a staff account and the owner's
+ *    own account (security center "İşçilər"); on the own account the device in use is never closed or blocked (409).
  *  - Seller POST /api/vendor/devices: CSRF -> VENDOR -> per-account flood cap -> close one OTHER device / close all
  *    other devices. Sellers never block (owner decision Q2) and never close the device they are using.
  * Texts: D19 results (lib/devices-text.ts) and existing messages only. Every answer is no-store.
@@ -13,6 +14,7 @@ import type { Role } from "@prisma/client";
 import { rateLimitedResponse } from "@/lib/rate-limit-response";
 import { requireSecurityPermission } from "@/lib/security-monitoring/permissions";
 import { DEVICES_1_REUSED, DEVICES_1_TEXT } from "@/lib/devices-text";
+import { STAFF_DEVICES_TEXT } from "@/lib/staff-devices-text";
 import { blockDevice, closeAllDevices, closeDevice, unblockDevice, type DeviceActionResult, type DevicesDb } from "@/lib/user-devices";
 
 export const ADMIN_USER_DEVICES_RATE_LIMIT = { limit: 30, windowMs: 60_000 } as const;
@@ -41,8 +43,9 @@ const sellerSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("close-others") }).strict(),
 ]);
 
-function failure(result: Extract<DeviceActionResult, { ok: false }>) {
-  if (result.reason === "current") return json({ error: CURRENT }, 409);
+function failure(result: Extract<DeviceActionResult, { ok: false }>, action?: "block") {
+  // ADMIN-STAFF-3: the owner on their own account; blocking the device in use is refused with X1.
+  if (result.reason === "current") return json({ error: action === "block" ? STAFF_DEVICES_TEXT.currentDeviceBlock : CURRENT }, 409);
   if (result.reason === "not-blockable") return json({ error: DEVICES_1_REUSED.failed }, 422);
   return json({ error: NOT_FOUND }, 404);
 }
@@ -54,7 +57,10 @@ export type AdminDevicesDeps = {
   requireAdmin: () => Promise<{ id: string; role: Role } | null>;
   allow: (adminId: string) => boolean;
   body: () => Promise<Body>;
-  findUser: (userId: string) => Promise<{ id: string; role: Role } | null>;
+  /** ADMIN-STAFF-3: with the account's AdminStaff level (null: no row). */
+  findUser: (userId: string) => Promise<{ id: string; role: Role; staffLevel?: string | null } | null>;
+  /** ADMIN-STAFF-3: the acting owner's session (their own account: that device is never closed or blocked here). */
+  currentSessionId?: () => Promise<string | null>;
   db: DevicesDb;
 };
 
@@ -71,18 +77,24 @@ export async function handleAdminDevices(userId: string, deps: AdminDevicesDeps)
   if (!parsed.success) return json({ error: BAD_REQUEST }, 400);
   const account = await deps.findUser(userId);
   if (!account) return json({ error: DEVICES_1_REUSED.failed }, 404);
-  if (!MANAGED_ROLES.includes(account.role)) return json({ error: FORBIDDEN }, 403);
+  // ADMIN-STAFF-3: also staff accounts (a row in AdminStaff) and the owner's own account. Only the owner gets here
+  // (requireRole("ADMIN")); another OWNER row, or an ADMIN account without a row, stays refused.
+  const staffTarget = account.role === "ADMIN" && Boolean(account.staffLevel) && (account.staffLevel !== "OWNER" || account.id === admin.id);
+  if (!MANAGED_ROLES.includes(account.role) && !staffTarget) return json({ error: FORBIDDEN }, 403);
+  // On the own account the device in use is kept: "close all" closes the others, close / block of it is refused.
+  const keep = account.id === admin.id ? (await deps.currentSessionId?.()) ?? null : null;
+  if (account.id === admin.id && !keep) return json({ error: FORBIDDEN }, 403);
   const action = parsed.data;
   if (action.action === "close-all") {
-    const result = await closeAllDevices(deps.db, { actorId: admin.id, userId: account.id, by: "admin" });
+    const result = await closeAllDevices(deps.db, { actorId: admin.id, userId: account.id, by: "admin", keepSessionId: keep });
     return json({ ok: true, count: result.ok ? result.count : 0, message: DEVICES_1_TEXT.closedMany(result.ok ? result.count : 0) });
   }
   const result = action.action === "close"
-    ? await closeDevice(deps.db, { actorId: admin.id, userId: account.id, sessionId: action.sessionId, by: "admin" })
+    ? await closeDevice(deps.db, { actorId: admin.id, userId: account.id, sessionId: action.sessionId, by: "admin", keepSessionId: keep })
     : action.action === "block"
-      ? await blockDevice(deps.db, { adminId: admin.id, userId: account.id, sessionId: action.sessionId })
+      ? await blockDevice(deps.db, { adminId: admin.id, userId: account.id, sessionId: action.sessionId, keepSessionId: keep })
       : await unblockDevice(deps.db, { adminId: admin.id, userId: account.id, blockId: action.blockId });
-  if (!result.ok) return failure(result);
+  if (!result.ok) return failure(result, action.action === "block" ? "block" : undefined);
   const message = action.action === "close" ? DEVICES_1_TEXT.closed : action.action === "block" ? DEVICES_1_TEXT.blocked : DEVICES_1_TEXT.unblocked;
   return json({ ok: true, count: result.count, message });
 }

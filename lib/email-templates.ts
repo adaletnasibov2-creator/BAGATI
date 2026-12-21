@@ -5,6 +5,7 @@ import { PAYMENT_PAID_TEXT } from "@/lib/payment-paid-text";
 import { SELLER_API_TEXT } from "@/lib/seller-api-text";
 import { FIRST_DAY_TEXT } from "@/lib/first-day-text";
 import { PLAN_RENEW_TEXT } from "@/lib/plan-renew-text";
+import { STAFF_DEVICES_TEXT } from "@/lib/staff-devices-text";
 
 export const EMAIL_TEMPLATES = [
   "EMAIL_VERIFICATION",
@@ -41,6 +42,8 @@ export const EMAIL_TEMPLATES = [
   "SELLER_API_KEY_REVOKED",
   // PLAN-RENEW-1: the paid plan ends in 7 days, 1 day or today (lib/plan-reminders.ts; texts R9, R5, R6).
   "PLAN_REMINDER",
+  // ADMIN-STAFF-3: a staff member signed in from a never-seen device; to the owner (lib/staff-devices.ts; texts X4, T41, X5).
+  "ADMIN_STAFF_NEW_DEVICE",
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 export type EmailPayload = Record<string, string | number | boolean | null>;
@@ -289,6 +292,11 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
     case "SELLER_API_KEY_REVOKED":
       subject = template === "SELLER_API_KEY_CREATED" ? SELLER_API_TEXT.emailCreatedSubject : SELLER_API_TEXT.emailRevokedSubject;
       lines = [[value(payload, "storeName"), value(payload, "keyName"), value(payload, "keyLabel")].filter(Boolean).join(" · ").replace(/[\r\n]+/g, " "), SELLER_API_TEXT.emailAdvice];
+      break;
+    case "ADMIN_STAFF_NEW_DEVICE":
+      // ADMIN-STAFF-3: e-mail, device summary and Baku time were set by the server (lib/staff-devices.ts), escaped below.
+      subject = STAFF_DEVICES_TEXT.emailSubject;
+      lines = [STAFF_DEVICES_TEXT.alert(value(payload, "email"), value(payload, "device"), value(payload, "time")), STAFF_DEVICES_TEXT.emailLastLine];
       break;
     case "PLAN_REMINDER": {
       // PLAN-RENEW-1: the store's name, then R5 (7 or 1 days left) or R6 (the last day).

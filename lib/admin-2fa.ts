@@ -14,6 +14,7 @@ import { requestCookieSecure } from "@/lib/cookie-security";
 import { admin2faIpBucket } from "@/lib/admin-login-rate-limit";
 import { authRateLimitKey, consumeAuthRateLimit, PASSWORD_CHECK_RATE_LIMIT, passwordCheckRateLimitKey } from "@/lib/auth-rate-limit";
 import { checkCurrentPassword } from "@/lib/password-check";
+import { SESSION_END } from "@/lib/staff-devices-text";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { captureApplicationSecurityEvent } from "@/lib/security-events";
 import { admin2faKeyStatus, Admin2faKeyError, decryptTotpSecret, encryptTotpSecret } from "@/lib/admin-2fa-crypto";
@@ -290,7 +291,7 @@ export async function disableTwoFactor(request: NextRequest, userId: string, kee
   return prisma.$transaction(async (tx) => {
     await tx.adminRecoveryCode.deleteMany({ where: { userId } });
     await tx.adminTwoFactor.delete({ where: { userId } });
-    const revoked = await tx.authSession.updateMany({ where: { userId, revokedAt: null, ...(keepSessionId ? { id: { not: keepSessionId } } : {}) }, data: { revokedAt: new Date() } });
+    const revoked = await tx.authSession.updateMany({ where: { userId, revokedAt: null, ...(keepSessionId ? { id: { not: keepSessionId } } : {}) }, data: { revokedAt: new Date(), revokedReason: SESSION_END.self } });
     await audit(userId, "ADMIN_2FA_DISABLED", { method: factor.method, revokedOtherSessions: revoked.count }, tx);
     return revoked.count;
   });

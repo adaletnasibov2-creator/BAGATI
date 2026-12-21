@@ -141,7 +141,8 @@ async function call(path: string, method: string, body?: unknown, params: Record
 }
 
 // ------------------------------------------------------------------------------------------------- the approved table
-type Rule = "public" | "own" | "owner" | readonly [AdminSectionKey, SectionNeed] | readonly (readonly [AdminSectionKey, SectionNeed])[];
+/** "owner-or-ceo" (ADMIN-ORDER-DELETE-1): the OWNER, or a CEO with the orders "change" tick; MANAGER and HELPER never. */
+type Rule = "public" | "own" | "owner" | "owner-or-ceo" | readonly [AdminSectionKey, SectionNeed] | readonly (readonly [AdminSectionKey, SectionNeed])[];
 const many = (rule: Rule, ...keys: string[]) => Object.fromEntries(keys.map((key) => [key, rule]));
 const RULES: Record<string, Rule> = {
   ...many("public", "POST login", "POST login/2fa", "POST setup", "POST 2fa/setup", "POST 2fa/activate"), // each has its own secret: password, code or link
@@ -159,6 +160,7 @@ const RULES: Record<string, Rule> = {
   ...many(["support", "change"], "POST messages/reports/[reportId]"),
   ...many(["orders", "look"], "POST order-coordinates/[orderId]"),
   ...many(["orders", "change"], "PATCH store-orders/[storeOrderId]/shipment"),
+  ...many("owner-or-ceo", "POST order-delete/[orderId]"),
   ...many(["products", "look"], "GET products/[productId]"),
   ...many(["products", "change"], "PATCH products/[productId]", "POST products/actions", "GET imports/stores", "POST stores/[storeId]/imports", "POST stores/[storeId]/products", "POST stores/[storeId]/publish-drafts"),
   ...many(["stores", "change"], "PATCH stores/[storeId]/activation", "POST stores/[storeId]/branding", "POST stores/[storeId]/review", "POST stores/[storeId]/submit"),
@@ -250,6 +252,24 @@ test("without 2-step login, without a row, blocked or signed out: nothing opens,
     jar.clear(); await start(); touched.length = 0;
     for (const item of calls) if (await item.run() !== 403 || touched.length) problems.push(`${item.name}: ${name}`);
   }
+  assert.deepEqual(problems, []);
+});
+
+test("ADMIN-ORDER-DELETE-1: order delete opens for the OWNER and a CEO with 'Sifarişlər · Dəyişir' only; others refused before any data is read", async () => {
+  const calls = (await allCalls()).filter((item) => item.rule === "owner-or-ceo");
+  assert.deepEqual(calls.map((item) => item.name), ["POST order-delete/[orderId]"]);
+  const problems: string[] = [];
+  const run = async (level: "OWNER" | StaffLevel, ticks: string[]) => { for (const rows of Object.values(db)) rows.length = 0; await signIn(person("p", level, ticks)); touched.length = 0; return calls[0].run(); };
+  for (const level of ["MANAGER", "HELPER"] as const) {
+    const status = await run(level, ALL);
+    if (status !== 403 || touched.length) problems.push(`${level} with every tick: ${status} ${touched.join()}`);
+  }
+  for (const ticks of [[], ["orders"], ALL.filter((tick) => tick !== "orders:edit")]) {
+    const status = await run("CEO", ticks);
+    if (status !== 403 || touched.length) problems.push(`CEO ${ticks.join("+")}: ${status} ${touched.join()}`);
+  }
+  if (await run("CEO", ["orders", "orders:edit"]) === 403) problems.push("CEO with the tick: closed");
+  if (await run("OWNER", []) === 403) problems.push("OWNER: closed");
   assert.deepEqual(problems, []);
 });
 

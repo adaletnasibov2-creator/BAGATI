@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { summarizeOrderPayments } from "@/lib/payments/store-order-paid";
+import { customerVisibleOrderWhere } from "@/lib/payments/unpaid-order-visibility";
 
 export const CUSTOMER_ORDER_PAGE_SIZE = 20;
 export const CUSTOMER_ORDER_PAGE_SIZE_MAX = 50;
@@ -49,7 +50,9 @@ export async function listCustomerOrderPage(
     : undefined;
   const ascending = cursor?.direction === "before";
   const found = await client.order.findMany({
-    where: { userId, ...(cursorFilter ? { AND: [cursorFilter] } : {}) },
+    // ORDER-UNPAID-HIDE-1: while Epoint is on, an attempt with nothing paid and every part cancelled is not listed (an
+    // open one stays: the customer pays it here). Epoint off: `{}`, the query as before.
+    where: { userId, ...customerVisibleOrderWhere(), ...(cursorFilter ? { AND: [cursorFilter] } : {}) },
     select: {
       id: true,
       status: true,

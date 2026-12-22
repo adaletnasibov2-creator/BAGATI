@@ -15,6 +15,7 @@ import type { AdminAccount } from "@/lib/auth";
 import { adminMessagingNavEnabled } from "@/lib/messaging-pages";
 import { prisma } from "@/lib/prisma";
 import { STAFF_TEXT as T } from "@/lib/staff-text";
+import { adminOrderWhere } from "@/lib/payments/unpaid-order-visibility";
 
 /** Queue rows staff may see, by section. Money, Epoint, plans, returns and e-mail rows are in no list. */
 const STAFF_QUEUE: Readonly<Record<AdminSectionKey, readonly (keyof AttentionCounts)[]>> = {
@@ -36,7 +37,8 @@ export async function AdminStaffStart({ account, closed }: { account: AdminAccou
   const items = !wanted.size ? [] : await Promise.all([
     loadDashboardActivity(prisma, new Date(), messagingEnabled),
     prisma.store.count({ where: { status: "PENDING_REVIEW" } }),
-    prisma.order.count({ where: { status: { in: [...ADMIN_PENDING_ORDER_STATUSES] } } }),
+    // ORDER-UNPAID-HIDE-1: unpaid attempts (Epoint on) are not "pending orders" (lib/payments/unpaid-order-visibility.ts).
+    prisma.order.count({ where: adminOrderWhere({ status: { in: [...ADMIN_PENDING_ORDER_STATUSES] } }) }),
     countDraftProducts(prisma),
   ]).then(([activity, storesInReview, pendingOrders, draftProducts]) => attentionItems({
     pendingApplications: activity.pendingApplications, storesInReview, pendingOrders, openSupport: activity.openSupport,

@@ -8,6 +8,7 @@ import { normalizeAdminEnumFilter } from "@/lib/admin-pagination";
 import { adminOrderStatusWhere } from "@/lib/admin-order-filters";
 import { escapeLikePattern } from "@/lib/admin-audit-log";
 import { productSearchWhere } from "@/lib/product-search-where";
+import { adminOrderWhere } from "@/lib/payments/unpaid-order-visibility";
 
 /**
  * ADMIN-DESIGN-2 (security): the ONE helper for every admin `?q=` filter. Prisma `contains` does not escape LIKE
@@ -101,7 +102,9 @@ export function ordersListWhere(sp: AdminListParams, q: string): Prisma.OrderWhe
   const from = sp.from && Number.isFinite(Date.parse(sp.from)) ? new Date(sp.from) : undefined;
   const to = sp.to && Number.isFinite(Date.parse(sp.to)) ? new Date(sp.to) : undefined;
   if (to) to.setDate(to.getDate() + 1);
-  return {
+  // ORDER-UNPAID-HIDE-1: while Epoint is on, an order with no paid part is an unpaid attempt, not an order: never in the
+  // list, its counts or the CSV export (lib/payments/unpaid-order-visibility.ts). Epoint off: exactly the filter as before.
+  return adminOrderWhere({
     ...(adminOrderStatusWhere(sp.status, ADMIN_ORDER_STATUSES) as Prisma.OrderWhereInput),
     ...(sp.storeId ? { storeOrders: { some: { storeId: sp.storeId } } } : {}),
     ...((from || to) ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {}),
@@ -110,7 +113,7 @@ export function ordersListWhere(sp: AdminListParams, q: string): Prisma.OrderWhe
       { user: { email: adminSearchContains(q) } },
       { storeOrders: { some: { store: { name: adminSearchContains(q) } } } },
     ] } : {}),
-  };
+  });
 }
 
 /** Müştərilər: role CUSTOMER, optional active/inactive, search by e-mail and name. */

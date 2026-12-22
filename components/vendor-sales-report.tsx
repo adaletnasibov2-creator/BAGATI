@@ -22,6 +22,8 @@ type SalesData = {
   finance?: VendorFinanceSummary;
   currentCommissionRate?: number | null;
   payoutsTracked?: boolean;
+  /** ORDER-UNPAID-HIDE-1: Epoint on, the "awaiting payment" box is not shown (unpaid orders are only attempts). */
+  awaitingPaymentHidden?: boolean;
   products?: { name: string; quantity: number; revenue: number }[];
   advancedAnalytics?: Parameters<typeof VendorAdvancedAnalytics>[0]["data"] | null;
   analytics?: OrderAnalytics;
@@ -240,9 +242,9 @@ export default function VendorSalesReport({ storeId }: { storeId: string }) {
         ].map(([label, value, hint]) => <Kpi key={label} label={label} value={value} hint={hint}/>)}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className={`grid gap-3 ${data.awaitingPaymentHidden ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
         <div className={`${box} border-[#cfe0da] bg-[#f3f8f6]`}><p className="text-sm text-slate-600">Təxmini qazancınız</p><b className="mt-2 block text-2xl text-[#1f5d55]">{formatAzn(finance.estimatedEarningsCents)}</b><p className="mt-1 text-xs text-slate-500">Xalis satış − komissiya. Bu, köçürülmüş məbləğ deyil.</p></div>
-        <div className={box}><p className="text-sm text-slate-600">Ödənişi gözlənilən açıq sifarişlər</p><b className="mt-2 block text-2xl text-[#8c6b2b]">{formatAzn(finance.awaitingPayment.amountCents)}</b><p className="mt-1 text-xs text-slate-500">{finance.awaitingPayment.orders} sifariş · alıcı ödənişi hələ təsdiqlənməyib</p></div>
+        {!data.awaitingPaymentHidden && <div className={box}><p className="text-sm text-slate-600">Ödənişi gözlənilən açıq sifarişlər</p><b className="mt-2 block text-2xl text-[#8c6b2b]">{formatAzn(finance.awaitingPayment.amountCents)}</b><p className="mt-1 text-xs text-slate-500">{finance.awaitingPayment.orders} sifariş · alıcı ödənişi hələ təsdiqlənməyib</p></div>}
         <div className={box}><p className="text-sm text-slate-600">Ödənilib, çatdırılma gözləyir</p><b className="mt-2 block text-2xl text-[#142d38]">{formatAzn(finance.paidInProgress.amountCents)}</b><p className="mt-1 text-xs text-slate-500">{finance.paidInProgress.orders} sifariş · çatdırıldıqdan sonra satışa daxil olur</p></div>
       </div>
 

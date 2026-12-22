@@ -31,7 +31,7 @@ import { cx, focusRing } from "@/components/ui/cx";
 import { approvalTone, orderStatusTone, productStatusTone } from "@/lib/vendor-status-tone";
 import { formatPrice } from "@/lib/price";
 import { storeOrderNotPaidWhere } from "@/lib/payments/store-order-paid";
-import { sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
+import { sellerOrderVisibilityOn, sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 import { vendorStockCounts, vendorStockWarnings } from "@/lib/vendor-stock-summary";
 import { stockLevelText, stockLevelTone } from "@/lib/stock-level";
 
@@ -133,7 +133,9 @@ export default async function VendorOverview({ params }: Props) {
       { label: "Bu gün sifarişlər", value: today, href: "orders", Icon: ClipboardList },
       { label: "Gözləyən sifarişlər", value: pending, href: "orders", Icon: Activity },
       // SELLER-PANEL-3: pending money is shown as pending (all orders are "Ödəniş gözləyir" until online payment is live).
-      { label: SELLER_PANEL_3_TEXT.pendingPayment, value: formatPrice(pendingAmount), href: "orders", Icon: Wallet },
+      // ORDER-UNPAID-HIDE-1 (owner decision): while Epoint is on an unpaid order is only an attempt the seller never sees,
+      // so this sum is not shown at all. Epoint off: unchanged.
+      ...(sellerOrderVisibilityOn() ? [] : [{ label: SELLER_PANEL_3_TEXT.pendingPayment, value: formatPrice(pendingAmount), href: "orders", Icon: Wallet }]),
       ...(conversations === null ? [] : [{ label: SELLER_PANEL_3_REUSED.conversations, value: conversations, href: "messages", Icon: MessageCircle, attention: conversations > 0 ? "warning" as const : null }]),
       { label: SELLER_PANEL_3_REUSED.inquiries, value: newInquiries, href: "inquiries", Icon: Mail, attention: newInquiries > 0 ? "warning" : null },
     ] },

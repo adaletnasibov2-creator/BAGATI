@@ -44,7 +44,7 @@ import { PLAN_RENEW_TEXT } from "@/lib/plan-renew-text";
 import { summarizeVendorFinance } from "@/lib/vendor-finance";
 import { summarizePaymentStatus, vendorOrderWhere } from "@/lib/vendor-order-search";
 import { storeOrderPaymentStatuses } from "@/lib/payments/store-order-paid";
-import { sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
+import { sellerOrderVisibilityOn, sellerStoreOrderWhere } from "@/lib/payments/seller-order-visibility";
 import { countsFromGroups, itemThumbnail } from "@/lib/vendor-order-view";
 import { ORDER_PROGRESS_STATUSES } from "@/lib/order-progress-emails";
 import { normalizeStoreHoursInput, STORE_HOURS_TEXTS } from "@/lib/store-hours";
@@ -152,13 +152,15 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{storeId:stri
   const financeSelect={id:true,status:true,subtotal:true,deliveryFee:true,commissionRateSnapshot:true,createdAt:true,deliveredAt:true,order:{select:{payments:{select:{status:true,storeOrderId:true}}}},items:{select:{quantity:true}},returnRequests:{select:{status:true,refundAmount:true}}};
   const [financeDelivered,financeOpen]=await Promise.all([
    db.storeOrder.findMany({where:{storeId,status:"DELIVERED",OR:[{deliveredAt:period},{deliveredAt:null,createdAt:period}]},select:financeSelect}),
-   db.storeOrder.findMany({where:{storeId,status:{notIn:["DELIVERED","CANCELLED","RETURNED"]}},select:financeSelect}),
+   // ORDER-UNPAID-HIDE-1: open orders through the seller gate (an unpaid attempt is not counted; Epoint off: as before).
+   db.storeOrder.findMany({where:sellerStoreOrderWhere({storeId,status:{notIn:["DELIVERED","CANCELLED","RETURNED"]}}),select:financeSelect}),
   ]);
   const finance=summarizeVendorFinance([...financeDelivered,...financeOpen].map((row:any)=>({id:row.id,status:row.status,subtotal:row.subtotal,deliveryFee:row.deliveryFee,commissionRateSnapshot:row.commissionRateSnapshot,createdAt:row.createdAt,deliveredAt:row.deliveredAt,paymentStatuses:storeOrderPaymentStatuses(row.order.payments,row.id),itemQuantity:row.items.reduce((n:number,i:any)=>n+i.quantity,0),returnRequests:row.returnRequests})));
   // SELLER-ANALYTICS-1: received orders (all statuses, not paid sales); comparisons, categories and cities only with ADVANCED_ANALYTICS.
   const analytics=await loadVendorSalesAnalytics(db,{storeId,start,end,advanced:advancedAnalytics!==null});
   const currentCommission=await db.commission.findFirst({where:{storeId,startsAt:{lte:new Date()},OR:[{endsAt:null},{endsAt:{gt:new Date()}}]},orderBy:{startsAt:"desc"},select:{rate:true}});
-  return NextResponse.json({finance,currentCommissionRate:currentCommission?Number(currentCommission.rate):null,payoutsTracked:false,period:{from:start.toISOString(),to:end.toISOString()},orders:orders.length,quantity,revenue,daily:[...daily].map(([date,value])=>({date,...value})),monthly:[...monthly].map(([month,value])=>({month,...value})),products:[...byProduct].map(([name,value])=>({name,...value})),hidePlanWording:entitlement.hidePlanWording,advancedAnalytics,analytics});
+  // ORDER-UNPAID-HIDE-1 (owner decision): awaitingPaymentHidden = Epoint on, the awaiting-payment box is not shown.
+  return NextResponse.json({finance,awaitingPaymentHidden:sellerOrderVisibilityOn(),currentCommissionRate:currentCommission?Number(currentCommission.rate):null,payoutsTracked:false,period:{from:start.toISOString(),to:end.toISOString()},orders:orders.length,quantity,revenue,daily:[...daily].map(([date,value])=>({date,...value})),monthly:[...monthly].map(([month,value])=>({month,...value})),products:[...byProduct].map(([name,value])=>({name,...value})),hidePlanWording:entitlement.hidePlanWording,advancedAnalytics,analytics});
  }
  if(section==="settings")return NextResponse.json({store:await db.store.findUnique({where:{id:storeId},select:{id:true,name:true,isActive:true,createdAt:true,updatedAt:true}}),commission:await db.commission.findFirst({where:{storeId,OR:[{endsAt:null},{endsAt:{gt:new Date()}}]},orderBy:{startsAt:"desc"}})});
  if(section==="subscription"){

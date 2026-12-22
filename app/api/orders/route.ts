@@ -153,7 +153,9 @@ export async function POST(request:NextRequest) {
    // DELIVERY-OUT-OF-PAYMENT-1: the confirmations, one audit row per store order, in this same transaction.
    for(const data of deliveryConfirmationAuditRows(user.id,created.id,created.storeOrders,deliveryConfirmed))await tx.auditLog.create({data});
    const customer=await tx.user.findUnique({where:{id:user.id},select:{email:true}});
-   if(customer)await enqueueEmail(tx,{eventKey:`order-confirmed:${created.id}:${customer.email}`,recipient:customer.email,template:"CUSTOMER_ORDER_CONFIRMED",payload:customerOrderConfirmedPayload(created)}); // SIZE-2 S7b-2: + product lines
+   // ORDER-UNPAID-HIDE-1 (owner rule): with Epoint on an unpaid order is not an order yet, so no order-received e-mail now;
+   // the customer hears of it when a payment is confirmed (the payment-received e-mail, lib/payment-paid-notices.ts). Epoint off: unchanged.
+   if(customer&&!sellerNoticeAtPayment)await enqueueEmail(tx,{eventKey:`order-confirmed:${created.id}:${customer.email}`,recipient:customer.email,template:"CUSTOMER_ORDER_CONFIRMED",payload:customerOrderConfirmedPayload(created)}); // SIZE-2 S7b-2: + product lines
    for(const storeOrder of created.storeOrders){
     // In-app seller notification; created in this transaction so a rolled-back or retried checkout cannot duplicate it.
     const sellerUserId=storeOrder.store.vendor.user.id;

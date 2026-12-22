@@ -13,6 +13,7 @@
  */
 import { OrderStatus, Prisma, type PrismaClient } from "@prisma/client";
 import { utcTimestamp } from "@/lib/sql-timestamp";
+import { adminOrderWhere, adminVisibleOrderSqlAnd } from "@/lib/payments/unpaid-order-visibility";
 import { lowStockProductCountSql } from "@/lib/vendor-stock-summary";
 import { countOpenConversationReports } from "@/lib/messaging-admin";
 import { bakuDateKey, bakuDayStartUtc, DASHBOARD_DAYS, fillDailyActivity, lastBakuDays, type DailyActivity } from "@/lib/admin-power-1";
@@ -24,9 +25,10 @@ type CountRow = { n: number | bigint };
 const BAKU_DAY = Prisma.sql`to_char(((("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Baku')::date), 'YYYY-MM-DD')`;
 export const ALL_ORDER_STATUSES = Object.values(OrderStatus);
 
-export function dailyOrdersQuery(start: Date): Prisma.Sql {
+/** ORDER-UNPAID-HIDE-1: `visible` = the admin rule for unpaid attempts (Epoint on); nothing at all while Epoint is off. */
+export function dailyOrdersQuery(start: Date, visible: Prisma.Sql = adminVisibleOrderSqlAnd(Prisma.raw('"Order"'))): Prisma.Sql {
   return Prisma.sql`SELECT ${BAKU_DAY} AS day, COUNT(*)::int AS n FROM "Order"
-    WHERE "status" = ANY(${ALL_ORDER_STATUSES}::"OrderStatus"[]) AND "createdAt" >= ${utcTimestamp(start)}
+    WHERE "status" = ANY(${ALL_ORDER_STATUSES}::"OrderStatus"[]) AND "createdAt" >= ${utcTimestamp(start)}${visible}
     GROUP BY 1`;
 }
 
@@ -70,7 +72,8 @@ export async function loadDashboardActivity(db: Db, now: Date, messagingEnabled:
     messagingEnabled ? countOpenConversationReports(db) : Promise.resolve(null),
     // ADMIN-3-TODAY-1 (counts only, in this same Promise.all):
     // orders since 00:00 Baku today: every status listed, so Order(status, createdAt) serves it (as the chart query).
-    db.order.count({ where: { status: { in: ALL_ORDER_STATUSES }, createdAt: { gte: todayStart } } }),
+    // ORDER-UNPAID-HIDE-1: unpaid attempts (Epoint on) are not orders of today (lib/payments/unpaid-order-visibility.ts).
+    db.order.count({ where: adminOrderWhere({ status: { in: ALL_ORDER_STATUSES }, createdAt: { gte: todayStart } }) }),
     // returns waiting a decision (one row per return request).
     db.returnRequest.count({ where: { status: "REQUESTED" } }),
     // SupportTicket(status, createdAt).

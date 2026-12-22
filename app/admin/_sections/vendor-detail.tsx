@@ -10,6 +10,7 @@ import { ADMIN_BACK_LINKS } from "@/lib/admin-power-1";
 import { AdminStatusBadge } from "@/components/admin-ui/admin-status-badge";
 import { adminStatusLabel } from "@/lib/admin-labels";
 import { AdminLegalAcceptances, adminLegalAcceptanceSelect } from "@/components/admin-legal-acceptances";
+import { adminStoreOrderCount } from "@/lib/payments/unpaid-order-visibility";
 
 export async function renderVendorDetail({ parts, owner, mayChange, shell }: SectionContext) {
    const vendorId = parts[1];
@@ -37,7 +38,7 @@ export async function renderVendorDetail({ parts, owner, mayChange, shell }: Sec
          plan: { select: { name: true } },
         },
        },
-       _count: { select: { products: true, storeOrders: true } },
+       _count: { select: { products: true, storeOrders: adminStoreOrderCount() } },
       },
      },
     },

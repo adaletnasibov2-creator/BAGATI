@@ -22,6 +22,7 @@ import { cancelStoreOrderLocked } from "@/lib/order-fulfillment";
 import { canCancelOrderDirectly, isStoreOrderDispatched, type CancellationStoreOrder } from "@/lib/order-cancellation";
 import { isLegacyOrderPayments, paymentsOfStoreOrder } from "@/lib/payments/store-order-paid";
 import { sellerMaySeeStoreOrder } from "@/lib/payments/seller-order-visibility";
+import { orderHasPaidPart, unpaidOrderHidingOn } from "@/lib/payments/unpaid-order-visibility";
 import { enqueueEmail } from "@/lib/email-outbox";
 import { ORDER_EXPIRED_UNPAID_REASON } from "@/lib/email-templates";
 import { VENDOR_NOTIFICATION_TITLES } from "@/lib/vendor-notifications";
@@ -139,7 +140,7 @@ export type ExpireOneResult = { outcome: "EXPIRED"; storeOrderIds: string[] } | 
  * Expire one order in its own transaction. `epointChecked` = the runtime asked Epoint about a payment attempt first
  * (recorded in the audit row only).
  */
-export async function expireUnpaidOrder(db: Db, input: { orderId: string; now: Date; minutes: number; epointChecked?: boolean }): Promise<ExpireOneResult> {
+export async function expireUnpaidOrder(db: Db, input: { orderId: string; now: Date; minutes: number; epointChecked?: boolean; hideUnpaid?: boolean }): Promise<ExpireOneResult> {
   return db.$transaction(async (tx) => {
     // Someone else holds the order (payment start, customer, seller, admin): skip it this tick instead of waiting.
     const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Order" WHERE "id" = ${input.orderId} FOR UPDATE SKIP LOCKED`;
@@ -194,8 +195,14 @@ export async function expireUnpaidOrder(db: Db, input: { orderId: string; now: D
     // The whole order expired (every store order that was open): one e-mail for the order, as before. Only a part of a
     // per-store order expired: one e-mail per expired store order, with that store's name (same template, no new text).
     const stillOpen = order.storeOrders.some((row) => row.status !== "CANCELLED" && row.status !== "RETURNED" && !cancelled.includes(row.id));
-    if (!stillOpen) await enqueueEmail(tx, { eventKey: `order-expired:${order.id}:customer`, recipient: order.user.email, template: "ORDER_STATUS", payload: { orderRef: order.id, storeName: "BAGATI", status: "CANCELLED", reason: ORDER_EXPIRED_UNPAID_REASON } });
-    else for (const storeOrder of order.storeOrders.filter((row) => cancelled.includes(row.id))) await enqueueEmail(tx, { eventKey: `order-expired:${storeOrder.id}:customer`, recipient: order.user.email, template: "ORDER_STATUS", payload: { orderRef: order.id, storeName: storeOrder.store.name, status: "CANCELLED", reason: ORDER_EXPIRED_UNPAID_REASON } });
+    // ORDER-UNPAID-HIDE-1 (owner rule): with Epoint on, an order of which nothing was ever paid was only an unpaid attempt,
+    // not an order: no auto-cancel e-mail to the customer (`hideUnpaid` exists for tests; default = the Epoint switch). The
+    // cancel, the stock and the audit row above are unchanged; an older order or one with a paid part gets its e-mail as before.
+    const unpaidAttempt = (input.hideUnpaid ?? unpaidOrderHidingOn()) && !orderHasPaidPart(order.payments);
+    if (!unpaidAttempt) {
+      if (!stillOpen) await enqueueEmail(tx, { eventKey: `order-expired:${order.id}:customer`, recipient: order.user.email, template: "ORDER_STATUS", payload: { orderRef: order.id, storeName: "BAGATI", status: "CANCELLED", reason: ORDER_EXPIRED_UNPAID_REASON } });
+      else for (const storeOrder of order.storeOrders.filter((row) => cancelled.includes(row.id))) await enqueueEmail(tx, { eventKey: `order-expired:${storeOrder.id}:customer`, recipient: order.user.email, template: "ORDER_STATUS", payload: { orderRef: order.id, storeName: storeOrder.store.name, status: "CANCELLED", reason: ORDER_EXPIRED_UNPAID_REASON } });
+    }
     for (const storeOrder of order.storeOrders.filter((row) => cancelled.includes(row.id))) {
       const seller = storeOrder.store.vendor?.user;
       // EPOINT-HARDEN-1 addendum: never tell a seller about a store order it may not see (Epoint on, not paid). The

@@ -26,6 +26,7 @@ import { adminStatusLabel } from "@/lib/admin-labels";
 import { getSetting } from "@/lib/settings/read";
 import { SETTING_KEYS } from "@/lib/settings/registry";
 import { summarizeOrderPayments } from "@/lib/payments/store-order-paid";
+import { adminOrderWhere } from "@/lib/payments/unpaid-order-visibility";
 
 /** EPOINT-B2: the single payment status of a recent order (null = no payment row). */
 const recentOrderPayment = (order: { payments: { status: string; storeOrderId: string | null }[]; storeOrders: { id: string; status: string }[] }) => summarizeOrderPayments(order.payments, order.storeOrders).overall;
@@ -67,15 +68,17 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     prisma.store.count({ where: { status: "PENDING_REVIEW" } }),
     prisma.product.count(),
     prisma.product.count({ where: { status: "ACTIVE" } }),
-    prisma.order.count(),
-    prisma.order.count({ where: { status: { in: [...ADMIN_PENDING_ORDER_STATUSES] } } }),
-    prisma.order.count({ where: { status: "DELIVERED" } }),
-    prisma.order.count({ where: { status: "CANCELLED" } }),
+    // ORDER-UNPAID-HIDE-1: while Epoint is on, an order with no paid part (an unpaid attempt) is not counted or listed
+    // here (lib/payments/unpaid-order-visibility.ts); Epoint off: the same counts as before.
+    prisma.order.count({ where: adminOrderWhere({}) }),
+    prisma.order.count({ where: adminOrderWhere({ status: { in: [...ADMIN_PENDING_ORDER_STATUSES] } }) }),
+    prisma.order.count({ where: adminOrderWhere({ status: "DELIVERED" }) }),
+    prisma.order.count({ where: adminOrderWhere({ status: "CANCELLED" }) }),
     prisma.storeSubscription.groupBy({ by: ["status"], _count: { _all: true } }),
     // ADMIN-3-TODAY-1: + the payment state next to the total. EPOINT-B2: one state for the whole order from its store
     // orders (lib/payments/store-order-paid.ts): "Ödəniş gözləyir" while any open store order still waits, "Ödənilib"
     // only when all are paid; an older order (one order-level payment) shows its latest payment row as before.
-    prisma.order.findMany({ take: 6, orderBy: { createdAt: "desc" }, select: { id: true, status: true, total: true, createdAt: true, user: { select: { email: true } }, payments: { select: { status: true, storeOrderId: true }, orderBy: { createdAt: "desc" } }, storeOrders: { select: { id: true, status: true } } } }),
+    prisma.order.findMany({ where: adminOrderWhere({}), take: 6, orderBy: { createdAt: "desc" }, select: { id: true, status: true, total: true, createdAt: true, user: { select: { email: true } }, payments: { select: { status: true, storeOrderId: true }, orderBy: { createdAt: "desc" } }, storeOrders: { select: { id: true, status: true } } } }),
     prisma.store.findMany({ take: 5, orderBy: { createdAt: "desc" }, select: { id: true, name: true, status: true, city: { select: { name: true } } } }),
     getSetting<boolean>(SETTING_KEYS.maintenanceEnabled),
     // ADMIN-TODAY-1: two queue rows (counts only, lib/admin-today-queue.ts).

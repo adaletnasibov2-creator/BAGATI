@@ -11,6 +11,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { ADMIN_POWER_1_TEXT, ADMIN_SEARCH_GROUP_LIMIT, type AdminSearchTerm } from "@/lib/admin-power-1";
 import { adminStatusLabel } from "@/lib/admin-labels";
 import { mayUseSection, type AdminAccess } from "@/lib/admin-sections";
+import { adminOrderWhere } from "@/lib/payments/unpaid-order-visibility";
 
 type Db = Pick<PrismaClient, "store" | "product" | "order" | "user">;
 export type AdminSearchHit = { id: string; title: string; detail: string; href: string };
@@ -40,7 +41,7 @@ export async function adminGlobalSearch(db: Db, term: Extract<AdminSearchTerm, {
     !may("stores") ? Promise.resolve([]) : db.store.findMany({ where: { name: like(term.like) }, orderBy: { name: "asc" }, take, select: { id: true, name: true, status: true, city: { select: { name: true } } } }),
     !may("products") ? Promise.resolve([]) : db.product.findMany({ where: { name: like(term.like) }, orderBy: { createdAt: "desc" }, take, select: { id: true, name: true, status: true, store: { select: { name: true } } } }),
     may("orders") && term.orderFragment
-      ? db.order.findMany({ where: { id: { contains: term.orderFragment } }, orderBy: { createdAt: "desc" }, take, select: { id: true, status: true, user: { select: { email: true } } } })
+      ? db.order.findMany({ where: adminOrderWhere({ id: { contains: term.orderFragment } }), orderBy: { createdAt: "desc" }, take, select: { id: true, status: true, user: { select: { email: true } } } })
       : Promise.resolve([]),
     !roles.length ? Promise.resolve([]) : db.user.findMany({ where: adminSearchUserWhere(term.like, roles), orderBy: { createdAt: "desc" }, take, select: { id: true, email: true, role: true, customerProfile: { select: { firstName: true, lastName: true } }, vendorProfile: { select: { id: true, displayName: true } } } }),
   ]);

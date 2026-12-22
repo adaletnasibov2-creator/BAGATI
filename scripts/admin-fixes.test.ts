@@ -117,7 +117,8 @@ test("the store view passed to the client form holds only plain values (Decimal 
 test("dashboard pending orders: count and link use the same status group", () => {
   const dashboard = read("app/admin/page.tsx");
   // Phase B: the dashboard uses the typed Prisma client and readable formatting (same query and link).
-  assert.match(dashboard, /prisma\.order\.count\(\{ where: \{ status: \{ in: \[\.\.\.ADMIN_PENDING_ORDER_STATUSES\] \} \} \}\)/);
+  // ORDER-UNPAID-HIDE-1: the same status group, through the unpaid-attempt gate (Epoint off: exactly the old filter).
+  assert.match(dashboard, /prisma\.order\.count\(\{ where: adminOrderWhere\(\{ status: \{ in: \[\.\.\.ADMIN_PENDING_ORDER_STATUSES\] \} \}\) \}\)/);
   assert.match(dashboard, /\["Gözləyən sifarişlər", pendingOrders, ADMIN_PENDING_ORDERS_HREF\]/);
   assert.doesNotMatch(dashboard, /orders\?status=PENDING"/);
   assert.equal(ADMIN_PENDING_ORDERS_HREF, "/admin/orders?status=pending");

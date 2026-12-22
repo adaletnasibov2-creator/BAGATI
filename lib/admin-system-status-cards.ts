@@ -21,6 +21,7 @@ import { emailPayloadEncryptionMode } from "@/lib/email-outbox";
 import { evaluateEmailWorkerMonitoring, readEmailWorkerHeartbeat } from "@/lib/email-worker-monitoring";
 import { newestEmailWorkerHeartbeat, readEmailWorkerHeartbeatFromDatabase } from "@/lib/email-worker-heartbeat-store";
 import { emailWorkerEnabled } from "@/lib/email-worker-loop";
+import { adminVisibleOrderSqlAnd } from "@/lib/payments/unpaid-order-visibility";
 
 type Tx = Prisma.TransactionClient;
 type CountRow = { key: string; count: number };
@@ -183,9 +184,10 @@ async function businessCard(now: Date) {
   const today = bakuStartOfDay(now);
   const since7d = new Date(now.getTime() - 7 * 24 * 60 * 60_000);
   return boundedStatusRead(async (tx) => {
+    // ORDER-UNPAID-HIDE-1: "orders today" leaves out unpaid attempts while Epoint is on (lib/payments/unpaid-order-visibility.ts).
     const [row] = await tx.$queryRaw<{ ordersToday: number; failedPaymentsToday: number; newSellers7d: number; pendingStoreReviews: number; unreadInquiries: number; pendingSellerApplications: number }[]>`
       SELECT
-        (SELECT COUNT(*)::int FROM "Order" WHERE "createdAt" >= ${utcTimestamp(today)}) AS "ordersToday",
+        (SELECT COUNT(*)::int FROM "Order" WHERE "createdAt" >= ${utcTimestamp(today)}${adminVisibleOrderSqlAnd(Prisma.raw('"Order"'))}) AS "ordersToday",
         (SELECT COUNT(*)::int FROM "Payment" WHERE "status" = 'FAILED' AND "createdAt" >= ${utcTimestamp(today)}) AS "failedPaymentsToday",
         (SELECT COUNT(*)::int FROM "User" WHERE "role" = 'VENDOR' AND "createdAt" >= ${utcTimestamp(since7d)}) AS "newSellers7d",
         (SELECT COUNT(*)::int FROM "Store" WHERE "status" = 'PENDING_REVIEW') AS "pendingStoreReviews",

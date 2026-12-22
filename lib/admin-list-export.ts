@@ -20,6 +20,8 @@ import { maskVoen, SELLER_APPLICATION_SOURCE_LABELS, SELLER_TYPE_LABELS } from "
 // SIZE-2 S7b: the returns CSV prints the returned size / colour like every other order-line place.
 import { orderLineVariantText } from "@/lib/order-line-variant";
 import { sellerApplicationListOrder, sellerApplicationListWhere, type SellerApplicationListFilters } from "@/lib/seller-application-service";
+// ORDER-UNPAID-HIDE-1: the order counts of the stores and customers exports leave out unpaid attempts while Epoint is on.
+import { adminOrderCount, adminStoreOrderCount } from "@/lib/payments/unpaid-order-visibility";
 
 type Db = Pick<PrismaClient, "store" | "order" | "user" | "vendorApplication" | "auditLog" | "returnRequest">;
 export type AdminListCsv = { csv: string; rowCount: number; truncated: boolean; filterKeys: string[]; searched: boolean };
@@ -39,7 +41,7 @@ const day = (date: Date) => formatBakuDateTime(date).slice(0, 10);
 
 async function rowsFor(db: Db, list: AdminListExport, sp: Record<string, string | undefined>, q: string): Promise<AdminReportCsvRow[]> {
   if (list === "stores") {
-    const rows = await db.store.findMany({ where: storesListWhere(sp, q), orderBy: { createdAt: "desc" }, take, select: { id: true, name: true, status: true, isActive: true, adminManaged: true, createdAt: true, city: { select: { name: true } }, vendor: { select: { displayName: true, user: { select: { email: true } } } }, subscription: { select: { status: true, plan: { select: { name: true } } } }, _count: { select: { products: true, storeOrders: true } } } });
+    const rows = await db.store.findMany({ where: storesListWhere(sp, q), orderBy: { createdAt: "desc" }, take, select: { id: true, name: true, status: true, isActive: true, adminManaged: true, createdAt: true, city: { select: { name: true } }, vendor: { select: { displayName: true, user: { select: { email: true } } } }, subscription: { select: { status: true, plan: { select: { name: true } } } }, _count: { select: { products: true, storeOrders: adminStoreOrderCount() } } } });
     return rows.map((r) => [r.id, r.name, adminStatusLabel("store", r.status), r.status === "ACTIVE" && r.isActive ? "true" : "false", r.city?.name ?? "", r.vendor?.displayName ?? "", r.vendor?.user?.email ?? "", r.adminManaged ? "Admin tərəfindən · ödənişsiz" : r.subscription ? [r.subscription.plan?.name, adminStatusLabel("subscription", r.subscription.status)].filter(Boolean).join(" · ") : "", r._count.products, r._count.storeOrders, day(r.createdAt)]);
   }
   if (list === "orders") {
@@ -47,7 +49,7 @@ async function rowsFor(db: Db, list: AdminListExport, sp: Record<string, string 
     return rows.map((r) => [`#${r.id.slice(-8).toUpperCase()}`, r.user.email, r.storeOrders.map((s) => s.store.name).join(", "), adminStatusLabel("order", r.status), priceAmount(r.total) ?? "", formatBakuDateTime(r.createdAt)]);
   }
   if (list === "customers") {
-    const rows = await db.user.findMany({ where: customersListWhere(sp, q), orderBy: { createdAt: "desc" }, take, select: { id: true, email: true, isActive: true, createdAt: true, customerProfile: { select: { firstName: true, lastName: true, phone: true } }, _count: { select: { orders: true } } } });
+    const rows = await db.user.findMany({ where: customersListWhere(sp, q), orderBy: { createdAt: "desc" }, take, select: { id: true, email: true, isActive: true, createdAt: true, customerProfile: { select: { firstName: true, lastName: true, phone: true } }, _count: { select: { orders: adminOrderCount() } } } });
     return rows.map((r) => [r.id, [r.customerProfile?.firstName, r.customerProfile?.lastName].filter(Boolean).join(" "), r.email, r.customerProfile?.phone ?? "", r.isActive ? "true" : "false", r._count.orders, day(r.createdAt)]);
   }
   if (list === "returns") {

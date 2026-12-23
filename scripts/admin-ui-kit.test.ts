@@ -59,7 +59,9 @@ test("DataTable: one table with labelled cells for the mobile card layout; empty
   assert.match(out, /<caption class="sr-only">Sifarişlər<\/caption>/);
   assert.match(out, /<th scope="col"[^>]*>Ad<\/th>/);
   assert.equal((out.match(/data-label="Cəmi"/g) ?? []).length, 2, "each cell carries its column label");
-  assert.match(out, /max-md:before:content-\[attr\(data-label\)\]/, "label shown before the value under 768 px");
+  // SMALL-FIXES-2 (G): the cell utilities moved once into app/globals.css (.admin-dt-cell), not repeated on every cell.
+  assert.equal((out.match(/class="admin-dt-cell( |")/g) ?? []).length, 4);
+  assert.match(readFileSync(join(__dirname, "..", "app/globals.css"), "utf8"), /\.admin-dt-cell \{ @apply [^}]*max-md:before:content-\[attr\(data-label\)\];/, "label shown before the value under 768 px");
   assert.match(out, /max-md:hidden/, "header row hidden on phones");
   const empty = html(createElement(DataTable<Row>, { rows: [], rowKey: (row) => row.id, columns: [], empty: "Sifariş yoxdur." }));
   assert.doesNotMatch(empty, /<table/);

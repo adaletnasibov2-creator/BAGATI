@@ -1,3 +1,7 @@
+"use client";
+
+// SMALL-FIXES-2 (G): a client component, like ProductCard (SCALE-FIX-3): the page data then carries only these plain props
+// per card instead of each card's whole rendered markup (link, logo, three or four icons), which the HTML already holds.
 import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, MapPin, MapPinned, Package } from "lucide-react";

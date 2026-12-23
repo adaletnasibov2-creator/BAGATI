@@ -42,8 +42,10 @@ test("(A2) shipment e-mail: a shipment code becomes the existing word; a word pa
 test("(A3) admin readiness card, /support badge and seller-applications CSV use the existing labels", () => {
   const readiness = read("lib/admin-store-readiness.ts");
   assert.doesNotMatch(readiness, /ACTIVE v\\u0259/);
-  assert.match(readiness, /\? `Ma\\u011faza \$\{adminStatusLabel\("store", "ACTIVE"\)\} v\\u0259 ictimai/);
-  assert.match(readiness, /`M\\u00f6vcud status: \$\{adminStatusLabel\("store", input\.storeStatus\)\};/);
+  assert.match(readiness, /\? `Ma\\u011faza \$\{statusWord\("ACTIVE"\)\} v\\u0259 ictimai/);
+  assert.match(readiness, /`M\\u00f6vcud status: \$\{statusWord\(input\.storeStatus\)\};/);
+  assert.doesNotMatch(readiness, /^import /m, "no import: scripts/admin-store-readiness.test.mjs loads the file straight into Node");
+  assert.match(read("app/admin/_sections/store-detail.tsx"), /\{missingSellerLegalFields,resolveStoreEntitlements,storeStatusLabel:\(status\)=>adminStatusLabel\("store",status\)\}/);
   assert.equal(ADMIN_STATUS_LABELS.store.ACTIVE[0], "Aktiv");
 
   const support = read("app/(customer)/support/page.tsx");

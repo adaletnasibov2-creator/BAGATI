@@ -16,7 +16,7 @@ import { ADMIN_LIST_EXPORT_ACTION, ADMIN_LIST_EXPORT_MAX_ROWS, buildAdminListCsv
 import type { AdminReportCsvRow } from "@/lib/admin-report-csv";
 import { formatBakuDateTime } from "@/lib/admin-audit-log";
 import { priceAmount } from "@/lib/price";
-import { maskVoen, SELLER_APPLICATION_SOURCE_LABELS, SELLER_TYPE_LABELS } from "@/lib/seller-application";
+import { maskVoen, SELLER_APPLICATION_SOURCE_LABELS, SELLER_APPLICATION_STATUS_LABELS, SELLER_TYPE_LABELS } from "@/lib/seller-application";
 // SIZE-2 S7b: the returns CSV prints the returned size / colour like every other order-line place.
 import { orderLineVariantText } from "@/lib/order-line-variant";
 import { sellerApplicationListOrder, sellerApplicationListWhere, type SellerApplicationListFilters } from "@/lib/seller-application-service";
@@ -58,7 +58,7 @@ async function rowsFor(db: Db, list: AdminListExport, sp: Record<string, string 
   }
   const filters: SellerApplicationListFilters = { status: normalizeAdminEnumFilter(sp.status, APPLICATION_STATUSES) ?? "PENDING", q: q.slice(0, 100) };
   const rows = await db.vendorApplication.findMany({ where: sellerApplicationListWhere(filters), orderBy: sellerApplicationListOrder(filters), take, select: { createdAt: true, displayName: true, sellerType: true, voenNormalized: true, status: true, source: true, user: { select: { email: true } } } });
-  return rows.map((r) => [formatBakuDateTime(r.createdAt), r.user.email, r.displayName, r.sellerType ? SELLER_TYPE_LABELS[r.sellerType] : "", maskVoen(r.voenNormalized), r.status, SELLER_APPLICATION_SOURCE_LABELS[r.source]]);
+  return rows.map((r) => [formatBakuDateTime(r.createdAt), r.user.email, r.displayName, r.sellerType ? SELLER_TYPE_LABELS[r.sellerType] : "", maskVoen(r.voenNormalized), SELLER_APPLICATION_STATUS_LABELS[r.status] ?? r.status, SELLER_APPLICATION_SOURCE_LABELS[r.source]]);
 }
 
 /** Reads the filtered list (the page's own filter params) and builds the CSV. */

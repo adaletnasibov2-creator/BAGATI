@@ -1,3 +1,6 @@
+// SMALL-FIXES-2 (A): the store status is shown with the existing admin word ("Aktiv", "Qaralama", ...), never the stored code.
+import { adminStatusLabel } from "@/lib/admin-labels";
+
 export type AdminStoreReadinessInput = {
   name: string;
   slug: string;
@@ -123,8 +126,8 @@ export function buildAdminStoreReadiness(
       label: "Ma\u011faza statusu",
       ready: storeReady,
       detail: storeReady
-        ? "Ma\u011faza ACTIVE v\u0259 ictimai g\u00f6r\u00fcn\u00fcrl\u00fck aktivdir."
-        : `M\u00f6vcud status: ${input.storeStatus}; g\u00f6r\u00fcn\u00fcrl\u00fck: ${input.storeActive ? "aktiv" : "deaktiv"}.`,
+        ? `Ma\u011faza ${adminStatusLabel("store", "ACTIVE")} v\u0259 ictimai g\u00f6r\u00fcn\u00fcrl\u00fck aktivdir.`
+        : `M\u00f6vcud status: ${adminStatusLabel("store", input.storeStatus)}; g\u00f6r\u00fcn\u00fcrl\u00fck: ${input.storeActive ? "aktiv" : "deaktiv"}.`,
     },
   ];
 }

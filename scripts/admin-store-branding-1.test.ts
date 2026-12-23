@@ -458,6 +458,8 @@ test("(i) readiness 'Mağaza profili' hint: the approved sentence (the check alr
   // Still written with \u escapes like the rest of the file, and the rule itself is unchanged (logo AND banner).
   assert.match(read(READINESS), /loqo, \\u00f6rt\\u00fck \\u015f\\u0259kli, telefon/);
   assert.match(read(READINESS), /input\.description\?\.trim\(\) && input\.logoUrl\n\s+&& input\.bannerUrl && input\.contactPhone/);
-  const before = atBase(READINESS), now = read(READINESS);
+  // "Nothing else changed" is checked at this task's own commit (bd2aa1d): later tasks (SMALL-FIXES-2 A: status word
+  // instead of the code) may change other lines of the file.
+  const before = atBase(READINESS), now = git("show", "bd2aa1d:" + READINESS).replace(/\r\n/g, "\n");
   assert.equal(now.replace("loqo, \\u00f6rt\\u00fck \\u015f\\u0259kli, telefon", "loqo, telefon"), before);
 });

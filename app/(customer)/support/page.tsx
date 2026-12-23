@@ -5,6 +5,7 @@ import { SupportForm } from "@/components/support-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { TextLink } from "@/components/ui/text-link";
+import { adminStatusLabel } from "@/lib/admin-labels";
 export const dynamic="force-dynamic";
 
 type Ticket = { id: string; subject: string; message: string; status: string; createdAt: Date };
@@ -27,7 +28,7 @@ export default async function SupportPage(){
           ?<div className={`mt-4 ${card} text-sm text-fg-secondary`}>Müraciətlərinizi görmək üçün <TextLink href="/login?next=%2Fsupport">daxil olun</TextLink>.</div>
           :tickets.length
             ?<ul className="mt-4 grid gap-3">{tickets.map((ticket)=><li key={ticket.id} className={card}>
-              <div className="flex flex-wrap items-start justify-between gap-3"><h3 className="min-w-0 break-words font-semibold text-fg">{ticket.subject}</h3><Badge tone={ticket.status==="OPEN"?"gold":"neutral"}>{ticket.status==="OPEN"?"Açıq":ticket.status}</Badge></div>
+              <div className="flex flex-wrap items-start justify-between gap-3"><h3 className="min-w-0 break-words font-semibold text-fg">{ticket.subject}</h3><Badge tone={ticket.status==="OPEN"?"gold":"neutral"}>{adminStatusLabel("support",ticket.status)}</Badge></div>
               <p className="mt-2 line-clamp-3 break-words text-sm text-fg-secondary">{ticket.message}</p>
               <p className="mt-3 text-xs text-fg-muted">{ticket.createdAt.toLocaleDateString("az-AZ")}</p>
             </li>)}</ul>

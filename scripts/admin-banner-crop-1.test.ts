@@ -207,8 +207,9 @@ test("(e) scope: only the new tool files, the admin form and this test changed; 
   for (const commit of commits) {
     for (const path of git("show", "--name-only", "--format=", commit).split("\n").filter(Boolean)) assert.ok(allowed.has(path), `unexpected change in ${commit.slice(0, 7)}: ${path}`);
   }
-  // Before the commits exist (or with uncommitted work): the working tree against the base.
-  if (git("rev-parse", "HEAD").trim() === git("rev-parse", BASE).trim() || git("status", "--porcelain", "--", "lib", "components", "app", "scripts", "prisma").trim()) {
+  // Before this task's commits exist: the working tree against the base. Once they exist, later work in the tree is
+  // another task's (SMALL-FIXES-2 found that this check also fired on it).
+  if (commits.length === 0) {
     const changed = git("diff", "--name-only", "HEAD").split("\n").filter(Boolean);
     const untracked = git("ls-files", "--others", "--exclude-standard", "--", "lib", "components", "app", "scripts", "prisma").split("\n").filter(Boolean);
     for (const path of [...changed, ...untracked]) assert.ok(allowed.has(path), `unexpected change: ${path}`);

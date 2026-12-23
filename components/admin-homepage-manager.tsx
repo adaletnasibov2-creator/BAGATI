@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import HomeBannerCropDialog from "@/components/home-banner-crop-dialog";
+import { HOME_BANNER_CROP_TEXT } from "@/lib/home-banner-crop-text";
 
 type Banner = {
   id: string;
@@ -42,6 +44,8 @@ export default function AdminHomepageManager() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // ADMIN-BANNER-CROP-1: the chosen banner file while the crop tool is open (nothing is uploaded before "Tətbiq et" or "Kəsmədən yüklə").
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   async function load() {
     const [bannerResponse, featuredResponse] = await Promise.all([
@@ -168,7 +172,8 @@ export default function AdminHomepageManager() {
         <label className="grid gap-1 text-sm sm:col-span-2">Təsvir<textarea className={input} maxLength={1000} rows={3} value={form.description} onChange={(event) => setValue("description", event.target.value)} /></label>
         <label className="grid gap-1 text-sm sm:col-span-2">Şəkil HTTPS URL<input className={input} type="text" required value={form.imageUrl} onChange={(event) => setValue("imageUrl", event.target.value)} /></label>
         <label className="grid gap-1 text-sm sm:col-span-2">Şəkil yüklə (JPEG, PNG, WebP; maksimum 5 MB)
-          <input className={input} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => void uploadImage(event.target.files?.[0])} />
+          <input className={input} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ""; if (file) { setError(""); setCropFile(file); } }} />
+          <span className="text-xs text-fg-secondary">{HOME_BANNER_CROP_TEXT.sizeHint}</span>
         </label>
         <label className="grid gap-1 text-sm">Keçid (daxili yol və ya HTTPS URL)<input className={input} required value={form.href} onChange={(event) => setValue("href", event.target.value)} /></label>
         <label className="grid gap-1 text-sm">Sıra<input className={input} type="number" min={0} max={1000} step={1} required value={form.sortOrder} onChange={(event) => setValue("sortOrder", Number(event.target.value))} /></label>
@@ -190,6 +195,13 @@ export default function AdminHomepageManager() {
         {!banners.length && <p className="p-4 text-sm text-fg-secondary">Banner yoxdur.</p>}
       </div>
     </section>
+    {cropFile && <HomeBannerCropDialog
+      file={cropFile}
+      onCancel={() => setCropFile(null)}
+      onError={(text) => { setCropFile(null); setError(text); }}
+      onApply={(banner) => { setCropFile(null); void uploadImage(banner); }}
+      onUncut={(original) => { setCropFile(null); void uploadImage(original); }}
+    />}
 
     <form onSubmit={saveFeatured} className="grid gap-5 rounded-card border border-line bg-white p-5 lg:grid-cols-2">
       <div><h2 className="font-semibold">Ana səhifədə seçilmiş məhsullar</h2><p className="mt-1 text-xs text-fg-secondary">Maksimum 12 seçim. Alışa yararlı olmayan məhsul müştəriyə göstərilmir.</p>

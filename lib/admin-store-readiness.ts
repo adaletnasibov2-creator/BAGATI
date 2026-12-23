@@ -35,6 +35,12 @@ export type AdminStoreReadinessInput = {
 export type AdminStoreReadinessItem = { label: string; ready: boolean; detail: string };
 
 export type AdminStoreReadinessDependencies = {
+  /**
+   * SMALL-FIXES-2 (A): the store status in words ("Aktiv", "Qaralama", ...; the caller passes adminStatusLabel of
+   * lib/admin-labels.ts), never the stored code. Passed in so this file stays free of imports (scripts/admin-store-readiness.test.mjs
+   * loads it straight into Node); without it the code is shown as before.
+   */
+  storeStatusLabel?: (status: string) => string;
   missingSellerLegalFields: (profile: {
     sellerType: string | null;
     legalName: string | null;
@@ -60,6 +66,7 @@ export function buildAdminStoreReadiness(
   input: AdminStoreReadinessInput,
   dependencies: AdminStoreReadinessDependencies,
 ): AdminStoreReadinessItem[] {
+  const statusWord = (status: string) => dependencies.storeStatusLabel?.(status) ?? status;
   const missingLegal = dependencies.missingSellerLegalFields({
     sellerType: input.sellerType,
     legalName: input.legalName,
@@ -123,8 +130,8 @@ export function buildAdminStoreReadiness(
       label: "Ma\u011faza statusu",
       ready: storeReady,
       detail: storeReady
-        ? "Ma\u011faza ACTIVE v\u0259 ictimai g\u00f6r\u00fcn\u00fcrl\u00fck aktivdir."
-        : `M\u00f6vcud status: ${input.storeStatus}; g\u00f6r\u00fcn\u00fcrl\u00fck: ${input.storeActive ? "aktiv" : "deaktiv"}.`,
+        ? `Ma\u011faza ${statusWord("ACTIVE")} v\u0259 ictimai g\u00f6r\u00fcn\u00fcrl\u00fck aktivdir.`
+        : `M\u00f6vcud status: ${statusWord(input.storeStatus)}; g\u00f6r\u00fcn\u00fcrl\u00fck: ${input.storeActive ? "aktiv" : "deaktiv"}.`,
     },
   ];
 }

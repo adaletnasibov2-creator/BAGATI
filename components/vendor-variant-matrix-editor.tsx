@@ -23,7 +23,7 @@ import { VendorFormSection, vendorFieldError, vendorHint, vendorInput, vendorLab
 import { PRODUCT_ENTRY_P3_TEXT as P3 } from "@/lib/product-entry-p3";
 import { normalizeVariantText } from "@/lib/variant-matrix";
 import {
-  bringBack, copyFirstColour, EMPTY_STATE, fromAdvanced, gridSize, hasActiveVariants, hiddenOptions, oldestFirst, payloadRows, rebuild, rowKey, rowOn, sellsInOptions, setMainColour, standsFor, startEditor, stockText, toAdvancedInitial, typeStock,
+  bringBack, copyFirstColour, EMPTY_STATE, fromAdvanced, gridSize, hasActiveVariants, hiddenOptions, isOwnedStoreImage, oldestFirst, payloadRows, rebuild, rowKey, rowOn, sellsInOptions, setMainColour, standsFor, startEditor, stockText, toAdvancedInitial, typeStock,
   type HiddenOption, type RowText, type SavedOption, type SimpleState,
 } from "@/lib/variant-editor-state";
 import { optionProblems, type OptionField } from "@/lib/variant-form-check";
@@ -34,6 +34,7 @@ import { PRODUCT_FORM_SIMPLE_TEXT as F } from "@/lib/product-form-simple-text";
 import { PRODUCT_FORM_SIMPLE_2_TEXT as F2 } from "@/lib/product-form-simple-2";
 import { PLAIN_STOCK_TEXT as P, VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
+import { mainColourFollowsProductPhotos, samePhotoList } from "@/lib/main-colour-photos";
 
 const chip = (chosen: boolean) => `inline-flex min-h-[46px] min-w-[46px] max-w-full items-center justify-center gap-2 break-words rounded-full border px-4 text-sm font-semibold transition-colors ${chosen ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`;
 const tab = (chosen: boolean) => `min-h-[46px] rounded-control border px-2 text-sm font-semibold transition-colors ${chosen ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`;
@@ -68,6 +69,8 @@ type Props = {
   onUploading?: (change: 1 | -1) => void;
   /** The server said that a code is taken: the extra part is opened so the codes can be seen. */
   codeTaken?: boolean;
+  /** SMALL-FIXES-2 (B): the photos of "Şəkillər" as they are now. Given: the main colour uses them (lib/main-colour-photos.ts). */
+  productPhotos?: readonly string[];
   /**
    * The form calls this before it reads itself: a colour or size that was typed but not added yet is added now (and shown).
    * false = it could not be added (its message is on the page), so the save stops.
@@ -87,7 +90,7 @@ function onBlockKey(event: KeyboardEvent<HTMLElement>) {
   if (fields.includes(target as HTMLInputElement) && next) { next.focus(); next.select(); }
 }
 
-export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading, codeTaken = false, flushRef, hideRef }: Props) {
+export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading, codeTaken = false, flushRef, hideRef, productPhotos }: Props) {
   // Parsed once: the create form passes a new array on every render.
   const [start] = useState(() => startEditor(oldestFirst(initial ?? [])));
   const [mode, setMode] = useState<"simple" | "advanced">(start.mode);
@@ -109,6 +112,24 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   const [wanted, setWanted] = useState<readonly string[]>([]);
   const { confirm, dialog } = useConfirmDialog();
   const [extras, setExtras] = useState(() => start.mode === "simple" && start.state.rows.some((row) => row.isActive && (row.price !== null || row.discountPrice !== null)));
+
+  // SMALL-FIXES-2 (B): photos asked once. Decided when the main colour is first seen (and again when another colour becomes
+  // the main one): its photos follow "Şəkillər" when they are empty or the same; otherwise its own line stays as before.
+  // Only the store's own photos are used: an option never takes a link to another site (it would show the "başqa saytdandır" note).
+  const ownProductPhotos = useMemo(() => productPhotos?.filter((url) => isOwnedStoreImage(storeId, url)), [productPhotos, storeId]);
+  const mainColour = state.colours[0];
+  const [follow, setFollow] = useState(() => ({ colour: mainColour, on: mainColourFollowsProductPhotos(mainColour ? state.colourPhotos[mainColour] : undefined, ownProductPhotos) }));
+  if (follow.colour !== mainColour) setFollow({ colour: mainColour, on: mainColourFollowsProductPhotos(mainColour ? state.colourPhotos[mainColour] : undefined, ownProductPhotos) });
+  // A "Şəkillər" list with a link to another site (admin imports): the main colour keeps its own line, as before.
+  const mainFollows = follow.on && follow.colour === mainColour && Boolean(mainColour) && Boolean(ownProductPhotos) && ownProductPhotos?.length === productPhotos?.length;
+  useEffect(() => {
+    if (!mainFollows || !mainColour || !ownProductPhotos) return;
+    setState((current) => {
+      if (samePhotoList(current.colourPhotos[mainColour] ?? [], ownProductPhotos)) return current;
+      const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [mainColour]: [...ownProductPhotos] } }, storeId);
+      return result.ok ? result.state : current;
+    });
+  }, [mainFollows, mainColour, ownProductPhotos, storeId]);
 
   // Another category: the size type follows it again as long as no size is chosen.
   const [seenCategory, setSeenCategory] = useState(categoryName);
@@ -358,7 +379,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
         {plainStock}
         {beforeLine(replaced.filter((item) => !colours.some((colour) => ofColour(item, colour))))}
         <div className="grid gap-3">{groups.map((group, at) => <div key={group.colour ? normalizeVariantText(group.colour) : "all"} data-colour-card={group.colour} className="grid min-w-0 gap-3 rounded-card border border-line bg-surface-page p-3">
-          {group.colour && <VendorImageUploader storeId={storeId} name={null} label={`${group.colour} rəngin şəkilləri`} lineTitle={<><ColourDot colour={group.colour}/>{group.colour}</>} initialUrls={state.colourPhotos[group.colour] ?? []} onChange={(urls) => setState((current) => { const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [group.colour]: urls } }, storeId); return result.ok ? result.state : current; })} endpointUrl={assetsUrl} onUploading={onUploading}/>}
+          {group.colour && !(mainFollows && group.colour === mainColour) && <VendorImageUploader storeId={storeId} name={null} label={`${group.colour} rəngin şəkilləri`} lineTitle={<><ColourDot colour={group.colour}/>{group.colour}</>} initialUrls={state.colourPhotos[group.colour] ?? []} onChange={(urls) => setState((current) => { const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [group.colour]: urls } }, storeId); return result.ok ? result.state : current; })} endpointUrl={assetsUrl} onUploading={onUploading}/>}
           {beforeLine(replaced.filter((item) => ofColour(item, group.colour)))}
           <StockGroup colour={group.colour} cells={group.cells} onStock={onStock}/>
           {group.cells.length > 1 && <SameStock colour={group.colour} onWrite={(quantity) => writeAll(group.cells, quantity)}/>}

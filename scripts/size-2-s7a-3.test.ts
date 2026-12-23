@@ -30,9 +30,14 @@ function send(headers: string[], rows: Record<string, string>[], cells: ImportTa
 
 /** Recorded with the code BEFORE S7a-3 (commit 5372d45): the request body, the job request and the server's answers. */
 const BEFORE: Record<string, { exact: boolean; request: string; job: string } & Record<ImportMode, string>> = {
-  "template-without-cells": { exact: true, request: "f6cc4b1b5351cdc2", job: "dd3e6238cfa019f4", create: "bdd151f61bb24a3b", update: "84fca7f82be2729f", mixed: "12092859dec7a9f5" },
-  "template-with-cells": { exact: true, request: "2f45a85f4fa4146d", job: "04771640af7da7d6", create: "f90851b636f504b9", update: "f3f4349b495e4057", mixed: "196cdfdfe6a6f44c" },
-  "own-headers": { exact: false, request: "4342e3d4f85d8d9b", job: "2fc45559b4af1d82", create: "234eeadee3cfba53", update: "a30792b2c95bd51b", mixed: "5b8266b1f0ea1282" },
+  // SMALL-FIXES-2 E4 / E5 (owner-approved plain words): the two template files' update / mixed answers re-recorded; the only
+  // difference is "Yeniləmək üçün məhsul kodu yazın." and "Məhsul kodu yazılmayıb, yeni məhsul yaradılacaq." (checked old vs new).
+  "template-without-cells": { exact: true, request: "f6cc4b1b5351cdc2", job: "dd3e6238cfa019f4", create: "bdd151f61bb24a3b", update: "4c6ae7a30b06005d", mixed: "eaf2702385fad0a9" },
+  "template-with-cells": { exact: true, request: "2f45a85f4fa4146d", job: "04771640af7da7d6", create: "f90851b636f504b9", update: "ab1b23959d22bce9", mixed: "30e3812083dcdc2a" },
+  // SMALL-FIXES-2 D (owner decision): an import no longer changes the stock of an existing product. Re-recorded update / mixed:
+  // the only difference to before is the existing product of this file (stock 0 below its reserved count): it was refused
+  // ("Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz") and is now valid with quantity null (= kept). Checked old vs new.
+  "own-headers": { exact: false, request: "4342e3d4f85d8d9b", job: "2fc45559b4af1d82", create: "234eeadee3cfba53", update: "264ae41881058599", mixed: "775dab9fb016cd03" },
 };
 
 test("REGRESSION: files without the new columns send the same request and get the same answer, byte for byte", () => {

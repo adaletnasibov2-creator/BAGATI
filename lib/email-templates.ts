@@ -6,6 +6,8 @@ import { SELLER_API_TEXT } from "@/lib/seller-api-text";
 import { FIRST_DAY_TEXT } from "@/lib/first-day-text";
 import { PLAN_RENEW_TEXT } from "@/lib/plan-renew-text";
 import { STAFF_DEVICES_TEXT } from "@/lib/staff-devices-text";
+import { ADMIN_STATUS_LABELS } from "@/lib/admin-labels";
+import { SHIPMENT_STATUSES, shipmentStatusLabel, type ShipmentStatusValue } from "@/lib/shipment-tracking";
 
 export const EMAIL_TEMPLATES = [
   "EMAIL_VERIFICATION",
@@ -80,6 +82,11 @@ const returnStatus = (raw: string) => ({
   REFUND_PENDING: "Geri ödəniş gözləyir", REFUNDED: "Geri ödəniş tamamlanıb", EXCHANGE_PENDING: "Dəyişdirilmə gözləyir",
   EXCHANGED: "Məhsul dəyişdirilib", CANCELLED: "Ləğv edilib",
 } as Record<string, string>)[raw] || "Yenilənib";
+// SMALL-FIXES-2 (A): a stored status code never reaches the reader. The words are the existing ones: the subscription
+// words of the seller panel (lib/admin-labels.ts) and the shipment words of lib/shipment-tracking.ts. Text that is
+// already a word (older queued e-mails, other callers) passes through unchanged.
+const subscriptionStatus = (raw: string) => (ADMIN_STATUS_LABELS.subscription as Record<string, readonly [string, unknown]>)[raw]?.[0] ?? raw;
+const shipmentStatus = (raw: string) => ((SHIPMENT_STATUSES as readonly string[]).includes(raw) ? shipmentStatusLabel(raw as ShipmentStatusValue) : raw);
 
 function senderDomain(from: string) {
   const address = (from.match(/<([^<>]+)>/)?.[1] ?? from).trim();
@@ -263,14 +270,14 @@ export function buildTransactionalEmail(template: EmailTemplate, payload: EmailP
     case "ORDER_STATUS": subject = "Sifariş statusu yeniləndi"; lines = [`Sifariş #${shortOrderRef(value(payload, "orderRef"))} — ${value(payload, "storeName", "Mağaza")}.`, `Yeni status: ${orderStatus(value(payload, "status"))}.`, ...(value(payload, "reason") === ORDER_EXPIRED_UNPAID_REASON ? ["Ödəniş vaxtında tamamlanmadığı üçün sifariş avtomatik ləğv edildi."] : [])]; break;
     case "SHIPMENT_UPDATE":
       subject = "Sifarişinizin çatdırılma məlumatı yeniləndi";
-      lines = [`Sifariş #${shortOrderRef(value(payload, "orderRef"))} — ${value(payload, "storeName", "Mağaza")}.`, `Göndəriş statusu: ${value(payload, "statusLabel", "Yenilənib")}.`, ...(value(payload, "carrier") ? [`Daşıyıcı: ${value(payload, "carrier")}`] : []), ...(value(payload, "trackingCode") ? [`İzləmə kodu: ${value(payload, "trackingCode")}`] : [])];
+      lines = [`Sifariş #${shortOrderRef(value(payload, "orderRef"))} — ${value(payload, "storeName", "Mağaza")}.`, `Göndəriş statusu: ${shipmentStatus(value(payload, "statusLabel", "Yenilənib"))}.`, ...(value(payload, "carrier") ? [`Daşıyıcı: ${value(payload, "carrier")}`] : []), ...(value(payload, "trackingCode") ? [`İzləmə kodu: ${value(payload, "trackingCode")}`] : [])];
       trackingUrl = value(payload, "trackingUrl") || undefined;
       if (trackingUrl && !/^https:\/\//i.test(trackingUrl)) trackingUrl = undefined;
       break;
     case "SELLER_RETURN_REQUEST": subject = "Mağazanıza qaytarılma sorğusu daxil oldu"; lines = [`${value(payload, "productName", "Məhsul")} üçün ${value(payload, "resolution") === "EXCHANGE" ? "dəyişdirilmə" : "geri ödəniş"} sorğusu yaradılıb.`, `Sifariş: #${value(payload, "orderRef")}`, "Sorğunu vendor panelində nəzərdən keçirin."]; break;
     case "RETURN_STATUS": subject = "Qaytarılma sorğusu yeniləndi"; lines = [`${value(payload, "productName", "Məhsul")} sorğusu: ${returnStatus(value(payload, "status"))}.`, ...(value(payload, "resolution") === "REFUND" ? [`Geri ödəniş məbləği: ${azn(payload, "refundAmount")}`] : [])]; break;
     case "SELLER_RETURN_STATUS": subject = "Mağaza qaytarılma sorğusu yeniləndi"; lines = [`${value(payload, "storeName", "Mağaza")} üçün ${value(payload, "productName", "məhsul")} sorğusu: ${returnStatus(value(payload, "status"))}.`, `Sifariş: #${value(payload, "orderRef")}`, ...(value(payload, "resolution") === "REFUND" ? [`Geri ödəniş məbləği: ${azn(payload, "refundAmount")}`] : [])]; break;
-    case "SUBSCRIPTION_STATUS": subject = "Mağaza abunəliyinin statusu yeniləndi"; lines = [`${value(payload, "storeName", "Mağaza")} üçün ${value(payload, "planName", "abunəlik")} planının statusu: ${value(payload, "status")}.`, "Abunəlik statusu ödəniş provayderinin təsdiqi kimi qəbul edilmir."]; break;
+    case "SUBSCRIPTION_STATUS": subject = "Mağaza abunəliyinin statusu yeniləndi"; lines = [`${value(payload, "storeName", "Mağaza")} üçün ${value(payload, "planName", "abunəlik")} planının statusu: ${subscriptionStatus(value(payload, "status"))}.`, "Abunəlik statusu ödəniş provayderinin təsdiqi kimi qəbul edilmir."]; break;
     case "SELLER_ORDER_CANCELLED": subject = "Sifariş müştəri tərəfindən ləğv edildi"; lines = [`${value(payload, "storeName", "Mağaza")}: sifariş #${value(payload, "orderRef")} müştəri tərəfindən ləğv edildi.`, `Mağaza sifarişi: #${value(payload, "storeOrderRef")}`, "Sifarişdəki məhsulların stoku avtomatik bərpa edildi. Sifarişi göndərməyin."]; break;
     case "SELLER_CANCELLATION_REQUEST": subject = "Müştəri sifarişin ləğvini istəyir"; lines = [`${value(payload, "storeName", "Mağaza")}: sifariş #${value(payload, "orderRef")} üçün ləğv müraciəti daxil oldu.`, `Mağaza sifarişi: #${value(payload, "storeOrderRef")}`, `Səbəb: ${value(payload, "reason", "Qeyd göstərilməyib")}`, "Müraciət açıq olduğu müddətdə sifariş kuryerə verilə bilməz. Satıcı panelində müraciəti təsdiqləyin və ya rədd edin."]; break;
     case "CANCELLATION_REQUEST_DECISION": {

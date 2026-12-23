@@ -34,9 +34,11 @@ import {
   sellerWording,
 } from "@/lib/subscription-entitlements";
 import { assertImportJobVariantLimit, assertImportVariantLimit, newImportVariantCount } from "@/lib/import-variant-limit";
+import { SMALL_FIXES_2_TEXT } from "@/lib/small-fixes-2-text";
 
 const db = prisma;
-const CHUNK_PERSISTENCE_FAILURE_MESSAGE = "Hissə atomik saxlanmadı; heç bir sətir yazılmayıb. Məlumatı düzəldin və ya yenidən cəhd edin.";
+// SMALL-FIXES-2 E6: the same meaning in plain words.
+const CHUNK_PERSISTENCE_FAILURE_MESSAGE = SMALL_FIXES_2_TEXT.chunkFailed;
 
 export async function POST(
   _request: NextRequest,

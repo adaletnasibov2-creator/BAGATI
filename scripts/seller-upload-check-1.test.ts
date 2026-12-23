@@ -263,8 +263,9 @@ test("S4: no 'SKU qeyd edilməyib' warning in create mode; mixed mode keeps it; 
   const rows = [row({})];
   assert.deepEqual(check(rows)[0].warnings, []);
   assert.equal(check(rows)[0].status, "VALID");
-  assert.deepEqual(check(rows, { mode: "mixed" })[0].warnings, ["SKU qeyd edilməyib; yeni məhsul yaradılacaq"]);
-  assert.ok(check(rows, { mode: "update" })[0].errors.includes("Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)"));
+  // SMALL-FIXES-2 E5 / E4 (owner-approved plain words instead of "SKU").
+  assert.deepEqual(check(rows, { mode: "mixed" })[0].warnings, ["Məhsul kodu yazılmayıb, yeni məhsul yaradılacaq."]);
+  assert.ok(check(rows, { mode: "update" })[0].errors.some((message) => message.endsWith("Yeniləmək üçün məhsul kodu yazın.")));
 });
 
 // ------------------------------------------------------------------ S6 first sheet in tab order
@@ -351,7 +352,8 @@ test("S8/S9: 'only errors' filter and the report of failed rows before importing
   const report = buildImportErrorReport([{ rowNumber: 3 - 1, errors: [APPROVED.N1] }], { headers, rows });
   assert.equal(report.withSourceColumns, true);
   const table = await readXlsxTable(bufferOf(report.bytes));
-  assert.deepEqual(table.rows, [{ Ad: "Qələm", Qiymət: "1,250", Xəta: APPROVED.N1 }]);
+  // SMALL-FIXES-2 (E): + the first column "Sətir" (header = line 1 without the Excel numbers).
+  assert.deepEqual(table.rows, [{ Sətir: "3", Ad: "Qələm", Qiymət: "1,250", Xəta: APPROVED.N1 }]);
 });
 
 // ------------------------------------------------------------------ S12/S13 image links (N11, N12) and parity

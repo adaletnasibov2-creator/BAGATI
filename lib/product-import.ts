@@ -29,6 +29,7 @@ import { formatPrice } from "@/lib/price";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { categoryIdRequiresSize, importRowMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 import { readImportGroup, type ImportGroup } from "@/lib/import-variant-groups";
+import { SMALL_FIXES_2_TEXT } from "@/lib/small-fixes-2-text";
 
 const THRESHOLD_ERROR = IMPORT_THRESHOLD_ERROR;
 /** SIZE-2 D5: an import never changes the variants of an existing product. */
@@ -361,7 +362,13 @@ export function checkImportRows(input: {
     const price = priceCell.present ? priceCell.value : 0;
     const discountCell = readAmount("discountPrice");
     const discountPrice = discountCell.present ? discountCell.value : null;
+    // SMALL-FIXES-2 (D, owner decision): an import never changes the stock of an EXISTING product (update and mixed
+    // modes); the stock column is used only for new products. Stock changes go through the stock and price Excel page. The
+    // messages about this cell are kept aside and dropped once the row turns out to be an update.
+    const quantityErrors: string[] = [];
+    const quantityErrorsFrom = errors.length;
     const quantityCell = mapping.quantity ? readWhole("quantity", IMPORT_STOCK_FORMAT_ERROR) : { present: false, value: Number.NaN, reported: false };
+    quantityErrors.push(...errors.slice(quantityErrorsFrom));
     const parsedQuantity = quantityCell.present ? quantityCell.value : null;
     const thresholdCell = readWhole("lowStockThreshold", THRESHOLD_ERROR);
     const lowStockThreshold = thresholdCell.present ? thresholdCell.value : 5;
@@ -404,7 +411,11 @@ export function checkImportRows(input: {
     else if (categoryResult && "error" in categoryResult) fail("category", categoryResult.error);
     else if (categoryResult?.warning) warnings.push(categoryResult.warning);
     if (brandName && !brand) fail("brand", `Brend tapılmadı: ${brandName}`);
-    if (!quantityCell.reported && parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) fail("quantity", IMPORT_STOCK_RANGE_ERROR);
+    if (!quantityCell.reported && parsedQuantity !== null && (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > 1_000_000)) {
+      const from = errors.length;
+      fail("quantity", IMPORT_STOCK_RANGE_ERROR);
+      quantityErrors.push(...errors.slice(from));
+    }
     if (!thresholdCell.reported && (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0)) {
       fail("lowStockThreshold", THRESHOLD_ERROR);
     }
@@ -476,18 +487,16 @@ export function checkImportRows(input: {
         else {
           action = "update";
           existingId = match.id;
-          if (match.inventory && parsedQuantity !== null && parsedQuantity < match.inventory.reserved) {
-            fail("quantity", "Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz");
-          }
         }
       } else {
         if (match) {
           action = "update";
           existingId = match.id;
-          if (match.inventory && parsedQuantity !== null && parsedQuantity < match.inventory.reserved) {
-            fail("quantity", "Yeni stok miqdarı rezerv edilmiş stokdan az ola bilməz");
-          }
         }
+      }
+      if (action === "update") {
+        // D: the stock cell of an existing product is not used, so its messages are not this row's errors.
+        for (const message of quantityErrors) { const at = errors.indexOf(message); if (at >= 0) errors.splice(at, 1); }
       }
       if (action === "update" && variants.length) {
         errors.push(VARIANTS_NOT_UPDATED_ERROR);
@@ -508,10 +517,10 @@ export function checkImportRows(input: {
       }
       if (mode === "update") {
         if (group) errors.push(VARIANTS_NOT_UPDATED_ERROR);
-        else if (!skuCell.mark) fail("sku", "Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
+        else if (!skuCell.mark) fail("sku", SMALL_FIXES_2_TEXT.updateNeedsCode); // E4
       } else if (mode === "mixed" && !codes.length) {
         // SELLER-UPLOAD-CHECK-1 S4: no warning in "create" mode (the template says the code is optional).
-        warnings.push("SKU qeyd edilməyib; yeni məhsul yaradılacaq");
+        warnings.push(SMALL_FIXES_2_TEXT.noCodeNewProduct); // E5
       }
       // S16: a new product without a code whose name the store already has (the file's own repeats are marked in the
       // browser, where the whole file is known).
@@ -529,7 +538,8 @@ export function checkImportRows(input: {
       discountPrice,
       categoryId: category?.id ?? null,
       brandId: brand?.id ?? null,
-      quantity: action === "update" ? parsedQuantity : (parsedQuantity ?? 0),
+      // D: null = the stock of an existing product stays as it is (every writer skips a null quantity).
+      quantity: action === "update" ? null : (parsedQuantity ?? 0),
       // PRODUCT-ENTRY-P2 H3: an update row without a level keeps the current one (null).
       lowStockThreshold: action === "update" && !thresholdCell.present ? null : lowStockThreshold,
       variants,

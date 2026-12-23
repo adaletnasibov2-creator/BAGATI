@@ -246,6 +246,13 @@ body:has(> .bagati-public) {
   background: var(--bagati-white);
 }
 
+/* SMALL-FIXES-2 (H): /payment/success and /payment/error start in the tinted page colour (components/payment-return-page.tsx).
+   The 12 px gap the scrolled header leaves for 0.3 s after a jump to the top (SMALL-FIXES-1) shows the page behind, so on
+   these two pages the page behind is the same tint: no light strip. Every other page keeps white. */
+body:has(> .bagati-public):has([data-payment-return]) {
+  background: var(--bagati-page);
+}
+
 .bagati-sticky-header {
   position: sticky;
   top: 0;
@@ -338,6 +345,9 @@ img {
 /* Reading layout for the legal and info pages (DESIGN-T9, components/legal-document.tsx). Only typography around the
    text: the words, order and numbering of the documents stay in the page files. */
 @layer components {
+  /* SMALL-FIXES-2 (G): components/admin-ui/data-table.tsx, exactly the utilities it had on every row and cell. */
+  .admin-dt-row { @apply align-top transition-colors md:hover:bg-surface-page max-md:block max-md:rounded-card max-md:border max-md:border-line max-md:bg-white max-md:p-4 max-md:shadow-subtle motion-reduce:transition-none; }
+  .admin-dt-cell { @apply px-4 py-3.5 max-md:flex max-md:min-w-0 max-md:items-start max-md:justify-between max-md:gap-4 max-md:border-b max-md:border-line max-md:px-0 max-md:py-2 max-md:text-right max-md:last:border-b-0 max-md:before:shrink-0 max-md:before:text-left max-md:before:text-xs max-md:before:font-medium max-md:before:uppercase max-md:before:tracking-wide max-md:before:text-fg-secondary max-md:before:content-[attr(data-label)]; }
   .legal-prose { @apply text-body leading-[1.8] text-fg-body; }
   .legal-prose > * + * { @apply mt-4; }
   .legal-prose h2 { @apply mt-10 scroll-mt-32 text-h3 text-fg; }

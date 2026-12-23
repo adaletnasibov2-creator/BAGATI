@@ -4,7 +4,9 @@ import Image from "next/image";
 import { useState } from "react";
 import { ImageOff } from "lucide-react";
 
-const blurPlaceholder = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'%3E%3Crect width='24' height='30' fill='%23EEF3F0'/%3E%3C/svg%3E";
+// SMALL-FIXES-2 (G): no blur placeholder. It was a flat #EEF3F0 rectangle, the colour the photo frame already has
+// (components/product-card.tsx bg-surface-sunken = --bagati-section #eef3f0), and next/image wrote it as about 0.85 KB of
+// inline style on every photo of every list page.
 
 export default function ProductCardImage({
   src,
@@ -42,8 +44,6 @@ export default function ProductCardImage({
         fill
         unoptimized={remote(primarySrc)}
         sizes={sizes}
-        placeholder="blur"
-        blurDataURL={blurPlaceholder}
         onError={() => setFailedSources((current) => [...current, primarySrc])}
         className={`object-cover transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${hoverSrc ? "group-hover:opacity-0" : "motion-safe:group-hover:scale-[1.03]"}`}
       />
@@ -55,8 +55,6 @@ export default function ProductCardImage({
           fill
           unoptimized={remote(hoverSrc)}
           sizes={sizes}
-          placeholder="blur"
-          blurDataURL={blurPlaceholder}
           onError={() => setFailedSources((current) => [...current, hoverSrc])}
           className="pointer-events-none object-cover opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 motion-reduce:transition-none"
         />

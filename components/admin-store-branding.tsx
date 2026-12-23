@@ -112,7 +112,7 @@ export default function AdminStoreBranding({ storeId, storeName, logoUrl, banner
     <p className="mb-4 text-sm text-fg-secondary">{TEXT.intro}</p>
     {!isPublic && <p className="mb-4 rounded-control bg-amber-50 p-3 text-sm text-amber-950">{TEXT.notPublic}</p>}
     <div className="grid gap-4 md:grid-cols-2">
-      <div className="grid content-start gap-3 rounded-control border border-line bg-surface-page p-4">
+      <div className="grid min-w-0 content-start gap-3 rounded-control border border-line bg-surface-page p-4">
         <p className="text-sm font-semibold text-fg">Mağaza loqosu</p>
         <div className="flex items-center gap-4">
           {logo && !showExternal
@@ -127,7 +127,7 @@ export default function AdminStoreBranding({ storeId, storeName, logoUrl, banner
         {!logo && <p className="text-sm text-fg-secondary">Loqo yüklənməyib; mağaza adının baş hərfi görünəcək.</p>}
         <p className={hint}>JPEG, PNG və ya WebP · maksimum 5 MB</p>
       </div>
-      <div className="grid content-start gap-3 rounded-control border border-line bg-surface-page p-4">
+      <div className="grid min-w-0 content-start gap-3 rounded-control border border-line bg-surface-page p-4">
         <p className="text-sm font-semibold text-fg">Mağaza örtük şəkli</p>
         {banner
           ? <div className="relative aspect-[4/1] overflow-hidden rounded-control border border-line bg-white"><Image src={banner} alt="Mağaza örtük şəkli" fill sizes="(max-width: 768px) 100vw, 560px" unoptimized className="object-cover"/><button type="button" disabled={uploading || busy} className="absolute right-2 top-2 rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium text-danger shadow-subtle" onClick={() => { setBanner(""); setResult(null); }}>Örtüyü sil</button></div>

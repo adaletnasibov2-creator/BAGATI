@@ -381,7 +381,9 @@ test("wizard: sends the marked rows in validate / seller job / admin import; Sə
   assert.match(wizard, /const sent = sendRows\(\);\s*\n\s*let importRowsData = sent\.rows;/, "admin import");
   assert.match(wizard, /const prior = mapping\.images \? String\(rows\[sourceIndex\(index\)\]\?\.\[imageColumn\] \|\| ""\) : "";/);
   assert.match(wizard, /<td className="p-3">\{row\.excelRow \?\? row\.index\}<\/td>/);
-  assert.match(wizard, /Sətir \{row\.excelRow \?\? row\.index\}:/);
+  // SMALL-FIXES-2 (E): the result list is built from the same Excel row (or the job's failed rows) as `row.row`.
+  assert.match(wizard, /checks\.filter\(row => row\.status === "INVALID"\)\.map\(row => \(\{ row: row\.excelRow \?\? row\.index, errors: row\.errors \}\)\)/);
+  assert.match(wizard, /Sətir \{row\.row\}:/);
   assert.match(wizard, /const repeatedCodes = repeatedCodeRows\(rows, mapping\.sku \|\| undefined, cells\);/);
   assert.match(wizard, /setRows\(\[\]\); setCells\(null\);/, "reset clears the cell information");
   // The admin import uses the same wizard with its own endpoints.

@@ -13,6 +13,7 @@ import { CatalogSkuConflictError, findExistingProductSkuMatches, findExistingVar
 import { invalidatePublicCategoryCache } from "@/lib/public-category-tree";
 import { assertAdminImportVariantLimit } from "@/lib/admin-product-safety";
 import { EntitlementError, entitlementErrorResponse } from "@/lib/subscription-entitlements";
+import { SMALL_FIXES_2_TEXT } from "@/lib/small-fixes-2-text";
 
 export const dynamic = "force-dynamic";
 const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
@@ -262,14 +263,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   } catch (error) {
     const code = error instanceof Error && error.message === "STOCK_RESERVED_OR_CHANGED"
       ? "Stok eyni vaxtda dəyişib və ya rezerv edilmiş saydan aşağıdır; heç bir məhsul idxal edilmədi."
-      : "İdxal tranzaksiyası uğursuz oldu; heç bir məhsul dəyişikliyi saxlanılmadı.";
+      : SMALL_FIXES_2_TEXT.importFailed; // E7
     await prisma.productImport.update({
       where: { id: record.id },
       data: { status: "FAILED", completedAt: new Date(), result: { rowCount: checked.length, successCount: 0, errorCount: checked.length, errors: [code], mode } },
     });
     if (error instanceof EntitlementError) return entitlementErrorResponse(error);
     if (error instanceof CatalogSkuConflictError || isSkuUniqueViolation(error)) {
-      return NextResponse.json({ error: "SKU və ya variant SKU artıq başqa məhsulda istifadə olunur; idxal tranzaksiyası geri qaytarıldı." }, { status: 409 });
+      return NextResponse.json({ error: SMALL_FIXES_2_TEXT.codeUsedElsewhere }, { status: 409 }); // E8
     }
     return NextResponse.json({ error: code }, { status: 409 });
   }

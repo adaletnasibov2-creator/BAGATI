@@ -29,6 +29,7 @@ import { formatPrice } from "@/lib/price";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { categoryIdRequiresSize, importRowMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 import { readImportGroup, type ImportGroup } from "@/lib/import-variant-groups";
+import { SMALL_FIXES_2_TEXT } from "@/lib/small-fixes-2-text";
 
 const THRESHOLD_ERROR = IMPORT_THRESHOLD_ERROR;
 /** SIZE-2 D5: an import never changes the variants of an existing product. */
@@ -516,10 +517,10 @@ export function checkImportRows(input: {
       }
       if (mode === "update") {
         if (group) errors.push(VARIANTS_NOT_UPDATED_ERROR);
-        else if (!skuCell.mark) fail("sku", "Yeniləmə rejimi SKU tələb edir (ad görə birləşdirmə edilmir)");
+        else if (!skuCell.mark) fail("sku", SMALL_FIXES_2_TEXT.updateNeedsCode); // E4
       } else if (mode === "mixed" && !codes.length) {
         // SELLER-UPLOAD-CHECK-1 S4: no warning in "create" mode (the template says the code is optional).
-        warnings.push("SKU qeyd edilməyib; yeni məhsul yaradılacaq");
+        warnings.push(SMALL_FIXES_2_TEXT.noCodeNewProduct); // E5
       }
       // S16: a new product without a code whose name the store already has (the file's own repeats are marked in the
       // browser, where the whole file is known).

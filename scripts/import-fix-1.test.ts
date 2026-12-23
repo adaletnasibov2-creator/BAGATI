@@ -79,7 +79,8 @@ test("4: result lines say how many products were added as drafts, and how to pub
     "3 məhsul qaralama kimi əlavə olundu.",
     "2 məhsul yeniləndi; onların statusu dəyişmədi.",
     "1 sətir keçildi.",
-    "4 sətir xətalıdır və əlavə olunmayıb.",
+    // SMALL-FIXES-2 E2 (owner-approved): the rows with errors were not written (also right for an update import).
+    "4 sətirdə xəta var, bu sətirlər yazılmadı.",
   ]);
   // PRODUCT-ENTRY-P1 E12: the list's status filter "Qaralama" and the bulk "Aktiv et" (PRODUCT-LIFECYCLE-1).
   assert.match(IMPORT_PUBLISH_HINT, /“Məhsullarım”.*“Qaralama”.*“Aktiv et”/);
@@ -122,10 +123,11 @@ test("5: with the loaded file, the .xlsx report has the original columns of the 
   ], { headers, rows });
   assert.equal(withSourceColumns, true);
   const table = await readXlsxTable(bufferOf(bytes));
-  assert.deepEqual(table.headers, [...headers, ERROR_REPORT_COLUMN]);
+  // SMALL-FIXES-2 (E): a first column "Sətir" with the row number (header = line 1 when the Excel numbers are not passed).
+  assert.deepEqual(table.headers, [ERROR_REPORT_ROW_COLUMN, ...headers, ERROR_REPORT_COLUMN]);
   assert.deepEqual(table.rows, [
-    { ...rows[1], [ERROR_REPORT_COLUMN]: "Kateqoriya tapılmadı: Yoxdur" },
-    { ...rows[2], [ERROR_REPORT_COLUMN]: "Qiymət müsbət və icazə verilən həddə olmalıdır" },
+    { [ERROR_REPORT_ROW_COLUMN]: "3", ...rows[1], [ERROR_REPORT_COLUMN]: "Kateqoriya tapılmadı: Yoxdur" },
+    { [ERROR_REPORT_ROW_COLUMN]: "4", ...rows[2], [ERROR_REPORT_COLUMN]: "Qiymət müsbət və icazə verilən həddə olmalıdır" },
   ], "sorted by row, original values (leading zeros, decimal comma) kept");
   // The seller fixes and uploads the same file: the wizard's reader gives the original columns back.
   const reupload = await readCatalogImportFile({ name: ERROR_REPORT_FILENAME, text: async () => "", arrayBuffer: async () => bufferOf(bytes) });
@@ -135,15 +137,15 @@ test("5: with the loaded file, the .xlsx report has the original columns of the 
   const sheet = await unzipEntry(bufferOf(bytes), "xl/workbook.xml");
   assert.match(sheet || "", new RegExp(`<sheet name="${ERROR_REPORT_SHEET}"`));
   const cells = await unzipEntry(bufferOf(bytes), "xl/worksheets/sheet1.xml");
-  assert.match(cells || "", /<col min="1" max="1" width="\d+" customWidth="1" style="2"\/>/, "original columns are text-formatted (codes keep zeros)");
+  assert.match(cells || "", /<col min="2" max="2" width="\d+" customWidth="1" style="2"\/>/, "original columns are text-formatted (codes keep zeros); column 1 is the row number");
 });
 
 test("5: a file column already named 'Xəta' is kept, and the report column becomes 'Xəta (2)'; 50 + 1 columns fit", async () => {
   const withXeta = buildImportErrorReport([{ rowNumber: 1, errors: ["x"] }], { headers: ["Ad", "Xəta"], rows: [{ Ad: "A", Xəta: "köhnə" }] });
-  assert.deepEqual((await readXlsxTable(bufferOf(withXeta.bytes))).rows, [{ Ad: "A", Xəta: "köhnə", "Xəta (2)": "x" }]);
+  assert.deepEqual((await readXlsxTable(bufferOf(withXeta.bytes))).rows, [{ Sətir: "2", Ad: "A", Xəta: "köhnə", "Xəta (2)": "x" }]);
   const wide = Array.from({ length: 50 }, (_, index) => `Sütun ${index + 1}`);
   const wideReport = buildImportErrorReport([{ rowNumber: 1, errors: ["x"] }], { headers: wide, rows: [Object.fromEntries(wide.map((header) => [header, "v"]))] });
-  assert.equal((await readXlsxTable(bufferOf(wideReport.bytes))).headers.length, 51);
+  assert.equal((await readXlsxTable(bufferOf(wideReport.bytes))).headers.length, 52, "50 + Sətir + Xəta");
 });
 
 test("5: without the loaded file (older job, page reloaded) or with row numbers that do not fit, the report is 'Sətir' + 'Xəta'", async () => {
@@ -162,7 +164,7 @@ test("5: the wizard downloads the .xlsx report; original columns only for the jo
   assert.doesNotMatch(source, /row,errors|bagati-import-errors\.csv|JSON\.stringify\(item\.errors\)/);
   // SIZE-2 S7a-3: + the Excel row, sent only for a job with grouped rows.
   assert.match(source, /failures\.push\(\{ rowNumber: row\.rowNumber, errors: row\.errors, \.\.\.\(Number\.isInteger\(row\.excelRow\) \? \{ excelRow: row\.excelRow \} : \{\}\) \}\)/);
-  assert.match(source, /const source = jobId === completedJobId && rows\.length \? \{ headers, rows \} : null;/);
+  assert.match(source, /const source = jobId === completedJobId && rows\.length \? \{ headers, rows, rowNumbers: cells\?\.rowNumbers \} : null;/);
   assert.match(source, /new Blob\(\[bytes as BlobPart\], \{ type: XLSX_MIME \}\)/);
   assert.match(source, /link\.download = ERROR_REPORT_FILENAME;/);
   assert.equal(ERROR_REPORT_FILENAME, "bagati-idxal-xetalari.xlsx");

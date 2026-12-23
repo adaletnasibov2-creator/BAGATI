@@ -4,6 +4,7 @@
  */
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { buildXlsxWorkbook, type XlsxColumn } from "@/lib/xlsx-lite";
+import { SMALL_FIXES_2_TEXT } from "@/lib/small-fixes-2-text";
 
 /**
  * The existing "N photos do not match" sentence and, when the names are known, PRODUCT-ENTRY-P2 F5a with the names
@@ -48,11 +49,14 @@ export type ImportResultCounts = { created: number; updated: number; skipped: nu
 
 /** The result step's summary: new products are drafts; updated products keep their status. */
 export function importResultLines(result: ImportResultCounts): string[] {
+  // SMALL-FIXES-2 (E): the "added" line only when something was added (or nothing happened at all); E2 for the rows with
+  // errors, also right for an update import (they were not written, not only "not added").
+  const nothingElse = !result.updated && !result.skipped && !result.failed;
   return [
-    `${result.created} məhsul qaralama kimi əlavə olundu.`,
+    ...(result.created || nothingElse ? [`${result.created} məhsul qaralama kimi əlavə olundu.`] : []),
     ...(result.updated ? [`${result.updated} məhsul yeniləndi; onların statusu dəyişmədi.`] : []),
     ...(result.skipped ? [`${result.skipped} sətir keçildi.`] : []),
-    ...(result.failed ? [`${result.failed} sətir xətalıdır və əlavə olunmayıb.`] : []),
+    ...(result.failed ? [SMALL_FIXES_2_TEXT.failedRows(result.failed)] : []),
   ];
 }
 
@@ -73,7 +77,8 @@ export function importErrorText(errors: unknown): string {
 
 /** `excelRow` (SIZE-2 S7a-3): the real row in the file, for a job whose rows were grouped (its own numbers count products). */
 export type ImportFailure = { rowNumber: number; errors: unknown; excelRow?: number };
-export type ImportSource = { headers: readonly string[]; rows: readonly Record<string, string>[] };
+/** `rowNumbers[i]` (SMALL-FIXES-2 E): the row number Excel shows for rows[i] (lib/catalog-import-file.ts cells). */
+export type ImportSource = { headers: readonly string[]; rows: readonly Record<string, string>[]; rowNumbers?: readonly number[] };
 
 export const ERROR_REPORT_FILENAME = "bagati-idxal-xetalari.xlsx";
 export const ERROR_REPORT_SHEET = "Xətalı sətirlər";
@@ -102,13 +107,17 @@ export function buildImportErrorReport(failures: readonly ImportFailure[], sourc
   const ordered = [...failures].sort((left, right) => left.rowNumber - right.rowNumber);
   if (fits && source) {
     const errorHeader = uniqueHeader(ERROR_REPORT_COLUMN, source.headers);
+    // SMALL-FIXES-2 (E): a first column "Sətir" with the row number Excel shows, so the seller finds the row in the file.
+    const rowHeader = uniqueHeader(ERROR_REPORT_ROW_COLUMN, [...source.headers, errorHeader]);
     const columns: XlsxColumn[] = [
+      { header: rowHeader, width: 10 },
       ...source.headers.map((header) => ({ header, width: Math.min(40, Math.max(12, header.length + 4)), text: true })),
       { header: errorHeader, width: 60 },
     ];
     const rows = ordered.map((failure) => {
       const row = source.rows[failure.rowNumber - 1];
-      return [...source.headers.map((header) => row[header] ?? ""), importErrorText(failure.errors)];
+      const excelRow = source.rowNumbers?.[failure.rowNumber - 1] ?? failure.excelRow ?? failure.rowNumber + 1;
+      return [excelRow, ...source.headers.map((header) => row[header] ?? ""), importErrorText(failure.errors)];
     });
     return { bytes: buildXlsxWorkbook({ sheetName: ERROR_REPORT_SHEET, columns, rows }), withSourceColumns: true };
   }

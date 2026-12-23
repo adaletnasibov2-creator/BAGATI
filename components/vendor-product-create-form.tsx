@@ -23,6 +23,9 @@ import { allOptionsZero, isCodeMessage, optionErrorField, optionProblems, shownI
 import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 
+/** SMALL-FIXES-2 (B): one stable empty list (the colour editor compares photo lists). */
+const NO_PHOTOS: readonly string[] = [];
+
 type Option = { id: string; name: string };
 /**
  * ADMIN-PRODUCTS-3: admin mode (/admin/stores/:id/products/new). Posts to the admin route (always a draft), uploads to
@@ -80,6 +83,8 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
   const [termsRequired, setTermsRequired] = useState(false);
   const [categoryId, setCategoryId] = useState(prefill?.categoryId ?? "");
   const [brandId, setBrandId] = useState(prefill?.brandId ?? "");
+  // SMALL-FIXES-2 (B): "Şəkillər" as the seller changes them (null = not touched yet: the prefilled photos).
+  const [photos, setPhotos] = useState<string[] | null>(null);
   const [blockers, setBlockers] = useState<string[]>([]);
   const [serverBlockers, setServerBlockers] = useState<string[]>([]);
   const [dirty, setDirty] = useState(Boolean(prefill));
@@ -177,8 +182,8 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
     {/* PRODUCT-FORM-SIMPLE-1: right after the product's own fields, the only place that asks for colour, size and stock.
         PRODUCT-FORM-SIMPLE-2 (owner, 2026-12-16): one order: 1 general, 2 colour, sizes and stock, 3 other colours (in the block),
         4 photos, 5 price, 6 save / publish. */}
-    <VendorVariantMatrixEditor storeId={storeId} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
-    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
+    <VendorVariantMatrixEditor storeId={storeId} productPhotos={photos ?? prefill?.images ?? NO_PHOTOS} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
+    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction onChange={(urls) => { setPhotos(urls); onEdit(); }} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
     <VendorFormSection title={P3.priceSection} bodyClassName="sm:grid-cols-2">
       <label className={vendorLabel}>{P3.price}<input name="price" type="text" required inputMode="decimal" autoComplete="off" defaultValue={prefill?.price ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>
       <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={prefill?.discountPrice ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>

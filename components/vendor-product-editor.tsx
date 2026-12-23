@@ -30,6 +30,9 @@ import { parsePriceInput, PRICE_INPUT_ERROR, PRODUCT_ENTRY_P3_TEXT as P3 } from 
 import { categoryIdRequiresSize, liveProductMissingSize, SIZE_1_TEXT } from "@/lib/size-requirement";
 import { needsUntickConfirm, VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 
+/** SMALL-FIXES-2 (B): one stable empty list (the colour editor compares photo lists). */
+const NO_PHOTOS: readonly string[] = [];
+
 /** The save answer has no order counts: the options keep the ones of the first load (a new option was never ordered). */
 type Counted = { variants?: Array<{ id: string; _count?: { orderItems: number } }> };
 function withOrderCounts<T extends Counted>(product: T, before: Counted | undefined): T {
@@ -58,6 +61,8 @@ export type AdminEditorMode = { loadUrl: string; saveUrl: string; assetsUrl: str
 export default function VendorProductEditor({ storeId, productId, admin }: { storeId: string; productId: string; admin?: AdminEditorMode }) {
   const router = useRouter();
   const [data, setData] = useState<any>(null);
+  // SMALL-FIXES-2 (B): "Şəkillər" as the seller changes them (null = not touched yet: the saved photos).
+  const [photos, setPhotos] = useState<string[] | null>(null);
   const [error, setError] = useState("");
   const [errorField, setErrorField] = useState<ErrorField>(null);
   const [message, setMessage] = useState("");
@@ -188,9 +193,9 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
         <label className={`${vendorLabel} sm:col-span-2`}>Təsvir<textarea name="description" rows={4} defaultValue={product.description||""} className={vendorTextarea}/></label>
       </VendorFormSection>
       {/* PRODUCT-FORM-SIMPLE-1: right after the product's own fields, the only place that asks for colour, size and stock. */}
-      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} storeId={storeId} initial={product.variants||[]} ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} isNew={false} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions} hideRef={confirmHidden}/>
+      <VendorVariantMatrixEditor key={`${product.id}:${product.updatedAt}`} productPhotos={photos ?? product.images ?? NO_PHOTOS} storeId={storeId} initial={product.variants||[]} ownStock={{ quantity: String(ownRow?.quantity ?? ""), threshold: String(ownRow?.lowStockThreshold ?? 5) }} categoryName={data.categories.find((category:any)=>category.id===product.categoryId)?.name||""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(data.categories, product.categoryId)} isNew={false} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions} hideRef={confirmHidden}/>
       {/* PRODUCT-FORM-SIMPLE-2: photos after colour, sizes and stock, before the price (the same order as the new-product form). */}
-      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction onChange={() => onEdit()} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
+      <VendorFormSection title="Şəkillər"><VendorImageUploader key={product.id} storeId={storeId} initialUrls={product.images||[]} coverAction onChange={(urls) => { setPhotos(urls); onEdit(); }} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
       <VendorFormSection title={P3.priceSection} bodyClassName="sm:grid-cols-2">
         <label className={vendorLabel}>{P3.price}<input name="price" required type="text" inputMode="decimal" autoComplete="off" defaultValue={String(Number(product.price))} aria-invalid={errorField==="price"||undefined} className={vendorInput}/></label>
         <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={product.discountPrice?String(Number(product.discountPrice)):""} aria-invalid={errorField==="price"||undefined} className={vendorInput}/></label>

@@ -3,7 +3,8 @@
  * - Admin tables: the long row / cell utility lists live once in app/globals.css (.admin-dt-row / .admin-dt-cell, the same
  *   utilities through @apply), not on every cell of the HTML and of the page data.
  * - Product card photos: no blur placeholder (it was the frame's own colour, written as inline style on every photo).
- * - Store cards: a client component like ProductCard, so the page data carries plain props, not each card's markup.
+ * - Store cards stay a SERVER component (measured 2026-12-23 on seeded data: as a client component /stores lost 76 KB of
+ *   HTML, only 1.2 KB after gzip, but gained 16 KB of gzipped browser code: no gain, so the change was dropped).
  * - Left as they are, on purpose: the customer footer (it prints the year with new Date(): a browser-drawn footer could
  *   disagree with the server around New Year), page sizes, caches, the /stores transaction and the filter markup.
  */
@@ -41,12 +42,9 @@ test("(G) product photos: no blur placeholder; the frame keeps the same colour",
   assert.match(read("app/globals.css"), /--bagati-section: #eef3f0;/);
 });
 
-test("(G) store card is a client component; every caller passes plain data", () => {
-  assert.match(read("components/store-card.tsx"), /^"use client";/);
-  for (const call of read("app/(customer)/stores/page.tsx").match(/<StoreCard\b[\s\S]*?\/>/g) ?? []) {
-    assert.doesNotMatch(call, /\b\w+=\{\s*(?:async\s*)?(?:\([^()]*\)|\w+)\s*=>/, "no function prop");
-    assert.doesNotMatch(call, /\b\w+=\{\s*</, "no element prop");
-  }
+test("(G) store card and footer stay server components (no measured gain / New Year risk)", () => {
+  assert.doesNotMatch(read("components/store-card.tsx"), /"use client"/);
+  assert.match(read("components/store-card.tsx"), /^import Image from "next\/image";/);
   // The footer stays a server component (it prints the year).
   const footer = read("components/customer-footer.tsx");
   assert.doesNotMatch(footer, /^"use client";/);

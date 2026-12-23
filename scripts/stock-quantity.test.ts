@@ -80,13 +80,15 @@ test("a blank import stock cell does not plan a zero overwrite, while explicit z
     rows: [{ name: "Bag", sku: "SKU-1", price: "10", category: "bags", quantity: "0" }],
   })[0];
   assert.equal(explicitZero.status, "VALID");
-  assert.equal(explicitZero.product.quantity, 0);
+  // SMALL-FIXES-2 D (owner decision): an import never changes an existing product's stock, also not with an explicit 0.
+  assert.equal(explicitZero.product.quantity, null);
   const belowReserved = checkImportRows({
     ...common,
     mode: "update",
     rows: [{ name: "Bag", sku: "SKU-1", price: "10", category: "bags", quantity: "0" }],
   })[0];
-  assert.equal(belowReserved.status, "INVALID");
+  assert.equal(belowReserved.status, "VALID");
+  assert.equal(belowReserved.product.quantity, null);
 
   const created = checkImportRows({
     ...common,
@@ -102,5 +104,10 @@ test("a blank import stock cell does not plan a zero overwrite, while explicit z
     mode: "update",
     rows: [{ name: "Bag", sku: "SKU-1", price: "10", category: "bags", quantity: "1.5" }],
   })[0];
-  assert.equal(invalid.status, "INVALID");
+  // SMALL-FIXES-2 D: the stock cell of an existing product is not used, so its format is not this row's error; a NEW
+  // product's stock cell is still checked (scripts/small-fixes-2-d.test.ts).
+  assert.equal(invalid.status, "VALID");
+  assert.equal(invalid.product.quantity, null);
+  const invalidNew = checkImportRows({ ...common, mode: "create", existing: [], rows: [{ name: "Bag", sku: "SKU-3", price: "10", category: "bags", quantity: "1.5" }] })[0];
+  assert.equal(invalidNew.status, "INVALID");
 });

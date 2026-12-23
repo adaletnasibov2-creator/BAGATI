@@ -200,7 +200,8 @@ test("H3 (real Excel update file): empty cells plan NO change; only filled cells
     const all = byName("Şalvar yenilənmiş");
     assert.equal(all.status, "VALID");
     assert.deepEqual(importUpdateData(all.product), { name: "Şalvar yenilənmiş", price: "40", description: "Yeni təsvir", discountPrice: "35.5", categoryId: "c-qadin-gey", brandId: "b-yerli" });
-    assert.deepEqual([all.product.quantity, all.product.lowStockThreshold], [7, 2]);
+    // SMALL-FIXES-2 D (owner decision): the stock of an existing product is never taken from the file (null = kept).
+    assert.deepEqual([all.product.quantity, all.product.lowStockThreshold], [null, 2]);
     const refused = byName("Ətək");
     assert.equal(refused.status, "INVALID");
     assert.deepEqual(refused.errors, ["D4 xanası, “Endirimli qiymət (AZN)”: Endirimli qiymət əsas qiymətdən aşağı olmalıdır"]);

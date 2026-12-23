@@ -91,7 +91,9 @@ test("import validation rejects unsafe or non-store-owned images and quantities 
   const rejected = checkImportRows({ ...base, isImageUrlAllowed: () => false })[0];
   assert.equal(rejected.status, "INVALID");
   assert.ok(rejected.errors.some((error) => error.includes("mağazaya aid deyil")));
-  assert.ok(rejected.errors.some((error) => error.includes("rezerv edilmiş stokdan az")));
+  // SMALL-FIXES-2 D (owner decision): the stock of an existing product is not used, so it cannot be below the reserved count.
+  assert.ok(!rejected.errors.some((error) => error.includes("rezerv edilmiş stokdan az")));
+  assert.equal(rejected.product.quantity, null);
 
   const accepted = checkImportRows({ ...base, rows: [{ ...base.rows[0], quantity: "4" }], isImageUrlAllowed: isSafeImportImageUrl })[0];
   assert.equal(accepted.status, "VALID");

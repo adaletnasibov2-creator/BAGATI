@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { formatMoney } from "@/lib/format-money";
+import { revealElement } from "@/lib/reveal-on-open";
 
 type StoreOption = { id: string; name: string };
 type ProductOption = { id: string; storeId: string; name: string; price: string };
@@ -44,6 +45,8 @@ export default function AdminPromotionManager() {
   const [items, setItems] = useState<Promotion[]>([]);
   const [form, setForm] = useState<FormValues>(emptyForm);
   const { confirm, dialog } = useConfirmDialog();
+  // ADMIN-EDIT-SCROLL-1: "Redaktə" in the table fills the form above it; scroll there and put the cursor in its first field.
+  const formSection = useRef<HTMLElement>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,6 +87,7 @@ export default function AdminPromotionManager() {
     });
     setError("");
     setMessage("");
+    revealElement(formSection.current);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -134,7 +138,7 @@ export default function AdminPromotionManager() {
   }
 
   return <div className="space-y-5">{dialog}
-    <section className="rounded-card border border-line bg-white p-5">
+    <section ref={formSection} className="scroll-mt-24 rounded-card border border-line bg-white p-5">
       <h2 className="font-semibold">{form.id ? "Kampaniyanı redaktə et" : "Yeni mağaza kampaniyası"}</h2>
       <p className="mt-1 text-sm text-fg-secondary">Endirimlər birləşdirilmir. Eyni məhsul üçün üst-üstə düşən aktiv kampaniya rədd edilir.</p>
       <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-2">

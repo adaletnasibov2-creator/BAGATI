@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import HomeBannerCropDialog from "@/components/home-banner-crop-dialog";
 import { HOME_BANNER_CROP_TEXT } from "@/lib/home-banner-crop-text";
+import { revealElement } from "@/lib/reveal-on-open";
 
 type Banner = {
   id: string;
@@ -41,6 +42,8 @@ export default function AdminHomepageManager() {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [featured, setFeatured] = useState<FeaturedData>({ products: [], stores: [], productIds: [], storeIds: [] });
   const [form, setForm] = useState<BannerForm>(blankBanner);
+  // ADMIN-EDIT-SCROLL-1: "Redaktə" in the banner list fills the form above it; scroll there and put the cursor in "Başlıq".
+  const bannerSection = useRef<HTMLElement>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -154,6 +157,7 @@ export default function AdminHomepageManager() {
     });
     setError("");
     setMessage("");
+    revealElement(bannerSection.current);
   }
 
   function toggleSelection(kind: "productIds" | "storeIds", id: string, checked: boolean) {
@@ -164,7 +168,7 @@ export default function AdminHomepageManager() {
   }
 
   return <div className="space-y-5">
-    <section className="rounded-card border border-line bg-white p-5">
+    <section ref={bannerSection} className="scroll-mt-24 rounded-card border border-line bg-white p-5">
       <h2 className="font-semibold">{form.id ? "Banneri redaktə et" : "Yeni banner"}</h2>
       <form onSubmit={saveBanner} className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">Başlıq<input className={input} maxLength={160} required value={form.title} onChange={(event) => setValue("title", event.target.value)} /></label>

@@ -174,7 +174,13 @@ test("(c) admin form: a chosen file opens the tool; the result and the uncut fil
     .replace('import HomeBannerCropDialog from "@/components/home-banner-crop-dialog";\nimport { HOME_BANNER_CROP_TEXT } from "@/lib/home-banner-crop-text";\n', "")
     .replace(/  \/\/ ADMIN-BANNER-CROP-1: [^\n]*\n  const \[cropFile, setCropFile\] = useState<File \| null>\(null\);\n/, "")
     .replace(/onChange=\{\(event\) => \{ const file[^\n]*\n          <span className="text-xs text-fg-secondary">\{HOME_BANNER_CROP_TEXT\.sizeHint\}<\/span>\n/, 'onChange={(event) => void uploadImage(event.target.files?.[0])} />\n')
-    .replace(/    \{cropFile && <HomeBannerCropDialog[\s\S]*?\n    \/>\}\n/, "");
+    .replace(/    \{cropFile && <HomeBannerCropDialog[\s\S]*?\n    \/>\}\n/, "")
+    // ADMIN-EDIT-SCROLL-1: "Redaktə" scrolls to the banner form (scripts/admin-edit-scroll-1.test.ts).
+    .replace('import { FormEvent, useEffect, useRef, useState } from "react";', 'import { FormEvent, useEffect, useState } from "react";')
+    .replace('import { revealElement } from "@/lib/reveal-on-open";\n', "")
+    .replace(/  \/\/ ADMIN-EDIT-SCROLL-1: [^\n]*\n  const bannerSection = useRef<HTMLElement>\(null\);\n/, "")
+    .replace("    revealElement(bannerSection.current);\n", "")
+    .replace('<section ref={bannerSection} className="scroll-mt-24 rounded-card', '<section className="rounded-card');
   assert.equal(stripped, base);
 });
 

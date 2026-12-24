@@ -3,7 +3,7 @@ import { TextLink } from "@/components/ui/text-link";
 import { absoluteSiteUrl } from "@/lib/category-seo";
 import { LegalDocument } from "@/components/legal-document";
 
-// Legal page, final text of 2026-11-17 (owner); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26); section 6 without an online return request and date 14 dekabr 2026 (LEGAL-RETURNS-1, owner decision 2026-12-14); sections 3 and 5: delivery is not part of the payment, date 15 dekabr 2026 (DELIVERY-OUT-OF-PAYMENT-1, owner decision 2026-12-15). Static text in code: no database read in this page.
+// Legal page, final text of 2026-11-17 (owner); operator sentence moved to the end and date 26 noyabr 2026 (ABOUT-OWNER-INFO-2, owner decision 2026-11-26); section 6 without an online return request and date 14 dekabr 2026 (LEGAL-RETURNS-1, owner decision 2026-12-14); sections 3 and 5: delivery is not part of the payment, date 15 dekabr 2026 (DELIVERY-OUT-OF-PAYMENT-1, owner decision 2026-12-15); section 4: the payment limit without a number, date 24 dekabr 2026 (EPOINT-LIMIT-1500, owner decision 2026-12-24). Static text in code: no database read in this page.
 const title = "İstifadə şərtləri";
 const description = "BAGATI alıcılarla mağazaları bir araya gətirən platformadır; məhsulu müvafiq mağaza satdığı üçün alış-veriş müqaviləsi siz və mağaza arasında bağlanır.";
 
@@ -44,7 +44,7 @@ export default function TermsPage() {
         <ul>
           <li>Onlayn ödəniş aktiv olduqda ödəniş lisenziyalı ödəniş xidməti Epoint vasitəsilə həyata keçirilir. Kart məlumatlarını biz görmürük və saxlamırıq. Onlayn ödəniş aktiv olmayan müddətdə sifariş „Ödəniş gözləyir“ statusu ilə qeyd olunur.</li>
           <li>Onlayn ödəniş aktiv olduqda hər mağaza sifarişi ayrıca ödənilir. Məbləğ mağazaya və platformaya ödəniş xidməti tərəfindən bölünür. Siz yalnız sifarişdə göstərilən məbləği ödəyirsiniz, əlavə komissiya alınmır.</li>
-          <li>Bir ödəniş üçün ödəniş xidmətinin təyin etdiyi məbləğ limiti var (hazırda 500 AZN). Bu limitdən çox olan mağaza sifarişini bir dəfəyə vermək mümkün olmaya bilər.</li>
+          <li>Bir ödəniş üçün ödəniş xidmətinin təyin etdiyi məbləğ limiti var. Bu limitdən çox olan mağaza sifarişini bir dəfəyə vermək mümkün olmaya bilər.</li>
           <li>Ödəniş tamamlanmayan sifariş müəyyən müddətdən sonra avtomatik ləğv oluna bilər.</li>
         </ul>
 
@@ -88,7 +88,7 @@ export default function TermsPage() {
         <p>Bu şərtlərə Azərbaycan Respublikasının qanunvericiliyi tətbiq olunur. Problem yaranarsa, əvvəl <TextLink href="/contact">Əlaqə</TextLink> üzrə bizə yazın; razılaşma baş tutmasa, mübahisə qanunvericilikdə nəzərdə tutulan qaydada həll olunur.</p>
 
         <h2>12. Şərtlərin dəyişdirilməsi</h2>
-        <p>Şərtləri vaxtaşırı yeniləyə bilərik. Yeni variant bu səhifədə dərc olunan andan qüvvəyə minir. Son yenilənmə: 15 dekabr 2026.</p>
+        <p>Şərtləri vaxtaşırı yeniləyə bilərik. Yeni variant bu səhifədə dərc olunan andan qüvvəyə minir. Son yenilənmə: 24 dekabr 2026.</p>
         <p>Platformanı fərdi sahibkar Nəsibov Ədalət Şücaət oğlu (VÖEN 4202455532, Qazax şəhəri) idarə edir.</p>
   </LegalDocument>;
 }

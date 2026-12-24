@@ -127,7 +127,8 @@ test("revision of 2026-11-18: wording matches what the code does today", () => {
     "Qaytarma şərtləri mağazalar üzrə fərqlənə bilər. Alışdan əvvəl mağazadan soruşun və ya mağaza ilə mesajlaşın.",
     "Qəbul edilmiş qaytarmada ödənilmiş məbləğ geri qaytarılır. Qaytarma üsulu və müddəti ödəniş üsulundan, ödəniş xidmətindən və bankdan asılıdır.",
     "Qaytarma və dəyişdirmə şərtlərini hər mağaza öz səhifəsində yazır. Malı qəbzlə birlikdə mağazaya özünüz aparırsınız.", // LEGAL-RETURNS-1
-    "Son yenilənmə: 15 dekabr 2026.", // DELIVERY-OUT-OF-PAYMENT-1 (was 14 dekabr 2026)
+    "Son yenilənmə: 24 dekabr 2026.", // EPOINT-LIMIT-1500 (was 15 dekabr 2026, before that 14 dekabr 2026)
+    "Bir ödəniş üçün ödəniş xidmətinin təyin etdiyi məbləğ limiti var. Bu limitdən çox olan mağaza sifarişini bir dəfəyə vermək mümkün olmaya bilər.", // EPOINT-LIMIT-1500: no amount
     "Sifariş verdikdə görünən qiymət və ümumi məbləğ sifarişdə dərhal qeyd olunur və sonradan dəyişdirilmir. Çatdırılma haqqı bu məbləğə daxil deyil.",
     "Çatdırılma şərtləri və üsulu hər mağazanın özünə məxsusdur. Çatdırılma haqqı saytda ödənilmir: mağaza sizinlə əlaqə saxlayır və çatdırılma haqqı varsa, onu kuryerin tarifinə uyğun kuryerə ödəyirsiniz.",
   ]) assert.ok(terms.includes(sentence), sentence);

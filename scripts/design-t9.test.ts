@@ -36,10 +36,12 @@ const sha = (value: string) => createHash("sha256").update(value, "utf8").digest
 // hashes / chars: terms bffca234…/4484, seller-terms 37d38fc4…/5241 (the only change: scripts/legal-versions.test.ts).
 // DELIVERY-OUT-OF-PAYMENT-1 (owner decision 2026-12-15): two delivery bullets on /terms, one on /seller-terms, and the
 // dates; previous body hashes / chars: terms 3409ba58…/4416, seller-terms 5cdeea04…/5268 (the only changes: scripts/legal-versions.test.ts).
+// EPOINT-LIMIT-1500 (owner decision 2026-12-24): "(hazırda 500 AZN)" removed from one bullet on each page, and the dates;
+// previous body hashes / chars: terms 5468194e…/4529, seller-terms f58423df…/5322 (the only changes: scripts/legal-versions.test.ts).
 const MAIN_HASHES = {
-  terms: { Page: TermsPage, title: "de3eb7bce3d1745c4017241b147c8a96abdfce3e5b1d4149d6166abc26a767bc", body: "5468194eaaa4698bbdf6401f77f242814e27cd410cac8f5971ce4d5288c19eaf", chars: 4529 },
+  terms: { Page: TermsPage, title: "de3eb7bce3d1745c4017241b147c8a96abdfce3e5b1d4149d6166abc26a767bc", body: "e05c853206aaa1474a8b39e2de198ef6734f52ee831c6054f70dd6929af5c119", chars: 4511 },
   privacy: { Page: PrivacyPage, title: "439eb169a6c18a33627d22b7ba485d47de5a37215f05c14c95ad98c8d997862f", body: "f5b1c28afd8fe8eb06c12edeb75a8b1b437d8fa44eaf1f12cfb101f39473124c", chars: 3689 },
-  "seller-terms": { Page: SellerTermsPage, title: "39d4e107fcc7ef489b0a6ad95f18fd282ae4071590e76fcf339ac764051ecef1", body: "f58423df14558c2ecc2fd0f813be038cefc9c24b0f4bb4bd4e3768c7d813c4b0", chars: 5322 },
+  "seller-terms": { Page: SellerTermsPage, title: "39d4e107fcc7ef489b0a6ad95f18fd282ae4071590e76fcf339ac764051ecef1", body: "64d6a7edfd3e6fe0d06d7cd6430ba7cb0c3fe36fff253218e3449b1cad454769", chars: 5304 },
   // ABOUT-OWNER-INFO-1 (owner request): /about's "Kim idarə edir?" section moved to the end and /contact's operator rows
   // moved to a closing list. Same words (same character count), new order: body hashes re-pinned; the old ones were
   // about 5f974d23… and contact aba3f7a5…. scripts/about-owner-info-1.test.ts proves no word was added or removed.
@@ -76,10 +78,10 @@ test("the reading layout adds no visible text: page text = title + document (own
     assert.doesNotMatch(source, /className=\{h2\}|list-disc space-y-1 pl-6|rounded-\[24px\]/, `${name}: old wrappers gone`);
   }
   assert.doesNotMatch(read("components/legal-document.tsx"), /Bu səhifədə/, "no new text");
-  // The existing guard (scripts/legal-versions.test.ts): its pinned hashes and versions (DELIVERY-OUT-OF-PAYMENT-1: 2026-12-15).
+  // The existing guard (scripts/legal-versions.test.ts): its pinned hashes and versions (EPOINT-LIMIT-1500: 2026-12-24).
   assert.match(read("scripts/legal-versions.test.ts"), /sha256: "f4aad17874d22e55e7012f1ce8f6ae178ee7062e928ecc2adfaa1550e04cc409"/);
   assert.match(read("scripts/legal-versions.test.ts"), /sha256: "a9390e0f68daeb1b614760d9c514f9e4385414ac638581381f25ec5676eec16e"/);
-  assert.match(read("lib/legal-versions.ts"), /CUSTOMER_TERMS: "2026-12-15",\n\s*SELLER_TERMS: "2026-12-15",/);
+  assert.match(read("lib/legal-versions.ts"), /CUSTOMER_TERMS: "2026-12-24",\n\s*SELLER_TERMS: "2026-12-24",/);
 });
 
 test("typography and print styles live in CSS only (.legal-prose, @media print without site chrome)", () => {

@@ -13,6 +13,8 @@ import {
 } from "../lib/category-colour-icons";
 import { CATEGORY_ICONS, effectiveIconKey, isCategoryIconKey } from "../lib/category-icons";
 import { CATEGORY_SEED } from "../lib/category-seed";
+import { SUBCATEGORY_PHOTO_FAMILIES, SUBCATEGORY_PHOTO_SLUGS, SUBCATEGORY_PHOTO_VERSION, subcategoryPhotoSrc } from "../lib/subcategory-photos";
+import { existsSync, statSync } from "node:fs";
 import { CategoryGlyph, categoryVisual } from "../components/category-icon";
 
 (globalThis as { React?: typeof React }).React = React;
@@ -66,7 +68,8 @@ test("which icon shows: the admin's choice, then the slug default, then the pare
 });
 
 test("rendering: a drawn key is a colour <use> of the sprite; an undrawn key keeps its lucide line icon", () => {
-  const drawn = renderToStaticMarkup(React.createElement(CategoryGlyph, { category: { name: "Çantalar", slug: "cantalar", parentId: "p", parentIconKey: "Watch" }, size: 14, className: "text-primary" }));
+  // A subcategory without a picture (not seeded) whose admin chose a drawn key.
+  const drawn = renderToStaticMarkup(React.createElement(CategoryGlyph, { category: { name: "Çanta", slug: "not-seeded", iconKey: "Handbag", parentId: "p", parentIconKey: "Watch" }, size: 14, className: "text-primary" }));
   assert.match(drawn, /<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 48 48" data-colour-icon="Handbag"[^>]*><use href="\/images\/category-icons\/colour\.svg\?v=\d+#Handbag"><\/use><\/svg>/);
   const line = renderToStaticMarkup(React.createElement(CategoryGlyph, { category: { name: "Pişik", slug: "pisik", parentId: "p", parentIconKey: "PawPrint" }, size: 18 }));
   assert.match(line, /lucide/);
@@ -77,4 +80,43 @@ test("the admin chooser shows the same drawing as the site, and the colour-only 
   const picker = read("components/admin-category-icon-picker.tsx");
   assert.match(picker, /\{hasColourIcon\(key\) \? <ColourCategoryIcon iconKey=\{key\} size=\{24\} \/> : <Icon /);
   assert.deepEqual([CATEGORY_ICONS.Handbag.label, CATEGORY_ICONS.Hat.label], ["Qadın çantası", "Papaq şərf"]);
+});
+
+// ------------------------------------------------------------------------------------------- option C: pictures
+
+test("pictures: every listed slug is a seeded subcategory with a small 320 x 320 WebP file; reviewed families are complete", () => {
+  const children = new Set(CATEGORY_SEED.flatMap((top) => top.children.map((child) => child.slug)));
+  for (const slug of SUBCATEGORY_PHOTO_SLUGS) {
+    assert.ok(children.has(slug), `${slug} is a seeded subcategory`);
+    const path = join(ROOT, "public", "images", "subcategories", `${slug}.webp`);
+    assert.ok(existsSync(path), `${slug}.webp exists`);
+    const bytes = readFileSync(path);
+    assert.equal(bytes.subarray(0, 4).toString("latin1") + bytes.subarray(8, 12).toString("latin1"), "RIFFWEBP", `${slug}: a WebP file`);
+    assert.ok(statSync(path).size < 40_000, `${slug}: small (${statSync(path).size} bytes)`);
+  }
+  for (const [family, slugs] of Object.entries(SUBCATEGORY_PHOTO_FAMILIES)) {
+    const top = CATEGORY_SEED.find((candidate) => candidate.name === family);
+    assert.ok(top, family);
+    assert.deepEqual([...slugs].sort(), top.children.map((child) => child.slug).sort(), `${family}: every subcategory has a picture`);
+  }
+  assert.match(read("public/images/subcategories/README.md"), /Higgsfield/);
+});
+
+test("which picture shows: the admin's upload, then the shipped picture, then the colour icon, then the line icon", () => {
+  assert.equal(subcategoryPhotoSrc("saatlar"), `/images/subcategories/saatlar.webp?v=${SUBCATEGORY_PHOTO_VERSION}`);
+  assert.equal([subcategoryPhotoSrc("aksesuarlar"), subcategoryPhotoSrc("toString"), subcategoryPhotoSrc(null)].join(), ",,", "top-levels and unknown slugs have none");
+  const child = { name: "Saatlar", slug: "saatlar", parentId: "p", parentIconKey: "Watch" };
+  assert.deepEqual(categoryVisual(child), { kind: "upload", src: subcategoryPhotoSrc("saatlar") });
+  assert.deepEqual(categoryVisual({ ...child, imageUrl: "/uploads/homepage/x.webp" }), { kind: "upload", src: "/uploads/homepage/x.webp" }, "the admin's upload wins");
+  assert.deepEqual(categoryVisual({ ...child, slug: "not-seeded", iconKey: "Gem" }), { kind: "icon", iconKey: "Gem" }, "no picture: the colour icon");
+  // Small places: a round photo, at least 20 px.
+  const glyph = renderToStaticMarkup(React.createElement(CategoryGlyph, { category: child, size: 14 }));
+  for (const part of [/^<img /, /alt=""/, /aria-hidden="true"/, /width="20" height="20"/, /data-category-photo=""/, /loading="lazy"/, /class="shrink-0 rounded-full object-cover/]) assert.match(glyph, part);
+  assert.match(glyph, /src="\/images\/subcategories\/saatlar\.webp\?v=\d+"/);
+  assert.match(renderToStaticMarkup(React.createElement(CategoryGlyph, { category: child, size: 20 })), /width="28" height="28"/);
+});
+
+test("the admin list shows a subcategory as the same tile as a main category (picture, else icon)", () => {
+  const manager = read("components/admin-category-manager.tsx");
+  assert.match(manager, /\{parent \? \(\s*\/\/ SUBCATEGORY-ICONS-1[^\n]*\n\s*<CategoryIcon category=\{\{ \.\.\.category, parentIconKey: parent\.iconKey \}\} size="small" \/>/);
 });

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { categoryIconComponent, effectiveIconKey } from "@/lib/category-icons";
 import { colourIconHref, hasColourIcon } from "@/lib/category-colour-icons";
+import { subcategoryPhotoSrc } from "@/lib/subcategory-photos";
 
 export type CategoryKind =
   | "accessories"
@@ -149,6 +150,9 @@ export type CategoryVisual =
 
 export function categoryVisual(category: CategoryInfo): CategoryVisual {
   if (category.imageUrl) return { kind: "upload", src: category.imageUrl };
+  // SUBCATEGORY-ICONS-1 (option C): a seeded subcategory's shipped picture, by slug (subcategory slugs only).
+  const shipped = subcategoryPhotoSrc(category.slug);
+  if (shipped) return { kind: "upload", src: shipped };
   const isTopLevel = !category.parentId;
   if (isTopLevel && !category.iconKey) return { kind: "photo", photo: categoryKind(category) };
   if (isTopLevel && category.slug && Object.prototype.hasOwnProperty.call(SEEDED_PHOTO_SLUGS, category.slug)) {
@@ -165,8 +169,17 @@ export function ColourCategoryIcon({ iconKey, size, className = "" }: { iconKey:
   return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 48 48" data-colour-icon={iconKey} className={`shrink-0 ${className}`}><use href={colourIconHref(iconKey)} /></svg>;
 }
 
-/** Inline icon for lists (subcategory rows, pickers). Decorative; renders nothing for an unknown key. */
+/**
+ * Inline icon for lists (subcategory rows, pickers). Decorative; renders nothing for an unknown key.
+ * SUBCATEGORY-ICONS-1: a subcategory with a picture (the admin's upload, else its shipped one) shows it as a small
+ * round photo, a little larger than the icon (at least 20 px) so it stays recognisable; else its colour icon.
+ */
 export function CategoryGlyph({ category, size = 18, className = "" }: { category: CategoryInfo; size?: number; className?: string }) {
+  const photo = category.imageUrl || subcategoryPhotoSrc(category.slug);
+  if (photo) {
+    const pixels = Math.max(20, Math.round(size * 1.4));
+    return <Image src={photo} alt="" aria-hidden="true" width={pixels} height={pixels} unoptimized loading="lazy" decoding="async" draggable={false} data-category-photo="" className={`shrink-0 rounded-full object-cover ring-1 ring-black/5 ${className}`} style={{ width: pixels, height: pixels }} />;
+  }
   const key = effectiveIconKey({ iconKey: category.iconKey ?? null, slug: category.slug ?? null }, { iconKey: category.parentIconKey ?? null });
   if (hasColourIcon(key)) return <ColourCategoryIcon iconKey={key} size={size} className={className} />;
   const Icon = categoryIconComponent(key);

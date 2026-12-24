@@ -181,7 +181,8 @@ const { busy, reorder, edit, addChild, toggleActive, remove, switching, activeOf
     <div className={`flex min-w-0 flex-col gap-3 rounded-control sm:flex-row sm:items-center ${shownPublicly ? "" : "bg-surface-page p-2 -m-2"}`} data-category-active={active ? "true" : "false"}>
       <div className={`flex min-w-0 flex-1 items-center gap-3 ${shownPublicly ? "" : "opacity-60 grayscale"}`}>
         {parent ? (
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary-hover"><CategoryGlyph category={{ ...category, parentIconKey: parent.iconKey }} size={18} /></span>
+          // SUBCATEGORY-ICONS-1: the same tile as a top-level row: picture, else colour icon, else line icon.
+          <CategoryIcon category={{ ...category, parentIconKey: parent.iconKey }} size="small" />
         ) : (
           <CategoryIcon category={category} size="small" />
         )}

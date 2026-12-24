@@ -195,7 +195,8 @@ test("Mağazam: grouped cards, logo and cover upload boxes with preview, setup b
   // boxes are 4:1 like the page.
   assert.match(editor, /<input type="file" accept="image\/jpeg,image\/png,image\/webp" disabled=\{uploading\} onChange=\{e=>\{pick\(e\.target\.files\?\.\[0\],kind\);e\.currentTarget\.value=""\}\}/);
   assert.match(editor, /if\(file\.size<1\|\|file\.size>5\*1024\*1024\)\{setError\("Şəkil faylı 5 MB-dan böyük olmamalıdır\."\);return\}/);
-  assert.match(form, /<div className="grid aspect-\[4\/1\] place-items-center rounded-control border-2 border-dashed/, "empty cover box");
+  // STORE-COVER-1: the empty box has the new cover shape (2.4:1).
+  assert.match(form, /<div className="grid aspect-\[12\/5\] place-items-center rounded-control border-2 border-dashed/, "empty cover box");
   assert.match(form, /<VendorStickyActions status=\{[\s\S]*?<button disabled=\{busy\|\|uploading\} className=\{buttonClass\(\{size:"sm"\}\)\}>\{busy\?"Saxlanılır…":"Profili yadda saxla"\}<\/button><\/VendorStickyActions>/);
   assert.match(editor, /Qurulumun gedişi/);
   assert.match(editor, /<button type="button" disabled=\{busy\|\|uploading\} onClick=\{\(\)=>void submitReview\(\)\}/);

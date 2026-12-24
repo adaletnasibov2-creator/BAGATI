@@ -17,8 +17,12 @@
 import { computeStoreSplit, type MoneyInput } from "@/lib/payments/split-math";
 import { parseEpointSplitUser } from "@/lib/store-epoint-id";
 
-/** Epoint's per-transaction limit (their written answer, 2026-11-17), applied to the goods amount of one store order. */
-export const EPOINT_MAX_PAYMENT_AZN = "500.00";
+/**
+ * Epoint's per-transaction limit, applied to the goods amount of one store order. THE ONE PLACE of this number: the
+ * cart, the checkout, POST /api/orders, the payment start and the customer sentence all read it from here.
+ * EPOINT-LIMIT-1500 (owner, 2026-12-24): Epoint raised it from 500.00 (their written answer, 2026-11-17) to 1500.00.
+ */
+export const EPOINT_MAX_PAYMENT_AZN = "1500.00";
 
 /** splitRefusal when the split math itself fails unexpectedly (it should not: it returns refusals, never throws). */
 export const SPLIT_ERROR_CODE = "SPLIT_ERROR";

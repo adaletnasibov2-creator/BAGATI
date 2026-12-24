@@ -86,21 +86,21 @@ test("(a) the math refuses: the Payment is still written, split fields NULL, spl
     return row.splitRefusal;
   };
   assert.equal(refusedRow("50.00", null), "NO_COMMISSION_RATE"); // no store rule and no default commission (today's state)
-  assert.equal(refusedRow("500.01", "0.1000"), "OVER_LIMIT");
-  assert.equal(refusedRow("750.00", "0.1000"), "OVER_LIMIT");
+  assert.equal(refusedRow("1500.01", "0.1000"), "OVER_LIMIT");
+  assert.equal(refusedRow("1750.00", "0.1000"), "OVER_LIMIT");
   assert.equal(refusedRow("0.00", "0.1000"), "ZERO_PAYABLE");
   assert.equal(refusedRow("50.00", "0"), "PLATFORM_SHARE_TOO_SMALL");
   assert.equal(refusedRow("50.00", "1"), "SELLER_SHARE_NON_POSITIVE");
   // Limit boundaries on goods.
-  assert.equal(EPOINT_MAX_PAYMENT_AZN, "500.00");
-  for (const [goods, seller, platform] of [["499.99", "449.99", "50.00"], ["500.00", "450.00", "50.00"]] as const) {
+  assert.equal(EPOINT_MAX_PAYMENT_AZN, "1500.00"); // EPOINT-LIMIT-1500 (was 500.00)
+  for (const [goods, seller, platform] of [["1499.99", "1349.99", "150.00"], ["1500.00", "1350.00", "150.00"]] as const) {
     const [row] = storeOrderPaymentRows("order-1", [{ id: "so-1", subtotal: D(goods), commissionRateSnapshot: D("0.1") }], AT);
     assert.deepEqual([row.sellerAmount, row.platformAmount, row.splitRefusal], [seller, platform, null]);
   }
   // One refused store order never affects the other rows of the same order.
   const mixed = storeOrderPaymentRows("order-1", [
     { id: "ok", subtotal: D("40.00"), commissionRateSnapshot: D("0.1") },
-    { id: "over", subtotal: D("600.00"), commissionRateSnapshot: D("0.1") },
+    { id: "over", subtotal: D("1600.00"), commissionRateSnapshot: D("0.1") }, // EPOINT-LIMIT-1500 (was 600.00)
     { id: "norate", subtotal: D("10.00"), commissionRateSnapshot: null },
   ], AT);
   assert.deepEqual(mixed.map((row) => [row.storeOrderId, row.sellerAmount, row.splitRefusal]), [["ok", "36.00", null], ["over", null, "OVER_LIMIT"], ["norate", null, "NO_COMMISSION_RATE"]]);

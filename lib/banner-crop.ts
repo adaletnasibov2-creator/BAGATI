@@ -1,24 +1,32 @@
 /**
- * STORE-BANNER-FIT-1: the math of the banner crop tool (pure, no DOM; unit-tested in scripts/store-banner-fit-1.test.ts).
+ * STORE-BANNER-FIT-1: the math of the banner crop tool (pure, no DOM; unit-tested in scripts/store-banner-fit-1.test.ts
+ * and scripts/store-cover-1.test.ts).
  *
- * The public store cover is 4:1 from 640 px up and 3:1 on phones (components/storefront-branding.tsx), always
- * object-cover. The tool turns any chosen picture into one 2000 x 500 (4:1) JPEG:
- * - crop mode: the seller picks a 4:1 part of the picture (drag + zoom). The part is always fully inside the picture,
- *   so the frame never shows empty space; zoom 1 = the largest 4:1 part that fits.
- * - letterbox mode ("Şəkli bütöv göstər"): the whole picture, centred on a plain background.
- * Phones show the middle 75 % of the width of a 4:1 banner (a 3:1 frame, object-cover).
+ * STORE-COVER-1 (2026-12-25): the public store cover is taller. Laptop frame 2.4:1, at most 520 px high
+ * (components/storefront-branding.tsx), phone frame 16:10, always filled. The tool turns any chosen picture into one
+ * 2400 x 1000 (2.4:1) JPEG:
+ * - crop mode: the seller picks a 2.4:1 part of the picture (drag + zoom). The part is always fully inside the picture,
+ *   so the frame never shows empty space; zoom 1 = the largest 2.4:1 part that fits.
+ * - letterbox mode ("Şəkli bütöv göstər"): the whole picture, centred on a blurred copy of itself (no white bands).
+ * Phones show the middle 2/3 of the width (a 16:10 frame on a 2.4:1 picture). On the widest laptop (1440 px) the 520 px
+ * limit trims 1/15 of the height at the top and at the bottom. The safe zone (dashed box) is what every screen shows.
  */
 
-export const BANNER_OUTPUT = { width: 2000, height: 500 } as const;
-export const BANNER_RATIO = BANNER_OUTPUT.width / BANNER_OUTPUT.height; // 4
-export const PHONE_COVER_RATIO = 3;
-/** Plain background behind letterbox bars and behind transparent PNG areas (a JPEG has no transparency). */
+export const BANNER_OUTPUT = { width: 2400, height: 1000 } as const;
+export const BANNER_RATIO = BANNER_OUTPUT.width / BANNER_OUTPUT.height; // 2.4
+export const PHONE_COVER_RATIO = 1.6;
+/** The laptop cover is never higher than this (CSS px); the widest page column is 1440 px (.container). */
+export const LAPTOP_COVER_MAX_HEIGHT = 520;
+export const LAPTOP_COVER_MAX_WIDTH = 1440;
+/** Plain background behind transparent PNG areas (a JPEG has no transparency). */
 export const BANNER_BACKGROUND = "#FFFFFF";
 export const BANNER_JPEG_QUALITY = 0.9;
-/** Narrower pictures are refused (B8). */
-export const MIN_SOURCE_WIDTH = 800;
-/** A chosen part narrower than this (in picture pixels) is stretched more than 5/3 and may look blurry (B9). */
-export const SHARP_SOURCE_WIDTH = 1200;
+/** Narrower pictures are refused (T4). */
+export const MIN_SOURCE_WIDTH = 1200;
+/** A chosen part narrower than this (in picture pixels) is stretched more than 1.5x and may look blurry (B9). */
+export const SHARP_SOURCE_WIDTH = 1600;
+/** Letterbox background: the picture drawn this small and stretched back reads as a soft blur in every browser. */
+export const BLUR_SAMPLE = { width: 24, height: 10 } as const;
 export const MAX_ZOOM = 4;
 /** Keyboard steps: arrows move by 5 % of the visible part, +/- change the zoom by 0.1. */
 export const KEY_PAN_FRACTION = 0.05;
@@ -35,7 +43,7 @@ export function isPictureTooSmall(image: ImageSize): boolean {
   return !(image.width >= MIN_SOURCE_WIDTH) || !(image.height >= 1);
 }
 
-/** The largest 4:1 part that fits in the picture (zoom 1). */
+/** The largest 2.4:1 part that fits in the picture (zoom 1). */
 export function coverSize(image: ImageSize): { width: number; height: number } {
   const width = Math.min(image.width, image.height * BANNER_RATIO);
   return { width, height: width / BANNER_RATIO };
@@ -58,7 +66,7 @@ export function clampCrop(image: ImageSize, state: CropState): CropState {
   };
 }
 
-/** The chosen part in picture pixels (always inside the picture, always 4:1). */
+/** The chosen part in picture pixels (always inside the picture, always 2.4:1). */
 export function cropRect(image: ImageSize, state: CropState): Rect {
   const safe = clampCrop(image, state);
   const cover = coverSize(image);
@@ -93,14 +101,14 @@ export function keyCrop(image: ImageSize, state: CropState, key: string): CropSt
   }
 }
 
-/** Where the whole picture goes in the 2000 x 500 output in letterbox mode (centred, never cut). */
+/** Where the whole picture goes in the 2400 x 1000 output in letterbox mode (centred, never cut). */
 export function letterboxRect(image: ImageSize): Rect {
   const scale = Math.min(BANNER_OUTPUT.width / image.width, BANNER_OUTPUT.height / image.height);
   const width = image.width * scale, height = image.height * scale;
   return { x: (BANNER_OUTPUT.width - width) / 2, y: (BANNER_OUTPUT.height - height) / 2, width, height };
 }
 
-/** Output pixels per picture pixel; above 2000/1200 the result may look blurry (B9). */
+/** Output pixels per picture pixel; above 2400/1600 = 1.5 the result may look blurry (B9). */
 export function upscale(image: ImageSize, state: CropState, letterbox: boolean): number {
   if (letterbox) return letterboxRect(image).width / image.width;
   return BANNER_OUTPUT.width / cropRect(image, state).width;
@@ -127,10 +135,30 @@ export function previewPlacement(image: ImageSize, state: CropState, letterbox: 
   };
 }
 
-/** The part phones show (a 3:1 object-cover frame on a 4:1 banner), in % of the frame: the middle 75 %. */
+/** The part phones show (a 16:10 object-cover frame on a 2.4:1 picture), in % of the frame: the middle 2/3. */
 export function phoneVisibleArea(): { left: number; width: number } {
   const width = (PHONE_COVER_RATIO / BANNER_RATIO) * 100;
   return { left: (100 - width) / 2, width };
+}
+
+/** What every screen shows, in % of the frame: the phone's middle 2/3 of the width, minus the top and bottom strips the
+ *  520 px limit trims on the widest laptop (1/15 each). The dashed box of the tool. */
+export function safeZone(): { left: number; width: number; top: number; height: number } {
+  const phone = phoneVisibleArea();
+  const height = Math.min(1, (BANNER_RATIO * LAPTOP_COVER_MAX_HEIGHT) / LAPTOP_COVER_MAX_WIDTH) * 100;
+  return { left: phone.left, width: phone.width, top: (100 - height) / 2, height };
+}
+
+/** The phone preview: the same placement as the big frame, seen through the middle 2/3 (a 16:10 frame). */
+export function phonePlacement(image: ImageSize, state: CropState, letterbox: boolean): { left: number; top: number; width: number; height: number } {
+  const p = previewPlacement(image, state, letterbox), phone = phoneVisibleArea();
+  return { left: ((p.left - phone.left) / phone.width) * 100, top: p.top, width: (p.width / phone.width) * 100, height: p.height };
+}
+
+/** Letterbox background: the largest 2.4:1 middle part of the picture, for the blurred copy behind it. */
+export function backdropSource(image: ImageSize): Rect {
+  const cover = coverSize(image);
+  return { x: (image.width - cover.width) / 2, y: (image.height - cover.height) / 2, width: cover.width, height: cover.height };
 }
 
 /** The drawImage arguments for the output canvas: [sx, sy, sw, sh, dx, dy, dw, dh]. */

@@ -13,11 +13,13 @@ const skipped = [
   "/_next/static/chunks/main-abc123.js", "/_next/static/media/inter.woff2", "/_next/image",
   "/images/home/hero-home-desktop.webp", "/images/categories/geyim.webp", "/uploads/vendors/s1/logo.webp",
   "/icon.svg", "/bagati-mark.svg", "/favicon.ico", "/manifest.webmanifest", "/apple-icon.png", "/fonts/extra.woff2",
+  "/.well-known/apple-developer-merchantid-domain-association.txt", // APPLE-PAY-DOMAIN-FILE-1
 ];
 const kept = [
   "/", "/products", "/products/sp1", "/stores/scale-store-1", "/checkout", "/cart", "/account", "/admin", "/admin/login",
   "/vendor", "/login", "/api/products", "/api/orders", "/api/auth/login", "/api/payments/epoint/callback",
   "/robots.txt", "/sitemap.xml", "/imagesx", "/uploads-list", "/products/icon.svg-like",
+  "/.well-knownx", "/well-known/x", "/products/.well-known/x", // APPLE-PAY-DOMAIN-FILE-1: only the real folder is skipped
 ];
 
 async function matcherRegex() {

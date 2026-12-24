@@ -7,7 +7,8 @@
  * Kept in middleware for every other path: canonical-host redirect, maintenance mode, CSRF, the pathname header and
  * the personalised Cache-Control. robots.txt and sitemap.xml stay in middleware (host redirect applies to them).
  */
-const STATIC_PREFIXES = ["/_next/static/", "/_next/image", "/images/", "/uploads/"];
+// APPLE-PAY-DOMAIN-FILE-1: /.well-known/ holds the Apple Pay domain verification file (public/.well-known/).
+const STATIC_PREFIXES = ["/_next/static/", "/_next/image", "/images/", "/uploads/", "/.well-known/"];
 const STATIC_FILES = new Set(["/icon.svg", "/bagati-mark.svg", "/favicon.ico", "/manifest.webmanifest"]);
 const FONT_FILE = /\.(?:woff2?|ttf|otf)$/i;
 

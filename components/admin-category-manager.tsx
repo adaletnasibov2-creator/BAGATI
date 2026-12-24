@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, FolderInput, Pencil, Plus, Trash2 } from "lucide-react";
 import { CategoryGlyph, CategoryIcon } from "@/components/category-icon";
 import { AdminCategoryIconPicker } from "@/components/admin-category-icon-picker";
@@ -12,6 +12,7 @@ import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass, cardClass, inputClass } from "@/components/admin-ui/styles";
 import { categorySlug } from "@/lib/category-tree";
 import { categoryRequiresSize, SIZE_1_TEXT } from "@/lib/size-requirement";
+import { revealElement } from "@/lib/reveal-on-open";
 
 export type AdminCategoryRow = {
   id: string;
@@ -54,6 +55,41 @@ export default function AdminCategoryManager({ tree, canDelete = true }: { tree:
   // Optimistic Aktiv/Deaktiv: the switch flips at once; reverted if the server refuses. Cleared after refresh.
   const [activeOverride, setActiveOverride] = useState<Record<string, boolean>>({});
   const [switching, setSwitching] = useState<string | null>(null);
+  // ADMIN-EDIT-SCROLL-1: the form opens above the list, so a click far down the page scrolls to it (a counter, so
+  // clicking the same pencil again still scrolls). The clicked button is kept so that cancel or a successful save
+  // brings that row back into view; closing for any other reason (reorder, delete) does not move the page.
+  const [openCount, setOpenCount] = useState(0);
+  const opener = useRef<HTMLElement | null>(null);
+  const returnToOpener = useRef(false);
+
+  function openEditor(next: Editor, button: HTMLElement | null) {
+    opener.current = button;
+    returnToOpener.current = false;
+    setFeedback(null);
+    setEditor(next);
+    setOpenCount((count) => count + 1);
+  }
+
+  function cancelEditor() {
+    returnToOpener.current = true;
+    setEditor(null);
+  }
+
+  async function submitEditor(url: string, method: string, body: unknown, success: string) {
+    returnToOpener.current = true;
+    const ok = await run(() => send(url, method, body), success);
+    if (!ok) returnToOpener.current = false;
+    return ok;
+  }
+
+  useEffect(() => {
+    if (editor) return;
+    const button = opener.current;
+    const reveal = returnToOpener.current;
+    opener.current = null;
+    returnToOpener.current = false;
+    if (reveal) revealElement(button, { block: "center", focus: button });
+  }, [editor]);
 
   async function run(action: () => Promise<{ ok: boolean; error?: string }>, success: string) {
     setBusy(true);
@@ -106,8 +142,8 @@ export default function AdminCategoryManager({ tree, canDelete = true }: { tree:
   const rowActions: RowActions = {
     busy,
     reorder,
-    edit: (category) => { setFeedback(null); setEditor({ mode: "edit", category }); },
-    addChild: (category) => { setFeedback(null); setEditor({ mode: "create", parentId: category.id }); },
+    edit: (category, button) => openEditor({ mode: "edit", category }, button),
+    addChild: (category, button) => openEditor({ mode: "create", parentId: category.id }, button),
     toggleActive,
     remove: canDelete ? remove : null,
     switching,
@@ -119,10 +155,10 @@ export default function AdminCategoryManager({ tree, canDelete = true }: { tree:
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-fg-secondary">{tree.length} üst kateqoriya · {tree.reduce((sum, top) => sum + top.children.length, 0)} alt kateqoriya</p>
-        <button type="button" className={buttonClass("primary")} disabled={busy} onClick={() => { setFeedback(null); setEditor({ mode: "create", parentId: null }); }}><Plus aria-hidden="true" size={16} />Üst kateqoriya əlavə et</button>
+        <button type="button" className={buttonClass("primary")} disabled={busy} onClick={(event) => openEditor({ mode: "create", parentId: null }, event.currentTarget)}><Plus aria-hidden="true" size={16} />Üst kateqoriya əlavə et</button>
       </div>
       {feedback && <ResultMessage tone={feedback.tone}>{feedback.text}</ResultMessage>}
-      {editor && <CategoryEditor key={editor.mode === "edit" ? editor.category.id : `new-${editor.parentId ?? "top"}`} editor={editor} tops={tops} busy={busy} onCancel={() => setEditor(null)} onSubmit={(url, method, body, success) => run(() => send(url, method, body), success)} />}
+      {editor && <CategoryEditor key={editor.mode === "edit" ? editor.category.id : `new-${editor.parentId ?? "top"}`} editor={editor} revealKey={openCount} tops={tops} busy={busy} onCancel={cancelEditor} onSubmit={submitEditor} />}
       <ol className="grid gap-3">
         {tree.map((top, index) => (
           <li key={top.id} className={cardClass}>
@@ -160,8 +196,8 @@ export function deactivateMessage(category: Pick<AdminCategoryRow, "name" | "par
 type RowActions = {
   busy: boolean;
   reorder: (category: AdminCategoryRow, direction: "up" | "down") => unknown;
-  edit: (category: AdminCategoryRow) => void;
-  addChild: (category: AdminCategoryRow) => void;
+  edit: (category: AdminCategoryRow, button: HTMLElement) => void;
+  addChild: (category: AdminCategoryRow, button: HTMLElement) => void;
   toggleActive: (category: AdminCategoryRow) => unknown;
   switching: string | null;
   activeOf: (category: AdminCategoryRow) => boolean;
@@ -205,8 +241,8 @@ const { busy, reorder, edit, addChild, toggleActive, remove, switching, activeOf
       <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" className={iconButton} disabled={busy || isOther || index === 0} aria-label={`${category.name}: yuxarı`} onClick={() => reorder(category, "up")}><ArrowUp aria-hidden="true" size={16} /></button>
         <button type="button" className={iconButton} disabled={busy || isOther || index >= lastMovable} aria-label={`${category.name}: aşağı`} onClick={() => reorder(category, "down")}><ArrowDown aria-hidden="true" size={16} /></button>
-        <button type="button" className={iconButton} disabled={busy} aria-label={`${category.name}: redaktə et`} onClick={() => edit(category)}><Pencil aria-hidden="true" size={16} /></button>
-        {!parent && <button type="button" className={buttonClass("ghost", "min-h-10 px-2.5")} disabled={busy} onClick={() => addChild(category)}><Plus aria-hidden="true" size={16} />Alt</button>}
+        <button type="button" className={iconButton} disabled={busy} aria-label={`${category.name}: redaktə et`} onClick={(event) => edit(category, event.currentTarget)}><Pencil aria-hidden="true" size={16} /></button>
+        {!parent && <button type="button" className={buttonClass("ghost", "min-h-10 px-2.5")} disabled={busy} onClick={(event) => addChild(category, event.currentTarget)}><Plus aria-hidden="true" size={16} />Alt</button>}
         {category.productCount > 0 && <Link href={`/admin/categories/move?from=${encodeURIComponent(category.id)}`} className={buttonClass("ghost", "min-h-10 px-2.5")} aria-label={`${category.name}: məhsulları köçür`}><FolderInput aria-hidden="true" size={16} />Köçür</Link>}
         <button
           type="button"
@@ -230,12 +266,15 @@ const { busy, reorder, edit, addChild, toggleActive, remove, switching, activeOf
 
 function CategoryEditor({
   editor,
+  revealKey,
   tops,
   busy,
   onCancel,
   onSubmit,
 }: {
   editor: Editor;
+  /** ADMIN-EDIT-SCROLL-1: changes on every open (also the same row again), so the form is scrolled to each time. */
+  revealKey: number;
   tops: AdminCategoryRow[];
   busy: boolean;
   onCancel: () => void;
@@ -252,6 +291,10 @@ function CategoryEditor({
   const [requiresSize, setRequiresSize] = useState(current?.requiresSize ?? false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  // ADMIN-EDIT-SCROLL-1: scroll to the form (scroll-mt-24 keeps it below the 68 px sticky admin header) and put the
+  // cursor in "Ad".
+  useEffect(() => { revealElement(formRef.current); }, [revealKey]);
   const effectiveSlug = slugTouched ? slug : categorySlug(name);
   const parent = tops.find((top) => top.id === parentId) ?? null;
   const cannotMove = Boolean(current && current.parentId === null && current.childCount > 0);
@@ -292,7 +335,7 @@ function CategoryEditor({
 
   const preview = { name: name || "Önbaxış", slug: effectiveSlug, parentId, iconKey, imageUrl: imageUrl.trim() || null, parentIconKey: parent?.iconKey ?? null };
   return (
-    <form onSubmit={submit} className={`${cardClass} grid gap-4 border-primary`} aria-label={title}>
+    <form ref={formRef} onSubmit={submit} className={`${cardClass} grid scroll-mt-24 gap-4 border-primary`} aria-label={title}>
       <h2 className="text-lg font-semibold">{title}</h2>
       <div className="grid gap-4 md:grid-cols-2">
         <label className="grid gap-1 text-sm">Ad<input required minLength={2} maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className={inputClass} /></label>

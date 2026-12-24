@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { revealElement } from "@/lib/reveal-on-open";
 
 type Product = { id: string; name: string; sku: string | null; price: string | number };
 type Campaign = { id: string; name: string; description: string | null; startsAt: string; endsAt: string; isActive: boolean; effectiveStatus: "DISABLED" | "SCHEDULED" | "ACTIVE" | "EXPIRED"; discountType: "PERCENT" | "FIXED"; discountValue: string | number; products: { product: Product }[] };
@@ -17,6 +18,7 @@ export default function VendorCampaignManager({ storeId }: { storeId: string }) 
   const url = `/api/vendor/${encodeURIComponent(storeId)}/campaigns`;
   const [campaigns, setCampaigns] = useState<Campaign[]>([]), [products, setProducts] = useState<Product[]>([]), [search, setSearch] = useState("");
   const [form, setForm] = useState<FormState>(blankForm), [editing, setEditing] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [message, setMessage] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   async function load() {
     const response = await fetch(`${url}?q=${encodeURIComponent(search)}`, { cache: "no-store" });
     const data = await response.json();
@@ -38,6 +40,8 @@ export default function VendorCampaignManager({ storeId }: { storeId: string }) 
 
   function edit(item: Campaign) {
     setEditing(true); setMessage(""); setError("");
+    // ADMIN-EDIT-SCROLL-1: the form is above the campaign list; scroll there (below the sticky seller header) and focus "Ad".
+    revealElement(formRef.current);
     setForm({ id: item.id, name: item.name, description: item.description || "", startsAt: toLocalDateTimeInput(new Date(item.startsAt)), endsAt: toLocalDateTimeInput(new Date(item.endsAt)), discountType: item.discountType, discountValue: String(item.discountValue), isActive: item.isActive, productIds: item.products.map(link => link.product.id) });
   }
 
@@ -52,7 +56,7 @@ export default function VendorCampaignManager({ storeId }: { storeId: string }) 
   const field = (key: "name" | "description" | "startsAt" | "endsAt" | "discountValue", label: string, type = "text") => <label className="grid gap-1 text-sm text-slate-600">{label}<input className={input} required={key !== "description"} type={type} min={type === "number" ? "0.01" : undefined} step={type === "number" ? "0.01" : undefined} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))}/></label>;
 
   return <div className="space-y-5">
-    <form onSubmit={save} className={`${panel} grid gap-4 sm:grid-cols-2`}>
+    <form ref={formRef} onSubmit={save} className={`${panel} grid scroll-mt-24 gap-4 sm:grid-cols-2`}>
       <div className="sm:col-span-2"><h2 className="font-semibold">{editing ? "Kampaniyanı redaktə et" : "Yeni kampaniya"}</h2><p className="mt-1 text-xs text-slate-500">Məhsul eyni vaxt aralığında yalnız bir aktiv kampaniyada ola bilər. Kampaniya qiyməti aktiv olduğu müddətdə məhsulun əvvəlki endirimini əvəz edir; endirimlər toplanmır.</p></div>
       {field("name", "Kampaniya adı")}{field("description", "Təsvir")}
       <label className="grid gap-1 text-sm text-slate-600">Endirim növü<select className={input} value={form.discountType} onChange={event => setForm(current => ({ ...current, discountType: event.target.value as FormState["discountType"] }))}><option value="PERCENT">Faiz</option><option value="FIXED">Sabit məbləğ (₼)</option></select></label>

@@ -196,7 +196,7 @@ test("(d) refusal code -> text: total over every code of the start, exactly the 
     storeNotReady: "Bu mağaza üçün onlayn ödəniş hələ mümkün deyil. Mağaza ilə əlaqə saxlayın.",
     inProgress: "Ödəniş artıq başladılıb. Bir neçə saniyə sonra yenidən cəhd edin.",
   });
-  const LIMIT = "Bir mağazadan sifarişin məbləği 500 ₼-dən çox ola bilməz. Məhsulların sayını azaldın.";
+  const LIMIT = "Bir mağazadan sifarişin məbləği 1500 ₼-dən çox ola bilməz. Məhsulların sayını azaldın.";
   assert.equal(storeGoodsLimitMessage(), LIMIT);
   const REFRESH = "(refresh, no text)";
   const expected: Record<string, string> = {

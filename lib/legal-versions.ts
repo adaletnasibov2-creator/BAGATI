@@ -15,9 +15,12 @@
 // 2026-12-15 (DELIVERY-OUT-OF-PAYMENT-1, owner decision): one bullet of /terms section 3, one of /terms section 5 and one of
 // /seller-terms section 7 say that delivery is not part of the order amount and is paid to the courier, and the "Son yenilənmə"
 // date changed; previous versions were 2026-12-14 for both.
+// 2026-12-24 (EPOINT-LIMIT-1500, owner decision): Epoint raised its per-payment limit, so one bullet of /terms section 4 and one of
+// /seller-terms section 4 no longer name a number (the bracketed amount, 500 AZN, removed), and the "Son yenilənmə" date changed; previous
+// versions were 2026-12-15 for both.
 export const LEGAL_VERSIONS = {
-  CUSTOMER_TERMS: "2026-12-15",
-  SELLER_TERMS: "2026-12-15",
+  CUSTOMER_TERMS: "2026-12-24",
+  SELLER_TERMS: "2026-12-24",
 } as const;
 
 export type LegalDocumentKey = keyof typeof LEGAL_VERSIONS;

@@ -361,11 +361,11 @@ test("(g) I4 multi-store cart: one order with two store orders; a stock failure 
 
 test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, over the limit, no commission rate", { skip: !only.has("h") }, async (t) => {
   const p = await client(t); if (!p) return;
-  // A: goods 20.00 + 4.00 delivery, 10 %. B: goods 80.00, free delivery, 15 %. C: goods 600.00 (over 500), 10 %.
+  // A: goods 20.00 + 4.00 delivery, 10 %. B: goods 80.00, free delivery, 15 %. C: goods 1600.00 (over the 1500 limit; EPOINT-LIMIT-1500, was 600.00 over 500), 10 %.
   // D: goods 10.00 + 4.00 delivery, no commission rule and no default rate.
   const sA = await makeStore(p, { deliveryFee: 4, threshold: 0, commission: 0.1 }), sB = await makeStore(p, { deliveryFee: 3, threshold: 0, commission: 0.15 });
   const sC = await makeStore(p, { deliveryFee: 4, threshold: 0, commission: 0.1 }), sD = await makeStore(p, { deliveryFee: 4, threshold: 0 });
-  const [pA] = await makeProducts(p, sA.id, 1, 5, 20), [pB] = await makeProducts(p, sB.id, 1, 5, 80), [pC] = await makeProducts(p, sC.id, 1, 5, 600), [pD] = await makeProducts(p, sD.id, 1, 5, 10);
+  const [pA] = await makeProducts(p, sA.id, 1, 5, 20), [pB] = await makeProducts(p, sB.id, 1, 5, 80), [pC] = await makeProducts(p, sC.id, 1, 5, 1600), [pD] = await makeProducts(p, sD.id, 1, 5, 10);
   // EPOINT-B3: the stores' Epoint IDs at order time. A: public-key form, B: numeric user ID, C: a malformed value
   // (cannot come from the admin form; written directly to prove it never breaks an order), D: none.
   await p.store.update({ where: { id: sA.id }, data: { epointSplitUser: "i000000002" } });
@@ -385,7 +385,7 @@ test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, ove
   assert.deepEqual(rows, {
     A: ["20.00", "0.00", "18.00", "2.00", "0.1000", null, "PENDING", null],
     B: ["80.00", "0.00", "68.00", "12.00", "0.1500", null, "PENDING", null],
-    C: ["600.00", "0.00", null, null, null, "OVER_LIMIT", "PENDING", null],
+    C: ["1600.00", "0.00", null, null, null, "OVER_LIMIT", "PENDING", null],
     D: ["10.00", "0.00", null, null, null, "NO_COMMISSION_RATE", "PENDING", null],
   });
   // EPOINT-B3: each payment row keeps its store's Epoint ID of order time; malformed or missing -> NULL, order still placed.
@@ -395,9 +395,9 @@ test("(h) EPOINT-B1: one goods-only Payment per store order; split snapshot, ove
   await p.store.update({ where: { id: sA.id }, data: { epointSplitUser: "i000000099" } });
   assert.equal((await p.payment.findFirstOrThrow({ where: { orderId: o.id, storeOrder: { storeId: sA.id } } })).splitUser, "i000000002");
   // DELIVERY-OUT-OF-PAYMENT-1: total = goods = payments; no delivery anywhere.
-  assert.deepEqual([o.subtotal.toFixed(2), o.deliveryFee.toFixed(2), o.total.toFixed(2)], ["710.00", "0.00", "710.00"]);
+  assert.deepEqual([o.subtotal.toFixed(2), o.deliveryFee.toFixed(2), o.total.toFixed(2)], ["1710.00", "0.00", "1710.00"]);
   const paid = o.payments.reduce((sum, payment) => sum.add(payment.amount), new Prisma.Decimal(0));
-  assert.ok(paid.eq("710.00") && o.total.sub(paid).eq(o.deliveryFee), "the payments cover the whole total");
+  assert.ok(paid.eq("1710.00") && o.total.sub(paid).eq(o.deliveryFee), "the payments cover the whole total");
   assert.equal(new Set(o.payments.map((payment) => payment.createdAt.getTime())).size, 4, "payment rows never share a timestamp");
   assert.equal(await p.payment.count({ where: { orderId: o.id, storeOrderId: null } }), 0, "no whole-order payment any more");
   // Stock went down once per product, exactly as before.

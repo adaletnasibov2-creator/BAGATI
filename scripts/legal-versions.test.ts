@@ -19,8 +19,21 @@ import { LEGAL_DOCUMENT_KEYS, LEGAL_VERSIONS, type LegalDocumentKey } from "../l
 (globalThis as { React?: typeof React }).React = React;
 
 const VERSIONED_TEXT: Record<LegalDocumentKey, { version: string; sha256: string; route: string; Page: () => React.ReactElement }> = {
-  CUSTOMER_TERMS: { version: "2026-12-15", sha256: "a1d29d9f834746c7ea74f0cd5b1a3761cc2dc772089c5177fcb44c4120356d25", route: "/terms", Page: TermsPage },
-  SELLER_TERMS: { version: "2026-12-15", sha256: "e9f96c8f9243102e9db59204398a277df0182918c1815e562c3f15b8122c6471", route: "/seller-terms", Page: SellerTermsPage },
+  CUSTOMER_TERMS: { version: "2026-12-24", sha256: "6c84cb6f9b39b0ba4a11cf8e9cdaafe9ff1875be74b81c90a87db2f2aa68179c", route: "/terms", Page: TermsPage },
+  SELLER_TERMS: { version: "2026-12-24", sha256: "4b9cdbcdf23398bb8ca61d272aae3ed292b29cfb69fe8854743479f2530c53b3", route: "/seller-terms", Page: SellerTermsPage },
+};
+// EPOINT-LIMIT-1500 (owner decision 2026-12-24): Epoint raised its per-payment limit, so one bullet of section 4 on each
+// page no longer names a number ("(hazırda 500 AZN)" removed), and both dates changed. The 2026-12-15 texts are rebuilt
+// below and proven by their old hashes, so nothing else changed.
+const VERSION_2026_12_15: Record<LegalDocumentKey, { sha256: string; changes: [now: string, before: string][] }> = {
+  CUSTOMER_TERMS: { sha256: "a1d29d9f834746c7ea74f0cd5b1a3761cc2dc772089c5177fcb44c4120356d25", changes: [
+    ["Bir ödəniş üçün ödəniş xidmətinin təyin etdiyi məbləğ limiti var. Bu limitdən çox olan mağaza sifarişini bir dəfəyə vermək mümkün olmaya bilər.", "Bir ödəniş üçün ödəniş xidmətinin təyin etdiyi məbləğ limiti var (hazırda 500 AZN). Bu limitdən çox olan mağaza sifarişini bir dəfəyə vermək mümkün olmaya bilər."],
+    ["Son yenilənmə: 24 dekabr 2026.", "Son yenilənmə: 15 dekabr 2026."],
+  ] },
+  SELLER_TERMS: { sha256: "e9f96c8f9243102e9db59204398a277df0182918c1815e562c3f15b8122c6471", changes: [
+    ["Onlayn ödəniş aktiv olduqda bir mağaza sifarişi üçün ödəniş xidmətinin təyin etdiyi limit tətbiq olunur.", "Onlayn ödəniş aktiv olduqda bir mağaza sifarişi üçün ödəniş xidmətinin təyin etdiyi limit tətbiq olunur (hazırda 500 AZN)."],
+    ["Son yenilənmə: 24 dekabr 2026.", "Son yenilənmə: 15 dekabr 2026."],
+  ] },
 };
 // DELIVERY-OUT-OF-PAYMENT-1 (owner decision 2026-12-15): one bullet of /terms section 3 and one of section 5, one bullet
 // of /seller-terms section 7, and both dates. The 2026-12-14 texts are rebuilt below and proven by their old hashes, so
@@ -105,9 +118,30 @@ test("a one-character change is detected (the hash really covers the text)", () 
   assert.notEqual(sha256(text.replace("standart 10 %", "standart 12 %")), VERSIONED_TEXT.SELLER_TERMS.sha256);
 });
 
-/** Today's text turned back into version 2026-12-14: the changed bullets and the date put back in their places. */
-function text20261214(key: LegalDocumentKey): string {
+/** Today's text turned back into version 2026-12-15: the bullet with the number and the date put back in their places. */
+function text20261215(key: LegalDocumentKey): string {
   let text = textOf(renderToStaticMarkup(createElement(VERSIONED_TEXT[key].Page)));
+  for (const [current, old] of VERSION_2026_12_15[key].changes) {
+    assert.equal(text.split(current).length, 2, `appears exactly once: ${current}`);
+    assert.ok(!text.includes(old), `gone: ${old}`);
+    text = text.replace(current, old);
+  }
+  return text;
+}
+
+for (const key of LEGAL_DOCUMENT_KEYS) {
+  test(`${key} 2026-12-15 -> ${VERSIONED_TEXT[key].version}: only the limit number left the payment bullet and the date changed`, () => {
+    assert.equal(sha256(text20261215(key)), VERSION_2026_12_15[key].sha256);
+  });
+}
+
+test("EPOINT-LIMIT-1500: neither legal page names a limit amount any more", () => {
+  for (const key of LEGAL_DOCUMENT_KEYS) assert.doesNotMatch(textOf(renderToStaticMarkup(createElement(VERSIONED_TEXT[key].Page))), /hazırda \d|\d+ AZN\)/, key);
+});
+
+/** That text turned back into version 2026-12-14: the changed bullets and the date put back in their places. */
+function text20261214(key: LegalDocumentKey): string {
+  let text = text20261215(key);
   for (const [current, old] of VERSION_2026_12_14[key].changes) {
     assert.equal(text.split(current).length, 2, `appears exactly once: ${current}`);
     assert.ok(!text.includes(old), `gone: ${old}`);
@@ -117,7 +151,7 @@ function text20261214(key: LegalDocumentKey): string {
 }
 
 for (const key of LEGAL_DOCUMENT_KEYS) {
-  test(`${key} 2026-12-14 -> ${VERSIONED_TEXT[key].version}: only the approved delivery bullets and the date changed`, () => {
+  test(`${key} 2026-12-14 -> 2026-12-15: only the approved delivery bullets and the date changed`, () => {
     assert.equal(sha256(text20261214(key)), VERSION_2026_12_14[key].sha256);
   });
 }

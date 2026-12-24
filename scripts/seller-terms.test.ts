@@ -39,7 +39,7 @@ test("/seller-terms: one h1 with the title, 14 section headings in order, the ow
   assert.equal(h2.length, 14);
   h2.forEach((heading, index) => assert.ok(heading.startsWith(`${index + 1}. `), `heading ${index + 1}: ${heading}`));
   const text = textOf(markup);
-  for (const fact of ["4202455532", "Nəsibov Ədalət Şücaət oğlu", "BASIC 20 AZN, PRO 50 AZN", "standart 10 %", "hazırda 500 AZN", "Son yenilənmə: 15 dekabr 2026.", "Çatdırılma şərtlərini və üsulunu mağaza özü təyin edir və mağaza səhifəsində göstərir. Çatdırılma haqqı saytda ödənilmir, müştəri onu kuryerə ödəyir."] /* DELIVERY-OUT-OF-PAYMENT-1: date and section 7; before that 14 dekabr 2026 (was 26 noyabr 2026) */) {
+  for (const fact of ["4202455532", "Nəsibov Ədalət Şücaət oğlu", "BASIC 20 AZN, PRO 50 AZN", "standart 10 %", "Son yenilənmə: 24 dekabr 2026.", "Çatdırılma şərtlərini və üsulunu mağaza özü təyin edir və mağaza səhifəsində göstərir. Çatdırılma haqqı saytda ödənilmir, müştəri onu kuryerə ödəyir."] /* EPOINT-LIMIT-1500: date 24 dekabr 2026 and no limit amount; DELIVERY-OUT-OF-PAYMENT-1: section 7 and 15 dekabr 2026; before that 14 dekabr 2026 (was 26 noyabr 2026) */) {
     assert.ok(text.includes(fact), `contains ${fact}`);
   }
 });
@@ -50,13 +50,13 @@ test("/seller-terms: the v2 wording (online payment conditions, visibility after
     "Abunə müddəti bitdikdə və yenilənmədikdə mağaza və onun məhsulları saytda görünmür. Məlumatlarınız silinmir və abunə yeniləndikdə mağaza yenidən görünür.",
     "Onlayn ödəniş aktiv olduqdan sonra hər satışdan platformanın komissiyası tutulur: standart 10 %.",
     "Onlayn ödəniş aktiv olduqda hər mağaza sifarişi ayrıca ödənilir.",
-    "Onlayn ödəniş aktiv olduqda bir mağaza sifarişi üçün ödəniş xidmətinin təyin etdiyi limit tətbiq olunur (hazırda 500 AZN).",
+    "Onlayn ödəniş aktiv olduqda bir mağaza sifarişi üçün ödəniş xidmətinin təyin etdiyi limit tətbiq olunur.", // EPOINT-LIMIT-1500: the amount "(hazırda 500 AZN)" removed
     "Onlayn ödəniş aktiv olduqda qəbul edilmiş qaytarmada geri ödənən məbləğ satıcının payından tutulur.",
     "sifarişlər „Ödəniş gözləyir“ statusu ilə qeyd olunur",
     "Qaytarma və dəyişdirmə mağazada, alıcı malı qəbzlə gətirdikdə həll olunur. Mübahisə yaranarsa, platforma müraciətə baxa bilər.", // LEGAL-RETURNS-1
   ]) assert.ok(text.includes(sentence), sentence);
   // v1 sentences that ran ahead of the code are gone.
-  for (const removed of ["saytda görünməyə bilər", "- Hər satışdan", "limit var (hazırda 500 AZN)"]) {
+  for (const removed of ["saytda görünməyə bilər", "- Hər satışdan", "limit var (hazırda 500 AZN)", "hazırda 500 AZN"]) {
     assert.ok(!text.includes(removed), `removed: ${removed}`);
   }
 });

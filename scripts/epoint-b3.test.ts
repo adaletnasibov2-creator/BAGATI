@@ -343,7 +343,7 @@ test("(d) every refusal has its own stable code, in the owner's order of checks"
     ["AMOUNT_INVALID", view((v) => { v.payment.amount = "abc"; })],
     ["AMOUNT_INVALID", view((v) => { v.payment.amount = "0.00"; v.storeOrder.subtotal = "0.00"; })],
     ["AMOUNT_MISMATCH", view((v) => { v.storeOrder.subtotal = "107.99"; })],
-    ["OVER_LIMIT", view((v) => { v.payment.amount = "500.01"; v.storeOrder.subtotal = "500.01"; v.payment.sellerAmount = "450.01"; v.payment.platformAmount = "50.00"; })],
+    ["OVER_LIMIT", view((v) => { v.payment.amount = "1500.01"; v.storeOrder.subtotal = "1500.01"; v.payment.sellerAmount = "1350.01"; v.payment.platformAmount = "150.00"; })],
     ["SPLIT_MISMATCH", view((v) => { v.payment.sellerAmount = "93.60"; })],
     ["SPLIT_MISMATCH", view((v) => { v.payment.platformAmount = "10.41"; })],
     ["SPLIT_MISMATCH", view((v) => { v.payment.commissionRateSnapshot = "0.1500"; })],
@@ -355,19 +355,19 @@ test("(d) every refusal has its own stable code, in the owner's order of checks"
   assert.equal(startCode(view((v) => { v.order.status = "CANCELLED"; v.payment.status = "PAID"; v.payment.splitUser = null; })), "ORDER_CANCELLED");
   assert.equal(startCode(view((v) => { v.payment.status = "PAID"; v.payment.splitRefusal = "OVER_LIMIT"; })), "ALREADY_PAID");
   assert.equal(startCode(view((v) => { v.payment.splitRefusal = "NO_COMMISSION_RATE"; v.payment.splitUser = null; })), "NO_COMMISSION_RATE");
-  assert.equal(startCode(view((v) => { v.payment.splitUser = null; v.payment.amount = "500.01"; v.storeOrder.subtotal = "500.01"; })), "NO_SPLIT_USER");
+  assert.equal(startCode(view((v) => { v.payment.splitUser = null; v.payment.amount = "1500.01"; v.storeOrder.subtotal = "1500.01"; })), "NO_SPLIT_USER");
   // A second (unexpected) PAID row of the same store order also means "already paid".
   assert.equal(startCode(view(undefined, [{ ...view().payments[0], id: "payA2", status: "PAID" }])), "ALREADY_PAID");
   // HTTP statuses of the codes (body = the code only).
   assert.deepEqual(["STORE_ORDER_NOT_FOUND", "PAYMENT_NOT_FOUND", "EPOINT_NOT_CONFIGURED", "EPOINT_REQUEST_FAILED", "ALREADY_PAID", "ATTEMPT_IN_PROGRESS", "STORE_ORDER_CANCELLED", "NO_SPLIT_USER", "NO_COMMISSION_RATE", "OVER_LIMIT", "SPLIT_MISMATCH"].map(splitStartHttpStatus), [404, 404, 503, 502, 409, 409, 409, 422, 422, 422, 422]);
 });
 
-test("(d) the 500.00 boundary: 499.99 and 500.00 start, 500.01 is refused", () => {
+test("(d) the 1500.00 boundary (EPOINT-LIMIT-1500, was 500.00): 1499.99 and 1500.00 start, 1500.01 is refused", () => {
   const at = (amount: string, seller: string, platform: string) => startCode(view((v) => { v.payment.amount = amount; v.storeOrder.subtotal = amount; v.payment.sellerAmount = seller; v.payment.platformAmount = platform; }));
-  assert.equal(EPOINT_MAX_PAYMENT_AZN, "500.00");
-  assert.equal(at("499.99", "449.99", "50.00"), "READY");
-  assert.equal(at("500.00", "450.00", "50.00"), "READY");
-  assert.equal(at("500.01", "450.01", "50.00"), "OVER_LIMIT");
+  assert.equal(EPOINT_MAX_PAYMENT_AZN, "1500.00");
+  assert.equal(at("1499.99", "1349.99", "150.00"), "READY");
+  assert.equal(at("1500.00", "1350.00", "150.00"), "READY");
+  assert.equal(at("1500.01", "1350.01", "150.00"), "OVER_LIMIT");
 });
 
 // ------------------------------------------------------------------------------------------------ (e) start
@@ -808,20 +808,20 @@ test("(h) Epoint off (the live state): initiate, callback and reconcile behave e
   epointOn();
 });
 
-// ------------------------------------------------------------------------------------------------ (i) the 500 limit of cart and checkout
+// ------------------------------------------------------------------------------------------- (i) the 1500 limit of cart and checkout
 
-test("(i) limit helper: active only with Epoint on; 500.00 allowed, 500.01 refused; the approved sentence exactly", () => {
+test("(i) limit helper: active only with Epoint on; 1500.00 allowed, 1500.01 refused; the approved sentence exactly", () => {
   assert.equal(activeStoreGoodsLimit(false), null);
-  assert.equal(activeStoreGoodsLimit(true), "500.00");
-  assert.deepEqual(["499.99", "500.00", "500", "500.01", "1200.00"].map((goods) => isOverStoreGoodsLimit(goods, "500.00")), [false, false, false, true, true]);
-  assert.deepEqual([49_999, 50_000, 50_001].map((cents) => isOverStoreGoodsLimitCents(cents, "500.00")), [false, false, true]);
-  assert.equal(isOverStoreGoodsLimit(new Prisma.Decimal("500.01").toFixed(2), "500.00"), true);
+  assert.equal(activeStoreGoodsLimit(true), "1500.00");
+  assert.deepEqual(["1499.99", "1500.00", "1500", "1500.01", "2000.00"].map((goods) => isOverStoreGoodsLimit(goods, "1500.00")), [false, false, false, true, true]);
+  assert.deepEqual([149_999, 150_000, 150_001].map((cents) => isOverStoreGoodsLimitCents(cents, "1500.00")), [false, false, true]);
+  assert.equal(isOverStoreGoodsLimit(new Prisma.Decimal("1500.01").toFixed(2), "1500.00"), true);
   // Unreadable amounts are never "over" (the order's own price checks handle them).
-  assert.deepEqual([isOverStoreGoodsLimit("abc", "500.00"), isOverStoreGoodsLimit("0.00", "500.00"), isOverStoreGoodsLimitCents(Number.NaN, "500.00"), isOverStoreGoodsLimitCents(60_000, "abc")], [false, false, false, false]);
+  assert.deepEqual([isOverStoreGoodsLimit("abc", "1500.00"), isOverStoreGoodsLimit("0.00", "1500.00"), isOverStoreGoodsLimitCents(Number.NaN, "1500.00"), isOverStoreGoodsLimitCents(160_000, "abc")], [false, false, false, false]);
   assert.equal(STORE_GOODS_LIMIT_CODE, "STORE_ORDER_OVER_LIMIT");
-  assert.equal(storeGoodsLimitMessage(), "Bir mağazadan sifarişin məbləği 500 ₼-dən çox ola bilməz. Məhsulların sayını azaldın.");
-  assert.equal(storeGoodsLimitMessage("500.00"), storeGoodsLimitMessage());
-  assert.deepEqual([storeGoodsLimitNumber("500.00"), storeGoodsLimitNumber("499.50"), storeGoodsLimitNumber("1000.00")], ["500", "499.50", "1000"]);
+  assert.equal(storeGoodsLimitMessage(), "Bir mağazadan sifarişin məbləği 1500 ₼-dən çox ola bilməz. Məhsulların sayını azaldın.");
+  assert.equal(storeGoodsLimitMessage("1500.00"), storeGoodsLimitMessage());
+  assert.deepEqual([storeGoodsLimitNumber("1500.00"), storeGoodsLimitNumber("500.00"), storeGoodsLimitNumber("499.50")], ["1500", "500", "499.50"]);
   // The symbol is the site's own (lib/price.ts), never written a second time.
   const source = read("lib/payments/store-goods-limit.ts");
   assert.match(source, /import \{ PRICE_SYMBOL \} from "@\/lib\/price";/);

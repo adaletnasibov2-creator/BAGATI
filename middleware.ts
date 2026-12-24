@@ -91,7 +91,8 @@ function personalizedDocument(pathname: string, hasSession: boolean) {
 
 // Static files skip the middleware entirely (SCALE-FIX-1 A2; the same list as lib/static-asset-paths.ts, which
 // scripts/static-asset-caching.test.ts keeps in sync). Next needs this matcher as a literal. robots.txt and sitemap.xml
-// still pass through, so the www -> apex redirect keeps applying to them.
+// still pass through, so the www -> apex redirect keeps applying to them. APPLE-PAY-DOMAIN-FILE-1: /.well-known/ (the
+// Apple Pay domain file from Epoint) is a static file too: plain 200, no middleware at all.
 export const config = {
-  matcher: ["/((?!_next/static/|_next/image|images/|uploads/|icon\\.svg$|bagati-mark\\.svg$|favicon\\.ico$|manifest\\.webmanifest$|apple-icon|.*\\.(?:woff2?|ttf|otf)$).*)"],
+  matcher: ["/((?!_next/static/|_next/image|images/|uploads/|\\.well-known/|icon\\.svg$|bagati-mark\\.svg$|favicon\\.ico$|manifest\\.webmanifest$|apple-icon|.*\\.(?:woff2?|ttf|otf)$).*)"],
 };

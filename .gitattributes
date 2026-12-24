@@ -4,3 +4,5 @@
 scripts/fixtures/product-entry/** -text
 # IMPORT-EASY-1: the same for the odd files of scripts/import-easy-1.test.ts (ANSI, tabs, CRLF).
 scripts/fixtures/import-easy/** -text
+# APPLE-PAY-DOMAIN-FILE-1: Apple Pay domain verification file from Epoint, kept byte for byte (no CRLF/LF conversion).
+public/.well-known/apple-developer-merchantid-domain-association.txt -text

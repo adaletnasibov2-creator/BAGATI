@@ -12,13 +12,19 @@ import {
   searchCategoryIcons,
 } from "../lib/category-icons";
 import { CATEGORY_SEED } from "../lib/category-seed";
+import { hasColourIcon } from "../lib/category-colour-icons";
 import { categoryVisual, SEEDED_PHOTO_SLUGS } from "../components/category-icon";
 
-test("every allowlisted key is a real lucide-react export with the same name", () => {
+test("every allowlisted key is a real lucide-react export with the same name (colour-only keys: a lucide fallback)", () => {
   for (const key of CATEGORY_ICON_KEYS) {
     const exported = (lucide as Record<string, unknown>)[key];
-    assert.ok(exported, `${key} exists in the installed lucide-react`);
-    assert.equal(CATEGORY_ICONS[key].Icon, exported, key);
+    const entry: { Icon: unknown; colourOnly?: true } = CATEGORY_ICONS[key];
+    // SUBCATEGORY-ICONS-1: a colour-only key (Handbag, Hat) has no lucide icon of that name; it must be drawn in colour.
+    if (entry.colourOnly) assert.ok(hasColourIcon(key) && Object.values(lucide).includes(entry.Icon as never), `${key}: drawn, with a lucide fallback`);
+    else {
+      assert.ok(exported, `${key} exists in the installed lucide-react`);
+      assert.equal(entry.Icon, exported, key);
+    }
     assert.ok(CATEGORY_ICONS[key].label.trim(), `${key} has an Azerbaijani label`);
     assert.match(key, /^[A-Za-z0-9]{1,40}$/, "matches Category_iconKey_format_check");
   }

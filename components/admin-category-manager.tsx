@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, FolderInput, Pencil, Plus, Trash2 } from "lucide-react";
 import { CategoryGlyph, CategoryIcon } from "@/components/category-icon";
 import { AdminCategoryIconPicker } from "@/components/admin-category-icon-picker";
+import { AdminCategoryPhotoPicker } from "@/components/admin-category-photo-picker";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass, cardClass, inputClass } from "@/components/admin-ui/styles";
@@ -181,7 +182,8 @@ const { busy, reorder, edit, addChild, toggleActive, remove, switching, activeOf
     <div className={`flex min-w-0 flex-col gap-3 rounded-control sm:flex-row sm:items-center ${shownPublicly ? "" : "bg-surface-page p-2 -m-2"}`} data-category-active={active ? "true" : "false"}>
       <div className={`flex min-w-0 flex-1 items-center gap-3 ${shownPublicly ? "" : "opacity-60 grayscale"}`}>
         {parent ? (
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary-hover"><CategoryGlyph category={{ ...category, parentIconKey: parent.iconKey }} size={18} /></span>
+          // SUBCATEGORY-ICONS-1: the same tile as a top-level row: picture, else colour icon, else line icon.
+          <CategoryIcon category={{ ...category, parentIconKey: parent.iconKey }} size="small" />
         ) : (
           <CategoryIcon category={category} size="small" />
         )}
@@ -313,12 +315,14 @@ function CategoryEditor({
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
         <AdminCategoryIconPicker value={iconKey} onChange={setIconKey} />
-        <div className="grid content-start gap-3 rounded-control border border-line p-3">
+        {/* SUBCATEGORY-ICONS-1: minmax(0,1fr) keeps the picture grid and the long preview name inside the 220 px card. */}
+        <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3 rounded-control border border-line p-3">
           <p className="text-sm font-medium">Önbaxış</p>
           <div className="flex items-center gap-3">
             <CategoryIcon category={preview} size="large" />
             <span className="inline-flex min-w-0 items-center gap-2 text-sm"><CategoryGlyph category={preview} size={18} className="text-primary-hover" /><span className="truncate">{preview.name}</span></span>
           </div>
+          <AdminCategoryPhotoPicker value={imageUrl} onChange={setImageUrl} />
           <label className="grid gap-1 text-sm">Şəkil (istəyə bağlı)
             <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(event) => void upload(event.target.files?.[0])} className="text-xs" />
           </label>

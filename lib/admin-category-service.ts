@@ -16,6 +16,7 @@ import {
 } from "@/lib/category-tree";
 import { isCategoryIconKey } from "@/lib/category-icons";
 import { isSafeHomepageImageUrl } from "@/lib/site-content";
+import { isShippedSubcategoryPhotoPath } from "@/lib/subcategory-photos";
 
 export const MOVE_PRODUCTS_MAX = 100;
 const OTHER_NAME = "digər";
@@ -69,6 +70,8 @@ function normalizeIconKey(value: string | null | undefined): string | null | und
 function normalizeImageUrl(value: string | null | undefined): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
+  // SUBCATEGORY-ICONS-1: a ready picture ("Hazır şəkillər") is accepted only as one of the exact shipped paths.
+  if (isShippedSubcategoryPhotoPath(value)) return value;
   if (!isSafeHomepageImageUrl(value)) throw new CategoryAdminError(422, "Şəkil yalnız admin yükləməsindən və ya https ünvanından ola bilər.");
   return value;
 }

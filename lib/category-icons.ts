@@ -15,8 +15,13 @@ import {
   Soup, Sparkles, Speaker, SprayCan, Sprout, Star, Tablet, Tag, Tent, Trees, Trophy, Truck, Tv, UtensilsCrossed,
   Volleyball, Wallet, WashingMachine, Watch, Wine, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
+import { SUBCATEGORY_DEFAULT_ICONS } from "@/lib/category-colour-icons";
 
-type IconEntry = { Icon: LucideIcon; label: string };
+/**
+ * SUBCATEGORY-ICONS-1: `colourOnly` marks a key that exists only as a colour drawing (lib/category-colour-icons.ts);
+ * its Icon is the nearest lucide line icon, a fallback that never shows while the drawing exists.
+ */
+type IconEntry = { Icon: LucideIcon; label: string; colourOnly?: true };
 
 export const CATEGORY_ICONS = {
   Smartphone: { Icon: Smartphone, label: "Telefon" },
@@ -40,6 +45,8 @@ export const CATEGORY_ICONS = {
   Backpack: { Icon: Backpack, label: "Bel çantası" },
   ShoppingBag: { Icon: ShoppingBag, label: "Alış-veriş çanta" },
   Wallet: { Icon: Wallet, label: "Pul kisəsi" },
+  Handbag: { Icon: ShoppingBag, label: "Qadın çantası", colourOnly: true }, // SUBCATEGORY-ICONS-1
+  Hat: { Icon: Ribbon, label: "Papaq şərf", colourOnly: true }, // SUBCATEGORY-ICONS-1
   Gem: { Icon: Gem, label: "Zərgərlik daş" },
   Crown: { Icon: Crown, label: "Tac" },
   Ribbon: { Icon: Ribbon, label: "Lent" },
@@ -134,9 +141,14 @@ export function categoryIconComponent(key: string | null | undefined): LucideIco
   return isCategoryIconKey(key) ? CATEGORY_ICONS[key].Icon : null;
 }
 
-/** A subcategory without its own icon uses its parent's. */
-export function effectiveIconKey(category: { iconKey: string | null }, parent?: { iconKey: string | null } | null): CategoryIconKey | null {
+/**
+ * A subcategory without its own icon uses its seeded default (SUBCATEGORY-ICONS-1, by slug, no database write),
+ * otherwise its parent's.
+ */
+export function effectiveIconKey(category: { iconKey: string | null; slug?: string | null }, parent?: { iconKey: string | null } | null): CategoryIconKey | null {
   if (isCategoryIconKey(category.iconKey)) return category.iconKey;
+  const seeded = category.slug && Object.prototype.hasOwnProperty.call(SUBCATEGORY_DEFAULT_ICONS, category.slug) ? SUBCATEGORY_DEFAULT_ICONS[category.slug] : null;
+  if (isCategoryIconKey(seeded)) return seeded;
   if (parent && isCategoryIconKey(parent.iconKey)) return parent.iconKey;
   return null;
 }

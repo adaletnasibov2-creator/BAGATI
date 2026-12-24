@@ -4,6 +4,8 @@ import { useId, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { CATEGORY_ICONS, searchCategoryIcons, type CategoryIconKey } from "@/lib/category-icons";
 import { inputClass } from "@/components/admin-ui/styles";
+import { ColourCategoryIcon } from "@/components/category-icon";
+import { hasColourIcon } from "@/lib/category-colour-icons";
 
 /** Searchable grid of the allowlisted icons (key or Azerbaijani word), with "no icon". */
 export function AdminCategoryIconPicker({ value, onChange }: { value: string | null; onChange: (key: CategoryIconKey | null) => void }) {
@@ -24,7 +26,8 @@ export function AdminCategoryIconPicker({ value, onChange }: { value: string | n
           const selected = value === key;
           return (
             <button key={key} type="button" aria-pressed={selected} title={`${label} (${key})`} onClick={() => onChange(key)} className={`${tile} relative ${selected ? "border-primary bg-white font-semibold" : "border-transparent bg-white/60 hover:bg-white"}`}>
-              <Icon aria-hidden="true" size={20} strokeWidth={1.8} className="text-primary-hover" />
+              {/* SUBCATEGORY-ICONS-1: the same colour drawing the site shows; keys not drawn yet keep their line icon. */}
+              {hasColourIcon(key) ? <ColourCategoryIcon iconKey={key} size={24} /> : <Icon aria-hidden="true" size={20} strokeWidth={1.8} className="text-primary-hover" />}
               <span className="w-full truncate text-center">{label}</span>
               {selected && <Check aria-hidden="true" size={12} className="absolute right-1 top-1 text-primary" />}
             </button>

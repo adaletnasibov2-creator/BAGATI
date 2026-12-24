@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { categoryIconComponent, effectiveIconKey } from "@/lib/category-icons";
+import { colourIconHref, hasColourIcon } from "@/lib/category-colour-icons";
 
 export type CategoryKind =
   | "accessories"
@@ -153,12 +154,22 @@ export function categoryVisual(category: CategoryInfo): CategoryVisual {
   if (isTopLevel && category.slug && Object.prototype.hasOwnProperty.call(SEEDED_PHOTO_SLUGS, category.slug)) {
     return { kind: "photo", photo: SEEDED_PHOTO_SLUGS[category.slug] };
   }
-  return { kind: "icon", iconKey: effectiveIconKey({ iconKey: category.iconKey ?? null }, { iconKey: category.parentIconKey ?? null }) };
+  return { kind: "icon", iconKey: effectiveIconKey({ iconKey: category.iconKey ?? null, slug: category.slug ?? null }, { iconKey: category.parentIconKey ?? null }) };
+}
+
+/**
+ * SUBCATEGORY-ICONS-1: a colour drawing from the cached sprite (lib/category-colour-icons.ts). Its colours are its
+ * own, so a caller's text colour does not change it. Decorative.
+ */
+export function ColourCategoryIcon({ iconKey, size, className = "" }: { iconKey: string; size: number; className?: string }) {
+  return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 48 48" data-colour-icon={iconKey} className={`shrink-0 ${className}`}><use href={colourIconHref(iconKey)} /></svg>;
 }
 
 /** Inline icon for lists (subcategory rows, pickers). Decorative; renders nothing for an unknown key. */
 export function CategoryGlyph({ category, size = 18, className = "" }: { category: CategoryInfo; size?: number; className?: string }) {
-  const Icon = categoryIconComponent(effectiveIconKey({ iconKey: category.iconKey ?? null }, { iconKey: category.parentIconKey ?? null }));
+  const key = effectiveIconKey({ iconKey: category.iconKey ?? null, slug: category.slug ?? null }, { iconKey: category.parentIconKey ?? null });
+  if (hasColourIcon(key)) return <ColourCategoryIcon iconKey={key} size={size} className={className} />;
+  const Icon = categoryIconComponent(key);
   if (!Icon) return <span aria-hidden="true" className={`inline-block shrink-0 ${className}`} style={{ width: size, height: size }} />;
   return <Icon aria-hidden="true" size={size} strokeWidth={1.8} className={`shrink-0 ${className}`} />;
 }
@@ -225,6 +236,12 @@ export function CategoryIcon({
 function CategoryTileIcon({ iconKey, size }: { iconKey: string | null; size: "small" | "medium" | "large" }) {
   const Icon = categoryIconComponent(iconKey);
   const pixels = size === "small" ? 20 : size === "large" ? 32 : 26;
+  // SUBCATEGORY-ICONS-1: a drawn key fills more of the tile (the drawing has its own colours and margins).
+  if (hasColourIcon(iconKey)) return (
+    <span className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#f3f7f4] to-[#fbf8f1]">
+      <ColourCategoryIcon iconKey={iconKey} size={Math.round(pixels * 1.4)} />
+    </span>
+  );
   return (
     <span className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#e6efe9] to-[#f6f3ec] text-[#1f5a4f]">
       {Icon ? <Icon aria-hidden="true" size={pixels} strokeWidth={1.7} /> : null}

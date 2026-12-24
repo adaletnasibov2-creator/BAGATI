@@ -19,6 +19,8 @@ import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass } from "@/components/admin-ui/styles";
 import { ADMIN_STORE_BRANDING_TEXT as TEXT } from "@/lib/admin-store-branding-text";
 import BannerCropDialog from "@/components/banner-crop-dialog";
+import StoreCoverImage from "@/components/store-cover-image";
+import { isOldCover } from "@/lib/store-cover";
 import { BANNER_CROP_TEXT } from "@/lib/banner-crop-text";
 
 type Kind = "logo" | "banner";
@@ -36,6 +38,8 @@ export default function AdminStoreBranding({ storeId, storeName, logoUrl, banner
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  // STORE-COVER-1: the shown cover's URL when it is an old (too wide or too small) picture: T6 asks for a new one.
+  const [oldCoverUrl, setOldCoverUrl] = useState<string | null>(null);
   const [result, setResult] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   /** The upload of each kind that has not been saved yet (deleted again when a second upload replaces it). */
   const unsaved = useRef<{ logo: string | null; banner: string | null }>({ logo: null, banner: null });
@@ -130,8 +134,9 @@ export default function AdminStoreBranding({ storeId, storeName, logoUrl, banner
       <div className="grid min-w-0 content-start gap-3 rounded-control border border-line bg-surface-page p-4">
         <p className="text-sm font-semibold text-fg">Mağaza örtük şəkli</p>
         {banner
-          ? <div className="relative aspect-[4/1] overflow-hidden rounded-control border border-line bg-white"><Image src={banner} alt="Mağaza örtük şəkli" fill sizes="(max-width: 768px) 100vw, 560px" unoptimized className="object-cover"/><button type="button" disabled={uploading || busy} className="absolute right-2 top-2 rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium text-danger shadow-subtle" onClick={() => { setBanner(""); setResult(null); }}>Örtüyü sil</button></div>
-          : <div className="grid aspect-[4/1] place-items-center rounded-control border-2 border-dashed border-line-strong bg-white px-3 text-center text-sm text-fg-secondary">Örtük şəkli seçilməyib; seçilmiş rəng mövzusu istifadə olunacaq.</div>}
+          ? <div className="relative aspect-[12/5] overflow-hidden rounded-control bg-white ring-1 ring-line"><StoreCoverImage src={banner} alt="Mağaza örtük şəkli" fallback={<div className="absolute inset-0 bg-surface-sunken"/>} onSize={(size) => setOldCoverUrl(isOldCover(size.width, size.height) ? banner : null)}/><button type="button" disabled={uploading || busy} className="absolute right-2 top-2 rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium text-danger shadow-subtle" onClick={() => { setBanner(""); setResult(null); }}>Örtüyü sil</button></div>
+          : <div className="grid aspect-[12/5] place-items-center rounded-control border-2 border-dashed border-line-strong bg-white px-3 text-center text-sm text-fg-secondary">Örtük şəkli seçilməyib; seçilmiş rəng mövzusu istifadə olunacaq.</div>}
+        {banner && oldCoverUrl === banner && <p data-store-old-cover="" className="rounded-control bg-amber-50 p-3 text-sm text-amber-950">{BANNER_CROP_TEXT.oldCover}</p>}
         {uploadBox("Örtük şəkli yüklə", "banner")}
         <p className={hint}>JPEG, PNG və ya WebP · maksimum 5 MB</p>
         <p className={hint}>{BANNER_CROP_TEXT.sizeHint}</p>

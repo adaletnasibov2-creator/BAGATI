@@ -26,7 +26,9 @@ test("laptops: the banner comes before the categories, on the page and on its lo
 });
 
 test("banner box: exactly the shape of the crop tool's 2000 x 500 picture from 1024 px, a 4:1 strip plus the text below", () => {
-  assert.equal(BANNER_RATIO, 4);
+  // STORE-COVER-1: the store tool now makes 2400 x 1000 (2.4:1) store covers; home banners have their own tool
+  // (lib/home-banner-crop.ts), and this home box keeps its 4:1 shape (the classes below are unchanged).
+  assert.equal(BANNER_RATIO, 2.4);
   for (const part of ["h-[max(168px,calc((100vw-28px)/4+76px))]", "sm:h-[calc((100vw-56px)/4+176px)]", "lg:aspect-[4/1]", "lg:h-auto"]) assert.ok(HERO_BOX.split(" ").includes(part), part);
 });
 

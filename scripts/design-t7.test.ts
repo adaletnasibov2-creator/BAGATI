@@ -73,7 +73,8 @@ test("product page: the review section renders only when real reviews exist; no 
 test("store header: cover and logo with fallbacks, Fraunces name, city/address, short description, green focus", () => {
   const branding = read("components/storefront-branding.tsx");
   // STORE-BANNER-FIT-1 (owner-approved P1): 3:1 on phones, 4:1 from 640 px, no fixed lg height; still a fixed ratio.
-  assert.match(branding, /\$\{store\.bannerUrl \? "aspect-\[3\/1\] sm:aspect-\[4\/1\]" : "aspect-\[4\/1\] sm:aspect-\[8\/1\]"\}/, "fixed cover box: no layout shift");
+  // STORE-COVER-1 (owner-approved 2026-12-25): 16:10 on phones, 2.4:1 from 640 px at most 520 px high; still a fixed box.
+  assert.match(branding, /\$\{store\.bannerUrl \? "aspect-\[16\/10\] sm:aspect-\[12\/5\] sm:max-h-\[520px\]" : "aspect-\[4\/1\] sm:aspect-\[8\/1\]"\}/, "fixed cover box: no layout shift");
   assert.doesNotMatch(branding, /lg:h-72|lg:aspect-auto/);
   assert.match(branding, /fallback=\{<CoverFallback/);
   assert.match(branding, /fallback=\{<span className="grid h-full w-full place-items-center text-3xl font-semibold"/, "logo initial fallback");

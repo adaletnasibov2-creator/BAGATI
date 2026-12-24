@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { preload } from "react-dom";
 import { BadgeCheck, CalendarDays, Clock, Globe, Mail, MapPin, MapPinned, Phone } from "lucide-react";
 import { FacebookMark, InstagramMark, TikTokMark, WhatsAppMark } from "@/components/brand-icons";
 import { StoreShareButton } from "@/components/store-share-button";
 import { STOREFRONT_TEXT } from "@/lib/storefront-text";
 import StorefrontImage from "@/components/storefront-image";
+import StoreCoverImage from "@/components/store-cover-image";
 import { getStorefrontTheme } from "@/lib/storefront-themes";
 import { StoreHoursDot } from "@/components/store-hours-dot";
 import { storeHoursLine, type StoreHours } from "@/lib/store-hours";
@@ -59,6 +61,8 @@ const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:o
 const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-white text-icon transition-colors hover:border-brand-300 hover:bg-brand-50";
 
 export default function StorefrontBranding({ store }: { store: StorefrontBrand }) {
+  // STORE-COVER-1: the cover is the page's largest picture; start it early (the plain <img> has no next/image preload).
+  if (store.bannerUrl) preload(store.bannerUrl, { as: "image", fetchPriority: "high" });
   const colors = getStorefrontTheme(store.theme);
   const initial = store.name.trim().slice(0, 1).toLocaleUpperCase("az-AZ") || "M";
 
@@ -66,11 +70,13 @@ export default function StorefrontBranding({ store }: { store: StorefrontBrand }
   const messageButtonClass = `inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 whitespace-nowrap text-sm font-semibold sm:flex-none ${store.whatsappUrl ? "border bg-white" : "text-white"} ${focusRing}`;
   const messageButtonStyle = store.whatsappUrl ? { color: colors.accent, borderColor: colors.accent } : { backgroundColor: colors.accent };
   return <header id="top" className="border-b border-line bg-white">
-    {/* Fixed aspect ratio: the cover never pushes or hides the content below it. STORE-BANNER-FIT-1: 4:1 from 640 px up
-        (exactly the 2000 x 500 banner the crop tool makes) and 3:1 on phones (the middle 75 % of it). DESIGN-PRO-1 phase 4: without a banner the coloured cover is only half as tall. */}
-    <div className={`relative isolate w-full overflow-hidden rounded-card sm:rounded-feature ${store.bannerUrl ? "aspect-[3/1] sm:aspect-[4/1]" : "aspect-[4/1] sm:aspect-[8/1]"}`} style={{ backgroundColor: colors.accentSoft }}>
+    {/* Fixed aspect ratio: the cover never pushes or hides the content below it. STORE-COVER-1: 2.4:1 from 640 px up
+        (exactly the 2400 x 1000 picture the crop tool makes), never higher than 520 px (so the store name stays on the
+        first screen of a small laptop), and 16:10 on phones (the middle 2/3 of it). Old wide covers are shown whole on a
+        blurred copy (components/store-cover-image.tsx). DESIGN-PRO-1 phase 4: without a banner the coloured cover is only half as tall. */}
+    <div data-store-cover="" className={`relative isolate w-full overflow-hidden rounded-card sm:rounded-feature ${store.bannerUrl ? "aspect-[16/10] sm:aspect-[12/5] sm:max-h-[520px]" : "aspect-[4/1] sm:aspect-[8/1]"}`} style={{ backgroundColor: colors.accentSoft }}>
       {store.bannerUrl
-        ? <StorefrontImage src={store.bannerUrl} alt={`${store.name} mağazasının örtük şəkli`} className="absolute inset-0 h-full w-full object-cover" fill sizes="(max-width: 1280px) 100vw, 1280px" priority fallback={<CoverFallback accent={colors.accent} highlight={colors.highlight} initial={initial}/>}/>
+        ? <StoreCoverImage src={store.bannerUrl} alt={`${store.name} mağazasının örtük şəkli`} phoneRules priority fallback={<CoverFallback accent={colors.accent} highlight={colors.highlight} initial={initial}/>}/>
         : <CoverFallback accent={colors.accent} highlight={colors.highlight} initial={initial}/>}
       {store.bannerUrl && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#122E2E]/30 via-transparent to-transparent"/>}
     </div>

@@ -13,8 +13,10 @@ import {
 } from "../lib/category-colour-icons";
 import { CATEGORY_ICONS, effectiveIconKey, isCategoryIconKey } from "../lib/category-icons";
 import { CATEGORY_SEED } from "../lib/category-seed";
-import { SUBCATEGORY_PHOTO_FAMILIES, SUBCATEGORY_PHOTO_SLUGS, SUBCATEGORY_PHOTO_VERSION, subcategoryPhotoSrc } from "../lib/subcategory-photos";
-import { existsSync, statSync } from "node:fs";
+import { isShippedSubcategoryPhotoPath, SHIPPED_SUBCATEGORY_PHOTO_PATHS, SUBCATEGORY_PHOTO_FAMILIES, SUBCATEGORY_PHOTO_SLUGS, subcategoryPhotoSrc } from "../lib/subcategory-photos";
+import { isSafeHomepageImageUrl } from "../lib/site-content";
+import { AdminCategoryPhotoPicker } from "../components/admin-category-photo-picker";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { CategoryGlyph, categoryVisual } from "../components/category-icon";
 
 (globalThis as { React?: typeof React }).React = React;
@@ -103,7 +105,7 @@ test("pictures: every listed slug is a seeded subcategory with a small 320 x 320
 });
 
 test("which picture shows: the admin's upload, then the shipped picture, then the colour icon, then the line icon", () => {
-  assert.equal(subcategoryPhotoSrc("saatlar"), `/images/subcategories/saatlar.webp?v=${SUBCATEGORY_PHOTO_VERSION}`);
+  assert.equal(subcategoryPhotoSrc("saatlar"), "/images/subcategories/saatlar.webp", "a plain address: no query string (next/image local pictures)");
   assert.equal([subcategoryPhotoSrc("aksesuarlar"), subcategoryPhotoSrc("toString"), subcategoryPhotoSrc(null)].join(), ",,", "top-levels and unknown slugs have none");
   const child = { name: "Saatlar", slug: "saatlar", parentId: "p", parentIconKey: "Watch" };
   assert.deepEqual(categoryVisual(child), { kind: "upload", src: subcategoryPhotoSrc("saatlar") });
@@ -112,11 +114,63 @@ test("which picture shows: the admin's upload, then the shipped picture, then th
   // Small places: a round photo, at least 20 px.
   const glyph = renderToStaticMarkup(React.createElement(CategoryGlyph, { category: child, size: 14 }));
   for (const part of [/^<img /, /alt=""/, /aria-hidden="true"/, /width="20" height="20"/, /data-category-photo=""/, /loading="lazy"/, /class="shrink-0 rounded-full object-cover/]) assert.match(glyph, part);
-  assert.match(glyph, /src="\/images\/subcategories\/saatlar\.webp\?v=\d+"/);
+  assert.match(glyph, /src="\/images\/subcategories\/saatlar\.webp"/);
   assert.match(renderToStaticMarkup(React.createElement(CategoryGlyph, { category: child, size: 20 })), /width="28" height="28"/);
 });
 
 test("the admin list shows a subcategory as the same tile as a main category (picture, else icon)", () => {
   const manager = read("components/admin-category-manager.tsx");
   assert.match(manager, /\{parent \? \(\s*\/\/ SUBCATEGORY-ICONS-1[^\n]*\n\s*<CategoryIcon category=\{\{ \.\.\.category, parentIconKey: parent\.iconKey \}\} size="small" \/>/);
+});
+
+// ------------------------------------------------------------------------------------- "Hazır şəkillər" (admin)
+
+test("ready pictures: the accepted paths are exactly the real files of the folder", () => {
+  const files = readdirSync(join(ROOT, "public", "images", "subcategories")).filter((name) => name.endsWith(".webp")).sort();
+  assert.deepEqual([...SHIPPED_SUBCATEGORY_PHOTO_PATHS].sort(), files.map((name) => `/images/subcategories/${name}`));
+  for (const path of SHIPPED_SUBCATEGORY_PHOTO_PATHS) assert.equal(isShippedSubcategoryPhotoPath(path), true, path);
+});
+
+test("ready pictures: path tricks are refused by the new rule AND by the old upload rule", () => {
+  const tricks = [
+    "/images/subcategories/../categories/home.webp", "/images/subcategories/..%2fcategories%2fhome.webp",
+    "/images/subcategories/%2e%2e/categories/home.webp", "/images/subcategories/%2E%2E%2Fsaatlar.webp",
+    "/images/subcategories/..\\saatlar.webp", "\\images\\subcategories\\saatlar.webp", "/images\\subcategories/saatlar.webp",
+    "/images/subcategories/saatlar.webp?v=1", "/images/subcategories/saatlar.webp#x", "/images/subcategories/saatlar.webp/",
+    "/images/subcategories/saatlar.WEBP", "/images/subcategories/saatlar.png", "/images/subcategories/./saatlar.webp",
+    "//images/subcategories/saatlar.webp", "/images//subcategories/saatlar.webp", " /images/subcategories/saatlar.webp",
+    "/images/subcategories/saatlar.webp ", "/images/subcategories/saatlar.webp\u0000", "/images/subcategories/not-a-file.webp",
+    "/images/subcategories/", "/images/categories/home.webp", "/uploads/vendors/x/saatlar.webp", "images/subcategories/saatlar.webp",
+    "/IMAGES/subcategories/saatlar.webp", "file:///images/subcategories/saatlar.webp", "javascript:alert(1)",
+    "/images/subcategories/saatlar%2ewebp", "/images/subcategories/%73aatlar.webp",
+  ];
+  for (const value of tricks) {
+    assert.equal(isShippedSubcategoryPhotoPath(value), false, `new rule refuses ${JSON.stringify(value)}`);
+    assert.equal(isSafeHomepageImageUrl(value), false, `old rule refuses ${JSON.stringify(value)}`);
+  }
+  // Other hosts never match the new rule (https addresses keep the old, unchanged https rule).
+  for (const value of ["https://evil.example/images/subcategories/saatlar.webp", "http://shopbagati.com/images/subcategories/saatlar.webp", "https://shopbagati.com/images/subcategories/saatlar.webp"]) {
+    assert.equal(isShippedSubcategoryPhotoPath(value), false, value);
+  }
+  for (const value of [null, undefined, 42, {}, ["/images/subcategories/saatlar.webp"]]) assert.equal(isShippedSubcategoryPhotoPath(value), false, String(value));
+});
+
+test("ready pictures: the server checks the exact list before the old rule; a stored path loads as it is", () => {
+  const service = read("lib/admin-category-service.ts");
+  assert.match(service, /if \(value === null \|\| value === ""\) return null;\r?\n\s*\/\/ SUBCATEGORY-ICONS-1[^\r\n]*\r?\n\s*if \(isShippedSubcategoryPhotoPath\(value\)\) return value;\r?\n\s*if \(!isSafeHomepageImageUrl\(value\)\)/);
+  assert.deepEqual(categoryVisual({ name: "X", slug: "x", parentId: "p", imageUrl: "/images/subcategories/gozlukler.webp" }), { kind: "upload", src: "/images/subcategories/gozlukler.webp" });
+  // No query string anywhere a subcategory picture is loaded through next/image.
+  for (const path of ["lib/subcategory-photos.ts", "components/admin-category-photo-picker.tsx"]) assert.doesNotMatch(read(path), /\.webp\?|\?v=/, path);
+});
+
+test("ready pictures: the dialog grid has the one approved heading, a button per picture, and clicking selects or clears", () => {
+  const markup = renderToStaticMarkup(React.createElement(AdminCategoryPhotoPicker, { value: "/images/subcategories/saatlar.webp", onChange: () => undefined }));
+  assert.equal((markup.match(/<button /g) ?? []).length, SHIPPED_SUBCATEGORY_PHOTO_PATHS.length);
+  assert.match(markup, /<p class="text-sm">Hazır şəkillər<\/p>/);
+  assert.match(markup, /aria-pressed="true" aria-label="Saatlar"/);
+  assert.equal((markup.match(/aria-pressed="true"/g) ?? []).length, 1);
+  const source = read("components/admin-category-photo-picker.tsx");
+  assert.match(source, /onClick=\{\(\) => onChange\(selected \? "" : path\)\}/);
+  assert.match(read("components/admin-category-manager.tsx"), /<div className="grid grid-cols-\[minmax\(0,1fr\)\] content-start gap-3 rounded-control border border-line p-3">/, "the 220 px card lets its content shrink");
+  assert.match(read("components/admin-category-manager.tsx"), /<AdminCategoryPhotoPicker value=\{imageUrl\} onChange=\{setImageUrl\} \/>\r?\n\s*<label className="grid gap-1 text-sm">Şəkil \(istəyə bağlı\)/);
 });

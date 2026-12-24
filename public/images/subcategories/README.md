@@ -19,4 +19,4 @@ SUBCATEGORY-ICONS-1, option C (owner decision 2026-12-24). One picture per seede
 | zergerlik-ve-bijuteriya.webp | Zərgərlik və bijuteriya | gold chain, blue-stone ring, pearl earrings |
 | papaq-ve-serf.webp | Papaq və şərf | mustard knit beanie on a plum scarf |
 
-Replacing a file: bump `SUBCATEGORY_PHOTO_VERSION` in `lib/subcategory-photos.ts`.
+Replacing a file: browsers may keep the old one for up to a day (the /images/ cache rule); for an instant change, save it under a new name and update `lib/subcategory-photos.ts`.

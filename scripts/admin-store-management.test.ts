@@ -221,7 +221,7 @@ test("store publication blockers include legal approval and verified seller requ
   assert.doesNotMatch(vendorOverview, /store\.isActive \? "Satış aktivdir"/);
 });
 
-test("draft publication validates product fields and stock without rejecting legitimate zero stock", () => {
+test("draft publication validates product fields and stock; zero stock is refused with T4 (VARIANTS-FIX-3 D, owner 2026-12-25)", () => {
   const product: DraftProductCandidate = {
     id: "product-1",
     name: "Test Köynək",
@@ -234,7 +234,8 @@ test("draft publication validates product fields and stock without rejecting leg
     inventory: [{ variantId: null, quantity: 0, reserved: 0 }],
     variants: [],
   };
-  assert.deepEqual(getProductPublicationBlockers(product), []);
+  assert.deepEqual(getProductPublicationBlockers(product), ["Stok 0-dır. Yayımlamaq üçün ən azı bir xanaya say yazın."]);
+  assert.deepEqual(getProductPublicationBlockers(product, { requireStock: false }), [], "a live product that sold out");
   assert.ok(getProductPublicationBlockers({
     ...product,
     name: " ",

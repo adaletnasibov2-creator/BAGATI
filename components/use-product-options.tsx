@@ -2,11 +2,20 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { parsePriceInput } from "@/lib/product-entry-p3";
+import type { ContentsProduct } from "@/lib/product-form-simple-2";
+import { presentStockQuantity } from "@/lib/stock-quantity";
 import { optionSummary, summaryText, type OptionRow, type OptionSummary } from "@/lib/variant-form-check";
 import { VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
 
-type View = { summary: OptionSummary | null; mainPrice: number | null };
+/** `contents`: what the form holds now, for "Bu məhsulda var:"; null while no stock is written. */
+type View = { summary: OptionSummary | null; mainPrice: number | null; contents: ContentsProduct | null };
+
+function formContents(rows: OptionRow[], enabled: boolean, ownQuantity: unknown): ContentsProduct | null {
+  if (!enabled) { const quantity = presentStockQuantity(ownQuantity); return quantity === null ? null : { inventory: [{ variantId: null, quantity, reserved: 0, lowStockThreshold: 0 }], variants: [] }; }
+  const variants = rows.filter((row) => row.isActive !== false).map((row, index) => ({ id: String(index), name: Object.values(row.options ?? {}).join(" / "), options: row.options, isActive: true, inventory: [{ variantId: String(index), quantity: presentStockQuantity(row.quantity) ?? 0, reserved: 0, lowStockThreshold: 0 }] }));
+  return variants.length ? { variants } : null;
+}
 
 /**
  * VARIANTS-UX-1 commit 5: what both product forms share around the "Rəng, ölçü və stok" block: the always-visible summary
@@ -14,7 +23,7 @@ type View = { summary: OptionSummary | null; mainPrice: number | null };
  * running photo uploads and the plan's option places.
  */
 export function useProductOptions() {
-  const [view, setView] = useState<View>({ summary: null, mainPrice: null });
+  const [view, setView] = useState<View>({ summary: null, mainPrice: null, contents: null });
   const [showProblems, setShowProblems] = useState(false);
   const [uploads, setUploads] = useState(0);
   const [plan, setPlan] = useState<{ used: number; limit: number } | null>(null);
@@ -23,7 +32,7 @@ export function useProductOptions() {
     let rows: OptionRow[] = [];
     try { rows = JSON.parse(String(form.get("variants") || "[]")); } catch { rows = []; }
     const price = parsePriceInput(form.get("price"));
-    const next: View = { summary: form.get("variantsEnabled") === "true" ? optionSummary(rows) : null, mainPrice: price === null || Number.isNaN(price) ? null : price };
+    const next: View = { summary: form.get("variantsEnabled") === "true" ? optionSummary(rows) : null, mainPrice: price === null || Number.isNaN(price) ? null : price, contents: formContents(rows, form.get("variantsEnabled") === "true", form.get("quantity")) };
     setView((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
   }, []);
   return { ...view, readView, showProblems, setShowProblems, uploading: uploads > 0, onUploading, plan, setPlan };

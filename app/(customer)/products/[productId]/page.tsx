@@ -234,9 +234,6 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
         unitPrice={effective.unitPrice.toFixed(2)}
         campaignName={effective.promotion?.name || null}
         store={{
-          id: product.store.id,
-          name: product.store.name,
-          city: product.store.city.name,
           deliveryRule: deliveryRuleLine(product.store.freeDeliveryThreshold),
           deliveryNote: publicStorePolicyText(product.store.deliveryNote),
         }}
@@ -250,24 +247,26 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
         storeWhatsAppUrl={storeWhatsAppUrl}
         // DESIGN-PRO-1 phase 2: the store block stands under the buy box, the description (children) under the photo.
         underBox={
-          <section className="mt-6 border-t border-line pt-5 sm:pt-6" aria-labelledby="product-store-title">
-            <p className="text-kicker uppercase text-gold-700">Satıcı mağazası</p>
-            <Link id="product-store-title" href={`/stores/${product.store.id}`} className="mt-2 flex min-h-11 items-center gap-3 rounded-control font-display text-h3 text-fg hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          // VARIANTS-FIX-3: the store stands on the page once; a map only when the store has one.
+          <section className="mt-4 rounded-card border border-line p-4" aria-labelledby="product-store-title">
+            <div className="flex items-center gap-3">
               <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary-subtle text-primary ring-1 ring-inset ring-brand-100"><Store size={19}/></span>
-              <span className="min-w-0 break-words">{product.store.name}</span>
-            </Link>
-            <p className="mt-3 flex items-start gap-2 text-sm text-fg-secondary">
-              <MapPin aria-hidden="true" size={16} className="mt-0.5 shrink-0"/>
-              <span>{product.store.city.name}{product.store.address ? ` · ${product.store.address}` : ""}</span>
-            </p>
-            {product.store.latitude !== null && product.store.longitude !== null ? (
+              <div className="min-w-0">
+                <Link id="product-store-title" href={`/stores/${product.store.id}`} className="inline-flex min-h-11 items-center break-words rounded-control font-display text-h3 text-fg hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{product.store.name}</Link>
+                <p className="flex items-start gap-1.5 text-sm text-fg-muted">
+                  <MapPin aria-hidden="true" size={15} className="mt-0.5 shrink-0"/>
+                  <span className="min-w-0 break-words">{product.store.city.name}{product.store.address ? ` · ${product.store.address}` : ""}</span>
+                </p>
+              </div>
+            </div>
+            {product.store.latitude !== null && product.store.longitude !== null && (
               <iframe
                 title={`${product.store.name} xəritə mövqeyi`}
                 loading="lazy"
                 className="mt-4 h-48 w-full rounded-card border-0"
                 src={`https://www.openstreetmap.org/export/embed.html?bbox=${product.store.longitude - 0.01}%2C${product.store.latitude - 0.01}%2C${product.store.longitude + 0.01}%2C${product.store.latitude + 0.01}&layer=mapnik&marker=${product.store.latitude}%2C${product.store.longitude}`}
               />
-            ) : <p className="mt-4 rounded-control bg-surface-page p-3 text-xs text-fg-muted">Mağaza xəritə mövqeyini hələ əlavə etməyib.</p>}
+            )}
             {storeMapUrl && <a href={storeMapUrl} target="_blank" rel="noopener noreferrer"className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus mt-3">Mağaza xəritəsinə bax →</a>}
             {askHref && <Link href={askHref} className={`mt-4 ${buttonClass({ variant: "secondary", size: "sm", fullWidth: true })}`}><MessageCircle aria-hidden="true" size={17}/>Bu məhsul haqqında soruş</Link>}
           </section>

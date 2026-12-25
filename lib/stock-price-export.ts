@@ -10,6 +10,7 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import { sanitizeCsvText } from "@/lib/admin-report-csv";
+import { sortBySize } from "@/lib/size-order";
 import { STOCK_PRICE_MAX_ROWS } from "@/lib/stock-price-file";
 import { buyerPair } from "@/lib/stock-price-rules";
 import { variantOptionsLabel } from "@/lib/stock-price-batch";
@@ -40,7 +41,7 @@ export async function loadStockPriceExport(db: Pick<PrismaClient, "product">, st
       return { id: item.id, code: item.code ?? "", name: product.name, options: item.options, price: pair.price.toFixed(2), discount: pair.discountPrice?.toFixed(2) ?? null, quantity: item.quantity ?? 0 };
     };
     if (!product.variants.length) return [row({ id: product.id, code: product.sku, options: "", quantity: product.inventory[0]?.quantity }, null)];
-    return product.variants.map((variant) => row({ id: variant.id, code: variant.sku ?? product.sku, options: variantOptionsLabel(variant), quantity: variant.inventory[0]?.quantity }, variant));
+    return sortBySize(product.variants, (variant) => variant.options).map((variant) => row({ id: variant.id, code: variant.sku ?? product.sku, options: variantOptionsLabel(variant), quantity: variant.inventory[0]?.quantity }, variant));
   });
 }
 

@@ -67,12 +67,12 @@ test("(B) wiring: both forms send the current 'Şəkillər' list; the editor cop
   assert.match(editor, /if \(follow\.colour !== mainColour\) setFollow\(/, "decided again when another colour becomes the main one");
   assert.match(editor, /const ownProductPhotos = useMemo\(\(\) => productPhotos\?\.filter\(\(url\) => isOwnedStoreImage\(storeId, url\)\), \[productPhotos, storeId\]\);/);
   assert.match(editor, /if \(samePhotoList\(current\.colourPhotos\[mainColour\] \?\? \[\], ownProductPhotos\)\) return current;\n\s+const result = rebuild\(current, \{ colourPhotos: \{ \.\.\.current\.colourPhotos, \[mainColour\]: \[\.\.\.ownProductPhotos\] \} \}, storeId\);/);
-  assert.match(editor, /\{group\.colour && !\(mainFollows && group\.colour === mainColour\) && <VendorImageUploader storeId=\{storeId\} name=\{null\}/);
+  assert.match(editor, /\{main && !mainFollows && photoLine\(main, /);
   for (const form of ["components/vendor-product-create-form.tsx", "components/vendor-product-editor.tsx"]) {
     const source = read(form);
     assert.match(source, /onChange=\{\(urls\) => \{ setPhotos\(urls\); onEdit\(\); \}\}/, form);
     assert.match(source, /productPhotos=\{photos \?\? (prefill\?\.images|product\.images) \?\? NO_PHOTOS\}/, form);
-    assert.equal((source.match(/title="Şəkillər"/g) ?? []).length, 1, `${form}: still one "Şəkillər" section`);
+    assert.equal((source.match(/label="Şəkillər"/g) ?? []).length, 1, `${form}: still one "Şəkillər" section`);
   }
   // The admin pages use the same two forms.
   assert.match(read("app/admin/_sections/product-detail.tsx"), /VendorProductEditor/);

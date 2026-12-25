@@ -6,6 +6,7 @@ import { presentStockQuantity } from "@/lib/stock-quantity";
 import { changedStock } from "@/lib/stock-changes";
 import { Badge } from "@/components/ui/badge";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
+import { sortBySize } from "@/lib/size-order";
 import { VARIANTS_FIX_1_TEXT } from "@/lib/variants-fix-text";
 import { PLAIN_STOCK_TEXT } from "@/lib/variants-simple-text";
 import { rowStockLevel, STOCK_LEVEL_TEXT } from "@/lib/stock-level";
@@ -69,10 +70,14 @@ export default function VendorInventoryPanel({ storeId }: { storeId: string }) {
   const counts = useMemo(() => shown.reduce((acc, row) => { if (isForSale(row)) acc[levelOf(row)]++; return acc; }, { ok: 0, low: 0, out: 0 } as Record<string, number>), [shown, isForSale]);
   const visible = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("az-AZ");
+    // VARIANTS-FIX-3 C: the sizes of one product stand in their usual order (within the same stock level).
+    const products = new Map<string, Row[]>(), place = new Map<string, number>();
+    for (const row of shown) products.set(row.productId, [...(products.get(row.productId) ?? []), row]);
+    for (const rowsOfProduct of products.values()) sortBySize(rowsOfProduct, (row) => row.variant?.options).forEach((row, index) => place.set(row.id, index));
     return shown
       .filter((row) => !filter || (isForSale(row) && levelOf(row) === filter))
       .filter((row) => !term || [row.product.name, row.product.sku, row.variant?.name, row.variant?.sku].some((value) => value?.toLocaleLowerCase("az-AZ").includes(term)))
-      .sort((a, b) => ({ out: 0, low: 1, ok: 2 }[levelOf(a)] - { out: 0, low: 1, ok: 2 }[levelOf(b)]) || a.product.name.localeCompare(b.product.name, "az"));
+      .sort((a, b) => ({ out: 0, low: 1, ok: 2 }[levelOf(a)] - { out: 0, low: 1, ok: 2 }[levelOf(b)]) || a.product.name.localeCompare(b.product.name, "az") || (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : place.get(a.id)! - place.get(b.id)!));
   }, [shown, search, filter, isForSale]);
 
   async function save(event: FormEvent<HTMLFormElement>, row: Row) {

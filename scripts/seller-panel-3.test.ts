@@ -124,7 +124,7 @@ test("product forms: photos first, checklist, meter, guard, inline errors; same 
   for (const path of ["components/vendor-product-create-form.tsx", "components/vendor-product-editor.tsx"]) {
     const source = read(path);
     // PRODUCT-FORM-SIMPLE-2 (owner, 2026-12-16): photos come after colour, sizes and stock, before the price.
-    assert.ok(source.indexOf('title="Ümumi məlumat"') < source.indexOf("<VendorVariantMatrixEditor") && source.indexOf("<VendorVariantMatrixEditor") < source.indexOf('title="Şəkillər"') && source.indexOf('title="Şəkillər"') < source.indexOf("title={P3.priceSection}"), `${path}: photos after the options`);
+    assert.ok(source.indexOf('title="Ümumi məlumat"') < source.indexOf("<VendorVariantMatrixEditor") && source.indexOf("<VendorVariantMatrixEditor") < source.indexOf('label="Şəkillər"') && source.indexOf('label="Şəkillər"') < source.indexOf("title={P3.priceSection}"), `${path}: photos after the options`);
     // FIRST-DAY-1 (D5): + whether the seller's store still waits for approval (never in admin mode).
     assert.match(source, /<VendorPublishChecklist blockers=\{blockers\} serverBlockers=\{serverBlockers\} awaitingApproval=\{!admin && [^}]+\}\/>/);
     assert.match(source, /<VendorPlanMeter storeId=\{storeId\} onOptions=\{options\.setPlan\}\/>/);

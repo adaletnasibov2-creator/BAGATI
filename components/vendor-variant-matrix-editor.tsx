@@ -34,11 +34,14 @@ import { PRODUCT_FORM_SIMPLE_2_TEXT as F2 } from "@/lib/product-form-simple-2";
 import { PLAIN_STOCK_TEXT as P, VARIANTS_SIMPLE_TEXT as S } from "@/lib/variants-simple-text";
 import { VARIANTS_UX_TEXT as T } from "@/lib/variants-ux-text";
 import { VARIANTS_FIX_2_TEXT } from "@/lib/variants-fix-2-text";
+import { VARIANTS_FIX_3_TEXT } from "@/lib/variants-fix-3-text";
+import { presentStockQuantity } from "@/lib/stock-quantity";
 import { mainColourFollowsProductPhotos, samePhotoList } from "@/lib/main-colour-photos";
 
 const chip = (chosen: boolean) => `inline-flex min-h-[46px] min-w-[46px] max-w-full items-center justify-center gap-2 break-words rounded-full border px-4 text-sm font-semibold transition-colors ${chosen ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`;
 const tab = (chosen: boolean) => `min-h-[46px] rounded-control border px-2 text-sm font-semibold transition-colors ${chosen ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary"}`;
 const rangeChip = "inline-flex min-h-[46px] items-center justify-center rounded-full border border-dashed border-primary bg-primary-subtle px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary-tint";
+const addCardButton = "min-h-14 w-full rounded-card border-2 border-dashed border-primary bg-primary-subtle px-4 text-base font-semibold text-primary transition-colors hover:bg-primary-tint";
 const link = "min-h-11 justify-self-start px-1 text-left text-sm font-semibold text-primary underline underline-offset-2 hover:text-primary-hover";
 const stepTitle = "text-base font-semibold text-fg";
 const NO_FIELDS: ReadonlySet<OptionField> = new Set();
@@ -75,6 +78,8 @@ type Props = {
   codeTaken?: boolean;
   /** SMALL-FIXES-2 (B): the photos of "Şəkillər" as they are now. Given: the main colour uses them (lib/main-colour-photos.ts). */
   productPhotos?: readonly string[];
+  /** VARIANTS-FIX-3: the form's "Şəkillər" uploader: it stands inside the main product's card (above the older form otherwise). */
+  photos?: ReactNode;
   /**
    * The form calls this before it reads itself: a colour or size that was typed but not added yet is added now (and shown).
    * false = it could not be added (its message is on the page), so the save stops.
@@ -94,7 +99,7 @@ function onBlockKey(event: KeyboardEvent<HTMLElement>) {
   if (fields.includes(target as HTMLInputElement) && next) { next.focus(); next.select(); }
 }
 
-export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading, codeTaken = false, flushRef, hideRef, productPhotos }: Props) {
+export default function VendorVariantMatrixEditor({ initial, storeId, name = "variants", categoryName = "", assetsUrl, requiresSize = false, isNew = true, ownStock = { quantity: "", threshold: "5" }, error, ownError, showProblems = false, mainPrice = null, plan = null, onChanged, onUploading, codeTaken = false, flushRef, hideRef, productPhotos, photos }: Props) {
   // Parsed once: the create form passes a new array on every render.
   const [start] = useState(() => startEditor(oldestFirst(initial ?? [])));
   const [mode, setMode] = useState<"simple" | "advanced">(start.mode);
@@ -219,6 +224,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
   }, [hideRef]);
 
   if (mode === "advanced") return <div className="grid gap-5" onKeyDown={onBlockKey}>
+    {photos && <VendorFormSection title="Şəkillər">{photos}</VendorFormSection>}
     {start.mode === "advanced" && <p className={vendorNotice}>Bu məhsulun seçimləri köhnə qaydada saxlanıb. Onları aşağıda əvvəlki kimi dəyişə bilərsiniz.</p>}
     {requiresSize && <p data-size-required-hint="" className={vendorNotice}>{SIZE_1_TEXT.formHint}</p>}
     <VendorVariantEditor initial={advancedInitial} storeId={storeId} name={name} categoryName={categoryName} error={error} assetsUrl={assetsUrl} ownFields={ownFields} plainStock={plainStock} startOn={start.mode === "simple" || hadActive} showProblems={showProblems} mainPrice={mainPrice} onChanged={onChanged} onUploading={onUploading} simpleOf={(rows) => fromAdvanced(rows, initial ?? [])} onSimple={(next) => { setState(next); setNote(null); setOther(null); setAdding(false); setTypes({}); setMode("simple"); }}/>
@@ -387,45 +393,77 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
     <button type="button" onClick={() => restore(leaving)} className={link}>{S.bringBack}</button>
   </div>;
 
-  return <div className="min-w-0" onKeyDown={onBlockKey}><VendorFormSection title={T.title} bodyClassName="gap-6">
+  /** The photos of one colour; the main colour has its own line only when its photos are not the product's ("Şəkillər"). */
+  const photoLine = (colour: string, title: ReactNode) => <VendorImageUploader storeId={storeId} name={null} label={`${colour} rəngin şəkilləri`} lineTitle={title} initialUrls={state.colourPhotos[colour] ?? []} onChange={(urls) => setState((current) => { const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [colour]: urls } }, storeId); return result.ok ? result.state : current; })} endpointUrl={assetsUrl} onUploading={onUploading}/>;
+  /** "Neçə ədəd var?" of one card: a number box per size. */
+  const stockStep = (group: (typeof groups)[number], at: number) => {
+    const id = at > 0 ? `options-stock-${at}` : "options-stock";
+    return <section role="group" aria-labelledby={id} className="grid min-w-0 gap-3">
+      <div className="grid gap-1"><h3 id={id} className={stepTitle}>{T.howMany}</h3>{at === 0 && sizesFirst && <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p>}{at === 0 && <p className={vendorHint}>{S.emptyMeans}</p>}</div>
+      {at === 0 && plainStock}
+      {at === 0 && beforeLine(replaced.filter((item) => !colours.some((colour) => ofColour(item, colour))))}
+      {beforeLine(replaced.filter((item) => ofColour(item, group.colour)))}
+      {asksSizes(group) ? <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p> : <StockGroup colour={group.colour} cells={group.cells} onStock={onStock}/>}
+      {showCards && cardProblem(group.colour) && <p data-problem="" role="alert" className={vendorFieldError}>{cardProblem(group.colour)}</p>}
+      {group.cells.length > 1 && <SameStock colour={group.colour} onWrite={(quantity) => writeAll(group.cells, quantity)}/>}
+      {at === 0 && groups.length > 1 && group.cells.some((item) => item.value.trim()) && <button type="button" onClick={() => setState((current) => typeStock(current, copyFirstColour(current), storeId))} className={link}>{S.copyToColours}</button>}
+    </section>;
+  };
+  const sumOf = (cells: StockCell[]) => cells.reduce((sum, item) => sum + (presentStockQuantity(item.value) ?? 0), 0);
+  const cardTotal = (total: number) => <span data-card-total="" className="text-sm font-semibold text-fg-secondary">{S.total(total)}</span>;
+  const main = colours[0] ?? "";
+
+  // VARIANTS-FIX-3 (owner, 2026-12-25): the main product first, in one card with its colour, photos, sizes and stock; then one card
+  // per other colour with the same parts; then "+ Başqa rəng əlavə et".
+  return <div className="min-w-0" onKeyDown={onBlockKey}><VendorFormSection title={T.title} bodyClassName="gap-5">
     <input type="hidden" name={name} value={payloadText}/>
     <input type="hidden" name={`${name}Enabled`} value={String(enabled)}/>
-    <div className="grid gap-3">
-      <div className={`grid gap-6 lg:gap-8 ${colours.length ? "" : "lg:grid-cols-2"}`}>
+    <div data-main-card="" data-colour-card={enabled && grid.length > 0 ? main : undefined} className="min-w-0 overflow-hidden rounded-card border-2 border-primary bg-white">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-primary-subtle px-4 py-3 sm:px-5">
+        {main && <span className="flex min-w-0 items-center gap-2 break-words text-lg font-semibold text-fg"><ColourDot colour={main}/>{main}</span>}
+        <span className={main ? "rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-white" : "text-lg font-semibold text-fg"}>{VARIANTS_FIX_3_TEXT.mainProduct}</span>
+        <span className="ml-auto">{cardTotal(enabled ? sumOf(groups[0]?.cells ?? []) : presentStockQuantity(own.quantity) ?? 0)}</span>
+      </div>
+      <div className="grid min-w-0 gap-6 p-4 sm:p-5">
         <section role="group" aria-labelledby="options-colours" className="grid min-w-0 content-start gap-3">
           <h3 id="options-colours" className={stepTitle}>{F.mainColour}</h3>
           <div className="flex flex-wrap gap-2">{colourChips(state.colours.slice(0, 1)).map((item) => <button key={item.label} type="button" aria-pressed={item.chosen} onClick={() => tapMain(item.label)} className={chip(item.chosen)}><ColourDot colour={item.label}/>{item.label}</button>)}{otherChip("colour", T.otherColour)}</div>
           {otherField("colour", T.writeColour)}
           {noteLine("colour")}
           {requiresSize && !state.colours.length && <p className={vendorHint}>{T.noColourHint}</p>}
+          {!requiresSize && <p className={vendorHint}>{F.emptyIsFine}</p>}
         </section>
-        {/* VARIANTS-FIX-2: with a colour the sizes stand on the colour's own card. */}
-        {!colours.length && sizeStep("", 0)}
+        {photos}
+        {main && !mainFollows && photoLine(main, <><ColourDot colour={main}/>{main}</>)}
+        {sizeStep(main, 0)}
+        {!enabled ? ownFields : grid.length > 0 ? stockStep(groups[0], 0) : <section role="group" aria-labelledby="options-stock" className="grid min-w-0 gap-1">
+          {/* PRODUCT-FORM-SIMPLE-2: a new product in a size category before any size is tapped: T2 stands where the number boxes come. */}
+          <h3 id="options-stock" className={stepTitle}>{T.howMany}</h3>
+          <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p>
+          {plainStock}
+        </section>}
       </div>
-      {!requiresSize && <p className={vendorHint}>{F.emptyIsFine}</p>}
     </div>
-    {!enabled ? <div className="grid gap-4 border-t border-line pt-5">{ownFields}{leavingLine}</div> : <>
-      {grid.length > 0 && <section role="group" aria-labelledby="options-stock" className="grid min-w-0 gap-4 border-t border-line pt-5">
-        <div className="grid gap-1"><h3 id="options-stock" className={stepTitle}>{T.howMany}</h3>{sizesFirst && <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p>}<p className={vendorHint}>{S.emptyMeans}</p></div>
-        {plainStock}
-        {beforeLine(replaced.filter((item) => !colours.some((colour) => ofColour(item, colour))))}
-        <div className="grid gap-3">{groups.map((group, at) => <div key={group.colour ? normalizeVariantText(group.colour) : "all"} data-colour-card={group.colour} className="grid min-w-0 gap-3 rounded-card border border-line bg-surface-page p-3">
-          {group.colour && !(mainFollows && group.colour === mainColour) && <VendorImageUploader storeId={storeId} name={null} label={`${group.colour} rəngin şəkilləri`} lineTitle={<><ColourDot colour={group.colour}/>{group.colour}</>} initialUrls={state.colourPhotos[group.colour] ?? []} onChange={(urls) => setState((current) => { const result = rebuild(current, { colourPhotos: { ...current.colourPhotos, [group.colour]: urls } }, storeId); return result.ok ? result.state : current; })} endpointUrl={assetsUrl} onUploading={onUploading}/>}
-          {beforeLine(replaced.filter((item) => ofColour(item, group.colour)))}
-          {group.colour && sizeStep(group.colour, at)}
-          {asksSizes(group) ? <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p> : <StockGroup colour={group.colour} cells={group.cells} onStock={onStock}/>}
-          {showCards && cardProblem(group.colour) && <p data-problem="" role="alert" className={vendorFieldError}>{cardProblem(group.colour)}</p>}
-          {group.cells.length > 1 && <SameStock colour={group.colour} onWrite={(quantity) => writeAll(group.cells, quantity)}/>}
-          {at === 0 && groups.length > 1 && group.cells.some((item) => item.value.trim()) && <button type="button" onClick={() => setState((current) => typeStock(current, copyFirstColour(current), storeId))} className={link}>{S.copyToColours}</button>}
-          {at > 0 && <button type="button" aria-label={`${group.colour}: ${F.takeOut}`} onClick={() => takeOut(group.colour)} className={link}>{F.takeOut}</button>}
-        </div>)}</div>
-        {colours.length > 0 && <div data-other-colours="" className="grid gap-3">
-          {sizes.length > 0 && <p className={vendorHint}>{F.otherColours}</p>}
-          <button id={PLACE_BUTTON.extra} type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setOther(null); }} className={`${rangeChip} justify-self-start`}>{F.addColour}</button>
-          {adding && <div role="group" aria-labelledby={PLACE_BUTTON.extra} className="flex flex-wrap gap-2">{colourChips(state.colours).filter((item) => !item.chosen).map((item) => <button key={item.label} type="button" onClick={() => addCard(item.label)} className={chip(false)}><ColourDot colour={item.label}/>{item.label}</button>)}{otherChip("extra", T.otherColour)}</div>}
-          {adding && otherField("extra", T.writeColour)}
-          {noteLine("extra")}
-        </div>}
+    {enabled && grid.length > 0 && groups.slice(1).map((group, index) => <div key={normalizeVariantText(group.colour)} data-colour-card={group.colour} className="min-w-0 overflow-hidden rounded-card border-2 border-line bg-white">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-surface-page px-4 py-2 sm:px-5">
+        <span className="flex min-w-0 items-center gap-2 break-words text-lg font-semibold text-fg"><ColourDot colour={group.colour}/>{group.colour}</span>
+        <span className="ml-auto">{cardTotal(sumOf(group.cells))}</span>
+        <button type="button" aria-label={`${group.colour}: ${F.takeOut}`} onClick={() => takeOut(group.colour)} className={link}>{F.takeOut}</button>
+      </div>
+      <div className="grid min-w-0 gap-6 p-4 sm:p-5">
+        {photoLine(group.colour, "Şəkillər")}
+        {sizeStep(group.colour, index + 1)}
+        {stockStep(group, index + 1)}
+      </div>
+    </div>)}
+    {enabled && colours.length > 0 && <div data-other-colours="" className="grid gap-3">
+      {sizes.length > 0 && <p className={vendorHint}>{F.otherColours}</p>}
+      <button id={PLACE_BUTTON.extra} type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setOther(null); }} className={addCardButton}>{F.addColour}</button>
+      {adding && <div role="group" aria-labelledby={PLACE_BUTTON.extra} className="flex flex-wrap gap-2">{colourChips(state.colours).filter((item) => !item.chosen).map((item) => <button key={item.label} type="button" onClick={() => addCard(item.label)} className={chip(false)}><ColourDot colour={item.label}/>{item.label}</button>)}{otherChip("extra", T.otherColour)}</div>}
+      {adding && otherField("extra", T.writeColour)}
+      {noteLine("extra")}
+    </div>}
+    {!enabled || !grid.length ? leavingLine : <div className="grid min-w-0 gap-4">
         {state.flaggedPhotos.length > 0 && <p role="status" className={vendorNotice}>Bu şəkil başqa saytdandır və yeni ölçüyə köçürülə bilməz. Şəkli yenidən yükləyin.</p>}
         {(problems?.text === T.stockNeeded || unanswered.length > 0) && <p data-problem="" role="alert" className={vendorFieldError}>{T.stockNeeded}</p>}
         {noNumber && numberMissing && !unanswered.length && <p data-problem="" role="alert" className={vendorFieldError}>{S.noNumber}</p>}
@@ -435,16 +473,7 @@ export default function VendorVariantMatrixEditor({ initial, storeId, name = "va
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><button type="button" aria-expanded={extrasOpen} onClick={() => setExtras(!extrasOpen)} className={link}>{extrasOpen ? T.extrasClose : T.extras}</button>{samePrice && <span className="text-sm text-fg-muted">{T.allPrice(Number.isInteger(mainPrice) ? String(mainPrice) : mainPrice!.toFixed(2))}</span>}</div>
           {extrasOpen && <OptionExtras groups={extraGroups} onText={onText}/>}
         </div>
-      </section>}
-      {/* PRODUCT-FORM-SIMPLE-2: a new product in a size category before any size is tapped: the stock part is still there,
-          with T2 where the number boxes will come (they come with the first size). */}
-      {grid.length === 0 && <section role="group" aria-labelledby="options-stock" className="grid min-w-0 gap-1 border-t border-line pt-5">
-        <h3 id="options-stock" className={stepTitle}>{T.howMany}</h3>
-        <p data-sizes-first="" className={vendorHint}>{F2.sizesFirst}</p>
-      </section>}
-      {grid.length === 0 && plainStock}
-      {grid.length === 0 && leavingLine}
-    </>}
+    </div>}
     {offersOlderForm && <button type="button" onClick={() => { setAdvancedInitial(toAdvancedInitial(state)); setMode("advanced"); }} className={link}>{T.toAdvanced}</button>}
     {error}
   </VendorFormSection>{dialog}</div>;

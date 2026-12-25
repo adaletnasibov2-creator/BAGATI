@@ -90,11 +90,11 @@ test("stock page: the first stock of a product with options is named, marked and
 const block = (initial: unknown[], props: Partial<React.ComponentProps<typeof VendorVariantMatrixEditor>>) => renderToStaticMarkup(createElement(VendorVariantMatrixEditor, { initial: initial as SavedOption[], storeId: "store-1", isNew: false, ...props }));
 const fields = (html: string) => (html.match(/<input[^>]*name="quantity"[^>]*>/g) ?? []).map((input) => /value="([^"]*)"/.exec(input)?.[1]);
 
-test("the box: above the cards for every product with options and a first stock, in the simple and the older form; once", () => {
+test("the box: above the number boxes for every product with options and a first stock, in the simple and the older form; once", () => {
   const own = { quantity: "4", threshold: "5" }, simple = block(VARIANTS, { ownStock: own });
   assert.deepEqual(fields(simple), ["4"]);
   assert.ok(simple.includes(P.title) && simple.includes(P.help) && simple.includes(`>${P.setZero}</button>`));
-  assert.ok(simple.indexOf("data-plain-stock") < simple.indexOf("data-colour-card"));
+  assert.ok(simple.indexOf("data-plain-stock") < simple.indexOf("data-stock-input"));
   const older = block([option("m", { Yaddaş: "64 GB" }, 2)], { ownStock: own });
   assert.deepEqual(fields(older), ["4"]);
   assert.ok(older.includes("data-plain-stock"));

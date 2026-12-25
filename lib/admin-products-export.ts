@@ -8,6 +8,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { adminProductSearchWhere } from "@/lib/admin-list-where";
 import { escapeAdminReportCsvCell } from "@/lib/admin-report-csv";
+import { sortBySize } from "@/lib/size-order";
 import { productStockSummary } from "@/lib/stock-level";
 import { ADMIN_LIST_EXPORT_MAX_ROWS, capRows } from "@/lib/admin-power-1";
 
@@ -57,7 +58,7 @@ export async function readProductExportRows(db: Db, where: Prisma.ProductWhereIn
 
 /** One CSV line per product, exactly the old format. */
 export function productExportLine(product: ExportProduct): string {
-  const variants = product.variants.map((variant) => ({
+  const variants = sortBySize(product.variants, (variant) => variant.options).map((variant) => ({
     name: variant.name,
     sku: variant.sku,
     options: variant.options,

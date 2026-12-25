@@ -4,6 +4,7 @@ import { CategoryPicker, type PickerCategory } from "@/components/category-picke
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import VendorImageUploader from "@/components/vendor-image-uploader";
+import { VendorProductContents } from "@/components/vendor-product-contents";
 import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
 import VendorBrandSelector from "@/components/vendor-brand-selector";
 import { presentStockQuantity } from "@/lib/stock-quantity";
@@ -181,10 +182,11 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
       {!categories.length && !admin && <p className={`${vendorNotice} sm:col-span-2`}>Aktiv kateqoriya yoxdur. Kateqoriya yaratmaq üçün adminlə əlaqə saxlayın. Məhsulu qaralama kimi saxlaya bilərsiniz.</p>}
     </VendorFormSection>
     {/* PRODUCT-FORM-SIMPLE-1: right after the product's own fields, the only place that asks for colour, size and stock.
-        PRODUCT-FORM-SIMPLE-2 (owner, 2026-12-16): one order: 1 general, 2 colour, sizes and stock, 3 other colours (in the block),
-        4 photos, 5 price, 6 save / publish. */}
-    <VendorVariantMatrixEditor storeId={storeId} productPhotos={photos ?? prefill?.images ?? NO_PHOTOS} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}/>
-    <VendorFormSection title="Şəkillər" description={PHOTOS_VIEW_TEXT.orderHint}><VendorImageUploader storeId={storeId} initialUrls={prefill?.images ?? []} coverAction onChange={(urls) => { setPhotos(urls); onEdit(); }} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/></VendorFormSection>
+        PRODUCT-FORM-SIMPLE-2 (owner, 2026-12-16): one order: 1 general, 2 the main product (VARIANTS-FIX-3: its colour,
+        photos, sizes and stock in one card), 3 other colours, 4 what the form holds now, 5 price, 6 save / publish. */}
+    <VendorVariantMatrixEditor storeId={storeId} productPhotos={photos ?? prefill?.images ?? NO_PHOTOS} name="variants" initial={prefill?.variants ?? []} categoryName={categories.find(item => item.id === categoryId)?.name || ""} error={shownInBlock(error) ? null : inlineError("variants")} ownError={inlineError("stock")} assetsUrl={admin?.assetsUrl} requiresSize={categoryIdRequiresSize(categories, categoryId)} showProblems={options.showProblems} mainPrice={options.mainPrice} plan={admin ? null : options.plan} onChanged={onOptionsChanged} onUploading={options.onUploading} codeTaken={errorField === "variants" && isCodeMessage(error)} flushRef={flushOptions}
+      photos={<div className="grid min-w-0 gap-2"><VendorImageUploader storeId={storeId} label="Şəkillər" initialUrls={photos ?? prefill?.images ?? []} coverAction onChange={(urls) => { setPhotos(urls); onEdit(); }} endpointUrl={admin?.assetsUrl} onUploading={options.onUploading}/><p className={vendorHint}>{PHOTOS_VIEW_TEXT.orderHint}</p></div>}/>
+    {options.contents && <VendorProductContents product={options.contents}/>}
     <VendorFormSection title={P3.priceSection} bodyClassName="sm:grid-cols-2">
       <label className={vendorLabel}>{P3.price}<input name="price" type="text" required inputMode="decimal" autoComplete="off" defaultValue={prefill?.price ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>
       <label className={vendorLabel}>{P3.discountPrice}<input name="discountPrice" type="text" inputMode="decimal" autoComplete="off" defaultValue={prefill?.discountPrice ?? ""} aria-invalid={errorField === "price" || undefined} className={vendorInput}/></label>

@@ -54,7 +54,7 @@ test("invalid values are ignored; at most 10 values of at most 20 characters", (
 test("offered sizes: letters, 1-999 and one size; order and labels for buyers", () => {
   assert.deepEqual(["xs", "xxxl", "38", "999", "tek olcu"].map(isOfferedSizeKey), [true, true, true, true, true]);
   assert.deepEqual(["42-44", "s/m", "medium", "038", "0", "1000", "xxs", ""].map(isOfferedSizeKey), Array(8).fill(false));
-  assert.deepEqual(["tek olcu", "104", "xxl", "9", "s", "42-44", "38", "xs"].sort(compareSizeKeys), ["xs", "s", "xxl", "9", "38", "104", "tek olcu", "42-44"]);
+  assert.deepEqual(["tek olcu", "104", "xxl", "9", "s", "42-44", "38", "xs"].sort(compareSizeKeys), ["xs", "s", "xxl", "9", "38", "42-44", "104", "tek olcu"]);
   assert.deepEqual(["xs", "xxl", "38", "tek olcu", "42-44"].map(sizeKeyLabel), ["XS", "XXL", "38", "Tək ölçü", "42-44"]);
 });
 

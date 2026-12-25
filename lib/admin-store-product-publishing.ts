@@ -6,6 +6,7 @@ import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { STORE_BLOCKER_TEXT } from "@/lib/store-blocker-text";
 import { categoryRequiresSize, sizeCategorySelect, sizePublicationBlockers } from "@/lib/size-requirement";
 import { unevenOptionErrors } from "@/lib/uneven-options";
+import { VARIANTS_FIX_2_TEXT } from "@/lib/variants-fix-2-text";
 import {
   planEntitlements,
   resolveStoreEntitlements,
@@ -119,8 +120,10 @@ export function getStorePublicationBlockers(store: StorePublicationState, now = 
  * SIZE-1 S3: in a category that needs a size (it or its parent ticked) every active variant needs a size, and a product
  * without active variants is refused (Z3 / Z4), on the same paths. `requireSize: false` only for that same admin edit
  * check of an already active product (old live products stay live and editable; they get a badge instead, S5).
+ * VARIANTS-FIX-3 D: a product with nothing to sell (every stock on sale is 0) is refused with T4 on the same paths.
+ * `requireStock: false` only for a product that is live already: when it sells out it stays live and editable.
  */
-export function getProductPublicationBlockers(product: DraftProductCandidate, options: { requirePhoto?: boolean; requireSize?: boolean } = {}): string[] {
+export function getProductPublicationBlockers(product: DraftProductCandidate, options: { requirePhoto?: boolean; requireSize?: boolean; requireStock?: boolean } = {}): string[] {
   const blockers: string[] = [];
   const name = product.name.trim();
   if (name.length < 2 || name.length > 160) blockers.push("Məhsul adı 2–160 simvol aralığında olmalıdır.");
@@ -185,6 +188,7 @@ export function getProductPublicationBlockers(product: DraftProductCandidate, op
     ? activeVariants.flatMap((variant) => variant.inventory.filter((row) => row.variantId === variant.id))
     : product.inventory.filter((row) => row.variantId === null);
   if (!stockRows.length) blockers.push("Satış üçün stok qeydi mövcud deyil.");
+  else if (options.requireStock !== false && stockRows.every((stock) => stock.quantity === 0)) blockers.push(VARIANTS_FIX_2_TEXT.publishWithoutStock);
   for (const stock of stockRows) {
     if (!Number.isInteger(stock.quantity) || stock.quantity < 0) {
       blockers.push("Stok miqdarı mənfi olmayan tam ədəd olmalıdır.");

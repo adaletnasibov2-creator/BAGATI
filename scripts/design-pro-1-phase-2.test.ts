@@ -27,7 +27,7 @@ const atTask = (path: string) => (TASK ? git("show", `${TASK}:${path}`) : read(p
 const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
 const variant = (colour: string, size: string, available: number) => ({ id: `${colour}-${size}`, name: `${colour} / ${size}`, options: { "Rəng": colour, "Ölçü": size }, isActive: true, images: [`/${colour}.webp`], available, basePrice: "59.90", unitPrice: "44.90", campaignName: null });
 type Props = Parameters<typeof ProductVariantPurchase>[0];
-const base: Props = { productId: "p1", name: "Kətan köynək, uzunqol", productImages: ["/a.webp", "/b.webp"], variants: [], hasVariants: false, stock: 25, basePrice: "59.90", unitPrice: "44.90", campaignName: null, store: { id: "s1", name: "Gəncə Moda", city: "Gəncə", deliveryRule: null, deliveryNote: null }, category: null, sku: "DP-4" };
+const base: Props = { productId: "p1", name: "Kətan köynək, uzunqol", productImages: ["/a.webp", "/b.webp"], variants: [], hasVariants: false, stock: 25, basePrice: "59.90", unitPrice: "44.90", campaignName: null, store: { deliveryRule: null, deliveryNote: null }, category: null, sku: "DP-4" };
 const render = (over: Partial<Props> = {}) => renderToStaticMarkup(h(AppRouterContext.Provider, { value: router as never }, h(PathnameContext.Provider, { value: "/products/p1" }, h(ProductVariantPurchase, { ...base, ...over }))));
 const priceClass = (html: string) => /data-product-price="".*?<span class="([^"]*)">/.exec(html)?.[1].split(" ") ?? [];
 
@@ -45,7 +45,7 @@ test("price: sale red with the cards' badge when discounted, the normal colour w
 
 test("order: photo, name, stars, price, options, buy button, store; the description comes after them", () => {
   const html = render({ hasVariants: true, variants: [variant("Ağ", "S", 6), variant("Bej", "S", 6)], underName: h("p", null, "STARS"), underBox: h("p", null, "STORE"), children: h("p", null, "TEXT") });
-  const places = ['cursor-zoom-in', 'id="product-title"', "STARS", 'data-product-price=""', "<fieldset", 'id="product-quantity"', 'href="/stores/s1"', "STORE", "TEXT"].map((part) => html.indexOf(part));
+  const places = ['cursor-zoom-in', 'id="product-title"', "STARS", 'data-product-price=""', "<fieldset", 'id="product-quantity"', "STORE", "TEXT"].map((part) => html.indexOf(part));
   assert.ok(places.every((at) => at >= 0), places.join()); assert.deepEqual(places, [...places].sort((a, b) => a - b));
   assert.match(read(PAGE), /underName=\{rating && <p /, "stars only with real reviews");
 });
@@ -58,10 +58,10 @@ test("laptops: the description shares the photo's column and the second row take
   assert.match(box, /\{children && <div className="min-w-0 lg:col-start-1 lg:row-start-2">\{children\}<\/div>\}/);
 });
 
-test("buy button: one line at every width, full width below 640 px, readable while disabled", () => {
+test("buy button: one line, full width; below 1024 px only the bar at the bottom (VARIANTS-FIX-3); readable while disabled", () => {
   const buttons = render({ stock: 0 }).match(/<button[^>]*>(?:(?!<\/button>).)*Səbətə əlavə et<\/button>/g) ?? [];
   assert.equal(buttons.length, 1);
-  for (const part of ["w-full", "whitespace-nowrap", "sm:flex-1", "disabled:!opacity-100", "disabled:text-fg-secondary"]) assert.ok(buttons[0].includes(part), part);
+  for (const part of ["w-full", "whitespace-nowrap", "disabled:!opacity-100", "disabled:text-fg-secondary"]) assert.ok(buttons[0].includes(part), part);
   assert.match(read(BOX), /data-product-buy-bar=""[\s\S]*"shrink-0 whitespace-nowrap /, "the phone bar too");
 });
 

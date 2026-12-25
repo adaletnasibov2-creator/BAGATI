@@ -24,7 +24,7 @@ const button = (html: string, label: string) => (html.match(/<button [^>]*>/g) ?
 test("texts: exactly as approved (P4, P13; P13b until photos could be dragged)", () => {
   assert.equal(PHOTOS_VIEW_TEXT.removeQuestion, "Bu şəkil silinsin?");
   assert.equal(PHOTOS_VIEW_TEXT.orderHint, "Birinci şəkil əsas şəkildir. Sıranı dəyişmək üçün şəkli basıb saxlayın və çəkin.");
-  assert.match(read("components/vendor-product-create-form.tsx"), /<VendorFormSection title="Şəkillər" description=\{PHOTOS_VIEW_TEXT\.orderHint\}>/);
+  assert.match(read("components/vendor-product-create-form.tsx"), /<p className=\{vendorHint\}>\{PHOTOS_VIEW_TEXT\.orderHint\}<\/p>/);
 });
 
 test("card: the photo is one button, nothing but the mark lies on it; \"Sil\" asks on the card", () => {

@@ -69,7 +69,7 @@ test("everything sold out: nothing is chosen, and the page says Tükənib", () =
   const variants = [v(qara, 0), v(bej, 0)];
   assert.deepEqual(initialSelection(variantAxes(variants), variants), { Rəng: "" });
   const box = readFileSync("components/product-variant-purchase.tsx", "utf8");
-  assert.ok(box.includes('const stockText = allSoldOut ? "Tükənib" : hasVariants && missingAxis !== null ? "Əvvəlcə variant seçimlərini tamamlayın."'));
-  assert.ok(box.includes("disabled={missingAxis === null && !canAdd}"));
+  assert.ok(box.includes('const stockText = allSoldOut ? "Tükənib" : hasVariants && missingAxis !== null ? T3.choose(axes[missingAxis].name)'));
+  assert.ok(box.includes("disabled={allSoldOut || (missingAxis === null && !canAdd)}"));
   assert.ok(!box.includes("colourRow") && !box.includes('kind === "main"'), "no card that is not a colour");
 });

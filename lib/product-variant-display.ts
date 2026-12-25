@@ -9,6 +9,7 @@
  *  - Gallery: a full selection behaves exactly as before; with only some choices made, the photos of the first ACTIVE
  *    variant matching those choices are shown (else the product photos).
  */
+import { sortSizes } from "@/lib/size-order";
 import { isColourKey, isSizeKey } from "@/lib/variant-matrix";
 
 export type DisplayVariant = { id: string; name: string; options: Record<string, unknown>; isActive: boolean; images: string[] };
@@ -31,7 +32,7 @@ export function variantAxes(variants: DisplayVariant[]): DisplayAxis[] {
   }
   if (!values.size && source.length) return [{ name: "Seçim", values: [...new Set(source.map((variant) => variant.name))] }];
   // Stable sort: colour keys, then size keys, then the others in their stored order.
-  return [...values].map(([axis, entries]) => ({ name: axis, values: [...entries] })).sort((a, b) => axisRank(a.name) - axisRank(b.name));
+  return [...values].map(([axis, entries]) => ({ name: axis, values: isSizeKey(axis) ? sortSizes([...entries]) : [...entries] })).sort((a, b) => axisRank(a.name) - axisRank(b.name));
 }
 
 /**
@@ -130,16 +131,30 @@ function fillSingles(variants: DisplayVariant[], axes: DisplayAxis[], selection:
 /**
  * VARIANTS-FIX-2 (owner, 2026-12-25): the selection when the page opens. The first colour in stock is chosen; its size is the
  * buyer's own tap (unless there is only one). Without a colour group: the first variant in stock, as before.
+ * VARIANTS-FIX-3 (owner, 2026-12-25): `mainPhoto` = the product's first photo. The colour that has this photo is chosen when it
+ * is in stock, so the photo and the chosen colour are the same.
  */
-export function initialSelection(axes: DisplayAxis[], variants: StockVariant[]): Record<string, string> {
+export function initialSelection(axes: DisplayAxis[], variants: StockVariant[], mainPhoto?: string): Record<string, string> {
   const inStock = variants.filter((variant) => variant.isActive && variant.available > 0), colour = colourAxisName(axes);
   if (colour) {
-    const first = inStock.find((variant) => variantValueOf(variant, colour));
+    const ofColour = inStock.filter((variant) => variantValueOf(variant, colour));
+    const first = ofColour.find((variant) => mainPhoto && variant.images?.includes(mainPhoto)) ?? ofColour[0];
     const start = Object.fromEntries(axes.map((axis) => [axis.name, first && axis.name === colour ? variantValueOf(first, colour) : ""]));
     return first ? fillSingles(variants, axes, start) : start;
   }
   const first = inStock[0] ?? variants.find((variant) => variant.isActive) ?? variants[0];
   return Object.fromEntries(axes.map((axis) => [axis.name, first ? variantValueOf(first, axis.name) : ""]));
+}
+
+/**
+ * VARIANTS-FIX-3: the page opens with the product's own photos unless they show another colour than the chosen one (that colour
+ * is sold out): then the chosen colour's photos are shown. A main photo that belongs to no colour stays first.
+ */
+export function opensWithMainPhotos(axes: DisplayAxis[], variants: DisplayVariant[], selection: Record<string, string>, mainPhoto?: string): boolean {
+  const colour = colourAxisName(axes);
+  if (!colour || !mainPhoto || !selection[colour]) return true;
+  const shown = variants.filter((variant) => variant.images?.includes(mainPhoto)).map((variant) => variantValueOf(variant, colour)).filter(Boolean);
+  return !shown.length || shown.includes(selection[colour]);
 }
 
 /**

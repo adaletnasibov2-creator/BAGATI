@@ -65,7 +65,7 @@ test("summary: a product without options (or with all options off) = T4 with its
 
 test("summary box: T3, the lines and S12; T4 alone for a plain product", () => {
   const html = text(renderToStaticMarkup(createElement(VendorProductContents, { product: { variants: [option("Qara", "S", 3), option("Qara", "M", 5)] } })));
-  assert.match(html, /Bu məhsulda var: Qara: S – 3, M – 5 Cəmi 8 ədəd/);
+  assert.match(html, /Bu məhsulda var: Qara ?: S – 3, M – 5 Cəmi 8 ədəd/);
   const plain = text(renderToStaticMarkup(createElement(VendorProductContents, { product: { inventory: [own(6)], variants: [] } })));
   assert.equal(plain.trim(), "Rəngi və ölçüsü yoxdur. Cəmi 6 ədəd");
 });
@@ -95,16 +95,14 @@ test("block: shoes still open by the category", () => {
   assert.match(block({ isNew: true, categoryName: "Ayaqqabı" }), /aria-pressed="true"[^>]*>Ayaqqabı</);
 });
 
-test("order on all four pages: general, colour + sizes + stock, photos, price; the summary on top of the edit page", () => {
+test("order on all four pages: general, colour + photos + sizes + stock (VARIANTS-FIX-3: one card), what the form holds, price", () => {
   const create = read("components/vendor-product-create-form.tsx"), edit = read("components/vendor-product-editor.tsx");
   for (const [name, source] of [["create", create], ["edit", edit]] as const) {
-    const places = ['title="Ümumi məlumat"', "<VendorVariantMatrixEditor", 'title="Şəkillər"', "title={P3.priceSection}", "<VendorStickyActions"].map((mark) => source.indexOf(mark));
+    const places = ['title="Ümumi məlumat"', "<VendorVariantMatrixEditor", 'label="Şəkillər"', "<VendorProductContents product={options.contents}/>", "title={P3.priceSection}", "<VendorStickyActions"].map((mark) => source.indexOf(mark));
     assert.ok(places.every((place) => place > 0), `${name}: ${places}`);
     assert.deepEqual([...places].sort((left, right) => left - right), places, `${name}: ${places}`);
-    assert.equal(source.split('title="Şəkillər"').length, 2, `${name}: one photo section`);
+    assert.equal(source.split('label="Şəkillər"').length, 2, `${name}: one photo section`);
   }
-  assert.ok(edit.indexOf("<VendorProductContents product={product}/>") > 0 && edit.indexOf("<VendorProductContents") < edit.indexOf('title="Ümumi məlumat"'));
-  assert.doesNotMatch(create, /VendorProductContents/, "the new-product form has nothing saved yet");
 });
 
 test("the summary never sums product.inventory", () => {

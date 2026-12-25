@@ -85,7 +85,7 @@ test("markup: colours, then sizes, then one card per colour with its photos, box
   const html = renderToStaticMarkup(createElement(VendorVariantMatrixEditor, { initial: [saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7)], storeId: STORE, isNew: false }));
   const at = (text: string) => { const index = html.indexOf(text); assert.ok(index > 0, text); return index; };
   // PRODUCT-FORM-SIMPLE-1: the same order, with the titles of the main product.
-  assert.ok(at("Məhsulun rəngi") < at(">Neçə ədəd var?<") && at(">Neçə ədəd var?<") < at(S.emptyMeans) && at(S.emptyMeans) < at("Bu rəngin ölçüləri"));
+  assert.ok(at("Məhsulun rəngi") < at("Bu rəngin ölçüləri") && at("Bu rəngin ölçüləri") < at(">Neçə ədəd var?<") && at(">Neçə ədəd var?<") < at(S.emptyMeans));
   const cards = html.split("data-colour-card=").slice(1);
   assert.equal(cards.length, 2);
   assert.deepEqual(cards.map((card) => (card.match(/data-stock-input/g) ?? []).length), [2, 1], "VARIANTS-FIX-2: each colour has its own sizes");

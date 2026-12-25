@@ -20,6 +20,7 @@ import { categoryIdRequiresSize } from "@/lib/size-requirement";
 // VARIANTS-UX-1: the one block for colours, sizes and stock, its checks and the summary in the save bar.
 import { focusFirstProblem, OptionSummaryLine, useProductOptions } from "@/components/use-product-options";
 import { allOptionsZero, isCodeMessage, optionErrorField, optionProblems, shownInBlock, type OptionRow } from "@/lib/variant-form-check";
+import { VARIANTS_FIX_2_TEXT } from "@/lib/variants-fix-2-text";
 import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 import { PHOTOS_VIEW_TEXT } from "@/lib/photos-view-text";
 
@@ -136,8 +137,8 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
     const quantity = presentStockQuantity(form.get("quantity"));
     const lowStockThreshold = presentStockQuantity(form.get("lowStockThreshold"));
     if (!variantsEnabled && (quantity === null || lowStockThreshold === null)) { setError("İlkin stok və az stok həddi tam ədəd olmalıdır. Boş sahə 0 kimi saxlanmır; sıfır yazıla bilər."); setErrorField("stock"); setBusy(false); return; }
-    // D6: every option has a typed 0: publishing is asked first (V22); a draft is not.
-    if (shouldPublish && variantsEnabled && allOptionsZero(variants) && !window.confirm(VARIANTS_UX_TEXT.allZeroConfirm)) { setBusy(false); return; }
+    // VARIANTS-FIX-2: nothing to sell is not published (T4); a draft can still be saved.
+    if (shouldPublish && (variantsEnabled ? allOptionsZero(variants) : quantity === 0)) { setError(VARIANTS_FIX_2_TEXT.publishWithoutStock); setErrorField(variantsEnabled ? "variants" : "stock"); setBusy(false); return; }
     const payload = {
       name: form.get("name"), sku: form.get("sku") || null, description: form.get("description") || null,
       categoryId: form.get("categoryId") || null, categoryParentId: form.get("categoryParentId") || null, brandId: form.get("brandId") || null,

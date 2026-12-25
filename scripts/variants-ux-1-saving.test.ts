@@ -26,7 +26,7 @@ test("server messages: about options -> the block; a taken code -> the block onl
 test("both forms: wait for uploads, add a typed value, then read the form; move to the first wrong field at the end", () => {
   for (const path of FORMS) {
     const source = read(path);
-    order(source, "event.preventDefault();", "if (options.uploading || flushOptions.current?.() === false) return;", "new FormData(event.currentTarget)", "optionProblems(", "window.confirm(VARIANTS_UX_TEXT.allZeroConfirm)", "fetch(");
+    order(source, "event.preventDefault();", "if (options.uploading || flushOptions.current?.() === false) return;", "new FormData(event.currentTarget)", "optionProblems(", "VARIANTS_FIX_2_TEXT.publishWithoutStock", "fetch(");
     assert.match(source, /void (submit|save)\(event\)\.finally\(\(\) => focusFirstProblem\(formRef\.current\)\);/, path);
     assert.equal(source.split("onUploading={options.onUploading}").length - 1, 2, `${path}: the product photos and the block`);
     assert.ok(source.includes("{VARIANTS_UX_TEXT.uploading}"), path);
@@ -36,9 +36,9 @@ test("both forms: wait for uploads, add a typed value, then read the form; move 
   assert.ok(read("components/vendor-image-uploader.tsx").includes("onBusy: (change) => latest.current.onUploading?.(change),"));
 });
 
-test("V22 is asked for publishing only: the create button 'Yayımla' and the seller's status change to 'Aktiv'", () => {
-  assert.ok(read(FORMS[0]).includes("if (shouldPublish && variantsEnabled && allOptionsZero(variants) && !window.confirm(VARIANTS_UX_TEXT.allZeroConfirm)) { setBusy(false); return; }"));
-  assert.ok(read(FORMS[1]).includes('if (!admin && form.status === "ACTIVE" && data?.product?.status !== "ACTIVE" && variantsEnabled && allOptionsZero(variants) && !window.confirm('));
+test("VARIANTS-FIX-2 T4 (instead of V22) refuses publishing only: the create button 'Yayımla' and the seller's status change to 'Aktiv'", () => {
+  assert.ok(read(FORMS[0]).includes("if (shouldPublish && (variantsEnabled ? allOptionsZero(variants) : quantity === 0)) { setError(VARIANTS_FIX_2_TEXT.publishWithoutStock);"));
+  assert.ok(read(FORMS[1]).includes('if (!admin && form.status === "ACTIVE" && data?.product?.status !== "ACTIVE" && (variantsEnabled ? allOptionsZero(variants) : quantity === 0)) { setError('));
 });
 
 test("both forms re-read themselves once, shortly after the last change (100 options stay quick)", () => {
@@ -53,7 +53,7 @@ test("the photo line: a success is only for the screen reader, a problem is show
   const block = read("components/vendor-variant-matrix-editor.tsx");
   // PRODUCT-FORM-SIMPLE-1: a third place, the other colours under the cards; each place has its own button.
   assert.ok(block.includes('{ colour: "options-other-colour", size: "options-other-size", extra: "options-add-colour" }') && block.includes("id={PLACE_BUTTON.extra}"));
-  for (const place of ["size", "colour", "extra"]) assert.ok(block.includes(`keepFocus("${place}")`), place);
+  for (const place of ["size", "colour", "extra"]) assert.ok(block.includes(place === "size" ? 'keepFocus("size", colour)' : `keepFocus("${place}")`), place);
 });
 
 test("the block: Enter never submits (simple and advanced), it goes to the next stock field", () => {

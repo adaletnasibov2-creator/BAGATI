@@ -6,6 +6,7 @@
 import { IMPORT_PRICE_FORMAT_ERROR } from "@/lib/catalog-import-values";
 import { hasDuplicateNormalizedSkus, normalizeSku } from "@/lib/sku-normalization";
 import { presentStockQuantity } from "@/lib/stock-quantity";
+import { unevenOptionErrors } from "@/lib/uneven-options";
 import { isColourKey, isSizeKey, optionRecord } from "@/lib/variant-matrix";
 import { sameColour, sameSize, sortSizes } from "@/lib/variant-size-sets";
 import { VARIANTS_SIMPLE_TEXT } from "@/lib/variants-simple-text";
@@ -55,9 +56,11 @@ export function optionProblems(rows: readonly OptionRow[], input: { mainPrice: n
     if (codes[index] && codes.filter((code) => code === codes[index]).length > 1) fields[index].add("sku");
   });
   const any = (field: OptionField) => fields.some((set) => set.has(field));
+  const uneven: string | undefined = unevenOptionErrors(rows)[0];
   const unreadable = rows.some((row, index) => on[index] && (typeof row.price === "string" || typeof row.discountPrice === "string"));
   const text = sizeNeeded ? VARIANTS_UX_TEXT.sizeNeeded
     : none ? OPTION_CHECK_TEXT.nothing
+      : uneven !== undefined ? uneven
       : any("quantity") ? VARIANTS_UX_TEXT.stockNeeded
         : unreadable ? IMPORT_PRICE_FORMAT_ERROR
           : any("discountPrice") ? OPTION_CHECK_TEXT.discount
@@ -102,7 +105,7 @@ export function summaryText(summary: OptionSummary): string {
   return [VARIANTS_SIMPLE_TEXT.total(summary.total), ...(summary.withoutPhoto.length ? [VARIANTS_UX_TEXT.withoutPhoto(summary.withoutPhoto.join(", "))] : [])].join(". ");
 }
 
-/** D6: V22 is asked when every switched-on option has a typed 0. */
+/** VARIANTS-FIX-2 T4: publishing is refused when every switched-on option has a typed 0. */
 export const allOptionsZero = (rows: readonly OptionRow[]) => {
   const active = rows.filter((row) => row.isActive !== false);
   return active.length > 0 && active.every((row) => presentStockQuantity(row.quantity) === 0);

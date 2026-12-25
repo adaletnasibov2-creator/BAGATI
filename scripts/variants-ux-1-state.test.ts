@@ -35,9 +35,11 @@ test("old spellings: opening and sending an old product changes nothing (qara, g
   assert.deepEqual(byId(more), byId(sent));
 });
 
-test("a missing combination opens in the simple form with an empty box, is not sent, and comes on sale with a number", () => {
+test("a size only one colour has: it is not on the other card; chosen there it is an empty box and comes on sale with a number", () => {
   let state = open([saved("a", "Qara", "S", 5, { images: [photo(1)] }), saved("b", "Qara", "M", 6, { images: [photo(1)] }), saved("c", "Ağ", "S", 7, { images: [photo(2)] })]);
   assert.deepEqual([state.colours, state.sizes], [["Qara", "Ağ"], ["S", "M"]]);
+  assert.deepEqual(gridRows(state).map((row) => stockText(state, row)), ["5", "6", "7"]);
+  state = change(state, { sizesOf: { ağ: ["S", "M"] } });
   assert.deepEqual(gridRows(state).map((row) => stockText(state, row)), ["5", "6", "7", ""]);
   assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=6", "Ağ / S=7"], "no row is made for Ağ / M");
   const key = rowKey(gridRows(state)[3]);
@@ -48,15 +50,13 @@ test("a missing combination opens in the simple form with an empty box, is not s
   assert.equal(payloadRows(state).length, 3);
 });
 
-test("a saved switched-off option inside the grid: an empty box, sent back as it was saved; a number switches it on", () => {
+test("a saved switched-off size of a colour: not chosen, sent back as it was saved; choosing it shows its saved stock", () => {
   const initial = [saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7), saved("d", "Ağ", "M", 8, { isActive: false })];
   let state = open(initial);
-  const key = rowKey(gridRows(state)[3]), row = () => payloadRows(state).find((item) => item.id === "d")!;
-  assert.deepEqual([stockText(state, gridRows(state)[3]), row().isActive, row().quantity], ["", false, 8]);
-  state = { ...state, text: { [key]: { price: "x" } } };
-  assert.deepEqual([row().isActive, row().quantity, row().price], [false, 8, null], "typed extras of an option that is not on sale are not sent");
-  state = typeStock(state, { [key]: "2" }, STORE);
-  assert.deepEqual([row().isActive, row().quantity], [true, 2]);
+  const row = () => payloadRows(state).find((item) => item.id === "d")!;
+  assert.deepEqual([gridRows(state).length, row().isActive, row().quantity], [3, false, 8]);
+  state = change(state, { sizesOf: { ağ: ["S", "M"] } });
+  assert.deepEqual([stockText(state, gridRows(state)[3]), row().isActive, row().quantity], ["8", true, 8]);
 });
 
 test("stock: a new option is empty until it is typed; an emptied saved box is asked for; the first colour can be copied", () => {
@@ -65,6 +65,7 @@ test("stock: a new option is empty until it is typed; an emptied saved box is as
   const key = (index: number) => rowKey(gridRows(state)[index]);
   state = typeStock(state, { [key(1)]: "10" }, STORE);
   state = change(state, { colours: ["Qara", "Ağ"] });
+  state = change(state, { sizesOf: { ağ: ["S", "M", "L"] } });
   assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=10"], "a colour added later starts empty");
   state = typeStock(state, copyFirstColour(state), STORE);
   assert.deepEqual(stocks(state), ["Qara / S=5", "Qara / M=10", "Ağ / S=5", "Ağ / M=10"], "the empty L copies nothing");
@@ -84,11 +85,11 @@ test("a copy has empty stock fields and no ids; a missing combination stays miss
   assert.ok(gridRows(state).every((row) => stockText(state, row) === ""));
 });
 
-test("sizes are kept in order and the saved rows follow; more than 100 combinations go to the advanced form", () => {
+test("sizes are kept in order and the saved rows follow; every colour counts only its own sizes", () => {
   const state = change(open([saved("a", null, "XL"), saved("b", null, "S")]), { sizes: ["XL", "S", "M"] });
   assert.deepEqual(gridRows(state).map((row) => [row.name, row.id ?? null]), [["S", "b"], ["M", null], ["XL", "a"]]);
   const wide = Array.from({ length: 11 }, (_, index) => saved(`w${index}`, `R${index}`, `${20 + index}`));
-  assert.equal(startEditor(wide).mode, "advanced");
+  assert.deepEqual([startEditor(wide).mode, gridRows(open(wide)).length], ["simple", 11], "VARIANTS-FIX-2: 11 options, not 11 x 11");
   assert.equal(startEditor([saved("a", "Qara", "S", 1, { images: [photo(1)] }), saved("b", "Qara", "M", 1, { images: [photo(2)] })]).mode, "advanced", "different photos for the sizes of one colour");
 });
 
@@ -97,9 +98,9 @@ const tags = (html: string, name: string) => html.match(new RegExp(`<${name}\\b[
 
 test("markup: a saved product shows its chips with dots, one photo line per colour, one named stock field per option", () => {
   const html = block([saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7)], { isNew: false, mainPrice: 25 });
-  assert.equal(tags(html, "button").filter((button) => button.includes('aria-pressed="true"')).length, 4, "S M L type, S, M and the one main colour, Qara (PRODUCT-FORM-SIMPLE-1)");
+  assert.equal(tags(html, "button").filter((button) => button.includes('aria-pressed="true"')).length, 6, "the main colour Qara; its S M L type, S and M; Ağ's type and S (VARIANTS-FIX-2)");
   assert.equal(html.split("data-colour-photos").length - 1, 2);
-  assert.deepEqual([...html.matchAll(/aria-label="([^"]*: Neçə ədəd var\?)"/g)].map((match) => match[1]), ["Qara, S: Neçə ədəd var?", "Qara, M: Neçə ədəd var?", "Ağ, S: Neçə ədəd var?", "Ağ, M: Neçə ədəd var?"]);
+  assert.deepEqual([...html.matchAll(/aria-label="([^"]*: Neçə ədəd var\?)"/g)].map((match) => match[1]), ["Qara, S: Neçə ədəd var?", "Qara, M: Neçə ədəd var?", "Ağ, S: Neçə ədəd var?"]);
   assert.ok(html.includes("Hamısı 25 ₼"));
   assert.ok(!html.includes('name="quantity"'), "no second place for stock");
   assert.ok(!/Satışda aktiv|Tətbiq et|Daha çox|variant/.test(html.replace(/name="variants[^"]*"|&quot;|value="[^"]*"/g, "")), "old words are gone");

@@ -10,6 +10,7 @@ import { VendorProductContents } from "@/components/vendor-product-contents";
 import VendorBrandSelector from "@/components/vendor-brand-selector";
 import { presentStockQuantity } from "@/lib/stock-quantity";
 import { changedStock, variantsWithChangedStock, withoutStockFields } from "@/lib/stock-changes";
+import { VARIANTS_FIX_2_TEXT } from "@/lib/variants-fix-2-text";
 import { VARIANTS_UX_TEXT } from "@/lib/variants-ux-text";
 import { SellerTermsCard } from "@/components/seller-terms-card";
 import { VendorPageHeader } from "@/components/vendor-page-header";
@@ -129,8 +130,9 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
     // VARIANTS-FIX-1 F2 (T1): unticking a product that sells in options switches them all off; asked once the form is
     // otherwise valid (so the seller is not asked and then told to type the stock), right before the request.
     if (needsUntickConfirm(data?.product?.variants ?? [], variantsEnabled) && !window.confirm(VARIANTS_FIX_1_TEXT.untickConfirm)) { setBusy(false); return; }
-    // D6: the seller publishes it here (status "Aktiv") and every option has 0: asked first (V22).
-    if (!admin && form.status === "ACTIVE" && data?.product?.status !== "ACTIVE" && variantsEnabled && allOptionsZero(variants) && !window.confirm(VARIANTS_UX_TEXT.allZeroConfirm)) { setBusy(false); return; }
+    // VARIANTS-FIX-2: the seller publishes it here (status "Aktiv") with nothing to sell: refused (T4). A live product that is
+    // sold out stays live and can be saved.
+    if (!admin && form.status === "ACTIVE" && data?.product?.status !== "ACTIVE" && (variantsEnabled ? allOptionsZero(variants) : quantity === 0)) { setError(VARIANTS_FIX_2_TEXT.publishWithoutStock); setErrorField(variantsEnabled ? "variants" : "stock"); setBusy(false); return; }
     if (variantsEnabled && (await confirmHidden.current?.()) === false) { setBusy(false); return; }
     const images = String(form.images || "").split(/\n|,/).map(value => value.trim()).filter(Boolean);
     // VARIANTS-UX-1 commit 2: only a stock that was changed on this page is sent, with the number the page showed, so a

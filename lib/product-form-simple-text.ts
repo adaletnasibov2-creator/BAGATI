@@ -5,9 +5,13 @@
  */
 export const PRODUCT_FORM_SIMPLE_TEXT = {
   mainColour: "Məhsulun rəngi",
+  /** The sizes of a product without a colour. */
   mainSizes: "Məhsulun ölçüləri",
+  /** VARIANTS-FIX-2 T5 (owner, 2026-12-25): on every colour card. */
+  colourSizes: "Bu rəngin ölçüləri",
   emptyIsFine: "Rəngi və ya ölçüsü yoxdursa, boş saxlayın.",
-  otherColours: "Başqa rəngi də varsa, əlavə edin. Ölçülər hazır gələcək.",
+  /** VARIANTS-FIX-2 T6 (owner, 2026-12-25). */
+  otherColours: "Başqa rəngi də varsa, əlavə edin. Hər rəngin öz ölçülərini seçin.",
   addColour: "+ Başqa rəng əlavə et",
   takeOut: "Bu rəngi çıxar",
 } as const;

@@ -168,6 +168,8 @@ export type BuildResult = { ok: true; rows: VariantPayloadRow[]; flaggedPhotos: 
 export type BuildInput = {
   colours: string[];
   sizes: string[];
+  /** VARIANTS-FIX-2: the sizes of ONE colour ("" = no colour); [] = that colour has no size. Not given: every colour has all sizes. */
+  sizesOf?: (colour: string) => readonly string[];
   /** Advanced block: more axes (e.g. Material). Their names must differ from the colour/size keys and each other. */
   extraAxes?: Axis[];
   colourKey?: string;
@@ -197,7 +199,9 @@ export function buildVariants(input: BuildInput): BuildResult {
     if (values.some((value) => !value)) return { ok: false, error: "EMPTY_VALUE" };
     if (new Set(values).size !== values.length) return { ok: false, error: axis.kind === "colour" ? "DUPLICATE_COLOUR" : axis.kind === "size" ? "DUPLICATE_SIZE" : "DUPLICATE_VALUE" };
   }
-  const total = axes.reduce((count, axis) => count * axis.values.length, 1);
+  const sizesFor = (colour: string): readonly string[] => input.sizesOf?.(colour) ?? input.sizes;
+  const total = (input.colours.length ? input.colours : [""]).reduce((sum, colour) => sum + Math.max(input.sizes.length ? sizesFor(colour.trim()).length : 1, 1), 0)
+    * axes.reduce((count, axis) => (axis.kind === "extra" ? count * axis.values.length : count), 1);
   if (total > MAX_VARIANTS_PER_PRODUCT) return { ok: false, error: "TOO_MANY_VARIANTS" };
 
   // Saved rows by combination: an active saved row wins over an inactive duplicate; later duplicates count as removed.
@@ -233,8 +237,9 @@ export function buildVariants(input: BuildInput): BuildResult {
         : { name: Object.values(options).join(" / "), sku: null, options: { ...options }, isActive: true, price: null, discountPrice: null, images, quantity: 0, lowStockThreshold: 5 });
       return;
     }
-    const axis = axes[index];
-    for (const raw of axis.values) {
+    const axis = axes[index], values = axis.kind === "size" ? sizesFor(colour) : axis.values;
+    if (!values.length) { walk(index + 1, options, colour); return; }
+    for (const raw of values) {
       const value = raw.trim();
       walk(index + 1, { ...options, [axis.name]: value }, axis.kind === "colour" ? value : colour);
     }

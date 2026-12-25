@@ -57,12 +57,12 @@ test("the owner's case: sizes added to a product saved with colours only: the co
 test("a removed colour: every option of it by name; brought back with its saved stock; a new option needs no word", () => {
   const initial = [saved("a", "Qara", "S", 5), saved("b", "Boz", "S", 3), saved("c", "Boz", "M", 0, 4), saved("d", "Boz", "L", 7, 0, false)];
   const start = open(initial);
-  let state = change(type(start, { "Qara / M": "2" }), { colours: ["Qara"] });
+  let state = change(start, { colours: ["Qara"] });
   assert.deepEqual(hiddenBrief(state, initial), ["Boz, S: 3/0 gone", "Boz, M: 0/4 gone"], "an option that was already hidden is not named");
   const back = bringBack(state, hiddenOptions(state, initial), STORE);
   assert.ok(back);
   assert.deepEqual(hiddenOptions(back, initial), []);
-  assert.deepEqual(brief(back), ["a Qara / S=5", "new Qara / M=2", "b Boz / S=3", "c Boz / M=0", "d Boz / L=7 off"]);
+  assert.deepEqual(brief(back), ["a Qara / S=5", "b Boz / S=3", "c Boz / M=0", "d Boz / L=7 off"]);
   state = change(start, { colours: [...start.colours, "Mavi"] });
   assert.deepEqual([hiddenOptions(state, initial), brief(state)], [[], brief(start)]);
 });
@@ -74,9 +74,9 @@ test("sizes taken away altogether, colours added to a product with sizes only, a
   assert.deepEqual(hiddenBrief(type(noSize, { Qara: "7" }), both), ["Qara, S: 5/0 replaced", "Qara, M: 2/0 replaced"]);
   const sizesOnly = [saved("a", null, "S", 5)];
   assert.deepEqual(hiddenBrief(change(open(sizesOnly), { colours: ["Boz"] }), sizesOnly), ["S: 5/0 replaced gone"]);
-  const wide = Array.from({ length: 10 }, (_, index) => saved(`r${index}`, `R${index}`, "S", 1));
-  const full = change(open(wide), { colours: wide.slice(1).map((_, index) => `R${index + 1}`), sizes: ["S", ...Array.from({ length: 10 }, (_, index) => `X${index}`)] });
-  assert.equal(bringBack(full, hiddenOptions(full, wide), STORE), null, "11 sizes x 10 colours: no room, the block says so");
+  const wide = Array.from({ length: 11 }, (_, index) => saved(`r${index}`, `R${index}`, "S", 1));
+  const full = change(open(wide), { colours: wide.slice(2).map((_, index) => `R${index + 2}`), sizes: ["S", ...Array.from({ length: 10 }, (_, index) => `X${index}`)] });
+  assert.equal(bringBack(full, hiddenOptions(full, wide), STORE), null, "9 colours x 11 sizes and two more: no room, the block says so");
 });
 
 // ---- The block and the forms -----------------------------------------------------------------------------------------
@@ -85,10 +85,12 @@ test("markup: colours, then sizes, then one card per colour with its photos, box
   const html = renderToStaticMarkup(createElement(VendorVariantMatrixEditor, { initial: [saved("a", "Qara", "S", 5), saved("b", "Qara", "M", 6), saved("c", "Ağ", "S", 7)], storeId: STORE, isNew: false }));
   const at = (text: string) => { const index = html.indexOf(text); assert.ok(index > 0, text); return index; };
   // PRODUCT-FORM-SIMPLE-1: the same order, with the titles of the main product.
-  assert.ok(at("Məhsulun rəngi") < at("Məhsulun ölçüləri") && at("Məhsulun ölçüləri") < at(">Neçə ədəd var?<") && at(">Neçə ədəd var?<") < at(S.emptyMeans));
+  assert.ok(at("Məhsulun rəngi") < at(">Neçə ədəd var?<") && at(">Neçə ədəd var?<") < at(S.emptyMeans) && at(S.emptyMeans) < at("Bu rəngin ölçüləri"));
   const cards = html.split("data-colour-card=").slice(1);
   assert.equal(cards.length, 2);
-  for (const card of cards) assert.ok(card.includes("data-colour-photos") && card.includes(S.sameForAll) && (card.match(/data-stock-input/g) ?? []).length === 2);
+  assert.deepEqual(cards.map((card) => (card.match(/data-stock-input/g) ?? []).length), [2, 1], "VARIANTS-FIX-2: each colour has its own sizes");
+  for (const card of cards) assert.ok(card.includes("data-colour-photos"));
+  assert.ok(cards[0].includes(S.sameForAll));
   assert.ok(cards[0].includes(S.copyToColours) && !cards[1].includes(S.copyToColours));
   assert.ok(!html.includes("data-will-hide") && !html.includes("data-stock-before") && !html.includes("<dialog"), "an untouched product says nothing about hiding");
 });
@@ -98,7 +100,7 @@ test("question: never at a tap; once, after every other check and right before t
   assert.ok(!block.includes("window.confirm"));
   assert.equal(block.split("await confirm(").length - 1, 1);
   assert.ok(block.includes("const matters = (item: HiddenOption) => item.gone && (item.stock > 0 || item.orders > 0);") && block.includes("const list = hidden.filter(matters);"));
-  const order = ["optionProblems(variants", "VARIANTS_FIX_1_TEXT.untickConfirm", "VARIANTS_UX_TEXT.allZeroConfirm", "await confirmHidden.current?.()) === false) { setBusy(false); return; }", "variants = variantsWithChangedStock(", "method: \"PATCH\""].map((text) => { const index = editor.indexOf(text); assert.ok(index > 0, text); return index; });
+  const order = ["optionProblems(variants", "VARIANTS_FIX_1_TEXT.untickConfirm", "VARIANTS_FIX_2_TEXT.publishWithoutStock", "await confirmHidden.current?.()) === false) { setBusy(false); return; }", "variants = variantsWithChangedStock(", "method: \"PATCH\""].map((text) => { const index = editor.indexOf(text); assert.ok(index > 0, text); return index; });
   assert.deepEqual(order, [...order].sort((left, right) => left - right));
   // Both edit pages send how often an option was ordered; nothing else of an order is read.
   for (const path of ["app/api/vendor/[storeId]/products/[productId]/route.ts", "app/api/admin/products/[productId]/route.ts"]) assert.ok(read(path).includes("variants: { include: { inventory: true, _count: { select: { orderItems: true } } } }"), path);
@@ -178,7 +180,7 @@ test("1 000 random edits: no saved option is ever missing from what is sent; a s
     let state = start.state;
     const typed = new Map<string, number>();
     for (let step = 0; step < 4; step++) {
-      state = change(state, random(2) ? { colours: some(["Qara", "Boz", "Mavi"]) } : { sizes: some(["S", "M", "L"]) });
+      state = change(state, random(2) ? { colours: some(["Qara", "Boz", "Mavi"]) } : random(2) ? { sizes: some(["S", "M", "L"]) } : { sizesOf: { [["qara", "boz", "mavi"][random(3)]]: some(["S", "M", "L"]) } });
       const rows = gridRows(state);
       if (rows.length && random(2)) { const row = rows[random(rows.length)], value = random(20); typed.set(rowKey(row), value); state = typeStock(state, { [rowKey(row)]: String(value) }, STORE); }
     }

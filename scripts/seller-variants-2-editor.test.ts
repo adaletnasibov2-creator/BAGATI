@@ -54,15 +54,18 @@ test("start: simple for new and simple saved products; advanced (today's editor,
 test("payload is exactly what the old editor sends for the same saved variants", () => {
   const initial = [saved("a", "Qara", "S", { sku: "k1", price: "30", discountPrice: 25 }), saved("b", "Qara", "M", { isActive: false }), saved("c", "Ağ", "S"), saved("d", "Ağ", "M")];
   const state = simple(initial);
-  assert.deepEqual(payloadRows(state), oldEditorPayload(initial));
+  const byId = (rows: ReadonlyArray<{ id?: string }>) => [...rows].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  assert.deepEqual(byId(payloadRows(state)), byId(oldEditorPayload(initial)), "the switched-off one goes last, unchanged");
 });
 
 test("adding a colour and a size builds the grid; the new colour's photos go to all its sizes", () => {
   let state = simple([saved("a", "Qara", "S")]);
   state = ok(rebuild(state, { sizes: ["S", "M"] }, "store-1"));
   state = ok(rebuild(state, { colours: ["Qara", "Ağ"] }, "store-1"));
+  assert.deepEqual(state.sizesOf, { qara: ["S", "M"], ağ: [] }, "VARIANTS-FIX-2: a new colour chooses its own sizes");
+  state = ok(rebuild(state, { sizesOf: { ağ: ["S", "M"] } }, "store-1"));
   state = ok(rebuild(state, { colourPhotos: { ...state.colourPhotos, Ağ: [own(7)] } }, "store-1"));
-  assert.equal(gridSize(state.colours, state.sizes), 4);
+  assert.equal(gridSize(state.colours, state.sizes, state.sizesOf), 4);
   assert.deepEqual(state.rows.map((row) => [row.id ?? null, row.name, row.images]), [["a", "Qara / S", [own(1)]], [null, "Qara / M", [own(1)]], [null, "Ağ / S", [own(7)]], [null, "Ağ / M", [own(7)]]]);
 });
 
@@ -78,12 +81,11 @@ test("removing a saved size switches its rows off (kept, never dropped); re-addi
   assert.deepEqual(state.autoOff, []);
 });
 
-test("a combination the seller marked as missing stays off when its size is removed and re-added", () => {
-  // VARIANTS-UX-1: M exists in Ağ, so Qara / M is "yoxdur" (a saved, switched-off row inside the grid).
+test("VARIANTS-FIX-2: a size the colour does not have is not on its card; choosing it brings the saved option back", () => {
   let state = simple([saved("a", "Qara", "S"), saved("b", "Qara", "M", { isActive: false }), saved("c", "Ağ", "S"), saved("d", "Ağ", "M")]);
-  state = ok(rebuild(state, { sizes: ["S"] }, "store-1"));
-  state = ok(rebuild(state, { sizes: ["S", "M"] }, "store-1"));
-  assert.deepEqual(state.rows.map((row) => [row.id, row.isActive]), [["a", true], ["b", false], ["c", true], ["d", true]]);
+  assert.deepEqual(state.sizesOf, { qara: ["S"], ağ: ["S", "M"] });
+  state = ok(rebuild(state, { sizesOf: { qara: ["S", "M"] } }, "store-1"));
+  assert.deepEqual(state.rows.map((row) => [row.id, row.isActive]), [["a", true], ["b", true], ["c", true], ["d", true]]);
 });
 
 test("removing every colour and size: saved rows stay, all off; unsaved rows go", () => {
@@ -140,7 +142,7 @@ test("render: a saved 2x3 product opens in simple mode with colours, photos per 
   const initial = ["Qara", "Ağ"].flatMap((colour, c) => ["S", "M", "L"].map((size, s) => saved(`v${c}${s}`, colour, size)));
   const html = render(initial);
   // VARIANTS-UX-1: the new steps (the texts themselves are checked in scripts/variants-ux-1-logic.test.ts).
-  for (const text of ["Məhsulun rəngi", "Məhsulun ölçüləri", "Neçə ədəd var?", "Qara rəngin şəkilləri", "Ağ rəngin şəkilləri", "Hamısına eyni say", "Bütün rənglərə də yaz", "Fərqli qiymət və ya kod yaz"]) assert.ok(html.includes(text), text);
+  for (const text of ["Məhsulun rəngi", "Bu rəngin ölçüləri", "Neçə ədəd var?", "Qara rəngin şəkilləri", "Ağ rəngin şəkilləri", "Hamısına eyni say", "Bütün rənglərə də yaz", "Fərqli qiymət və ya kod yaz"]) assert.ok(html.includes(text), text);
   assert.ok(html.includes('aria-pressed="true"'), "selected chips are announced");
   assert.ok(!html.includes("Variant kombinasiyalarını yarat"), "no 'create combinations' button");
   assert.deepEqual(hiddenPayload(html), oldEditorPayload(initial));

@@ -39,7 +39,9 @@ test("reopen stays advanced when switched-off leftovers can't be shown simply (o
   assert.equal(startEditor([...afterEdit, { id: "x", name: "x", options: { Rəng: "Qara", Material: "Pambıq" }, isActive: false }]).mode, "advanced");
   // VARIANTS-UX-1: a missing combination is "yoxdur" in the simple form (not a reason for the advanced one); see variants-ux-1-state.test.ts.
   assert.equal(startEditor([v("a", "Qara", "S"), v("b", "Ağ", "M")]).mode, "simple");
-  assert.equal(startEditor([v("a", "Qara", "S"), { id: "b", name: "Ağ", options: { Rəng: "Ağ" } }]).mode, "advanced", "options on only some switched-on rows");
+  assert.equal(startEditor([v("a", "Qara", "S"), { id: "b", name: "Ağ", options: { Rəng: "Ağ" } }]).mode, "simple", "VARIANTS-FIX-2: a colour without its sizes is completed on its card");
+  assert.equal(startEditor([v("a", "Qara", "S"), { id: "b", name: "M", options: { Ölçü: "M" } }]).mode, "advanced", "a size without a colour");
+  assert.equal(startEditor([v("a", "Qara", "S"), { id: "b", name: "Qara", options: { Rəng: "Qara" } }]).mode, "advanced", "one colour with and without a size");
 });
 
 const BASE = "c2cfeae";

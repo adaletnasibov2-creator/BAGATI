@@ -25,7 +25,10 @@ export type SimpleState = {
   colourKey: string;
   sizeKey: string;
   colours: string[];
+  /** Every size of the product (all colours together), in order. */
   sizes: string[];
+  /** VARIANTS-FIX-2: each colour's own sizes, by its normalised name ("" = the product has no colour). Kept when a colour is taken away. */
+  sizesOf: Record<string, string[]>;
   colourPhotos: Record<string, string[]>;
   /** Grid rows first (colour-major; which of them are on sale: rowOn), then saved rows outside the grid (off). */
   rows: VariantPayloadRow[];
@@ -38,7 +41,7 @@ export type SimpleState = {
 
 export type EditorStart = { mode: "simple"; state: SimpleState } | { mode: "advanced"; initial: ExistingVariant[] };
 
-export const EMPTY_STATE: SimpleState = { colourKey: DEFAULT_COLOUR_KEY, sizeKey: DEFAULT_SIZE_KEY, colours: [], sizes: [], colourPhotos: {}, rows: [], text: {}, autoOff: [], flaggedPhotos: [] };
+export const EMPTY_STATE: SimpleState = { colourKey: DEFAULT_COLOUR_KEY, sizeKey: DEFAULT_SIZE_KEY, colours: [], sizes: [], sizesOf: {}, colourPhotos: {}, rows: [], text: {}, autoOff: [], flaggedPhotos: [] };
 
 export const rowKey = (row: Pick<VariantPayloadRow, "options" | "name">) => combinationKey(row.options, row.name);
 
@@ -59,6 +62,12 @@ export function isOwnedStoreImage(storeId: string, url: string): boolean {
 const same = (left: string, right: string) => normalizeVariantText(left) === normalizeVariantText(right);
 const unique = (values: string[]) => values.reduce<string[]>((list, value) => (list.some((item) => same(item, value)) ? list : [...list, value]), []);
 
+type Shape = Pick<SimpleState, "colours" | "sizes"> & Partial<Pick<SimpleState, "sizesOf">>;
+/** The sizes of one colour ("" = the product has no colour). */
+export const colourSizes = (state: Shape, colour: string): string[] => (state.sizesOf ? state.sizesOf[normalizeVariantText(colour)] ?? [] : state.sizes);
+/** Every size once, in order. */
+const allSizes = (colours: readonly string[], sizesOf: Record<string, string[]>) => sortSizes(unique((colours.length ? colours : [""]).flatMap((colour) => sizesOf[normalizeVariantText(colour)] ?? [])));
+
 /** The one colour key and / or one size key all rows use; null when a row has no option, another option or a second spelling. */
 function axisKeys(rows: readonly VariantPayloadRow[]): { colourKey: string | null; sizeKey: string | null } | null {
   let colourKey: string | null = null, sizeKey: string | null = null;
@@ -76,10 +85,12 @@ function axisKeys(rows: readonly VariantPayloadRow[]): { colourKey: string | nul
 
 /**
  * Saved variants -> the simple state, or the advanced editor with the same variants.
- * Colours and sizes come from the switched-on rows. A combination of them without a row has an empty box; saved rows outside
- * the grid (a removed colour or size) are kept aside, switched off, and come back when their colour / size is added again.
+ * Colours and each colour's own sizes come from the switched-on rows; the other saved rows (a removed colour or size) are kept
+ * aside, switched off, and come back when their colour / size is chosen again. VARIANTS-FIX-2: a product where one colour has
+ * sizes and another has none opens here too (the form asks for the missing sizes).
  * Every saved row off (VARIANTS-FIX-1 F1: the product has no options any more): the block starts empty and the rows wait aside.
- * Advanced: other options (memory, material), two spellings of an option name, options on only some rows, the same
+ * Advanced: other options (memory, material), two spellings of an option name, a size without a colour next to colours, one
+ * colour with and without a size, the same
  * combination twice, different photos for the sizes of one colour, or more than 100 combinations.
  */
 export function startEditor(initial: ExistingVariant[]): EditorStart {
@@ -89,12 +100,20 @@ export function startEditor(initial: ExistingVariant[]): EditorStart {
   if (!keys || new Set(rows.map(rowKey)).size !== rows.length) return advanced;
   const colourKey = keys.colourKey ?? DEFAULT_COLOUR_KEY, sizeKey = keys.sizeKey ?? DEFAULT_SIZE_KEY;
   const active = rows.filter((row) => row.isActive);
-  const shape = (row: VariantPayloadRow) => `${colourKey in row.options}:${sizeKey in row.options}`;
-  if (active.some((row) => shape(row) !== shape(active[0]))) return advanced;
+  if (active.some((row) => colourKey in row.options !== colourKey in active[0].options)) return advanced;
   const colours = unique(active.flatMap((row) => (colourKey in row.options ? [row.options[colourKey]] : [])));
-  const sizes = sortSizes(unique(active.flatMap((row) => (sizeKey in row.options ? [row.options[sizeKey]] : []))));
-  const isIn = (row: VariantPayloadRow) => active.length > 0 && shape(row) === shape(active[0])
-    && (!colours.length || colours.some((colour) => same(colour, row.options[colourKey]))) && (!sizes.length || sizes.some((size) => same(size, row.options[sizeKey])));
+  const sizesOf: Record<string, string[]> = {};
+  for (const colour of colours.length ? colours : [""]) {
+    const own = active.filter((row) => !colour || same(row.options[colourKey], colour)), sized = own.filter((row) => sizeKey in row.options);
+    if (sized.length > 0 && sized.length < own.length) return advanced;
+    sizesOf[normalizeVariantText(colour)] = sortSizes(unique(sized.map((row) => row.options[sizeKey])));
+  }
+  const sizes = allSizes(colours, sizesOf);
+  const isIn = (row: VariantPayloadRow) => {
+    if (!active.length || colourKey in row.options !== colours.length > 0) return false;
+    const own = colours.length ? sizesOf[normalizeVariantText(row.options[colourKey])] : sizesOf[""];
+    return own !== undefined && (own.length ? own.some((size) => sizeKey in row.options && same(size, row.options[sizeKey])) : !(sizeKey in row.options));
+  };
   const grid = rows.filter(isIn), aside = rows.filter((row) => !isIn(row) && row.id);
   // The photos belong to a colour (or to the product when it has only sizes).
   const photoGroups = new Map<string, VariantPayloadRow[]>();
@@ -104,33 +123,44 @@ export function startEditor(initial: ExistingVariant[]): EditorStart {
   }
   if ([...photoGroups.values()].some((group) => group.some((row) => row.images.join("\n") !== group[0].images.join("\n")))) return advanced;
   const colourPhotos = Object.fromEntries([...photoGroups].map(([colour, group]) => [colour, [...group[0].images]]));
-  const state = { ...EMPTY_STATE, colourKey, sizeKey, colours, sizes, colourPhotos, autoOff: aside.flatMap((row) => (row.id ? [row.id] : [])) };
+  const state = { ...EMPTY_STATE, colourKey, sizeKey, colours, sizes, sizesOf, colourPhotos, autoOff: aside.flatMap((row) => (row.id ? [row.id] : [])) };
   if (!active.length) return { mode: "simple", state: { ...state, rows: aside.map((row) => ({ ...row, isActive: false })) } };
-  const built = buildVariants({ colours, sizes, colourKey, sizeKey, previousRows: [...grid, ...aside], isOwnedImage: () => true });
+  const built = buildVariants({ colours, sizes, sizesOf: (colour) => sizesOf[normalizeVariantText(colour)] ?? [], colourKey, sizeKey, previousRows: [...grid, ...aside], isOwnedImage: () => true });
   if (!built.ok) return advanced;
   return { mode: "simple", state: { ...state, rows: built.rows } };
 }
 
-export const gridSize = (colours: string[], sizes: string[]) => (colours.length || sizes.length ? Math.max(colours.length, 1) * Math.max(sizes.length, 1) : 0);
-export const gridRows = (state: SimpleState) => state.rows.slice(0, gridSize(state.colours, state.sizes));
+/** How many options the chosen colours and sizes make. */
+export const gridSize = (colours: string[], sizes: string[], sizesOf?: Record<string, string[]>) => (colours.length ? colours.reduce((sum, colour) => sum + Math.max(colourSizes({ colours, sizes, sizesOf }, colour).length, 1), 0) : sizes.length);
+export const gridRows = (state: SimpleState) => state.rows.slice(0, gridSize(state.colours, state.sizes, state.sizesOf));
 
 /**
  * Applies new colours / sizes / photos. Saved rows whose colour or size was removed are switched off (and switched on again
  * if it comes back); unsaved rows just go. With no colour and no size left, only the saved rows remain, all switched off.
+ * `sizes`: for every chosen colour; `sizesOf`: for the named colours only. A new colour starts without sizes (T6); a
+ * colour that was saved before starts with its saved sizes, and the first colour of a product that had only sizes takes them.
  */
-export function rebuild(state: SimpleState, change: Partial<Pick<SimpleState, "colours" | "sizes" | "colourPhotos">>, storeId: string): { ok: true; state: SimpleState } | { ok: false; error: BuildError } {
-  const colours = change.colours ?? state.colours, sizes = change.sizes ? sortSizes(change.sizes) : state.sizes, colourPhotos = change.colourPhotos ?? state.colourPhotos;
+export function rebuild(state: SimpleState, change: Partial<Pick<SimpleState, "colours" | "sizes" | "sizesOf" | "colourPhotos">>, storeId: string): { ok: true; state: SimpleState } | { ok: false; error: BuildError } {
+  const colours = change.colours ?? state.colours, colourPhotos = change.colourPhotos ?? state.colourPhotos;
+  const sizesOf = { ...state.sizesOf }, named = (colours.length ? colours : [""]).map(normalizeVariantText);
+  for (const colour of named) sizesOf[colour] ??= unique(state.rows.flatMap((row) => (row.id && normalizeVariantText(row.options[state.colourKey] ?? "") === colour ? row.options[state.sizeKey] ?? [] : [])));
+  if (!state.colours.length && colours.length && !sizesOf[named[0]].length) sizesOf[named[0]] = sizesOf[""] ?? [];
+  if (change.sizes) for (const colour of named) sizesOf[colour] = change.sizes;
+  for (const [colour, list] of Object.entries(change.sizesOf ?? {})) sizesOf[colour] = list;
+  for (const colour of named) sizesOf[colour] = sortSizes(sizesOf[colour] ?? []);
+  // Two equal sizes stay in the list, so buildVariants refuses them as before.
+  const sizes = change.sizes ? sortSizes(change.sizes) : allSizes(colours, sizesOf);
   const autoOff = new Set(state.autoOff);
   if (!colours.length && !sizes.length) {
     const rows = state.rows.filter((row) => row.id).map((row) => {
       if (row.isActive) autoOff.add(row.id!);
       return { ...row, isActive: false };
     });
-    return { ok: true, state: { ...state, colours, sizes, colourPhotos, rows, autoOff: [...autoOff], flaggedPhotos: [] } };
+    return { ok: true, state: { ...state, colours, sizes, sizesOf, colourPhotos, rows, autoOff: [...autoOff], flaggedPhotos: [] } };
   }
-  const built = buildVariants({ colours, sizes, colourKey: state.colourKey, sizeKey: state.sizeKey, colourPhotos, previousRows: state.rows, isOwnedImage: (url) => isOwnedStoreImage(storeId, url) });
+  const built = buildVariants({ colours, sizes, sizesOf: (colour) => sizesOf[normalizeVariantText(colour)] ?? [], colourKey: state.colourKey, sizeKey: state.sizeKey, colourPhotos, previousRows: state.rows, isOwnedImage: (url) => isOwnedStoreImage(storeId, url) });
   if (!built.ok) return built;
-  const inGrid = gridSize(colours, sizes);
+  const inGrid = gridSize(colours, sizes, sizesOf);
   const wasActive = new Map(state.rows.filter((row) => row.id).map((row) => [row.id!, row.isActive]));
   const rows = built.rows.map((row, index) => {
     if (!row.id) return row;
@@ -138,7 +168,7 @@ export function rebuild(state: SimpleState, change: Partial<Pick<SimpleState, "c
     if (index >= inGrid && wasActive.get(row.id)) autoOff.add(row.id);
     return row;
   });
-  return { ok: true, state: { ...state, colours, sizes, colourPhotos, rows, autoOff: [...autoOff], flaggedPhotos: built.flaggedPhotos } };
+  return { ok: true, state: { ...state, colours, sizes, sizesOf, colourPhotos, rows, autoOff: [...autoOff], flaggedPhotos: built.flaggedPhotos } };
 }
 
 const typedStock = (state: Pick<SimpleState, "text">, key: string) => state.text[key]?.quantity ?? "";
@@ -160,10 +190,11 @@ export function typeStock(state: SimpleState, typed: Readonly<Record<string, str
 
 /** S4: the numbers of the first colour for the same sizes of every other colour; its empty boxes change nothing. */
 export function copyFirstColour(state: SimpleState): Record<string, string> {
-  const rows = gridRows(state), width = Math.max(state.sizes.length, 1);
-  return Object.fromEntries(rows.flatMap((row, index) => {
-    const value = stockText(state, rows[index % width]).trim();
-    return index >= width && value ? [[rowKey(row), value]] : [];
+  const rows = gridRows(state), size = (row: VariantPayloadRow) => normalizeVariantText(row.options[state.sizeKey] ?? "");
+  const width = Math.max(colourSizes(state, state.colours[0] ?? "").length, 1), first = rows.slice(0, width);
+  return Object.fromEntries(rows.slice(width).flatMap((row) => {
+    const from = first.find((item) => size(item) === size(row)), value = from ? stockText(state, from).trim() : "";
+    return value ? [[rowKey(row), value]] : [];
   }));
 }
 
@@ -182,7 +213,7 @@ export function oldestFirst<T extends { id?: string; createdAt?: unknown }>(list
  * PRODUCT-FORM-SIMPLE-1: a tap on a colour of the main product (always `colours[0]`).
  *  - the main colour itself: taken away (the next colour, if there is one, becomes the main one);
  *  - a colour that already has a card: it becomes the main one, and the old main colour keeps its card;
- *  - any other colour: it replaces the main one. What was typed for options that were never saved goes along (numbers, prices,
+ *  - any other colour: it replaces the main one and takes over its sizes. What was typed for options that were never saved goes along (numbers, prices,
  *    photos), so a wrong tap costs nothing. A saved option never hands its numbers on: it is named under the cards instead.
  */
 export function setMainColour(state: SimpleState, colour: string, storeId: string): ReturnType<typeof rebuild> {
@@ -192,17 +223,20 @@ export function setMainColour(state: SimpleState, colour: string, storeId: strin
   const next: string | undefined = at === 0 ? undefined : colour;
   const colours = next === undefined ? others : [next, ...others];
   const savedWith = (value: string | undefined) => state.rows.some((row) => row.id && (value === undefined ? !(colourKey in row.options) : row.options[colourKey] !== undefined && same(row.options[colourKey], value)));
-  if ((at === 0 && others.length > 0) || savedWith(main) || savedWith(next)) return rebuild(state, { colours }, storeId);
+  // A colour that has (or was saved with) its own sizes keeps them.
+  const own = colourSizes(state, main ?? ""), sizesOf = savedWith(next) || (next !== undefined && colourSizes(state, next).length) ? {} : { [normalizeVariantText(next ?? "")]: own };
+  if (at === 0 && others.length > 0) return rebuild(state, { colours }, storeId);
+  if (savedWith(main) || savedWith(next)) return rebuild(state, { colours, sizesOf }, storeId);
   const text = { ...state.text }, colourPhotos = { ...state.colourPhotos };
   const key = (value: string | undefined, size: string | undefined) => rowKey({ name: "", options: { ...(value === undefined ? {} : { [colourKey]: value }), ...(size === undefined ? {} : { [sizeKey]: size }) } });
-  for (const size of state.sizes.length ? state.sizes : [undefined]) {
+  for (const size of own.length ? own : [undefined]) {
     const from = key(main, size), typed = text[from];
     if (typed === undefined) continue;
     delete text[from];
     text[key(next, size)] = typed;
   }
   if (main !== undefined && next !== undefined && colourPhotos[main]) { colourPhotos[next] = colourPhotos[main]; delete colourPhotos[main]; }
-  return rebuild({ ...state, text }, { colours, colourPhotos }, storeId);
+  return rebuild({ ...state, text }, { colours, colourPhotos, sizesOf: { [normalizeVariantText(next ?? "")]: own } }, storeId);
 }
 
 /** An option that was on sale when the page was opened and will not be after the save. */
@@ -234,8 +268,13 @@ export function hiddenOptions(state: SimpleState, saved: readonly SavedOption[])
 
 /** S7 / S10 "keep": the colours and sizes of these options are chosen again, so the saved options come back as they were; null = more than 100 combinations. */
 export function bringBack(state: SimpleState, hidden: readonly HiddenOption[], storeId: string): SimpleState | null {
-  const add = (list: string[], key: string) => unique([...list, ...hidden.flatMap((item) => (item.options[key] === undefined ? [] : [item.options[key]]))]);
-  const built = rebuild(state, { colours: add(state.colours, state.colourKey), sizes: add(state.sizes, state.sizeKey) }, storeId);
+  const { colourKey, sizeKey } = state, colours = unique([...state.colours, ...hidden.flatMap((item) => item.options[colourKey] ?? [])]);
+  const sizesOf: Record<string, string[]> = {};
+  for (const colour of colours.length ? colours : [""]) {
+    const back = hidden.filter((item) => (item.options[colourKey] === undefined ? !colours.length : same(item.options[colourKey], colour))).flatMap((item) => item.options[sizeKey] ?? []);
+    if (back.length) sizesOf[normalizeVariantText(colour)] = unique([...(state.colours.length || !colours.length ? colourSizes(state, colour) : []), ...back]);
+  }
+  const built = rebuild(state, { colours, sizesOf }, storeId);
   return built.ok ? built.state : null;
 }
 
@@ -246,8 +285,8 @@ export type OptionPayloadRow = Omit<VariantPayloadRow, "quantity" | "lowStockThr
  * a price stays text, so the form refuses it. A switched-off saved row goes back exactly as it was saved; a combination that
  * was never saved and has no number is not sent.
  */
-export function payloadRows(state: Pick<SimpleState, "rows" | "text" | "colours" | "sizes">): OptionPayloadRow[] {
-  const inGrid = gridSize(state.colours, state.sizes);
+export function payloadRows(state: Pick<SimpleState, "rows" | "text"> & Shape): OptionPayloadRow[] {
+  const inGrid = gridSize(state.colours, state.sizes, state.sizesOf);
   const price = (value: string | undefined, saved: number | null) => (value === undefined ? saved : variantPriceValue(value));
   return state.rows.flatMap((row, index) => {
     // One key per row: this runs on every typed digit, for up to 100 options.
@@ -287,9 +326,9 @@ export const sellsInOptions = (state: Pick<SimpleState, "colours" | "sizes">, ne
  * Simple -> advanced: the advanced editor starts from these rows (its `initial` shape), nothing lost. When no number was typed
  * yet, every chosen combination goes along with an empty stock.
  */
-export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text" | "colours" | "sizes">): ExistingVariant[] {
+export function toAdvancedInitial(state: Pick<SimpleState, "rows" | "text"> & Shape): ExistingVariant[] {
   const rows = payloadRows(state);
-  const chosen = rows.some((row) => row.isActive) ? [] : state.rows.slice(0, gridSize(state.colours, state.sizes)).filter((row) => !row.id).map((row) => ({ ...row, isActive: true, quantity: null }));
+  const chosen = rows.some((row) => row.isActive) ? [] : state.rows.slice(0, gridSize(state.colours, state.sizes, state.sizesOf)).filter((row) => !row.id).map((row) => ({ ...row, isActive: true, quantity: null }));
   return [...chosen, ...rows].map(({ quantity, lowStockThreshold, ...row }) => ({ ...row, inventory: [{ ...(quantity === null ? {} : { quantity }), ...(lowStockThreshold === null ? {} : { lowStockThreshold }) }] }));
 }
 

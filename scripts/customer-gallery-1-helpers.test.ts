@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chipState, colourCards, firstMissingAxis, galleryFor, revealsVariantPhotos, variantAxes, variantValueOf, type StockVariant } from "../lib/product-variant-display";
+import { chipState, colourCards, firstMissingAxis, galleryFor, variantAxes, variantValueOf, type StockVariant } from "../lib/product-variant-display";
 import { changedFiles, git, showAt } from "./admin-products-1-scan";
 
 const BASE = "297f516";
@@ -71,14 +71,10 @@ test("gallery: on opening the MAIN photos; after the buyer picks, variant photos
   assert.deepEqual(galleryFor({ ...base, productImages: [], buyerPicked: false }), { images: ["/img/Ağ.png"], key: "Ağ-36" }, "no main photo: show the variant's");
 });
 
-test("which pick reveals variant photos; first missing group for the buy bar", () => {
-  assert.equal(revealsVariantPhotos(axes, "Rəng"), true);
-  assert.equal(revealsVariantPhotos(axes, "Ölçü"), false, "a size alone keeps the main photos while a colour group exists");
-  const sizesOnlyAxes = [{ name: "Ölçü", values: ["S"] }];
-  assert.equal(revealsVariantPhotos(sizesOnlyAxes, "Ölçü"), true, "no colour group: any pick");
-  assert.equal(firstMissingAxis(axes, { Rəng: "Qara", Ölçü: "" }), 1);
-  assert.equal(firstMissingAxis(axes, {}), 0);
-  assert.equal(firstMissingAxis(axes, { Rəng: "Qara", Ölçü: "41" }), null);
+test("first missing group for the buy bar", () => {
+  assert.equal(firstMissingAxis(variants, axes, { Rəng: "Qara", Ölçü: "" }), 1);
+  assert.equal(firstMissingAxis(variants, axes, {}), 0);
+  assert.equal(firstMissingAxis(variants, axes, { Rəng: "Qara", Ölçü: "41" }), null);
 });
 
 test("scope: only the helper file and this test; no UI change yet", () => {

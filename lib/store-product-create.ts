@@ -23,6 +23,7 @@ import { sellerTermsGate } from "@/lib/legal-gates";
 import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { categoryIdRequiresSize, sizePublicationBlockers } from "@/lib/size-requirement";
+import { unevenOptionErrors } from "@/lib/uneven-options";
 
 export const ADMIN_PRODUCT_CREATE_ACTION = "ADMIN_PRODUCT_CREATE";
 
@@ -46,6 +47,9 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
   if (value.variantsEnabled === false && value.variants.length) return NextResponse.json({ error: "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz" }, { status: 422 });
   try { assertUniqueVariantCombinations(value.variants); }
   catch (error) { return NextResponse.json({ error: error instanceof Error && error.message === "INVALID_VARIANT_OPTIONS" ? "Məhsul seçimi məlumatları düzgün deyil" : "Eyni məhsul seçimi iki dəfə əlavə edilib" }, { status: 422 }); }
+  // VARIANTS-FIX-2: every colour with a size, or none (T2 / T3).
+  const uneven = unevenOptionErrors(value.variants)[0];
+  if (uneven) return NextResponse.json({ error: uneven }, { status: 422 });
   if (value.discountPrice != null && value.discountPrice >= value.price) return NextResponse.json({ error: "Endirimli qiymət əsas qiymətdən aşağı olmalıdır" }, { status: 422 });
   if (value.images.some(url => !isOwnedStoreAssetUrl(storeId, url))) return NextResponse.json({ error: "Yalnız bu mağazaya yüklənmiş şəkillərdən istifadə edin" }, { status: 422 });
   if (value.variants.some(variant => variant.images.some(url => !isOwnedStoreAssetUrl(storeId, url)))) return NextResponse.json({ error: "Seçim şəkillərini bu mağazanın yükləmə bölməsindən əlavə edin" }, { status: 422 });

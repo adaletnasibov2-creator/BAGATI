@@ -41,17 +41,19 @@ const sends = (html: string) => /name="variantsEnabled" value="(true|false)"/.ex
 test("texts: exactly as approved on 2026-12-16", () => {
   // PRODUCT-FORM-SIMPLE-2 T1 (owner, 2026-12-16): the block's title is now "Rəng, ölçü və stok", and Z3 names it.
   assert.deepEqual([T.title, ...Object.values(F), T.toAdvanced, SIZE_1_TEXT.noVariants], [
-    "Rəng, ölçü və stok", "Məhsulun rəngi", "Məhsulun ölçüləri", "Rəngi və ya ölçüsü yoxdursa, boş saxlayın.", "Başqa rəngi də varsa, əlavə edin. Ölçülər hazır gələcək.", "+ Başqa rəng əlavə et", "Bu rəngi çıxar",
+    "Rəng, ölçü və stok", "Məhsulun rəngi", "Məhsulun ölçüləri", "Bu rəngin ölçüləri", "Rəngi və ya ölçüsü yoxdursa, boş saxlayın.", "Başqa rəngi də varsa, əlavə edin. Hər rəngin öz ölçülərini seçin.", "+ Başqa rəng əlavə et", "Bu rəngi çıxar",
     "Yaddaş və ya material əlavə et", "Bu kateqoriyada ölçü göstərilməlidir. “Rəng, ölçü və stok” bölməsində ölçüləri seçin (bir ölçüdürsə “Tək ölçü”).",
   ]);
 });
 
 // ---- The main colour -------------------------------------------------------------------------------------------------
 
-test("main colour and sizes once: its card is there by itself; another colour gets the same sizes, all boxes empty", () => {
+test("main colour and sizes once: its card is there by itself; another colour chooses its own sizes (VARIANTS-FIX-2)", () => {
   let state = change(main(open([]), "Qara"), { sizes: ["S", "M"] });
   assert.deepEqual(gridRows(state).map((row) => row.name), ["Qara / S", "Qara / M"]);
   state = change(type(state, { "Qara / S": "4" }), { colours: [...state.colours, "Qırmızı"] });
+  assert.deepEqual(gridRows(state).map((row) => row.name), ["Qara / S", "Qara / M", "Qırmızı"]);
+  state = change(state, { sizesOf: { qırmızı: ["S", "M"] } });
   assert.deepEqual(gridRows(state).map((row) => [row.name, stockText(state, row)]), [["Qara / S", "4"], ["Qara / M", ""], ["Qırmızı / S", ""], ["Qırmızı / M", ""]]);
   assert.deepEqual(brief(type(state, { "Qırmızı / M": "0" })), ["new Qara / S=4", "new Qırmızı / M=0"], "empty = does not exist, 0 = sold out");
 });
@@ -99,11 +101,12 @@ test("the main colour of a saved product is its oldest option on sale, as on the
 
 // ---- The block -------------------------------------------------------------------------------------------------------
 
-test("markup: one place for colour, one for sizes; the main card has no way out, every other card has", () => {
+test("markup: one place for the main colour, the sizes on every colour card; the main card has no way out, every other card has", () => {
   const html = block([saved("a", "Qara", "S", 5), saved("b", "Boz", "S", 6)], { isNew: false });
-  for (const text of [F.mainColour, F.mainSizes, F.emptyIsFine, F.otherColours, F.addColour]) assert.equal(html.split(text).length - 1, 1, text);
+  for (const text of [F.mainColour, F.emptyIsFine, F.otherColours, F.addColour]) assert.equal(html.split(text).length - 1, 1, text);
   const cards = html.split("data-colour-card=").slice(1);
   assert.equal(cards.length, 2);
+  assert.ok(cards.every((card) => card.split(F.colourSizes + "</h3>").length === 2) && !html.includes(F.mainSizes));
   assert.ok(cards[0].startsWith('"Qara"') && !cards[0].includes(F.takeOut) && cards[1].includes(`>${F.takeOut}</button>`));
   assert.equal((html.match(/aria-pressed="true"[^>]*><span aria-hidden="true"/g) ?? []).length, 1, "one main colour is chosen");
   for (const gone of ["Bəli", "Xeyr", "1. ", "2. ", "3. ", "Hansı"]) assert.ok(!html.includes(`>${gone}`), gone);

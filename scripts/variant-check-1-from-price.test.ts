@@ -30,7 +30,7 @@ test("F6: lowest price only before a complete choice and only when the active in
 
 test("F6 wiring: main price line and phone buy bar; no old price or badge while the from-price shows", () => {
   const component = read("components/product-variant-purchase.tsx");
-  assert.match(component, /const fromPrice = hasVariants \? variantFromPrice\(variants, complete\) : null;/);
+  assert.match(component, /const fromPrice = hasVariants \? variantFromPrice\(variants, Boolean\(selectedVariant\)\) : null;/);
   assert.match(component, /const priceIsDiscounted = !fromPrice && discounted;/);
   assert.equal((component.match(/\{fromPrice \? variantFromPriceText\(fromPrice\) : <>\{priceIsDiscounted \? currentPrice : currentBase\} ₼<\/>\}/g) ?? []).length, 2);
 });

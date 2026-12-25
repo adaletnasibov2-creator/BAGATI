@@ -5,6 +5,7 @@ import { packageTierLabel } from "@/lib/subscription-plans";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { STORE_BLOCKER_TEXT } from "@/lib/store-blocker-text";
 import { categoryRequiresSize, sizeCategorySelect, sizePublicationBlockers } from "@/lib/size-requirement";
+import { unevenOptionErrors } from "@/lib/uneven-options";
 import {
   planEntitlements,
   resolveStoreEntitlements,
@@ -171,10 +172,14 @@ export function getProductPublicationBlockers(product: DraftProductCandidate, op
       blockers.push("Aktiv variant kombinasiyaları təkrarlanır və ya düzgün formatda deyil.");
     }
   }
+  let sizeBlockers: string[] = [];
   if (options.requireSize !== false && product.category) {
     const requiresSize = categoryRequiresSize({ requiresSize: product.category.requiresSize === true, parent: product.category.parent ?? null });
-    blockers.push(...sizePublicationBlockers({ requiresSize, variants: product.variants }));
+    sizeBlockers = sizePublicationBlockers({ requiresSize, variants: product.variants });
   }
+  // VARIANTS-FIX-2: a colour without a size next to colours with sizes (T2), a size without a colour (T3). A size category's own
+  // message (Z4) already names the options without a size.
+  blockers.push(...(sizeBlockers.length ? sizeBlockers : unevenOptionErrors(activeVariants)));
 
   const stockRows = activeVariants.length
     ? activeVariants.flatMap((variant) => variant.inventory.filter((row) => row.variantId === variant.id))

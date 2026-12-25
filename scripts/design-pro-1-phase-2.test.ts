@@ -65,12 +65,14 @@ test("buy button: one line at every width, full width below 640 px, readable whi
   assert.match(read(BOX), /data-product-buy-bar=""[\s\S]*"shrink-0 whitespace-nowrap /, "the phone bar too");
 });
 
-test("name: never cut in the title; up to three lines under the main photo card, with the full text in the button", () => {
+test("name: never cut in the title; VARIANTS-FIX-2: the product name is no colour card", () => {
   const name = "Qadınlar üçün təbii dəridən hazırlanmış geniş çiyin çantası, iki cibli, uzun tənzimlənən kəmərli, qara";
   const html = render({ name, hasVariants: true, variants: [variant("Ağ", "S", 6), variant("Bej", "S", 6)] });
   const title = /<h1 id="product-title" class="([^"]*)">([^<]*)<\/h1>/.exec(html)!;
   assert.equal(title[2], name); assert.doesNotMatch(title[1], /truncate|line-clamp/);
-  assert.match(html, new RegExp(`<span class="line-clamp-3 [^"]*">${name}</span>`));
+  const buttons = html.match(/<button[\s\S]*?<\/button>/g) ?? [];
+  assert.ok(buttons.some((button) => button.includes('aria-pressed="true"') && button.includes(">Ağ<")));
+  assert.ok(!buttons.some((button) => button.includes(`>${name}<`)));
   assert.doesNotMatch(read(BOX), /w-full truncate text-center/);
 });
 

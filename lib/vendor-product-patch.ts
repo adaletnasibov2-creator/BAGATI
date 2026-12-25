@@ -22,6 +22,7 @@ import { SELLER_TERMS_REQUIRED } from "@/lib/legal-gates";
 import type { StorePublicationState } from "@/lib/admin-store-product-publishing";
 import { PRODUCT_LIFECYCLE_AUDIT } from "@/lib/product-lifecycle-text";
 import { SELLER_PRODUCT_VARIANTS_OFF } from "@/lib/variants-fix-text";
+import { unevenOptionErrors } from "@/lib/uneven-options";
 
 const SELLER_PRODUCT_STATUS_AUDIT = PRODUCT_LIFECYCLE_AUDIT.sellerStatus;
 
@@ -70,7 +71,8 @@ export function variantsEnabledError(values: { variantsEnabled?: boolean; varian
   if (values.variantsEnabled === false && values.variants === undefined) return "Məhsul seçimlərini əlavə edin";
   if (values.variantsEnabled === false && (values.variants?.length ?? 0) > 0) return "Seçimlər söndürüldükdə seçim siyahısı göndərilə bilməz";
   if (values.variantsEnabled && !values.variants?.length) return "Məhsul seçimlərinin xüsusiyyətlərini və variantlarını daxil edin";
-  return null;
+  // VARIANTS-FIX-2: every colour with a size, or none (T2 / T3).
+  return unevenOptionErrors((values.variants ?? []) as readonly { options?: unknown; isActive?: boolean }[])[0] ?? null;
 }
 export type VendorProductPatchDatabase = Pick<PrismaClient, "$transaction">;
 

@@ -1,6 +1,7 @@
 /**
  * VARIANTS-UX-1: owner-approved texts V1-V31 (2026-12-06, D13, exactly as written in release-output/variants-ux-1-phase0.md
  * section 6; the examples' values are filled in). Do not add a text here without the owner's approval.
+ * VARIANTS-FIX-2 took away V22: a product with stock 0 is not published (T4, lib/variants-fix-2-text.ts).
  * VARIANTS-SIMPLE-1 took away V13-V15, V17, V25 and V30 with the parts that showed them (lib/variants-simple-text.ts).
  * PRODUCT-FORM-SIMPLE-1 took away V2, V3, V5 and V9 and approved V1 and the link of V31 anew (lib/product-form-simple-text.ts).
  */
@@ -37,8 +38,6 @@ export const VARIANTS_UX_TEXT = {
   stockNeeded: "Qırmızı xanalara neçə ədəd olduğunu yazın. Bitibsə, 0 yazın.",
   /** V21: a stock the person changed was changed by someone else (a sale) after the page was opened; nothing is saved. */
   stockChanged: "Siz səhifədə olanda stok dəyişib (bəlkə satış olub). Səhifəni yeniləyin və stoku yenidən yazın.",
-  /** V22 */
-  allZeroConfirm: "Bütün seçimlərin stoku 0-dır. Müştərilər bu məhsulu ala bilməyəcək. Yenə də yayımlayaq?",
   /** V23 */
   duplicate: (value: string) => `${value} artıq seçilib.`,
   /** V24 */

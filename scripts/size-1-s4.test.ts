@@ -45,7 +45,8 @@ test("SIZE-1 S4: a range creates one row per missing combination, like single ta
   assert.deepEqual(viaRange.rows, viaTaps.rows);
   assert.deepEqual(viaRange.rows.map((row) => row.name), CLOTHES.map((size) => `Qara / ${size}`));
   state = must(rebuild(viaRange, { colours: COLOURS }, STORE));
-  assert.equal(state.rows.length, COLOURS.length * CLOTHES.length, "every colour x every size");
+  assert.equal(state.rows.length, CLOTHES.length + COLOURS.length - 1, "VARIANTS-FIX-2: a new colour chooses its own sizes");
+  assert.equal(must(rebuild(state, { sizes: CLOTHES }, STORE)).rows.length, COLOURS.length * CLOTHES.length, "every colour x every size");
 });
 
 test("SIZE-1 S4: a range keeps saved rows (id, stock, price) and switches nothing off", () => {
@@ -63,7 +64,7 @@ test("SIZE-1 S4: the 100-option limit: all colours x clothes is allowed, two mor
   const state = must(rebuild(empty(), { colours: COLOURS, sizes: CLOTHES }, STORE));
   assert.equal(state.rows.length, 84);
   assert.deepEqual(rebuild(state, { sizes: [...state.sizes, "36", "38"] }, STORE), { ok: false, error: "TOO_MANY_VARIANTS" });
-  assert.ok(read("components/vendor-variant-matrix-editor.tsx").includes('if (result.error === "TOO_MANY_VARIANTS") setNote({ place, text: T.tooMany('), "V27 next to the chips");
+  assert.ok(read("components/vendor-variant-matrix-editor.tsx").includes('if (result.error === "TOO_MANY_VARIANTS") setNote({ place, colour, text: T.tooMany('), "V27 next to the chips");
 });
 
 test("SIZE-1 S4: another size type removes unsaved rows and switches saved ones off (never dropped); the save asks", () => {

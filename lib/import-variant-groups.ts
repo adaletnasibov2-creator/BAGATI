@@ -22,6 +22,7 @@ import { IMPORT_FIELD_HEADERS, IMPORT_GROUP_FIELDS, type ImportFieldKey } from "
 import { matchCatalogImagesToRows, type CatalogArchiveImage } from "@/lib/catalog-image-archive";
 import { decodeRowCells, readCellMark, ROW_CELLS_KEY } from "@/lib/import-cell-marks";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
+import { sortSizes } from "@/lib/size-order";
 import { cleanOptionValue, normaliseColourValue, normaliseSizeValue } from "@/lib/size-values";
 import { isWellFormedSku, normalizeSku } from "@/lib/sku-normalization";
 import { combinationKey, DEFAULT_COLOUR_KEY, DEFAULT_SIZE_KEY, isColourKey, isSizeKey } from "@/lib/variant-matrix";
@@ -182,7 +183,7 @@ export function importChoicesText(variants: unknown): string {
     return options && typeof options === "object" ? Object.entries(options).filter(([key]) => isKey(key)).map(([, value]) => String(value ?? "").trim()) : [];
   }).filter(Boolean))];
   const list = (values: string[]) => values.slice(0, PREVIEW_VALUES).join(", ") + (values.length > PREVIEW_VALUES ? "…" : "");
-  const sizes = collect(isSizeKey), colours = collect(isColourKey);
+  const sizes = sortSizes(collect(isSizeKey)), colours = collect(isColourKey);
   return [sizes.length ? IMPORT_GROUP_TEXT.sizes(list(sizes)) : "", colours.length ? IMPORT_GROUP_TEXT.colours(list(colours)) : ""].filter(Boolean).join(" · ");
 }
 

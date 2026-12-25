@@ -9,6 +9,7 @@
  *  - Gallery: a full selection behaves exactly as before; with only some choices made, the photos of the first ACTIVE
  *    variant matching those choices are shown (else the product photos).
  */
+import { sortSizes } from "@/lib/size-order";
 import { isColourKey, isSizeKey } from "@/lib/variant-matrix";
 
 export type DisplayVariant = { id: string; name: string; options: Record<string, unknown>; isActive: boolean; images: string[] };
@@ -31,7 +32,7 @@ export function variantAxes(variants: DisplayVariant[]): DisplayAxis[] {
   }
   if (!values.size && source.length) return [{ name: "Seçim", values: [...new Set(source.map((variant) => variant.name))] }];
   // Stable sort: colour keys, then size keys, then the others in their stored order.
-  return [...values].map(([axis, entries]) => ({ name: axis, values: [...entries] })).sort((a, b) => axisRank(a.name) - axisRank(b.name));
+  return [...values].map(([axis, entries]) => ({ name: axis, values: isSizeKey(axis) ? sortSizes([...entries]) : [...entries] })).sort((a, b) => axisRank(a.name) - axisRank(b.name));
 }
 
 /**

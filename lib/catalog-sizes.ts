@@ -8,6 +8,7 @@
  * Offered to buyers (owner decision D8 and the Phase 0 design): letter sizes, whole numbers 1-999 and the one-size value.
  * Free texts of sellers ("42-44", "S/M") are not offered; their products are in the list without the filter.
  */
+import { compareSizes } from "@/lib/size-order";
 import { ONE_SIZE_VALUE } from "@/lib/size-values";
 import { sizeValueKey } from "@/lib/variant-option-keys";
 
@@ -27,16 +28,9 @@ export function isOfferedSizeKey(key: string): boolean {
   return LETTER_SIZE_KEYS.includes(key) || key === ONE_SIZE_KEY || NUMBER_PATTERN.test(key);
 }
 
-/** XS ... XXXL, then numbers ascending, then the one-size value, then anything else by its letters. */
+/** The order of every size list (lib/size-order.ts); words without an order by their letters, so one choice = one URL. */
 export function compareSizeKeys(left: string, right: string): number {
-  const rank = (key: string): [number, number] => {
-    const letter = LETTER_SIZE_KEYS.indexOf(key);
-    if (letter >= 0) return [0, letter];
-    if (NUMBER_PATTERN.test(key)) return [1, Number(key)];
-    return key === ONE_SIZE_KEY ? [2, 0] : [3, 0];
-  };
-  const [a, b] = [rank(left), rank(right)];
-  return a[0] - b[0] || a[1] - b[1] || (left < right ? -1 : left > right ? 1 : 0);
+  return compareSizes(left, right) || (left < right ? -1 : left > right ? 1 : 0);
 }
 
 /** What the buyer reads: "xl" -> "XL", "tek olcu" -> "Tək ölçü", "38" -> "38". */

@@ -6,8 +6,9 @@
  *    rules (lib/size-values.ts). A saved "2XL" stays "2XL"; it is the same size as the chip XXL (the key of the buyer's
  *    size filter, lib/variant-option-keys.ts), so the chip shows it as chosen and nobody adds it twice.
  */
-import { compareSizeKeys, LETTER_SIZE_KEYS, ONE_SIZE_KEY } from "@/lib/catalog-sizes";
+import { LETTER_SIZE_KEYS, ONE_SIZE_KEY } from "@/lib/catalog-sizes";
 import { foldSearchText } from "@/lib/search-fold";
+import { sortSizes } from "@/lib/size-order";
 import { normaliseColourValue, normaliseSizeValue, ONE_SIZE_VALUE } from "@/lib/size-values";
 import { sizeValueKey } from "@/lib/variant-option-keys";
 import { suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
@@ -48,7 +49,7 @@ const sizeKey = (value: string) => sizeValueKey(value) ?? foldSearchText(value);
 export const sameSize = (left: string, right: string) => sizeKey(left) === sizeKey(right);
 export const sameColour = (left: string, right: string) => foldSearchText(left) === foldSearchText(right);
 /** S before M, 38 before 40, whatever the tap order. The values themselves are not changed. */
-export const sortSizes = (values: readonly string[]) => [...values].sort((left, right) => compareSizeKeys(sizeKey(left), sizeKey(right)));
+export { sortSizes };
 
 export type SizeKind = "letter" | "number" | "one" | "other";
 export function sizeKind(value: string): SizeKind {

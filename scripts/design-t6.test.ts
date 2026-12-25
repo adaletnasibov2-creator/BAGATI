@@ -118,8 +118,8 @@ test("buy box: same add-to-cart request and rules; stepper, large button, store 
   assert.match(box, /aria-label="Miqdarı azalt"/);
   assert.match(box, /aria-label="Miqdarı artır"/);
   assert.match(box, /<label className="sr-only" htmlFor="product-quantity">Miqdar<\/label>/);
-  assert.match(box, /className=\{cx\(buttonClass\(\{ size: "lg" \}\), "order-3 w-full whitespace-nowrap [^"]*sm:flex-1"\)\}><ShoppingBag aria-hidden="true" size=\{18\}\/>\{addLabel\}<\/button>/);
-  assert.match(box, /<Link href=\{`\/stores\/\$\{store\.id\}`\}/);
+  assert.match(box, /className=\{cx\(buttonClass\(\{ size: "lg", fullWidth: true \}\), "mt-4 whitespace-nowrap", GREY_WHEN_OFF\)\}><ShoppingBag aria-hidden="true" size=\{18\}\/>\{addLabel\}<\/button>/);
+  assert.match(read("app/(customer)/products/[productId]/page.tsx"), /<Link id="product-store-title" href=\{`\/stores\/\$\{product\.store\.id\}`\}/, "VARIANTS-FIX-3: the store stands on the page once");
   assert.match(box, /`Stokda \$\{selectedStock\} ədəd` : "Tükənib"/);
   // CUSTOMER-GALLERY-1: the option button moved into optionChip / the colour cards; still a pressed-state toggle.
   assert.match(box, /aria-pressed=\{state\.selected\}/);
@@ -135,7 +135,7 @@ test("mobile buy bar: sticky slot with reserved height above the bottom nav, hid
   assert.match(box, /\{slot && createPortal\(<div data-product-buy-bar=""/);
   assert.match(box, /onClick=\{\(\) => void add\(\)\} disabled=\{!canAdd\}/);
   // CUSTOMER-GALLERY-1: the bar adds when every choice is made; otherwise it takes the buyer to the missing option group.
-  assert.match(box, /onClick=\{\(\) => missingAxis === null \? void add\(\) : goToMissingChoice\(missingAxis\)\} disabled=\{missingAxis === null && !canAdd\}/);
+  assert.match(box, /onClick=\{\(\) => missingAxis === null \? void add\(\) : goToMissingChoice\(missingAxis\)\} disabled=\{allSoldOut \|\| \(missingAxis === null && !canAdd\)\}/);
   // The bottom nav is 62 px tall below 768 px (components/mobile-bottom-nav.tsx).
   assert.match(read("components/mobile-bottom-nav.tsx"), /min-h-\[62px\]/);
   assert.match(read("app/globals.css"), /@media \(max-width: 1023px\) \{\n  html:has\(#product-buy-bar-slot\) \{\n    scroll-padding-bottom: 9rem;/);

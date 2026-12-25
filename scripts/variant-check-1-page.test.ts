@@ -32,7 +32,7 @@ const v = (id: string, options: Record<string, unknown>, extra: Partial<PageVari
 test("the mirror matches the component, and the page reads only active variants in a stable order", () => {
   const component = read("components/product-variant-purchase.tsx");
   for (const line of [
-    "useState<Record<string, string>>(() => initialSelection(axes, variants));",
+    "useState<Record<string, string>>(() => initialSelection(axes, variants, productImages[0]));",
     "const selectedVariant = hasVariants ? variantOfSelection(variants, axes, selection) : null;",
     "const canAdd = !(busy || (hasVariants && !selectedVariant) || selectedStock < 1);",
   ]) assert.ok(component.includes(line), line);

@@ -85,7 +85,7 @@ test("SIZE-1 S3: requireSize false (admin edit of an already active product) ski
   assert.deepEqual(getProductPublicationBlockers(candidate(sized), { requireSize: false }), []);
   const tx = { product: { findUnique: async () => ({ ...candidate(sized), status: "ACTIVE" }) } };
   assert.deepEqual(await activeProductBlockersAfterEdit(tx as never, "p1"), [], "old live product stays editable");
-  assert.match(read("lib/admin-product-safety.ts"), /getProductPublicationBlockers\(product, \{ requirePhoto: false, requireSize: false \}\)/);
+  assert.match(read("lib/admin-product-safety.ts"), /getProductPublicationBlockers\(product, \{ requirePhoto: false, requireSize: false(, requireStock: false)? \}\)/);
 });
 
 test("SIZE-1 S3: the live checklist shows Z3 / Z4 only when the form's category needs a size", () => {

@@ -65,6 +65,8 @@ export type ProductFormState = {
   reserved: number;
   /** PRODUCT-ENTRY-P2 H4: the product photos in the uploader (publishing needs at least one). */
   images: string[];
+  /** VARIANTS-FIX-3 D: the saved product is live already: a stock of 0 is then no reason (it stays live when it sells out). */
+  live?: boolean;
   variantsEnabled: boolean;
   /** price / discountPrice: a text when the typed price is not readable (PRODUCT-ENTRY-P3, refused with E7 on save). */
   variants: { name?: string; options?: unknown; isActive?: boolean; price?: number | string | null; discountPrice?: number | string | null; quantity?: number | null; reserved?: number }[];
@@ -102,11 +104,11 @@ export function publishChecklist(state: ProductFormState): string[] {
     images: state.images,
     inventory: state.variantsEnabled ? [] : [{ variantId: null, quantity: wholeOrNaN(state.quantity), reserved: state.reserved }],
     variants,
-  });
+  }, { requireStock: !state.live });
 }
 
 /** Reads the product form (create or edit) into ProductFormState. */
-export function readProductForm(form: { get(name: string): FormDataEntryValue | null }, extra: { categoryActive: (id: string) => boolean; categoryRequiresSize?: (id: string) => boolean; reserved?: number }): ProductFormState {
+export function readProductForm(form: { get(name: string): FormDataEntryValue | null }, extra: { categoryActive: (id: string) => boolean; categoryRequiresSize?: (id: string) => boolean; reserved?: number; live?: boolean }): ProductFormState {
   const text = (name: string) => String(form.get(name) ?? "");
   let variants: ProductFormState["variants"] = [];
   try { variants = JSON.parse(text("variants") || "[]"); } catch { variants = [{ name: "", options: null }]; }
@@ -115,7 +117,7 @@ export function readProductForm(form: { get(name: string): FormDataEntryValue | 
     name: text("name"), description: text("description"), price: text("price"), discountPrice: text("discountPrice"),
     categoryId, categoryActive: categoryId ? extra.categoryActive(categoryId) : false,
     ...(categoryId && extra.categoryRequiresSize?.(categoryId) ? { categoryRequiresSize: true } : {}),
-    quantity: text("quantity"), reserved: extra.reserved ?? 0,
+    quantity: text("quantity"), reserved: extra.reserved ?? 0, ...(extra.live ? { live: true } : {}),
     // The uploader's hidden "images" field, split as both forms do when they save.
     images: text("images").split(/\n|,/).map((value) => value.trim()).filter(Boolean),
     variantsEnabled: text("variantsEnabled") === "true", variants: Array.isArray(variants) ? variants : [],

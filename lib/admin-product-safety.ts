@@ -69,6 +69,6 @@ export async function activeProductBlockersAfterEdit(
   if (!product || product.status !== "ACTIVE") return [];
   // PRODUCT-ENTRY-P2 H4: this edit publishes nothing, so the photo rule is not applied here (an active product that
   // has no photo from before must stay editable by the admin). SIZE-1 S3: the size rule likewise (owner Q5: old live
-  // products only get a badge, never blocked from editing).
-  return getProductPublicationBlockers(product, { requirePhoto: false, requireSize: false });
+  // products only get a badge, never blocked from editing). VARIANTS-FIX-3 D: a sold-out live product stays editable too.
+  return getProductPublicationBlockers(product, { requirePhoto: false, requireSize: false, requireStock: false });
 }

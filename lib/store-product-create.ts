@@ -24,6 +24,7 @@ import { PRODUCT_LIFECYCLE_TEXT } from "@/lib/product-lifecycle-text";
 import { PRODUCT_ENTRY_P2_TEXT } from "@/lib/product-entry-p2-text";
 import { categoryIdRequiresSize, sizePublicationBlockers } from "@/lib/size-requirement";
 import { unevenOptionErrors } from "@/lib/uneven-options";
+import { VARIANTS_FIX_2_TEXT } from "@/lib/variants-fix-2-text";
 
 export const ADMIN_PRODUCT_CREATE_ACTION = "ADMIN_PRODUCT_CREATE";
 
@@ -67,6 +68,9 @@ export async function createStoreProduct(db: any, input: { storeId: string; acto
     const sizeRows = await db.category.findMany({ where: { OR: [{ id: value.categoryId }, { children: { some: { id: value.categoryId } } }] }, select: { id: true, parentId: true, requiresSize: true } });
     const sizeBlockers = sizePublicationBlockers({ requiresSize: categoryIdRequiresSize(sizeRows, value.categoryId), variants: value.variantsEnabled === false ? [] : value.variants });
     if (sizeBlockers.length) return NextResponse.json({ error: sizeBlockers[0], blockers: sizeBlockers }, { status: 422 });
+    // VARIANTS-FIX-3 D: never created as active with nothing to sell (T4, as getProductPublicationBlockers); a draft still saves.
+    const onSale = value.variantsEnabled === false ? [] : value.variants.filter((variant) => variant.isActive !== false);
+    if ((onSale.length ? onSale.map((variant) => variant.quantity) : [value.quantity]).every((quantity) => Number(quantity ?? 0) === 0)) return NextResponse.json({ error: VARIANTS_FIX_2_TEXT.publishWithoutStock, blockers: [VARIANTS_FIX_2_TEXT.publishWithoutStock] }, { status: 422 });
     // Publishing needs the CURRENT seller terms; saving a draft does not.
     const terms = await sellerTermsGate(db, actor.userId);
     if (!terms.ok) return NextResponse.json({ error: terms.error, code: terms.code }, { status: terms.status });

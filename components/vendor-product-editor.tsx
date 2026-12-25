@@ -93,7 +93,7 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
       if (!formRef.current || !data) return;
       const form = new FormData(formRef.current);
       readView(form);
-      setBlockers(publishChecklist(readProductForm(form, { categoryActive: (id) => data.categories.find((category: any) => category.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(data.categories, id), reserved })));
+      setBlockers(publishChecklist(readProductForm(form, { categoryActive: (id) => data.categories.find((category: any) => category.id === id)?.isActive !== false, categoryRequiresSize: (id) => categoryIdRequiresSize(data.categories, id), reserved, live: data.product.status === "ACTIVE" })));
     }, 80);
   }, [data, reserved, readView]);
   useEffect(() => { recompute(); }, [recompute]);

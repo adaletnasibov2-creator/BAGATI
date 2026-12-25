@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { chipState, chooseOption, initialSelection, variantAxes, variantValueOf, type StockVariant } from "../lib/product-variant-display";
+import { chipState, chooseOption, initialSelection, variantAxes, variantOfSelection, variantValueOf, type StockVariant } from "../lib/product-variant-display";
 import { productJsonLd } from "../lib/structured-data";
 
 type PageVariant = StockVariant & { basePrice: string; unitPrice: string; campaignName: string | null };
@@ -19,15 +19,12 @@ const pageVariants = (all: PageVariant[]) => all.filter((variant) => variant.isA
 function pageState(variants: PageVariant[], product: { stock: number; basePrice: string; unitPrice: string }, picks: Array<[string, string]> = []) {
   const hasVariants = variants.length > 0;
   const axes = variantAxes(variants);
-  const initialVariant = variants.find(variant => variant.isActive && variant.available > 0) || variants.find(variant => variant.isActive) || variants[0];
-  let selection = initialSelection(axes, initialVariant);
+  let selection = initialSelection(axes, variants);
   for (const [axis, value] of picks) selection = chooseOption({ variants, axes, selection, axis, value });
-  const matching = (variant: PageVariant, selected: Record<string, string>) => axes.every(axis => !selected[axis.name] || variantValueOf(variant, axis.name) === selected[axis.name]);
-  const complete = !hasVariants || axes.every(axis => Boolean(selection[axis.name]));
-  const selectedVariant = hasVariants && complete ? variants.find(variant => matching(variant, selection)) || null : null;
+  const selectedVariant = hasVariants ? variantOfSelection(variants, axes, selection) : null;
   const selectedStock = hasVariants ? selectedVariant?.available ?? 0 : product.stock;
   const currentPrice = hasVariants ? selectedVariant?.unitPrice ?? product.unitPrice : product.unitPrice;
-  const canAdd = !((hasVariants && (!complete || !selectedVariant || !selectedVariant.isActive || selectedStock < 1)) || selectedStock < 1);
+  const canAdd = !((hasVariants && !selectedVariant) || selectedStock < 1);
   return { axes, selection, selectedVariant, currentPrice, canAdd };
 }
 const v = (id: string, options: Record<string, unknown>, extra: Partial<PageVariant> = {}): PageVariant => ({ id, name: Object.values(options).join(" / ") || id, options, isActive: true, images: [], available: 3, basePrice: "30.00", unitPrice: "30.00", campaignName: null, ...extra });
@@ -35,9 +32,9 @@ const v = (id: string, options: Record<string, unknown>, extra: Partial<PageVari
 test("the mirror matches the component, and the page reads only active variants in a stable order", () => {
   const component = read("components/product-variant-purchase.tsx");
   for (const line of [
-    "const initialVariant = variants.find(variant => variant.isActive && variant.available > 0) || variants.find(variant => variant.isActive) || variants[0];",
-    "const matching = (variant: Variant, selected: Record<string, string>) => axes.every(axis => !selected[axis.name] || valueOf(variant, axis.name) === selected[axis.name]);",
-    "const selectedVariant = hasVariants && complete ? variants.find(variant => matching(variant, selection)) || null : null;",
+    "useState<Record<string, string>>(() => initialSelection(axes, variants));",
+    "const selectedVariant = hasVariants ? variantOfSelection(variants, axes, selection) : null;",
+    "const canAdd = !(busy || (hasVariants && !selectedVariant) || selectedStock < 1);",
   ]) assert.ok(component.includes(line), line);
   const page = read("app/(customer)/products/[productId]/page.tsx");
   assert.match(page, /variants: \{ where: \{ isActive: true \}, orderBy: \[\{ createdAt: "asc" \}, \{ id: "asc" \}\], include: \{ inventory: true \} \},/);

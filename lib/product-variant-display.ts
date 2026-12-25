@@ -53,16 +53,37 @@ export function galleryFor(input: { variants: DisplayVariant[]; axes: DisplayAxi
 export type StockVariant = DisplayVariant & { available: number };
 
 /**
- * CUSTOMER-GALLERY-1: the state of one option button. The rule is the existing one (product-variant-purchase.tsx):
- * a value is available when an ACTIVE variant with stock has it and matches the choices in the EARLIER groups only.
- * soldOut = not available; disabled = sold out and not the current choice (the current choice stays selectable).
+ * VARIANTS-FIX-2: does this variant fit the choices in the EARLIER groups? A variant without such an option fits too, so an
+ * uneven old product (a size saved without a colour) can still be reached.
+ */
+const fitsEarlier = (variant: DisplayVariant, axes: DisplayAxis[], axisIndex: number, selection: Record<string, string>) => axes.slice(0, axisIndex).every((previous) => {
+  const own = variantValueOf(variant, previous.name);
+  return !selection[previous.name] || !own || own === selection[previous.name];
+});
+
+/**
+ * The state of one option button: a value is available when an ACTIVE variant with stock has it and fits the choices in the
+ * earlier groups. soldOut = not available; disabled = sold out and not the current choice.
  */
 export function chipState(input: { variants: StockVariant[]; axes: DisplayAxis[]; axisIndex: number; value: string; selection: Record<string, string> }) {
   const axis = input.axes[input.axisIndex];
-  const available = input.variants.some((variant) => variant.isActive && variant.available > 0 && variantValueOf(variant, axis.name) === input.value
-    && input.axes.slice(0, input.axisIndex).every((previous) => !input.selection[previous.name] || variantValueOf(variant, previous.name) === input.selection[previous.name]));
+  const available = input.variants.some((variant) => variant.isActive && variant.available > 0 && variantValueOf(variant, axis.name) === input.value && fitsEarlier(variant, input.axes, input.axisIndex, input.selection));
   const selected = input.selection[axis.name] === input.value;
   return { available, selected, soldOut: !available, disabled: !available && !selected };
+}
+
+/**
+ * VARIANTS-FIX-2: the values a group shows now: only those that exist with the earlier choices (THAT colour's sizes, sold-out
+ * ones too). [] = the group is not shown and nothing has to be chosen in it.
+ */
+export function shownValues(input: { variants: DisplayVariant[]; axes: DisplayAxis[]; axisIndex: number; selection: Record<string, string> }): string[] {
+  const axis = input.axes[input.axisIndex], active = input.variants.filter((variant) => variant.isActive && fitsEarlier(variant, input.axes, input.axisIndex, input.selection));
+  return axis.values.filter((value) => active.some((variant) => variantValueOf(variant, axis.name) === value));
+}
+
+/** VARIANTS-FIX-2: the variant that has exactly the chosen options; an option it does not have must not be chosen. */
+export function variantOfSelection<V extends DisplayVariant>(variants: V[], axes: DisplayAxis[], selection: Record<string, string>): V | null {
+  return variants.find((variant) => variant.isActive && axes.every((axis) => variantValueOf(variant, axis.name) === (selection[axis.name] ?? ""))) ?? null;
 }
 
 export type ColourCard = { value: string; image: string | null; available: boolean; selected: boolean; soldOut: boolean; disabled: boolean };
@@ -83,15 +104,11 @@ export function colourCards(input: { variants: StockVariant[]; axes: DisplayAxis
   });
 }
 
-/** CUSTOMER-GALLERY-1: the first group without a choice (the phone buy bar scrolls there), or null when complete. */
-export function firstMissingAxis(axes: DisplayAxis[], selection: Record<string, string>): number | null {
-  const index = axes.findIndex((axis) => !selection[axis.name]);
+/** The first shown group without a choice (the phone buy bar scrolls there), or null when the choice is complete. */
+export function firstMissingAxis(variants: DisplayVariant[], axes: DisplayAxis[], selection: Record<string, string>): number | null {
+  if (variantOfSelection(variants, axes, selection)) return null;
+  const index = axes.findIndex((axis, axisIndex) => !selection[axis.name] && shownValues({ variants, axes, axisIndex, selection }).length > 0);
   return index < 0 ? null : index;
-}
-
-/** CUSTOMER-GALLERY-1: picking a colour (or, without a colour group, any option) lets variant photos replace the main ones. */
-export function revealsVariantPhotos(axes: DisplayAxis[], axisName: string): boolean {
-  return isColourKey(axisName) || !axes.some((axis) => isColourKey(axis.name));
 }
 
 /** CUSTOMER-GALLERY-2: the colour group's name, or null when the product has no colour group. */
@@ -99,45 +116,46 @@ export function colourAxisName(axes: DisplayAxis[]): string | null {
   return axes.find((axis) => isColourKey(axis.name))?.name ?? null;
 }
 
-export type ColourRowCard = ({ kind: "main"; value: ""; image: string | null } & Pick<ColourCard, "available" | "selected" | "soldOut" | "disabled">) | ({ kind: "colour" } & ColourCard);
-
-/**
- * CUSTOMER-GALLERY-2: the colour row. The FIRST card is always the main product (its main photo); it is selected while
- * no colour is chosen and is never disabled, so the buyer can always go back to the main photos. The colours follow in
- * order (colourCards). Null when the product has no colour group (no row is shown, as before).
- */
-export function colourRow(input: { variants: StockVariant[]; axes: DisplayAxis[]; selection: Record<string, string>; productImages: string[] }): ColourRowCard[] | null {
-  const colours = colourCards(input);
-  const axis = colourAxisName(input.axes);
-  if (!colours || !axis) return null;
-  const mainSelected = !input.selection[axis];
-  return [
-    { kind: "main", value: "", image: input.productImages[0] ?? null, available: true, selected: mainSelected, soldOut: false, disabled: false },
-    ...colours.map((card) => ({ kind: "colour" as const, ...card })),
-  ];
+/** A group with only one value needs no tap (a colour with one size). */
+function fillSingles(variants: DisplayVariant[], axes: DisplayAxis[], selection: Record<string, string>): Record<string, string> {
+  const next = { ...selection };
+  axes.forEach((axis, axisIndex) => {
+    if (isColourKey(axis.name) || next[axis.name] || variantOfSelection(variants, axes, next)) return;
+    const values = shownValues({ variants, axes, axisIndex, selection: next });
+    if (values.length === 1) next[axis.name] = values[0];
+  });
+  return next;
 }
 
 /**
- * CUSTOMER-GALLERY-2: the selection when the page opens. No colour is chosen (the main-product card is selected and the
- * main photos show); the other groups keep today's start values (from the first active in-stock variant).
+ * VARIANTS-FIX-2 (owner, 2026-12-25): the selection when the page opens. The first colour in stock is chosen; its size is the
+ * buyer's own tap (unless there is only one). Without a colour group: the first variant in stock, as before.
  */
-export function initialSelection(axes: DisplayAxis[], initialVariant: DisplayVariant | undefined): Record<string, string> {
-  const colour = colourAxisName(axes);
-  return Object.fromEntries(axes.map((axis) => [axis.name, initialVariant && axis.name !== colour ? variantValueOf(initialVariant, axis.name) : ""]));
+export function initialSelection(axes: DisplayAxis[], variants: StockVariant[]): Record<string, string> {
+  const inStock = variants.filter((variant) => variant.isActive && variant.available > 0), colour = colourAxisName(axes);
+  if (colour) {
+    const first = inStock.find((variant) => variantValueOf(variant, colour));
+    const start = Object.fromEntries(axes.map((axis) => [axis.name, first && axis.name === colour ? variantValueOf(first, colour) : ""]));
+    return first ? fillSingles(variants, axes, start) : start;
+  }
+  const first = inStock[0] ?? variants.find((variant) => variant.isActive) ?? variants[0];
+  return Object.fromEntries(axes.map((axis) => [axis.name, first ? variantValueOf(first, axis.name) : ""]));
 }
 
 /**
- * CUSTOMER-GALLERY-2: the selection after a tap. The main-product card (colour value "") or tapping the chosen colour
- * again clears the colour. Then, as before, every other choice that no longer fits an active in-stock variant is
- * cleared (e.g. a size that exists in no colour any more).
+ * The selection after a tap. Another choice that no longer fits an active in-stock variant is cleared: the later groups first,
+ * so a chosen colour stays when a size is tapped. Then a group with one value is chosen by itself.
  */
 export function chooseOption(input: { variants: StockVariant[]; axes: DisplayAxis[]; selection: Record<string, string>; axis: string; value: string }): Record<string, string> {
   const { variants, axes, axis } = input;
-  const deselect = isColourKey(axis) && (input.value === "" || input.selection[axis] === input.value);
-  const next: Record<string, string> = { ...input.selection, [axis]: deselect ? "" : input.value };
-  const matching = (variant: StockVariant) => axes.every((group) => !next[group.name] || variantValueOf(variant, group.name) === next[group.name]);
-  for (const other of axes) if (other.name !== axis && next[other.name] && !variants.some((variant) => variant.isActive && variant.available > 0 && matching(variant))) next[other.name] = "";
-  return next;
+  const next: Record<string, string> = { ...input.selection, [axis]: input.value };
+  const fits = (selection: Record<string, string>) => variants.some((variant) => variant.isActive && variant.available > 0 && axes.every((group) => !selection[group.name] || variantValueOf(variant, group.name) === selection[group.name]));
+  const others = axes.map((group) => group.name).filter((name) => name !== axis && next[name]).reverse();
+  if (!fits(next)) {
+    const one = others.find((name) => fits({ ...next, [name]: "" }));
+    for (const name of one ? [one] : others) if (!fits(next)) next[name] = "";
+  }
+  return fillSingles(variants, axes, next);
 }
 
 /** VARIANT-CHECK-1 F6 (owner-approved text V2): the lowest price, in the page's price format ("25.00"). */
@@ -154,12 +172,3 @@ export function variantFromPrice(variants: Array<StockVariant & { unitPrice: str
   return sellable.reduce((lowest, variant) => (Number(variant.unitPrice) < Number(lowest.unitPrice) ? variant : lowest)).unitPrice;
 }
 
-/**
- * CUSTOMER-GALLERY-2: whether variant photos replace the main photos. With a colour group: exactly while a colour is
- * chosen (going back to the main card shows the main photos again). Without one: after the buyer's first pick (as in
- * CUSTOMER-GALLERY-1).
- */
-export function showsVariantPhotos(axes: DisplayAxis[], selection: Record<string, string>, pickedAny: boolean): boolean {
-  const colour = colourAxisName(axes);
-  return colour ? Boolean(selection[colour]) : pickedAny;
-}

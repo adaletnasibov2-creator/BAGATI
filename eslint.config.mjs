@@ -6,7 +6,7 @@ const compat = new FlatCompat({ baseDirectory: dirname(fileURLToPath(import.meta
 
 export default [
   {
-    ignores: [".next/**", ".next-*/**", ".next.rollback-*/**", "node_modules/**", "public/uploads/**"],
+    ignores: [".next/**", ".next-*/**", ".next.rollback-*/**", "node_modules/**", "public/uploads/**", "release-output/**"],
   },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {

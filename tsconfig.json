@@ -39,6 +39,8 @@
     ".next-cloudflare-3001/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "release-output",
+    ".next-*"
   ]
 }

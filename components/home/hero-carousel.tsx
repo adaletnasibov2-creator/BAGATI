@@ -301,17 +301,20 @@ export function HeroCarousel({ banners = [] }: { banners?: HeroBanner[] }) {
         })}
       </div>
 
-      {/* Below 1024 px: the title under the photo, the button on its right. From 1024 px: the left 40%; the text starts at the same
-          height and the buttons stand at the same place on every slide, however long the title is. */}
-      <div className="relative z-10 grid h-full grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 pb-5 pt-[25%] sm:gap-x-6 sm:px-6 sm:pb-10 lg:flex lg:w-[40%] lg:flex-col lg:items-start lg:justify-start lg:pb-12 lg:pl-8 lg:pr-2 lg:pt-4 xl:pl-12 xl:pr-8 min-[1360px]:pt-8">
-        <p className="hidden max-w-full shrink-0 truncate text-kicker uppercase text-gold-700 lg:block">{slide.eyebrow}</p>
-        <h1 className="line-clamp-3 max-w-full shrink-0 text-[0.9375rem] font-bold leading-[1.25] tracking-tight text-fg [text-wrap:balance] sm:text-xl sm:leading-[1.2] lg:mt-1.5 lg:text-2xl lg:leading-[1.2] xl:text-[1.875rem]">
-          {slide.title}
-          {slide.highlight && <> <span className="text-primary">{slide.highlight}</span></>}
-        </h1>
-        {/* Phones and 1024-1279 px: no room for this text; it stays in the page for screen readers. */}
-        {slide.description && <p className="sr-only sm:not-sr-only sm:!mt-2.5 sm:!line-clamp-2 sm:shrink-0 sm:text-body sm:leading-6 sm:text-fg-body lg:max-xl:!sr-only">{slide.description}</p>}
-        <div className="col-start-2 row-start-1 flex max-w-[9.5rem] shrink-0 items-center gap-2 sm:row-end-3 sm:max-w-none lg:mt-auto">
+      {/* Below 1024 px: the title under the photo, the button on its right. From 1024 px: the left 40%; text and buttons
+          are one group, in the middle of the room above the dots (DESIGN-POLISH-2B). The text always has room for a title of
+          two lines and stands right above the buttons, so the buttons keep their place from slide to slide. */}
+      <div className="relative z-10 grid h-full grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 pb-5 pt-[25%] sm:gap-x-6 sm:px-6 sm:pb-10 lg:flex lg:w-[40%] lg:flex-col lg:items-start lg:justify-center lg:pb-12 lg:pl-8 lg:pr-2 lg:pt-4 xl:pl-12 xl:pr-8 min-[1360px]:pt-8">
+        <div key={slide.id} className="contents lg:flex lg:min-h-20 lg:max-w-full lg:shrink-0 lg:flex-col lg:items-start lg:justify-end xl:min-h-[152px]">
+          <p className="hidden max-w-full shrink-0 truncate text-kicker uppercase text-gold-700 lg:block">{slide.eyebrow}</p>
+          <h1 className="line-clamp-3 max-w-full shrink-0 text-[0.9375rem] font-bold leading-[1.25] tracking-tight text-fg [text-wrap:balance] sm:text-xl sm:leading-[1.2] lg:mt-1.5 lg:text-2xl lg:leading-[1.2] xl:text-[1.875rem]">
+            {slide.title}
+            {slide.highlight && <> <span className="text-primary">{slide.highlight}</span></>}
+          </h1>
+          {/* Phones and 1024-1279 px: no room for this text; it stays in the page for screen readers. */}
+          {slide.description && <p className="sr-only sm:not-sr-only sm:!mt-2.5 sm:!line-clamp-2 sm:shrink-0 sm:text-body sm:leading-6 sm:text-fg-body lg:max-xl:!sr-only">{slide.description}</p>}
+        </div>
+        <div className="col-start-2 row-start-1 flex max-w-[9.5rem] shrink-0 items-center gap-2 sm:row-end-3 sm:max-w-none lg:mt-4 min-[1360px]:mt-5">
           <Link href={slide.href} className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-4 text-center text-sm font-semibold leading-tight text-white [text-wrap:balance] transition-colors hover:bg-primary-hover active:bg-primary-active focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none max-[359px]:px-3 max-[359px]:text-xs sm:min-h-12 sm:px-6 sm:text-body lg:max-xl:px-4 lg:max-xl:text-sm">
             {slide.button}
           </Link>

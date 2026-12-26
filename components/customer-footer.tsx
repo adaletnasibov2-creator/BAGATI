@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { TextLink } from "@/components/ui/text-link";
-import { Mail, Phone } from "lucide-react";
+import { ChevronDown, Mail, Phone } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { FacebookMark, InstagramMark, TikTokMark, WhatsAppMark } from "@/components/brand-icons";
 import { cx, focusRingInverse } from "@/components/ui/cx";
@@ -36,10 +36,10 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
 
   return (
     <footer className="bagati-on-dark mt-8 bg-head pb-[calc(72px+env(safe-area-inset-bottom))] text-white/90 sm:mt-12 md:pb-0">
-      {/* Phones and tablets: the brand block over the whole width, then the link columns two by two (four from 1024 px);
-          from 1280 px one row of five columns. */}
-      <div className="container grid grid-cols-2 gap-x-6 gap-y-5 pb-5 pt-7 sm:gap-x-8 sm:gap-y-8 sm:py-10 lg:grid-cols-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
-        <section aria-labelledby="footer-brand-title" className="col-span-full min-w-0 xl:col-span-1">
+      {/* Phones: the brand block, then the link groups as folding rows. From 640 px the link columns two by two (four from
+          1024 px); from 1280 px one row of five columns. */}
+      <div className="container grid grid-cols-2 gap-x-6 pt-7 sm:gap-x-8 sm:gap-y-8 sm:py-10 lg:grid-cols-4 xl:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]">
+        <section aria-labelledby="footer-brand-title" className="col-span-full min-w-0 max-sm:pb-5 xl:col-span-1">
           <h2 id="footer-brand-title" className="sr-only">{settings.siteName}</h2>
           <BrandLogo variant="full" light siteName={settings.siteName} logoUrl={settings.logoUrl} />
           <p className="mt-3 max-w-xs text-sm leading-6 text-gold-200 max-sm:max-w-none">
@@ -133,14 +133,24 @@ export function CustomerFooter({ settings, contact }: { settings: FooterSettings
   );
 }
 
+/** font-sans: small headings are meant to stay in Inter (app/globals.css), but `@apply text-sm` in .legal-prose makes Tailwind emit
+    a copy of that rule without the .text-sm exception, so it is said here. */
+const footerTitle = "font-sans text-sm font-semibold leading-5 text-gold-200";
+
 function FooterColumn({ title, links }: { title: string; links: [string, string][] }) {
   return (
-    <div className="min-w-0">
-      {/* font-sans: small headings are meant to stay in Inter (app/globals.css), but `@apply text-sm` in .legal-prose makes
-          Tailwind emit a copy of that rule without the .text-sm exception, so it is said here. */}
-      <h2 className="font-sans text-sm font-semibold leading-5 text-gold-200">{title}</h2>
-      <span aria-hidden="true" className="hidden" />
-      <ul className="mt-1 grid">
+    <div className="min-w-0 max-sm:col-span-full max-sm:border-t max-sm:border-white/15">
+      {/* Phones (DESIGN-POLISH-2B): the title is a native <details> button that shows and hides the list after it, without any
+          script. The list stands outside, because browsers differ in showing a closed <details> on wider screens; from 640 px
+          this button is gone and the plain title is back, so nothing is read twice and no Tab stop is added there. */}
+      <details className="group/footer peer sm:hidden">
+        <summary className={cx("flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-sm [&::-webkit-details-marker]:hidden", focusRingInverse)}>
+          <h2 className={footerTitle}>{title}</h2>
+          <ChevronDown aria-hidden="true" size={20} className="shrink-0 text-gold-200 transition-transform duration-200 group-open/footer:rotate-180 motion-reduce:transition-none" />
+        </summary>
+      </details>
+      <h2 className={cx(footerTitle, "max-sm:hidden")}>{title}</h2>
+      <ul className="hidden peer-open:grid max-sm:pb-2 sm:mt-1 sm:grid">
         {links.map(([href, label]) => (
           <li key={href + label} className="min-w-0">
             <TextLink href={href} tone="inverse" underline={false} className="inline-flex min-h-11 min-w-11 items-center text-sm leading-5 decoration-gold-400 underline-offset-4 hover:underline">

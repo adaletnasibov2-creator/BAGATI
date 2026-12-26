@@ -26,7 +26,9 @@ test("focus ring: green on the public site, gold kept for admin/seller panel and
   // DESIGN-PRO-1: the green header uses its yellow accent for both focus colours; its white menus and search go back to green.
   assert.match(css, /\.bagati-on-head \{\s*--bagati-focus-outline: var\(--bagati-head-accent\);\s*--bagati-focus-ring: var\(--bagati-head-accent\);/);
   assert.match(css, /\.bagati-on-light \{\s*--bagati-focus-outline: var\(--bagati-primary\);\s*--bagati-focus-ring: var\(--bagati-primary\);/);
-  assert.match(read("components/sticky-header.tsx"), /className="bagati-sticky-header bagati-on-head bg-head text-white"/);
+  // DESIGN-POLISH-2B: the green is the header's ::before layer.
+  assert.match(read("components/sticky-header.tsx"), /className="bagati-sticky-header bagati-on-head text-white"/);
+  assert.match(css, /\.bagati-sticky-header::before \{[^}]*background: var\(--bagati-head\);/);
   for (const path of ["components/category-mega-menu.tsx", "components/customer-account-menu.tsx", "components/search-form.tsx"]) assert.match(read(path), /bagati-on-light /, path);
   // Every other dark public surface with focusable content opts back into gold (or the text colour).
   assert.match(read("components/customer-footer.tsx"), /<footer className="bagati-on-dark /);

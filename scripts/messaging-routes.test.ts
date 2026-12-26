@@ -168,7 +168,9 @@ test("OFF hides every entry point and page", () => {
   // DESIGN-POLISH-1: loaded together with the header cart count; still customers only, null otherwise.
   assert.match(read("app/(customer)/layout.tsx"), /const \[messagesUnread, cartCount\] = user\?\.role === "CUSTOMER"\s*\? await Promise\.all\(\[customerMessagesBadge\(user\.id\), /);
   assert.match(read("app/(customer)/layout.tsx"), /: \[null, null\];/);
-  assert.match(read("app/vendor/[storeId]/layout.tsx"), /storeConversationsBadge\(access\.storeId, access\.user\.id\),/);
+  // SMALL-FIXES-3: the three seller header numbers are counted in one place (lib/vendor-header-counts.ts).
+  assert.match(read("app/vendor/[storeId]/layout.tsx"), /vendorHeaderCounts\(access\.user\.id, access\.storeId\),/);
+  assert.match(read("lib/vendor-header-counts.ts"), /storeConversationsBadge\(storeId, userId\),/);
   assert.match(read("app/vendor/[storeId]/layout.tsx"), /conversations=\{conversations\}\/>/);
   // Entry buttons.
   assert.match(read("app/(customer)/products/[productId]/page.tsx"), /const askHref = await messageEntryForViewer\(\{ storeId: product\.store\.id, productId: product\.id \}, "login"\);/);

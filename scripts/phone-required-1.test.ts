@@ -183,6 +183,9 @@ const REUSED_ON_ORDER_PAGE: Record<string, string> = {
   "Xəritə nöqtəsi yoxdur.": "app/admin/_sections/order-detail.tsx",
 };
 
+/** SMALL-FIXES-3 (owner-approved 2026-12-26): the English answers of the address API in Azerbaijani. */
+const ADDRESS_API_TEXTS = ["Giriş tələb olunur", "Yanlış JSON", "Ünvan məlumatlarını yoxlayın", "Aktiv şəhər tapılmadı", "Ünvan tapılmadı"];
+
 test("reused wording on the order page already exists elsewhere", () => {
   for (const [text, source] of Object.entries(REUSED_ON_ORDER_PAGE)) assert.ok(read(source).includes(text), `${text} in ${source}`);
 });
@@ -195,7 +198,7 @@ test("texts: no new visible Azerbaijani text in the changed files; legal pages u
     // Comments are not visible text.
     const now = read(path).split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*\*)/.test(line)).join("\n");
     // SELLER-CUSTOMER-CARD-1 reused existing wording on the order page; each text is checked to exist in another file below.
-    const reusedLater = path === "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx" ? new Set(Object.keys(REUSED_ON_ORDER_PAGE)) : new Set<string>();
+    const reusedLater = path === "app/vendor/[storeId]/orders/[storeOrderId]/page.tsx" ? new Set(Object.keys(REUSED_ON_ORDER_PAGE)) : path.startsWith("app/api/account/addresses/") ? new Set(ADDRESS_API_TEXTS) : new Set<string>();
     // PRICE-SYMBOL-1 only swapped the unit AZN -> ₼ inside existing sentences: such a fragment is not new text.
     const added = [...fragments(now)].filter((fragment) => !before.has(fragment) && !before.has(fragment.replace(/₼/g, "AZN")) && !reusedLater.has(fragment));
     assert.deepEqual(added, [], `${path}: new Azerbaijani text`);

@@ -5,6 +5,7 @@ import { Ban, Flag } from "lucide-react";
 import { MessageComposer, messagingErrorText, postMessagingJson } from "@/components/message-composer";
 import { MESSAGE_LIMITS, MESSAGING_TEXT, REPORT_REASONS, type ReportReason } from "@/lib/messaging";
 import { formatMessageTime, isStopPollStatus, nextPollDelay, pollStopMessage } from "@/lib/messaging-client";
+import { notifyVendorCountsChanged } from "@/lib/vendor-counts-event";
 
 export type ThreadMessage = { id: string; senderRole: "CUSTOMER" | "STORE"; body: string; createdAt: string };
 
@@ -49,8 +50,9 @@ export function ConversationThread({
 
   const markRead = useCallback(() => {
     if (document.visibilityState !== "visible") return;
-    void postMessagingJson(`${api}/read`, undefined).catch(() => undefined);
-  }, [api]);
+    // SMALL-FIXES-3: once the server has marked it read, the seller menu reads its numbers again.
+    void postMessagingJson(`${api}/read`, undefined).then((response) => { if (response.ok && viewerRole === "STORE") notifyVendorCountsChanged(); }).catch(() => undefined);
+  }, [api, viewerRole]);
 
   const append = useCallback((items: ThreadMessage[]) => {
     if (!items.length) return;

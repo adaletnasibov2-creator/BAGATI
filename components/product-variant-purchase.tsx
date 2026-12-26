@@ -144,6 +144,8 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   /** The message with the way to the cart after an item was added. */
   const messageLine = <>{message}{(message === ADDED_TO_CART_MESSAGE || message === PENDING_CART_ADDED_MESSAGE) && <> <Link href="/cart" className="underline underline-offset-4">Səbətə keç</Link></>}</>;
   const addLabel = busy ? "Əlavə olunur…" : "Səbətə əlavə et";
+  /** SMALL-FIXES-3: the phone bar's button says "Tükənib" when nothing can be bought at all (it is off then, as before). */
+  const barLabel = allSoldOut || (!hasVariants && stock < 1) ? "Tükənib" : addLabel;
   /** CUSTOMER-GALLERY-1: one option button; a sold-out value is struck through ("Tükənib" for screen readers only). */
   const optionChip = (axis: string, value: string, state: { selected: boolean; soldOut: boolean; disabled: boolean }) => <button key={value} type="button" disabled={state.disabled} aria-pressed={state.selected} onClick={() => choose(axis, value)} className={cx("min-h-12 min-w-14 rounded-control border px-4 py-2 text-base font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:text-fg-muted disabled:opacity-60", focusRing, state.selected ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-fg hover:border-primary hover:text-primary")}><span className={state.soldOut ? "line-through decoration-2" : undefined}>{value}</span>{state.soldOut && <span className="sr-only"> · Tükənib</span>}</button>;
   const price = <>
@@ -239,7 +241,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
     {children && <div className="min-w-0 lg:col-start-1 lg:row-start-2">{children}</div>}
     {slot && createPortal(<div data-product-buy-bar="" className="flex items-center gap-3">
       <div className="min-w-0 flex-1"><p className="flex flex-wrap items-baseline gap-x-2 leading-tight"><span className={cx("text-lg font-bold tabular-nums", priceIsDiscounted ? "text-sale" : "text-fg")}>{fromPrice ? variantFromPriceText(fromPrice) : <>{priceIsDiscounted ? currentPrice : currentBase} ₼</>}</span>{priceIsDiscounted && <span className="text-xs text-fg-muted line-through">{currentBase} ₼</span>}</p>{message ? <p role="status" className="mt-0.5 text-xs font-medium leading-4 text-primary">{messageLine}</p> : <p className="truncate text-sm text-fg-muted">{stockText}</p>}</div>
-      <button type="button" onClick={() => missingAxis === null ? void add() : goToMissingChoice(missingAxis)} disabled={allSoldOut || (missingAxis === null && !canAdd)} className={cx(buttonClass({ size: "md" }), "shrink-0 whitespace-nowrap max-[359px]:px-4 max-[359px]:text-sm", GREY_WHEN_OFF)}><ShoppingBag aria-hidden="true" size={17}/>{addLabel}</button>
+      <button type="button" onClick={() => missingAxis === null ? void add() : goToMissingChoice(missingAxis)} disabled={allSoldOut || (missingAxis === null && !canAdd)} className={cx(buttonClass({ size: "md" }), "shrink-0 whitespace-nowrap max-[359px]:px-4 max-[359px]:text-sm", GREY_WHEN_OFF)}><ShoppingBag aria-hidden="true" size={17}/>{barLabel}</button>
     </div>, slot)}
   </div>;
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { currentUser, requireStoreAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { vendorHeaderCounts } from "@/lib/vendor-header-counts";
 import { parseOrderAlertsAfter } from "@/lib/vendor-order-alerts";
 // EPOINT-HARDEN-1 addendum: while Epoint is on, only store orders whose own payment is confirmed are counted.
 import { sellerVisibleStoreOrderSqlAnd } from "@/lib/payments/seller-order-visibility";
@@ -15,6 +16,9 @@ import { sellerVisibleStoreOrderSqlAnd } from "@/lib/payments/seller-order-visib
  * Time zone: Prisma stores "createdAt" as UTC in a `timestamp` column without zone. `after` is therefore converted to
  * UTC explicitly; a plain Date parameter is compared in the session time zone (Asia/Baku on the verify database) and
  * missed every order of the last 4 hours (found in the scratch check).
+ *
+ * SMALL-FIXES-3: GET ?counts=1 answers ONLY { unread, newInquiries, conversations }, the numbers of the seller header and
+ * menu (three indexed counts, no order query). Asked after a move to another page or a read chat, never by the timer.
  */
 export const dynamic = "force-dynamic";
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -23,6 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { storeId } = await params;
   const access = await requireStoreAccess(storeId);
   if (!access || access.user.role !== "VENDOR") return json({ error: "Unauthorized" }, (await currentUser()) ? 404 : 401);
+  if (request.nextUrl.searchParams.get("counts") === "1") return json(await vendorHeaderCounts(access.user.id, access.storeId));
   const now = new Date();
   const after = parseOrderAlertsAfter(request.nextUrl.searchParams.get("after"), now);
   if (!after) return json({ count: 0, newestId: null, newestAt: null, serverTime: now.toISOString() });

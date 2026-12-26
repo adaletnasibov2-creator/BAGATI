@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { SellerTermsCard } from "@/components/seller-terms-card";
 import { STORE_SLUG_SUGGESTION_MAX, storeSlug } from "@/lib/store-slug";
 
@@ -13,6 +14,7 @@ const suggestedAddress = (value: string) => storeSlug(value, STORE_SLUG_SUGGESTI
 
 export default function VendorStoreCreateForm({ cities }: { cities: City[] }) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const [name, setName] = useState("");
   const [storeAddress, setStoreAddress] = useState("");
   const [addressEdited, setAddressEdited] = useState(false);
@@ -36,8 +38,11 @@ export default function VendorStoreCreateForm({ cities }: { cities: City[] }) {
         if (result.code === "SELLER_TERMS_REQUIRED") setTermsRequired(true);
         throw new Error(result.error || "Mağazanı yaratmaq mümkün olmadı.");
       }
-      router.replace(`/vendor/${result.store.id}/profile`);
-      router.refresh();
+      // The button stays busy until the new store's page is open, so a second press cannot create a second store.
+      await freshPage(() => {
+        router.replace(`/vendor/${result.store.id}/profile`);
+        router.refresh();
+      });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Mağazanı yaratmaq mümkün olmadı.");
     } finally {

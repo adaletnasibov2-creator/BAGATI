@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
@@ -9,7 +9,7 @@ import { allowedShipmentTransitions, shipmentChangeAllowedForOrder, shipmentStat
 
 /** Admin shipment status for one store order (audited on the server). Does not change the order or payment status. */
 export function AdminShipmentStatusControl({ storeOrderId, shipmentStatus, orderStatus }: { storeOrderId: string; shipmentStatus: ShipmentStatusValue | null; orderStatus: string }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -26,9 +26,9 @@ export function AdminShipmentStatusControl({ storeOrderId, shipmentStatus, order
       const response = await fetch(`/api/admin/store-orders/${encodeURIComponent(storeOrderId)}/shipment`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ shipmentStatus: target }) });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(json.error || "Yadda saxlamaq alınmadı.");
+      await freshPage();
       setResult({ tone: "success", text: json.message || "Göndəriş statusu yeniləndi." });
       setTarget("");
-      router.refresh();
     } catch (error) {
       setResult({ tone: "error", text: error instanceof Error ? error.message : "Yadda saxlamaq alınmadı." });
     } finally {

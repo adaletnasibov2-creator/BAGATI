@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { SELLER_APPLICATION_RULES } from "@/lib/seller-application";
 
 const field = "mt-1 w-full rounded-lg border border-line-strong bg-white px-3 py-2.5 text-sm";
 
-/** Approve or reject one PENDING application. A VÖEN used by another seller or open application blocks approval. */
-export default function AdminSellerApplicationReview({ applicationId, duplicateCount, accountReady }: { applicationId: string; duplicateCount: number; accountReady: boolean }) {
-  const router = useRouter();
+/**
+ * Approve or reject one PENDING application (`open`). A VÖEN used by another seller or open application blocks approval.
+ * CLICK-FEEDBACK-1: once decided, only the result message stays (the page always renders this block).
+ */
+export default function AdminSellerApplicationReview({ applicationId, open, duplicateCount, accountReady }: { applicationId: string; open: boolean; duplicateCount: number; accountReady: boolean }) {
+  const freshPage = useFreshPage();
   const [mode, setMode] = useState<"approve" | "reject">("approve");
   const [reason, setReason] = useState("");
   const [adminNote, setAdminNote] = useState("");
@@ -31,14 +34,16 @@ export default function AdminSellerApplicationReview({ applicationId, duplicateC
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Əməliyyat alınmadı.");
+      await freshPage();
       setMessage(result.message || "Yadda saxlanıldı.");
-      router.refresh();
     } catch (reasonError) {
       setError(reasonError instanceof Error ? reasonError.message : "Əməliyyat alınmadı.");
     } finally {
       setBusy(false);
     }
   }
+
+  if (!open) return message ? <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p> : null;
 
   const approveBlocked = mode === "approve" && (!accountReady || duplicateCount > 0);
   const rejectBlocked = mode === "reject" && reason.trim().length < SELLER_APPLICATION_RULES.rejectionReasonMin;

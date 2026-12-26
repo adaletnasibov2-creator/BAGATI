@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
 
@@ -12,6 +13,7 @@ type TargetGroup = { id: string; name: string; options: { id: string; name: stri
 /** Select products (this page = max 100) and move them to one subcategory, with confirmation. */
 export default function AdminCategoryProductMove({ fromCategoryId, groups, products }: { fromCategoryId: string; groups: TargetGroup[]; products: MoveProduct[] }) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState(groups[0]?.options[0]?.id ?? "");
@@ -38,11 +40,11 @@ export default function AdminCategoryProductMove({ fromCategoryId, groups, produ
     const items = products.filter((product) => selected.has(product.id)).map((product) => ({ id: product.id, version: product.version }));
     const response = await fetch("/api/admin/category-tree/move-products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fromCategoryId, toCategoryId: target, items }) });
     const result = await response.json().catch(() => ({}));
+    if (response.ok) await freshPage();
     setBusy(false);
     if (response.ok) {
       setFeedback({ tone: "success", text: `${result.item?.moved ?? items.length} məhsul köçürüldü.` });
       setSelected(new Set());
-      router.refresh();
     } else {
       setFeedback({ tone: "error", text: result.error || "Köçürmə alınmadı." });
       if (response.status === 409) router.refresh();

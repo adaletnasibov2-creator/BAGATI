@@ -6,14 +6,14 @@
  * and the fallback error). The confirm step shows the label and the value that is about to be saved or removed.
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
 import { parseEpointSplitUser, STORE_EPOINT_ID_TEXT as TEXT } from "@/lib/store-epoint-id";
 
 export default function AdminStoreEpointId({ storeId, value }: { storeId: string; value: string | null }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [saved, setSaved] = useState(value);
   const [draft, setDraft] = useState(value ?? "");
@@ -27,9 +27,9 @@ export default function AdminStoreEpointId({ storeId, value }: { storeId: string
       const json = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(json.error || "Yadda saxlamaq alınmadı.");
       const stored = typeof json.value === "string" ? json.value : null;
+      await freshPage();
       setSaved(stored); setDraft(stored ?? "");
       setResult({ tone: "success", text: json.message || (stored === null ? TEXT.cleared : TEXT.saved) });
-      router.refresh();
     } catch (cause) {
       setResult({ tone: "error", text: cause instanceof Error ? cause.message : "Yadda saxlamaq alınmadı." });
     } finally {

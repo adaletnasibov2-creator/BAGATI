@@ -13,7 +13,7 @@
  */
 import Image from "next/image";
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { ImagePlus } from "lucide-react";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass } from "@/components/admin-ui/styles";
@@ -30,7 +30,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const hint = "text-xs font-normal leading-5 text-fg-muted";
 
 export default function AdminStoreBranding({ storeId, storeName, logoUrl, bannerUrl, isPublic, logoIsExternal }: Props) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const base = `/api/admin/stores/${encodeURIComponent(storeId)}`;
   const [saved, setSaved] = useState({ logo: logoUrl, banner: bannerUrl });
   const [logo, setLogo] = useState(logoUrl ?? "");
@@ -87,9 +87,9 @@ export default function AdminStoreBranding({ storeId, storeName, logoUrl, banner
       const next = { logo: typeof data.logoUrl === "string" ? data.logoUrl : null, banner: typeof data.bannerUrl === "string" ? data.bannerUrl : null };
       setSaved(next); setLogo(next.logo ?? ""); setBanner(next.banner ?? "");
       unsaved.current = { logo: null, banner: null };
-      setResult({ tone: "success", text: data.message || TEXT.saved });
       for (const url of Array.isArray(data.replaced) ? data.replaced : []) if (typeof url === "string") await removeFile(url);
-      router.refresh();
+      await freshPage();
+      setResult({ tone: "success", text: data.message || TEXT.saved });
     } catch (cause) {
       setResult({ tone: "error", text: cause instanceof Error ? cause.message : "Yadda saxlamaq alınmadı." });
     } finally {

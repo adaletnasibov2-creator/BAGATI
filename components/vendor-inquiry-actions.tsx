@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 
 /** "Mark as read" for one message, or for every new message of the store. */
 export default function VendorInquiryReadButton({ storeId, inquiryId, label }: { storeId: string; inquiryId?: string; label: string }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function markRead() {
@@ -19,7 +19,7 @@ export default function VendorInquiryReadButton({ storeId, inquiryId, label }: {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Yenilənmədi.");
-      router.refresh();
+      await freshPage();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Yenilənmədi.");
     } finally {

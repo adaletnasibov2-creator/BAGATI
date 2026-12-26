@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass } from "@/components/admin-ui/styles";
 import { cityStatusButtonLabel, cityStatusConfirm, cityStatusPayload } from "@/lib/admin-city-status";
@@ -12,7 +12,7 @@ import { cityStatusButtonLabel, cityStatusConfirm, cityStatusPayload } from "@/l
  * AdminMutationForm ("Gözləyin…", "Dəyişiklik yadda saxlanıldı.", "Əməliyyat tamamlanmadı").
  */
 export function AdminCityStatusButton({ cityId, isActive }: { cityId: string; isActive: boolean }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -27,8 +27,8 @@ export function AdminCityStatusButton({ cityId, isActive }: { cityId: string; is
       const response = await fetch("/api/admin/cities", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cityStatusPayload(cityId, isActive)) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Əməliyyat tamamlanmadı");
+      await freshPage();
       setSuccess(result.message || "Dəyişiklik yadda saxlanıldı.");
-      router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Əməliyyat tamamlanmadı");
     } finally {

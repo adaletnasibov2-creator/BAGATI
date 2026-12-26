@@ -6,7 +6,7 @@
  * plan had changed meanwhile (nothing is saved then).
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass } from "@/components/admin-ui/styles";
 import type { AdminPlanLine } from "@/lib/admin-plan-renew";
@@ -16,7 +16,7 @@ import { PLAN_RENEW_TEXT as T } from "@/lib/plan-renew-text";
 const card = "min-w-0 rounded-card border border-line bg-white p-5";
 
 export function AdminPlanLineActions({ line }: { line: AdminPlanLine }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +25,7 @@ export function AdminPlanLineActions({ line }: { line: AdminPlanLine }) {
     try {
       const response = await fetch(`/api/admin/stores/${encodeURIComponent(line.storeId)}/plan-renew`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!response.ok) { const result = await response.json().catch(() => ({})); setError(result.error || T.adminChanged); return; }
-      router.refresh();
+      await freshPage();
     } finally { setBusy(false); }
   }
   async function onExtend() {

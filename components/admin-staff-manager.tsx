@@ -5,7 +5,7 @@
  * unblock. Every rule is checked again on the server (app/api/admin/staff). Texts: lib/staff-text.ts.
  */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { ChevronDown } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
@@ -96,7 +96,7 @@ function Facts({ row }: { row: StaffRow }) {
 }
 
 function StaffCard({ row }: { row: StaffRow }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -105,10 +105,11 @@ function StaffCard({ row }: { row: StaffRow }) {
     if (busy || (question && !await confirm({ message: question, danger: true }))) return;
     setBusy(true); setResult(null); setLink(null);
     const { ok, data } = await send(`/api/admin/staff/${encodeURIComponent(row.userId)}`, method, body);
+    // The one-time link is shown at once: it exists only in this answer and must not be lost while the page refreshes.
     if (ok && data.link) setLink(data.link);
-    else setResult({ ok, text: (ok ? data.message : data.error) || (ok ? T.saved : R.failed) });
+    if (ok) await freshPage();
+    if (!ok || !data.link) setResult({ ok, text: (ok ? data.message : data.error) || (ok ? T.saved : R.failed) });
     setBusy(false);
-    if (ok) router.refresh();
   }
   return <li data-staff-row={row.userId} data-staff-state={row.state} className={cardClass}>
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -131,7 +132,7 @@ function StaffCard({ row }: { row: StaffRow }) {
 }
 
 export function AdminStaffManager({ owner, staff, problem }: { owner: StaffRow[]; staff: StaffRow[]; problem: "key" | "owner-2fa" | null }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -140,16 +141,18 @@ export function AdminStaffManager({ owner, staff, problem }: { owner: StaffRow[]
     if (busy) return;
     setBusy(true); setError("");
     const { ok, data } = await send("/api/admin/staff", "POST", value);
+    if (!ok || !data.link) { setBusy(false); setError(data.error || R.failed); return; }
+    // The one-time link at once (see above); "Yeni işçi" is unlocked when the list shows the new person.
+    setLink(data.link); setCreating(false);
+    await freshPage();
     setBusy(false);
-    if (!ok || !data.link) { setError(data.error || R.failed); return; }
-    setLink(data.link); setCreating(false); router.refresh();
   }
   return <div className="grid gap-5">
     {problem && <p role="alert" data-staff-problem={problem} className="rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{problem === "key" ? T.keyMissing : <Link href="/admin/security" className="font-semibold underline">{T.ownerTwoFactorFirst}</Link>}</p>}
     {link && <LinkBox key={link} path={link} />}
     {!problem && (creating
       ? <section className={cardClass}><h2 className="mb-4 text-h3 text-fg">{T.newStaff}</h2><StaffForm row={null} busy={busy} onSubmit={(value) => void create(value)} />{error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}</section>
-      : <div><button type="button" onClick={() => { setCreating(true); setLink(null); }} className={buttonClass("primary", "min-h-11")}>{T.newStaff}</button></div>)}
+      : <div><button type="button" disabled={busy} onClick={() => { setCreating(true); setLink(null); }} className={buttonClass("primary", "min-h-11")}>{T.newStaff}</button></div>)}
     <ul className="grid gap-4">
       {owner.map((row) => <li key={row.userId} data-staff-owner="" className="rounded-card border border-line bg-primary-subtle p-5">
         <p className="break-words font-semibold text-fg">{row.name || ADMIN_LEVEL_LABELS.OWNER} · {T.thisIsYou}</p><p className="break-all text-sm text-fg-secondary">{row.email}</p><Facts row={row} />

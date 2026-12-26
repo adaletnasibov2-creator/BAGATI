@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { allowedVendorOrderTransitions, statusLabel } from "@/lib/order-status";
 import { allowedShipmentTransitions, nextSimpleShipmentStatus, shipmentChangeAllowedForOrder, shipmentStatusLabel, simpleShipmentStep, SIMPLE_SHIPMENT_STEPS, type ShipmentStatusValue } from "@/lib/shipment-tracking";
 import { ArrowRight } from "lucide-react";
@@ -23,7 +23,7 @@ type Props = {
 };
 
 export default function VendorOrderActions(props: Props) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const transitions = allowedVendorOrderTransitions(props.status);
@@ -45,8 +45,8 @@ export default function VendorOrderActions(props: Props) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Məlumatı yeniləmək mümkün olmadı.");
+      await freshPage();
       setMessage(result.warning || "Çatdırılma statusu yeniləndi.");
-      router.refresh();
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Məlumatı yeniləmək mümkün olmadı.");
     } finally {
@@ -88,8 +88,8 @@ export default function VendorOrderActions(props: Props) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Məlumatı yeniləmək mümkün olmadı.");
+      await freshPage();
       setMessage(result.warning || "Məlumat uğurla yadda saxlanıldı.");
-      router.refresh();
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Məlumatı yeniləmək mümkün olmadı.");
     } finally {

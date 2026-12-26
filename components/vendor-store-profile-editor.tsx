@@ -4,7 +4,7 @@ import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import Image from "next/image";
 import { parseVoen, VOEN_ADMIN_NOTE, VOEN_HELP } from "@/lib/voen";
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { InteractiveMap, type MapPoint } from "@/components/interactive-map";
 import { getStorefrontTheme, isStorefrontTheme, storefrontThemes, type StorefrontTheme } from "@/lib/storefront-themes";
 import { AZ_PHONE_ERROR, normalizeAzPhone } from "@/lib/az-phone";
@@ -34,7 +34,7 @@ const storeStatusLabels:Record<string,string>={DRAFT:"Qaralama",PENDING_REVIEW:"
 const subscriptionStatusLabels:Record<string,string>={PENDING:"Ödəniş gözləyir",ACTIVE:"Aktiv",PAST_DUE:"Ödəniş gecikib",SUSPENDED:"Dayandırılıb",CANCELLED:"Ləğv edilib",EXPIRED:"Bitib"};
 
 export default function VendorStoreProfileEditor({store,cities,legalRequirementsByType}:{store:StoreProfile;cities:City[];legalRequirementsByType:Record<string,string[]>}) {
-  const router=useRouter();
+  const freshPage=useFreshPage();
   // STORE-CITY-CHECK-1: `cities` has only cities that are switched on. The store's own city is always in the list
   // ("(deaktiv)" when it is off); without it the browser showed the first city and the next save moved the store there.
   const cityOptions=storeProfileOptions(cities,store.city??null);
@@ -69,10 +69,11 @@ export default function VendorStoreProfileEditor({store,cities,legalRequirements
     {label:"Hüquqi məlumatlar",done:Boolean(store.vendor.sellerType&&requiredLegalFields.every(field=>legalValues[field]?.trim()))},
     {label:"Admin yoxlaması",done:store.status==="ACTIVE"&&store.legalInfoApproved},
   ];
-  const asyncAction=async(url:string,body:unknown,success:string,method="POST")=>{setBusy(true);setError("");setMessage("");try{const response=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Sorğu yerinə yetirilmədi.");setMessage(success);return data;}catch(reason){setError(reason instanceof Error?reason.message:"Sorğu yerinə yetirilmədi.");return null;}finally{setBusy(false)}};
+  // `beforeSuccess` (CLICK-FEEDBACK-1) runs after a good answer and before the success line; the buttons stay busy.
+  const asyncAction=async(url:string,body:unknown,success:string,method="POST",beforeSuccess?:()=>Promise<void>)=>{setBusy(true);setError("");setMessage("");try{const response=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Sorğu yerinə yetirilmədi.");await beforeSuccess?.();setMessage(success);return data;}catch(reason){setError(reason instanceof Error?reason.message:"Sorğu yerinə yetirilmədi.");return null;}finally{setBusy(false)}};
   async function upload(file:File|undefined,kind:"logo"|"banner"){if(!file)return;if(file.size<1||file.size>5*1024*1024){setError("Şəkil faylı 5 MB-dan böyük olmamalıdır.");return}setUploading(true);setError("");try{const form=new FormData();form.set("file",file);const response=await fetch(`/api/vendor/${store.id}/assets`,{method:"POST",body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||"Şəkil yüklənmədi.");if(kind==="logo")setLogoUrl(data.asset.url);else setBannerUrl(data.asset.url);setMessage(`${kind==="logo"?"Loqo":"Örtük şəkli"} yükləndi. Saxlamaq üçün profili yadda saxlayın.`)}catch(reason){setError(reason instanceof Error?reason.message:"Şəkil yüklənmədi.")}finally{setUploading(false)}}
   function pick(file:File|undefined,kind:"logo"|"banner"){if(!file)return;if(kind!=="banner"){void upload(file,kind);return}if(file.size<1||file.size>5*1024*1024){setError("Şəkil faylı 5 MB-dan böyük olmamalıdır.");return}setError("");setCropFile(file)}
-  async function saveProfile(formElement:HTMLFormElement){const form=new FormData(formElement);const values=Object.fromEntries(form.entries());const saved=await asyncAction(`/api/vendor/${store.id}/profile`,{...values,name:storeName,slug:storeSlug,description:description.trim()||null,logoUrl:logoUrl||null,...(store.storefrontBrandingAvailable?{bannerUrl:bannerUrl||null,theme}:{}),latitude:location?.latitude??null,longitude:location?.longitude??null,mapUrl:String(values.mapUrl||"").trim()||null},"Mağaza profili yadda saxlanıldı.","PATCH");if(saved){await cleanupReplacedAsset(store.logoUrl,logoUrl);if(store.storefrontBrandingAvailable)await cleanupReplacedAsset(store.bannerUrl,bannerUrl);router.refresh()}return saved}
+  async function saveProfile(formElement:HTMLFormElement){const form=new FormData(formElement);const values=Object.fromEntries(form.entries());return asyncAction(`/api/vendor/${store.id}/profile`,{...values,name:storeName,slug:storeSlug,description:description.trim()||null,logoUrl:logoUrl||null,...(store.storefrontBrandingAvailable?{bannerUrl:bannerUrl||null,theme}:{}),latitude:location?.latitude??null,longitude:location?.longitude??null,mapUrl:String(values.mapUrl||"").trim()||null},"Mağaza profili yadda saxlanıldı.","PATCH",async()=>{await cleanupReplacedAsset(store.logoUrl,logoUrl);if(store.storefrontBrandingAvailable)await cleanupReplacedAsset(store.bannerUrl,bannerUrl);await freshPage()})}
   async function cleanupReplacedAsset(previous:string|null,next:string){if(!previous||previous===next)return;try{await fetch(`/api/vendor/${store.id}/assets`,{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:previous})})}catch{/* The saved profile remains valid; an orphaned image can be cleaned up later. */}}
   async function save(event:React.FormEvent<HTMLFormElement>){event.preventDefault();await saveProfile(event.currentTarget)}
   async function submitReview(){const form=profileForm.current;if(!form||!form.reportValidity())return;const saved=await saveProfile(form);if(!saved)return;const result=await asyncAction(`/api/vendor/${store.id}/submit`,{},"Mağaza admin yoxlamasına göndərildi.");if(result)window.location.reload()}

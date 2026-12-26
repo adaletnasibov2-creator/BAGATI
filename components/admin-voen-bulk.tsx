@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { Copy, ExternalLink } from "lucide-react";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
@@ -19,7 +19,7 @@ export type VoenBulkRow = {
  * cannot be selected (they need the seller or the admin to fix the VÖEN first).
  */
 export function AdminVoenBulk({ rows }: { rows: VoenBulkRow[] }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,9 +43,9 @@ export function AdminVoenBulk({ rows }: { rows: VoenBulkRow[] }) {
       const response = await fetch("/api/admin/voen-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "verify-many", items, note }) });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(json.error || "Yadda saxlamaq alınmadı.");
+      await freshPage();
       setResult({ tone: "success", text: json.message || "Təsdiqləndi." });
       setSelected(new Set()); setNote("");
-      router.refresh();
     } catch (error) {
       setResult({ tone: "error", text: error instanceof Error ? error.message : "Yadda saxlamaq alınmadı." });
     } finally {

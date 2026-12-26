@@ -2,12 +2,14 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 
 type Props = { storeId: string; storeName: string; redirectToList?: boolean; compact?: boolean; showArchive?: boolean };
 type StoreAction = "archive" | "delete";
 
 export default function AdminStoreArchiveAction({ storeId, storeName, redirectToList = true, compact = false, showArchive = true }: Props) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const busyRef = useRef(false);
   const [action, setAction] = useState<StoreAction | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,12 +31,12 @@ export default function AdminStoreArchiveAction({ storeId, storeName, redirectTo
       );
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Mağaza əməliyyatını tamamlamaq mümkün olmadı.");
-      setMessage(result.message || (action === "archive" ? "Mağaza satışdan deaktiv edildi." : "Mağaza sistemdən çıxarıldı."));
-      setAction(null);
       // ADMIN-ACTIONS-FIX-1 (F3): leave the page only when the store is really gone; when "Sil" archived it instead
       // (history kept), stay and show the route's message.
       if (action === "delete" && redirectToList && result.deleted) router.replace("/admin/stores");
-      else router.refresh();
+      else await freshPage();
+      setMessage(result.message || (action === "archive" ? "Mağaza satışdan deaktiv edildi." : "Mağaza sistemdən çıxarıldı."));
+      setAction(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Mağaza əməliyyatını tamamlamaq mümkün olmadı.");
     } finally {

@@ -6,7 +6,7 @@
  * (lib/seller-api-admin-text.ts) only. Both ask first (the shared confirm dialog) and refresh the page afterwards.
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
 import { SELLER_API_TEXT as T } from "@/lib/seller-api-text";
@@ -24,7 +24,7 @@ async function post(url: string, body: unknown): Promise<string | null> {
 }
 
 export function AdminSellerApiSwitch({ enabled }: { enabled: boolean }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,10 +35,10 @@ export function AdminSellerApiSwitch({ enabled }: { enabled: boolean }) {
     if (!(await confirm({ message: enabled ? T.admin.confirmOff : T.admin.confirmOn, confirmLabel: enabled ? T.admin.turnOff : T.admin.turnOn, cancelLabel: EXISTING.close, danger: enabled }))) return;
     setBusy(true); setError("");
     const failure = await post("/api/admin/seller-api/switch", { enabled: !enabled, reason });
+    if (!failure) await freshPage();
     setBusy(false);
     if (failure) { setError(failure); return; }
     setReason("");
-    router.refresh();
   }
   return <div className="mt-4 grid gap-3" data-admin-seller-api-switch={enabled ? "on" : "off"}>
     <label className="grid gap-1 text-sm font-medium text-fg">{T.admin.reason}
@@ -51,7 +51,7 @@ export function AdminSellerApiSwitch({ enabled }: { enabled: boolean }) {
 }
 
 export function AdminSellerApiRevoke({ keyId }: { keyId: string }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,9 +62,9 @@ export function AdminSellerApiRevoke({ keyId }: { keyId: string }) {
     if (!(await confirm({ message: T.revokeConfirm, confirmLabel: T.revoke, cancelLabel: EXISTING.close, danger: true }))) return;
     setBusy(true); setError("");
     const failure = await post(`/api/admin/seller-api/keys/${encodeURIComponent(keyId)}/revoke`, { reason });
+    if (!failure) await freshPage();
     setBusy(false);
-    if (failure) { setError(failure); return; }
-    router.refresh();
+    if (failure) setError(failure);
   }
   return <div className="grid min-w-[220px] gap-2" data-admin-seller-api-revoke>
     <label className="grid gap-1 text-xs font-medium text-fg-secondary">{T.adminRevokeReason}

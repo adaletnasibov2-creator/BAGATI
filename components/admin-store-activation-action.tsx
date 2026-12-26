@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import type { ProductPublicationResult } from "@/lib/admin-store-product-publishing";
 import AdminStoreProductPublishingResult from "@/components/admin-store-product-publishing-result";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
@@ -18,7 +18,7 @@ export default function AdminStoreActivationAction({
   isActive: boolean;
   legalInfoApproved: boolean;
 }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,9 +52,9 @@ export default function AdminStoreActivationAction({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Mağazanın görünürlüyünü dəyişmək mümkün olmadı.");
+      await freshPage();
       setMessage(result.message || "İctimai görünürlük yeniləndi.");
       setProductResult(result.products ?? null);
-      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Mağazanın görünürlüyünü dəyişmək mümkün olmadı.");
     } finally {
@@ -84,9 +84,9 @@ export default function AdminStoreActivationAction({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Qaralama məhsulları yoxlamaq mümkün olmadı.");
+      await freshPage();
       setMessage(result.message || "Qaralama məhsullar yoxlanıldı.");
       setProductResult(result.products ?? null);
-      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Qaralama məhsulları yoxlamaq mümkün olmadı.");
     } finally {
@@ -110,9 +110,9 @@ export default function AdminStoreActivationAction({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Mağaza yoxlama qərarını saxlamaq mümkün olmadı.");
+      await freshPage();
       setMessage(result.message || "Mağaza yoxlama qərarı saxlanıldı.");
       setProductResult(result.products ?? null);
-      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Mağaza yoxlama qərarını saxlamaq mümkün olmadı.");
     } finally {

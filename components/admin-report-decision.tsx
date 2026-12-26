@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useState } from "react";
 
 /** REVIEWED / DISMISSED buttons for an OPEN messaging report (POST /api/admin/messages/reports/[id], audited). */
 export function AdminReportDecision({ reportId }: { reportId: string }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function decide(status: "REVIEWED" | "DISMISSED") {
@@ -13,13 +13,12 @@ export function AdminReportDecision({ reportId }: { reportId: string }) {
     const response = await fetch(`/api/admin/messages/reports/${encodeURIComponent(reportId)}`, {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }),
     }).catch(() => null);
+    if (response?.ok) await freshPage();
     setBusy(false);
     if (!response?.ok) {
       const data = await response?.json().catch(() => null) as { error?: string } | null;
       setError(data?.error ?? "Əməliyyat alınmadı.");
-      return;
     }
-    router.refresh();
   }
   return <div className="flex flex-wrap items-center gap-2">
     <button type="button" disabled={busy} onClick={() => void decide("REVIEWED")} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">Baxıldı</button>

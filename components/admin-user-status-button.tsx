@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass } from "@/components/admin-ui/styles";
 import { userStatusButtonLabel, userStatusConfirm, userStatusPayload, type UserStatusKind } from "@/lib/admin-user-status";
@@ -13,7 +13,7 @@ import { userStatusButtonLabel, userStatusConfirm, userStatusPayload, type UserS
  * saxlanıldı.", "Əməliyyat tamamlanmadı"), exactly like AdminCityStatusButton.
  */
 export function AdminUserStatusButton({ userId, isActive, kind }: { userId: string; isActive: boolean; kind: UserStatusKind }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -28,8 +28,8 @@ export function AdminUserStatusButton({ userId, isActive, kind }: { userId: stri
       const response = await fetch("/api/admin/users", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(userStatusPayload(userId, isActive)) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Əməliyyat tamamlanmadı");
+      await freshPage();
       setSuccess(result.message || "Dəyişiklik yadda saxlanıldı.");
-      router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Əməliyyat tamamlanmadı");
     } finally {

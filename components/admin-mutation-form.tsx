@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { answerReasons } from "@/lib/admin-mutation-reasons";
 
@@ -12,7 +12,7 @@ export type AdminField={name:string;label:string;type?:"text"|"email"|"password"
  * The rendered markup is unchanged from the previous version.
  */
 export default function AdminMutationForm({resource,method="POST",fields,button="Yadda saxla",confirmMessage,confirmWhen,className="",onSuccess}:{resource:string;method?:"POST"|"PATCH"|"DELETE";fields:AdminField[];button?:string;confirmMessage?:string;/** Confirmation computed from the values about to be sent (null = no question). */confirmWhen?:(payload:Record<string,unknown>)=>string|null;className?:string;onSuccess?:()=>void}){
-  const router=useRouter();
+  const freshPage=useFreshPage();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   // ADMIN-TODAY-1 (B): the refusal reasons an error answer carries (shown under the error line; texts from the server).
@@ -37,7 +37,8 @@ export default function AdminMutationForm({resource,method="POST",fields,button=
       const response=await fetch(`/api/admin/${resource}`,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const result=await response.json();
       if(!response.ok){setReasons(answerReasons(result));throw new Error(result.error||"Əməliyyat tamamlanmadı");}
-      setSuccess(result.message||"Dəyişiklik yadda saxlanıldı.");onSuccess?.();router.refresh();
+      await freshPage();
+      setSuccess(result.message||"Dəyişiklik yadda saxlanıldı.");onSuccess?.();
     }catch(reason){setError(reason instanceof Error?reason.message:"Əməliyyat tamamlanmadı")}
     finally{setBusy(false)}
   }

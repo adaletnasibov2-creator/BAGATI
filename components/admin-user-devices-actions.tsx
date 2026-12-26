@@ -5,7 +5,7 @@
  * asks first (D14-D17), shows the server's result (D19) and refreshes the list. Texts: lib/devices-text.ts.
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass } from "@/components/admin-ui/styles";
 import { DEVICES_1_REUSED as R, DEVICES_1_TEXT as T } from "@/lib/devices-text";
@@ -13,7 +13,7 @@ import { DEVICES_1_REUSED as R, DEVICES_1_TEXT as T } from "@/lib/devices-text";
 type Action = { action: "close"; sessionId: string } | { action: "close-all" } | { action: "block"; sessionId: string } | { action: "unblock"; blockId: string };
 
 function useDeviceAction(userId: string) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -23,8 +23,8 @@ function useDeviceAction(userId: string) {
     try {
       const response = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/devices`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await response.json().catch(() => ({}));
+      if (response.ok) await freshPage();
       setResult(response.ok ? { ok: true, text: data.message || T.closed } : { ok: false, text: data.error || R.failed });
-      if (response.ok) router.refresh();
     } catch { setResult({ ok: false, text: R.failed }); }
     finally { setBusy(false); }
   }

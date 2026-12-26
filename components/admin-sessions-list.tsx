@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { Monitor } from "lucide-react";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 
@@ -16,7 +16,7 @@ export type AdminSessionRow = {
 };
 
 export default function AdminSessionsList({ sessions }: { sessions: AdminSessionRow[] }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -30,8 +30,8 @@ export default function AdminSessionsList({ sessions }: { sessions: AdminSession
       const response = await fetch("/api/admin/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Əməliyyat alınmadı.");
+      await freshPage();
       setMessage(data.message);
-      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Əməliyyat alınmadı.");
     } finally {

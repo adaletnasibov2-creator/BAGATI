@@ -35,7 +35,7 @@ test("admin pages are ADMIN only and list VÖEN masked; full VÖEN only on the d
   assert.match(list, /maskVoen\(row\.voenNormalized\)/);
   assert.doesNotMatch(list, /\{row\.voen\}|applicantNote|phone/);
   assert.match(detail, /findDuplicateVoen\(prisma/);
-  assert.match(detail, /application\.status === "PENDING" && <AdminSellerApplicationReview/);
+  assert.match(detail, /<AdminSellerApplicationReview applicationId=\{application\.id\} open=\{application\.status === "PENDING"\}/);
   assert.match(read("lib/admin-nav.ts"), /\["\/admin\/seller-applications", "Satıcı müraciətləri", ClipboardCheck\]/);
 });
 

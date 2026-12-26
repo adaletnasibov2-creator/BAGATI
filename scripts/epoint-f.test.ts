@@ -469,7 +469,7 @@ test("(8) the new files add no text beyond the approved and reused ones; no attr
   const lib = code(LIB).replace(/^import [\s\S]*? from "[^"]+";$/gm, "");
   assert.doesNotMatch(lib, /[ƏəÖöÜüĞğİıŞşÇç]/);
   // The client component imports only browser-safe modules.
-  assert.deepEqual([...read(ACTIONS).matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["react", "next/navigation", "@/lib/admin-payments-text", "@/components/admin-ui/confirm-dialog", "@/components/admin-ui/styles"]);
+  assert.deepEqual([...read(ACTIONS).matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["react", "@/components/use-fresh-page", "@/lib/admin-payments-text", "@/components/admin-ui/confirm-dialog", "@/components/admin-ui/styles"]);
   assert.doesNotMatch(read(TEXTS), /^import /m);
   // The confirm uses the shared dialog, danger style, the approved text; the mark posts "{}" (within the body cap).
   assert.match(code(ACTIONS), /await confirm\(\{ message: T\.confirmRefunded, danger: true \}\)/);

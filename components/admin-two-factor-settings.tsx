@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import AdminTwoFactorEnrollment from "@/components/admin-two-factor-enrollment";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
@@ -17,7 +17,7 @@ type Props = {
 const field = "rounded-control border border-line-strong px-4 py-3 outline-none focus:border-brand-200";
 
 export default function AdminTwoFactorSettings({ enrolled, enrolledAtLabel, remainingRecoveryCodes, required, keyConfigured }: Props) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [enrolling, setEnrolling] = useState(false);
   const [useRecovery, setUseRecovery] = useState(false);
@@ -40,8 +40,8 @@ export default function AdminTwoFactorSettings({ enrolled, enrolledAtLabel, rema
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Əməliyyat alınmadı.");
+      await freshPage();
       setMessage(data.message);
-      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Əməliyyat alınmadı.");
     } finally {
@@ -51,6 +51,8 @@ export default function AdminTwoFactorSettings({ enrolled, enrolledAtLabel, rema
 
   if (!enrolled) {
     return <div className="space-y-4">{dialog}
+      {/* CLICK-FEEDBACK-1: after switching 2FA off the fresh page is this view, so the result line is shown here too. */}
+      {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
       {!enrolling && <div className="flex items-start gap-3 rounded-control border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <ShieldAlert size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
         <p>İki mərhələli təsdiq aktiv deyil. Şifrəniz oğurlansa belə, hesaba giriş üçün telefonunuzdakı kod da tələb olunsun.</p>
@@ -58,7 +60,7 @@ export default function AdminTwoFactorSettings({ enrolled, enrolledAtLabel, rema
       {!keyConfigured
         ? <p className="rounded-control border border-red-200 bg-red-50 p-4 text-sm text-red-800">Aktivləşdirmə hazırda mümkün deyil: serverdə <code className="font-mono">BAGATI_ADMIN_2FA_KEY</code> konfiqurasiya edilməyib. Mövcud giriş qaydası dəyişmir.</p>
         : enrolling
-          ? <AdminTwoFactorEnrollment mode="settings" onFinished={() => { setEnrolling(false); router.refresh(); }} />
+          ? <AdminTwoFactorEnrollment mode="settings" onFinished={() => { void freshPage().then(() => { setEnrolling(false); setMessage(""); }); }} />
           : <button type="button" onClick={() => setEnrolling(true)} className="rounded-control bg-primary px-5 py-3 text-sm font-semibold text-white">İki mərhələli təsdiqi qoş</button>}
     </div>;
   }

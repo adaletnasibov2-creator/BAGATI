@@ -959,7 +959,7 @@ test("(k) logs and stored rows: trace ids only; never the key, the request data,
   }
   assert.doesNotMatch(read("lib/payments/epoint-split.ts"), /from "@prisma\/client"|from "@\/lib\/prisma"|from "@\/lib\/payments\/epoint-split-store"/, "the core has no database");
   // The attempt record holds ids, the trace id and (EPOINT-SPLIT-AMOUNT-FIX-1) how it was sent: the mode and the two amounts.
-  assert.match(read("lib/payments/epoint-split-store.ts"), /metadata: \{ orderId: attempt\.orderId, storeOrderId: attempt\.storeOrderId, attemptOrderId: attempt\.attemptOrderId, transaction: attempt\.transaction\.slice\(0, 120\), amountMode: attempt\.amountMode, sentAmount: attempt\.sentAmount, sentSplitAmount: attempt\.sentSplitAmount, \.\.\.\(attempt\.traceId \? \{ traceId: attempt\.traceId\.slice\(0, 80\) \} : \{\}\) \}/);
+  assert.match(read("lib/payments/epoint-split-store.ts"), /metadata: \{ orderId: attempt\.orderId, storeOrderId: attempt\.storeOrderId, attemptOrderId: attempt\.attemptOrderId, transaction: attempt\.transaction\.slice\(0, 120\), amountMode: attempt\.amountMode, sentAmount: attempt\.sentAmount, sentSplitAmount: attempt\.sentSplitAmount, \.\.\.\(attempt\.method \? \{ method: attempt\.method \} : \{\}\), \.\.\.\(attempt\.traceId \? \{ traceId: attempt\.traceId\.slice\(0, 80\) \} : \{\}\) \}/);
   // The split store only ever writes rows that belong to a store order.
   const store = read("lib/payments/epoint-split-store.ts");
   assert.equal(store.match(/payment\.updateMany\(\{ where: \{ id: \w+(?:\.\w+)?, storeOrderId: \{ not: null \}, status: "PENDING", providerReference: /g)?.length, 3);

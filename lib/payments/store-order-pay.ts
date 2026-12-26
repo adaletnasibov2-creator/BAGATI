@@ -14,6 +14,8 @@ import { storeGoodsLimitMessage } from "@/lib/payments/store-goods-limit";
 /** Owner-approved texts. Nothing else is added by the pay button. */
 export const STORE_ORDER_PAY_TEXT = {
   button: "Ödəniş et",
+  /** APPLE-GOOGLE-PAY-1 (owner-approved 2026-12-26): the second button, only where the server allows wallets. */
+  walletButton: "Apple Pay / Google Pay ilə ödə",
   /** Under each button: the payment covers the goods of this store only. */
   note: "Çatdırılma haqqı bu ödənişə daxil deyil.",
   /** The existing sentence of the checkout for a start that did not work. */
@@ -100,11 +102,12 @@ function bankUrl(value: unknown): string | null {
 /**
  * Asks the server to start the payment of one store order. Never throws: a network error, a broken answer or a
  * success without a usable bank address is the code "NETWORK" / "BAD_RESPONSE" (shown as "Ödəniş başladılmadı").
- * Sends the store order id only; the amount, the seller and every check are the server's.
+ * Sends the store order id only (APPLE-GOOGLE-PAY-1: and "wallet" for the second button); the amount, the seller and
+ * every check are the server's.
  */
-export async function startStoreOrderPayment(storeOrderId: string, fetchImpl: FetchLike = (input, init) => fetch(input, init)): Promise<PayStartResult> {
+export async function startStoreOrderPayment(storeOrderId: string, fetchImpl: FetchLike = (input, init) => fetch(input, init), method?: "wallet"): Promise<PayStartResult> {
   try {
-    const response = await fetchImpl("/api/payments/epoint/initiate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storeOrderId }) });
+    const response = await fetchImpl("/api/payments/epoint/initiate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(method ? { storeOrderId, method } : { storeOrderId }) });
     let data: { redirectUrl?: unknown; code?: unknown } = {};
     try { data = (await response.json()) as { redirectUrl?: unknown; code?: unknown } ?? {}; } catch { return { ok: false, code: "BAD_RESPONSE" }; }
     if (response.ok) {

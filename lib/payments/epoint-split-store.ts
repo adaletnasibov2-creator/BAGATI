@@ -47,7 +47,7 @@ export function prismaSplitStartStore(db: PrismaClient): SplitStartStore {
         // The attempt record: which order_id and transaction this try used, and Epoint's trace_id for their support.
         await tx.auditLog.create({ data: {
           actorId: null, action: SPLIT_AUDIT.attemptStarted, entityType: "Payment", entityId: attempt.paymentId,
-          metadata: { orderId: attempt.orderId, storeOrderId: attempt.storeOrderId, attemptOrderId: attempt.attemptOrderId, transaction: attempt.transaction.slice(0, 120), amountMode: attempt.amountMode, sentAmount: attempt.sentAmount, sentSplitAmount: attempt.sentSplitAmount, ...(attempt.traceId ? { traceId: attempt.traceId.slice(0, 80) } : {}) },
+          metadata: { orderId: attempt.orderId, storeOrderId: attempt.storeOrderId, attemptOrderId: attempt.attemptOrderId, transaction: attempt.transaction.slice(0, 120), amountMode: attempt.amountMode, sentAmount: attempt.sentAmount, sentSplitAmount: attempt.sentSplitAmount, ...(attempt.method ? { method: attempt.method } : {}), ...(attempt.traceId ? { traceId: attempt.traceId.slice(0, 80) } : {}) },
         } });
         return true;
       });
@@ -59,11 +59,13 @@ export function prismaSplitStartStore(db: PrismaClient): SplitStartStore {
   };
 }
 
-/** EPOINT-SPLIT-AMOUNT-FIX-1: how the try with this Epoint transaction was sent, from its "started" row; null = not on record. */
-async function attemptMode(tx: Db, paymentId: string, transaction: string): Promise<SplitSettlementPayment["attemptMode"]> {
+/** EPOINT-SPLIT-AMOUNT-FIX-1: how the try with this Epoint transaction was sent, from its "started" row; null = not on record.
+ *  APPLE-GOOGLE-PAY-1: + whether it was a wallet try. */
+async function attemptRecord(tx: Db, paymentId: string, transaction: string): Promise<Pick<SplitSettlementPayment, "attemptMode" | "attemptMethod">> {
   const row = await tx.auditLog.findFirst({ where: { action: SPLIT_AUDIT.attemptStarted, entityType: "Payment", entityId: paymentId, metadata: { path: ["transaction"], equals: transaction.slice(0, 120) } }, select: { metadata: true } });
-  const mode = row?.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? (row.metadata as Record<string, unknown>).amountMode : null;
-  return mode === "sum" || mode === "total" ? mode : null;
+  const metadata = row?.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? row.metadata as Record<string, unknown> : {};
+  const mode = metadata.amountMode;
+  return { attemptMode: mode === "sum" || mode === "total" ? mode : null, attemptMethod: metadata.method === "wallet" ? "wallet" : null };
 }
 
 async function lockedPayment(tx: Db, paymentId: string, transaction: string): Promise<SplitSettlementPayment | null> {
@@ -74,7 +76,7 @@ async function lockedPayment(tx: Db, paymentId: string, transaction: string): Pr
   });
   if (!row || !row.storeOrderId || !row.storeOrder) return null;
   // + the seller share and the mode of this try: what the amount rule compares with (splitCallbackAmountMatches).
-  return { id: row.id, orderId: row.orderId, storeOrderId: row.storeOrderId, status: row.status, amount: row.amount.toFixed(2), currency: row.currency, providerReference: row.providerReference, storeOrderStatus: row.storeOrder.status, orderStatus: row.order.status, sellerAmount: row.sellerAmount === null ? null : row.sellerAmount.toFixed(2), attemptMode: await attemptMode(tx, paymentId, transaction) };
+  return { id: row.id, orderId: row.orderId, storeOrderId: row.storeOrderId, status: row.status, amount: row.amount.toFixed(2), currency: row.currency, providerReference: row.providerReference, storeOrderStatus: row.storeOrder.status, orderStatus: row.order.status, sellerAmount: row.sellerAmount === null ? null : row.sellerAmount.toFixed(2), ...(await attemptRecord(tx, paymentId, transaction)) };
 }
 
 /** EPOINT-FIX-1 (G7, G4): the "payment received" notices; replaceable in tests. */

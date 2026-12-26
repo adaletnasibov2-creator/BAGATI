@@ -24,7 +24,8 @@ test("row and margin move together, so the sum is right in every frame between t
   // The row's transition is in its class list (Tailwind's default curve), the margin's in the style sheet.
   assert.match(read("components/header.tsx"), /className="storefront-header-main [^"]*transition-\[min-height\] duration-300 [^"]*motion-reduce:transition-none"/);
   assert.doesNotMatch(read("tailwind.config.ts"), /transitionTimingFunction/, "another default curve would pull them apart");
-  assert.match(rule(wide, "\n  .bagati-sticky-header"), /transition: box-shadow 220ms ease, background-color 220ms ease, margin-bottom 300ms cubic-bezier\(0\.4, 0, 0\.2, 1\);/);
+  // DESIGN-POLISH-2B: the shadow moved to the green layer (::before), so the header itself only moves its margin.
+  assert.match(rule(wide, "\n  .bagati-sticky-header"), /transition: margin-bottom 300ms cubic-bezier\(0\.4, 0, 0\.2, 1\);/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.bagati-sticky-header \{ transition: none; \}/);
 });
 

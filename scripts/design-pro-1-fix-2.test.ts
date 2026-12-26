@@ -39,10 +39,14 @@ test("an uploaded and a built-in photo stand in the same panel, whole, on a blur
   }
 });
 
-test("text: it starts at the same height and the buttons stand at the bottom, however long the title is", () => {
+// DESIGN-POLISH-2B (owner): text and buttons are one group in the middle, no gap between them. The buttons still keep their place
+// from slide to slide: the text always has the room of a two-line title and stands at the bottom of that room.
+test("text and buttons: one group in the middle, and the buttons keep their place, one or two title lines", () => {
   const carousel = read("components/home/hero-carousel.tsx");
-  assert.match(carousel, /lg:flex-col lg:items-start lg:justify-start /);
-  assert.match(carousel, /sm:max-w-none lg:mt-auto">/);
+  assert.match(carousel, /lg:flex-col lg:items-start lg:justify-center /);
+  assert.match(carousel, /<div key=\{slide\.id\} className="contents lg:flex lg:min-h-20 [^"]*lg:justify-end xl:min-h-\[152px\]">/);
+  assert.match(carousel, /sm:max-w-none lg:mt-4 min-\[1360px\]:mt-5">/);
+  assert.doesNotMatch(carousel, /lg:mt-auto/);
 });
 
 test("the loading picture shows the same panel", () => {

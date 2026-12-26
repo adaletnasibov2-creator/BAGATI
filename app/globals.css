@@ -325,14 +325,54 @@ body:has(> .bagati-public):has([data-payment-return]) {
 }
 
 .bagati-sticky-header {
+  --header-fold: 56px;
   position: sticky;
   top: 0;
   z-index: 50;
-  transition: box-shadow 220ms ease, background-color 220ms ease;
 }
 
-.bagati-sticky-header[data-scrolled="true"] {
+/* DESIGN-POLISH-2B: the green is a layer of its own behind the rows, so the header can fold to one row on the way down
+   (components/header-fold.ts) while its box keeps its full height: the page under it never moves and nothing can flicker.
+   --header-fold is the height of the row after the main row: search 46 + 10 px on phones, sections 1 + 44 px from 768 px. */
+.bagati-sticky-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bagati-head);
+  pointer-events: auto;
+  transition: box-shadow 220ms ease, transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bagati-sticky-header[data-scrolled="true"]::before {
   box-shadow: 0 12px 30px rgba(23, 58, 58, 0.1);
+}
+
+.storefront-header-main ~ * {
+  transition: opacity 180ms ease 80ms;
+}
+
+/* The page shows, and can be pressed, where the hidden row was. The row stays in the Tab order: focus on it opens the header. */
+.bagati-sticky-header[data-fold="folded"] {
+  pointer-events: none;
+}
+
+.bagati-sticky-header[data-fold="folded"]::before {
+  transform: translateY(calc(-1 * var(--header-fold)));
+}
+
+.bagati-sticky-header[data-fold="folded"] .storefront-header-main {
+  pointer-events: auto;
+}
+
+.bagati-sticky-header[data-fold="folded"] .storefront-header-main ~ * {
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.bagati-sticky-header[data-fold="instant"]::before,
+.bagati-sticky-header[data-fold="instant"] .storefront-header-main ~ * {
+  transition: none;
 }
 
 /* 56 px row on phones (never changes there), 76 px from 768 px and 64 px once the page is scrolled.
@@ -346,7 +386,8 @@ body:has(> .bagati-public):has([data-payment-return]) {
 
 @media (min-width: 768px) {
   .bagati-sticky-header {
-    transition: box-shadow 220ms ease, background-color 220ms ease, margin-bottom 300ms cubic-bezier(0.4, 0, 0.2, 1);
+    --header-fold: 45px;
+    transition: margin-bottom 300ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .bagati-sticky-header[data-scrolled="true"] {
@@ -359,6 +400,18 @@ body:has(> .bagati-public):has([data-payment-return]) {
 
   .bagati-sticky-header[data-scrolled="true"] .storefront-header-main {
     min-height: 64px;
+  }
+}
+
+/* 768-1023 px: the top line (44 px and its border) scrolls away with the page; it comes back at the top, or for a keyboard
+   focus or the search field. */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .bagati-sticky-header {
+    top: -45px;
+  }
+
+  .bagati-sticky-header:has(:focus-visible) {
+    top: 0;
   }
 }
 
@@ -409,6 +462,7 @@ img {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .bagati-sticky-header { transition: none; }
+  .bagati-sticky-header::before, .bagati-sticky-header .storefront-header-main ~ * { transition: none; }
   .bagati-skeleton { animation: none; }
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition: none !important; }
 }

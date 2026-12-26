@@ -4,6 +4,7 @@
 // element tree with every class string (about 2.9 KB per card, 140 KB of payload for the 48 cards of /products). The
 // HTML is the same. The card code was already in the browser bundle (the favourites page renders it).
 import Link from "next/link";
+import { useState } from "react";
 import { PRODUCT_CARD_IMAGE_SIZES } from "@/components/product-layout";
 import { FavoriteToggle } from "@/components/favorite-toggle";
 import ProductCardImage from "@/components/product-card-image";
@@ -46,7 +47,9 @@ const photoBadge = "pointer-events-none absolute left-2 top-2 max-w-[calc(100%-3
  * The one product card of the public site (home shelves, /products and search, /categories, /deals,
  * /new-products, store pages, favourites). DESIGN-PRO-1: no frame; the photo fills a rounded square and carries the discount
  * badge, the heart and the round cart button; below it the price (sale red and larger than the struck-through old price),
- * the name, then the stars and the store. Calm CSS-only hover: the photo grows a little, the name turns green.
+ * the name, then the stars and the store. DESIGN-POLISH-1B: the lines under the name are one block with a fixed minimum height
+ * right below the name; hover and press are CSS only (`.bagati-product-card` in app/globals.css), and the second photo is asked
+ * for at the first mouse hover. A sold-out product has a muted photo and name.
  */
 export function ProductCard({ id, name, price, originalPrice, store, storeHref, storeIsPro, campaignName, discountLabel, image, secondaryImage, badge, stock, lowStockThreshold, variantCount, rating }: ProductCardProps) {
   const { discounted, percentOff } = getProductDiscount(price, originalPrice);
@@ -55,21 +58,25 @@ export function ProductCard({ id, name, price, originalPrice, store, storeHref, 
     : campaignName
       ? discountLabel || "Kampaniya"
       : badge;
+  // Same rule as the cart button (components/quick-add-to-cart.tsx).
+  const soldOut = stock !== undefined && stock <= 0;
+  const [hovered, setHovered] = useState(false);
 
   return (
     // relative: contains every sr-only (position:absolute) text of the card, so a card scrolled out of a carousel never widens the page.
-    <article className="group relative flex h-full min-w-0 flex-col">
+    <article className="bagati-product-card group relative flex h-full min-w-0 flex-col" onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}>
       <div className="relative overflow-hidden rounded-card">
         <Link
           href={`/products/${id}`}
           aria-label={`${name} məhsuluna bax`}
-          className="relative block aspect-square overflow-hidden rounded-card bg-surface-sunken transition-[filter] duration-150 active:brightness-95 motion-reduce:transition-none focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-focus"
+          className={cx("relative block aspect-square overflow-hidden rounded-card bg-surface-sunken transition-[filter] duration-150 active:brightness-95 motion-reduce:transition-none focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-focus", soldOut && "opacity-60")}
         >
           <ProductCardImage
             src={image}
             secondarySrc={secondaryImage}
             alt={name}
             sizes={PRODUCT_CARD_IMAGE_SIZES}
+            showSecond={hovered}
           />
         </Link>
         {badgeLabel && (
@@ -98,44 +105,48 @@ export function ProductCard({ id, name, price, originalPrice, store, storeHref, 
         </div>
         <Link
           href={`/products/${id}`}
-          className={cx("mt-0.5 line-clamp-2 min-h-10 rounded-sm text-sm leading-5 text-fg-body transition-colors group-hover:text-primary", insetFocus, "focus-visible:outline-offset-0")}
+          className={cx("mt-0.5 line-clamp-2 rounded-sm text-sm leading-5 transition-colors group-hover:text-primary", soldOut ? "text-fg-muted" : "text-fg-body", insetFocus, "focus-visible:outline-offset-0")}
         >
           {name}
         </Link>
-        {/* Stars and store: the store name moves to its own line when both do not fit, so it is not cut off. */}
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.75rem] leading-[1.125rem] text-fg-muted sm:gap-x-2 sm:text-xs">
-          {rating ? <span role="img" aria-label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)} className="shrink-0 font-medium text-fg-secondary"><span className="text-gold-700">★</span> {rating.average} ({rating.count})</span> : null}
-          {storeHref ? (
-            <Link
-              href={storeHref}
-              className={cx("block min-w-0 max-w-full truncate rounded-sm py-[3px] transition-colors hover:text-primary hover:underline", insetFocus, "focus-visible:outline-offset-0")}
-            >
-              {store}
-            </Link>
-          ) : (
-            <p className="min-w-0 max-w-full truncate py-[3px]">
-              {store}
+        {/* One block right under the name: store line, then variants and low stock side by side when they fit. The minimum height
+            is these two lines (24 + 18 px), so a card without the second line is as tall as its neighbour. */}
+        <div className="mt-0.5 flex min-h-[2.625rem] flex-wrap content-start items-center gap-x-2">
+          {/* Stars and store: the store name moves to its own line when both do not fit, so it is not cut off. */}
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-x-1.5 text-[0.75rem] leading-[1.125rem] text-fg-muted sm:gap-x-2 sm:text-xs">
+            {rating ? <span role="img" aria-label={REVIEW_TEXT.summaryLabel(rating.average, rating.count)} className="shrink-0 font-medium text-fg-secondary"><span className="text-gold-700">★</span> {rating.average} ({rating.count})</span> : null}
+            {storeHref ? (
+              <Link
+                href={storeHref}
+                className={cx("block min-w-0 max-w-full truncate rounded-sm py-[3px] transition-colors hover:text-primary hover:underline", insetFocus, "focus-visible:outline-offset-0")}
+              >
+                {store}
+              </Link>
+            ) : (
+              <p className="min-w-0 max-w-full truncate py-[3px]">
+                {store}
+              </p>
+            )}
+            {storeIsPro && (
+              <span className={cx("shrink-0", badgeClass("neutral"))}>
+                PRO mağaza
+              </span>
+            )}
+          </div>
+          {((variantCount !== undefined && variantCount > 0) || campaignName) && (
+            <p className="line-clamp-2 text-xs text-fg-muted">
+              {variantCount !== undefined && variantCount > 0 ? `${variantCount} variant seçimi` : null}
+              {variantCount !== undefined && variantCount > 0 && campaignName ? " · " : null}
+              {campaignName ? <span className="font-medium text-gold-700">{campaignName}</span> : null}
             </p>
           )}
-          {storeIsPro && (
-            <span className={cx("shrink-0", badgeClass("neutral"))}>
-              PRO mağaza
-            </span>
+          {stock !== undefined && stock > 0 && lowStockThreshold !== undefined && stock <= lowStockThreshold && (
+            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-gold-700">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-gold-400" />
+              Az sayda qalıb
+            </p>
           )}
         </div>
-        {((variantCount !== undefined && variantCount > 0) || campaignName) && (
-          <p className="line-clamp-2 text-xs text-fg-muted">
-            {variantCount !== undefined && variantCount > 0 ? `${variantCount} variant seçimi` : null}
-            {variantCount !== undefined && variantCount > 0 && campaignName ? " · " : null}
-            {campaignName ? <span className="font-medium text-gold-700">{campaignName}</span> : null}
-          </p>
-        )}
-        {stock !== undefined && stock > 0 && lowStockThreshold !== undefined && stock <= lowStockThreshold && (
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-gold-700">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-gold-400" />
-            Az sayda qalıb
-          </p>
-        )}
       </div>
     </article>
   );
@@ -146,7 +157,8 @@ export function ProductCardSkeleton() {
   return (
     <div aria-hidden="true" className="flex h-full min-w-0 flex-col">
       <Skeleton rounded="card" className="aspect-square" />
-      <div className="flex flex-col gap-2 pt-3">
+      {/* min-h: price, two name lines and the block below them, as in the card. */}
+      <div className="flex min-h-[7.25rem] flex-col gap-2 pt-3">
         <Skeleton rounded="full" className="h-5 w-1/2" />
         <SkeletonText lines={2} />
         <Skeleton rounded="full" className="h-3 w-2/5" />

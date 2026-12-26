@@ -11,7 +11,7 @@ import type { ProductRating } from "@/lib/product-ratings";
  */
 export function StoreMoreProducts({ storeId, storeName, cards, ratings }: { storeId: string; storeName: string; cards: readonly MoreFromStoreCard[]; ratings?: ReadonlyMap<string, ProductRating> }) {
   if (!cards.length) return null;
-  return <ProductShelf id="store-more-products" eyebrow={storeName} title={PILOT_READY_TEXT.moreFromStore} href={`/stores/${storeId}`} actionLabel="Hamısına bax" className="mt-10">
+  return <ProductShelf id="store-more-products" eyebrow={storeName} title={PILOT_READY_TEXT.moreFromStore} href={`/stores/${storeId}`} actionLabel="Hamısına bax" className="mt-10" count={cards.length}>
     {cards.map((card) => <div key={card.id} className="min-w-0 snap-start">
       <ProductCard id={card.id} name={card.name} price={card.price} originalPrice={card.originalPrice} store={card.store} storeHref={card.storeHref} campaignName={card.campaignName} image={card.image} secondaryImage={card.secondaryImage} stock={card.stock} variantCount={card.variantCount} rating={ratings?.get(card.id)}/>
     </div>)}

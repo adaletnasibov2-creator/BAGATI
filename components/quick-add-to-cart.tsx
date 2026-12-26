@@ -25,7 +25,7 @@ export function QuickAddToCart({ productId, stock }: { productId: string; stock?
   return <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex flex-col items-end gap-1.5">
     <p className={message ? "max-w-full rounded-control bg-white px-2.5 py-1.5 text-xs font-medium text-fg shadow-card" : "sr-only"} role="status" aria-live="polite">{message}</p>
     {outOfStock
-      ? <button type="button" disabled className="inline-flex min-h-8 cursor-not-allowed items-center rounded-full bg-white px-3 text-xs font-semibold text-fg-muted">Stokda yoxdur</button>
+      ? <button type="button" disabled className="inline-flex min-h-8 cursor-not-allowed items-center rounded-full bg-surface-sunken px-3 text-xs font-medium text-fg-muted">Stokda yoxdur</button>
       : <button type="button" onClick={() => void add()} disabled={busy} aria-busy={busy || undefined} className="pointer-events-auto grid h-11 w-11 place-items-center rounded-full bg-white text-primary shadow-[0_1px_5px_rgba(16,41,42,.22)] transition-[background-color,color,transform] duration-150 hover:bg-primary hover:text-white active:bg-primary-active active:text-white motion-safe:active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none"><BagIcon size={20} /><span className="sr-only">{busy ? "Əlavə olunur…" : "Səbətə əlavə et"}</span></button>}
   </div>;
 }

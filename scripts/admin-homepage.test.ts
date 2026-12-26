@@ -215,7 +215,7 @@ test("storefront palette is tokenized and product imagery remains catalog-backed
   assert.match(card, /getProductDiscount\(price, originalPrice\)/);
   // SMALL-FIXES-2 (G): the blur placeholder was the frame's own colour; the frame keeps it (bg-surface-sunken).
   assert.doesNotMatch(image, /placeholder="blur"|blurDataURL/);
-  assert.match(card, /className="relative block aspect-square overflow-hidden rounded-card bg-surface-sunken /);
+  assert.match(card, /className=\{cx\("relative block aspect-square overflow-hidden rounded-card bg-surface-sunken /);
   assert.match(image, /onError=\{\(\) => setFailedSources/);
   // REVIEWS-1 (owner rule 5): was /rating|reviews|people viewing/; a rating is allowed now, only from real reviews.
   assert.doesNotMatch(card, /people viewing/i);

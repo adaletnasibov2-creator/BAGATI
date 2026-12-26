@@ -37,7 +37,7 @@ test("(G) admin table: exactly the old utilities, once in the CSS; each row/cell
 test("(G) product photos: no blur placeholder; the frame keeps the same colour", () => {
   const image = read("components/product-card-image.tsx");
   assert.doesNotMatch(image, /placeholder=|blurDataURL/);
-  assert.match(read("components/product-card.tsx"), /className="relative block aspect-square overflow-hidden rounded-card bg-surface-sunken /);
+  assert.match(read("components/product-card.tsx"), /className=\{cx\("relative block aspect-square overflow-hidden rounded-card bg-surface-sunken /);
   assert.match(read("tailwind.config.ts"), /sunken: "var\(--bagati-section\)"/);
   assert.match(read("app/globals.css"), /--bagati-section: #eef3f0;/);
 });

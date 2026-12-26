@@ -64,7 +64,7 @@ test("product page: the review section renders only when real reviews exist; no 
   assert.equal(page.match(/★/g)?.length, 2, "the stars stay inside the existing list of real reviews only");
   // REVIEWS-1 (owner rule 5): was "cards still show no ratings"; stars come only from lib/product-ratings.ts, which has
   // no entry for a product without a real review (behaviour: scripts/reviews-1.test.ts).
-  assert.match(read("components/product-card.tsx"), /\n {10}\{rating \? <span role="img"[^\n]* : null\}\n/);
+  assert.match(read("components/product-card.tsx"), /\n {12}\{rating \? <span role="img"[^\n]* : null\}\n/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

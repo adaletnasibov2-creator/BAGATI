@@ -112,10 +112,14 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
   useEffect(() => { optionsErrorShown.current = errorField === "variants"; }, [errorField]);
   const onOptionsChanged = useCallback(() => { setDirty(true); setServerBlockers([]); if (optionsErrorShown.current) { setError(""); setErrorField(null); } recompute(); }, [recompute]);
   const flushOptions = useRef<(() => boolean) | null>(null);
+  // SMALL-FIXES-3: true from the request until an error answer. After a good save it stays true (and the buttons stay
+  // off) until this form leaves the screen, however slow the product's page is: a second press cannot create a second one.
+  const sending = useRef(false);
   const onSubmit = (event: FormEvent<HTMLFormElement>) => { void submit(event).finally(() => focusFirstProblem(formRef.current)); };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (sending.current) return;
     // VARIANTS-UX-1: a photo is still uploading (the buttons are off too); a colour or size typed but not added yet is added first.
     if (options.uploading || flushOptions.current?.() === false) return;
     setBusy(true); setError(""); setErrorField(null); setMessage(""); setServerBlockers([]);
@@ -150,6 +154,7 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
       variantsEnabled,
       variants,
     };
+    sending.current = true;
     try {
       const response = await fetch(admin?.submitUrl ?? `/api/vendor/${storeId}/products`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json();
@@ -165,8 +170,7 @@ function CreateForm({ storeId, categories, brands, canSell, sale, prefill, admin
       if (saveAndNew) { onSavedAndNew("Məhsul qaralama kimi saxlanıldı."); return; }
       setMessage(shouldPublish ? "Məhsul yayımlandı." : "Məhsul qaralama kimi saxlanıldı.");
       router.replace(admin ? `${admin.savedUrlPrefix}${encodeURIComponent(result.product.id)}` : `/vendor/${storeId}/products/${result.product.id}`); router.refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Məhsul yadda saxlanmadı."); }
-    finally { setBusy(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Məhsul yadda saxlanmadı."); sending.current = false; setBusy(false); }
   }
 
   const inlineError = (field: ErrorFieldKey) => error && errorField === field ? <p role="alert" className={vendorFieldError}>{error}</p> : null;

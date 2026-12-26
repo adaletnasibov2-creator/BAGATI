@@ -251,7 +251,9 @@ test("panel: sound toggle (default off, localStorage in try/catch), Web Audio be
   for (const text of ["Yeni sifariş gəldi", "Sifarişlərə bax"]) assert.ok(ui.includes(text), text);
   const layout = read("app/vendor/[storeId]/layout.tsx");
   // PUSH-1: the push control (only while the VAPID settings exist) sits between the sound button and the bell.
-  assert.match(layout, /<VendorOrderAlerts storeId=\{storeId\}\/>\n\s*(?:\{pushPublicKey && <VendorPushControl storeId=\{storeId\} publicKey=\{pushPublicKey\}\/>\}\n\s*)?<Link href=\{`\/vendor\/\$\{storeId\}\/notifications`\}/);
+  assert.match(layout, /<VendorOrderAlerts storeId=\{storeId\}\/>\n\s*(?:\{pushPublicKey && <VendorPushControl storeId=\{storeId\} publicKey=\{pushPublicKey\}\/>\}\n\s*)?<VendorBell storeId=\{storeId\}\/>/);
+  // SMALL-FIXES-3: the bell moved into a client component, so its number stays right between pages.
+  assert.match(read("components/vendor-live-counts.tsx"), /return <Link href=\{`\/vendor\/\$\{storeId\}\/notifications`\} aria-label=/);
   const card = read("components/vendor-notification-email.tsx");
   for (const text of ["Əlavə bildiriş e-poçtu", "Yeni sifarişlər həm hesab e-poçtunuza, həm də bu ünvana göndərilir.", "Təsdiq gözləyir", "Təsdiqlənib", "Təsdiq e-poçtunu yenidən göndər", ">Sil<"]) assert.ok(card.includes(text), text);
 });

@@ -11,14 +11,14 @@ type Context = { params: Promise<{ addressId: string }> };
 
 export async function PATCH(request: NextRequest, { params }: Context) {
   const user = await requireRole("CUSTOMER");
-  if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Giriş tələb olunur" }, { status: 401 });
   const { addressId } = await params;
   let body: unknown;
-  try { body = await readJsonCapped(request, JSON_BODY_LIMITS.small); } catch (error) { return bodyTooLargeResponse(error) ?? NextResponse.json({ error: "Invalid JSON" }, { status: 400 }); }
+  try { body = await readJsonCapped(request, JSON_BODY_LIMITS.small); } catch (error) { return bodyTooLargeResponse(error) ?? NextResponse.json({ error: "Yanlış JSON" }, { status: 400 }); }
   const parsed = schema.safeParse(body);
   // PHONE-REQUIRED-1: a sent phone must be an Azerbaijani mobile number; it is stored as +994XXXXXXXXX.
   if (!parsed.success && parsed.error.issues.some((issue) => issue.path[0] === "phone")) return NextResponse.json({ error: AZ_PHONE_ERROR, code: "PHONE_INVALID" }, { status: 422 });
-  if (!parsed.success) return NextResponse.json({ error: "Review the address details", details: parsed.error.flatten() }, { status: 422 });
+  if (!parsed.success) return NextResponse.json({ error: "Ünvan məlumatlarını yoxlayın", details: parsed.error.flatten() }, { status: 422 });
   if (parsed.data.phone !== undefined) {
     const mobilePhone = normalizeAzMobilePhone(parsed.data.phone);
     if (!mobilePhone) return NextResponse.json({ error: AZ_PHONE_ERROR, code: "PHONE_INVALID" }, { status: 422 });
@@ -31,8 +31,8 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     Object.assign(parsed.data, pin);
   }
   const existing = await prisma.address.findFirst({ where: { id: addressId, userId: user.id }, select: { id: true } });
-  if (!existing) return NextResponse.json({ error: "Address not found" }, { status: 404 });
-  if (parsed.data.cityId && !await prisma.city.findFirst({ where: { id: parsed.data.cityId, isActive: true }, select: { id: true } })) return NextResponse.json({ error: "Active city not found" }, { status: 422 });
+  if (!existing) return NextResponse.json({ error: "Ünvan tapılmadı" }, { status: 404 });
+  if (parsed.data.cityId && !await prisma.city.findFirst({ where: { id: parsed.data.cityId, isActive: true }, select: { id: true } })) return NextResponse.json({ error: "Aktiv şəhər tapılmadı" }, { status: 422 });
   const item = await prisma.$transaction(async transaction => {
     const tx: any = transaction;
     if (parsed.data.isDefault) await tx.address.updateMany({ where: { userId: user.id, NOT: { id: addressId } }, data: { isDefault: false } });
@@ -43,10 +43,10 @@ export async function PATCH(request: NextRequest, { params }: Context) {
 
 export async function DELETE(_request: Request, { params }: Context) {
   const user = await requireRole("CUSTOMER");
-  if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Giriş tələb olunur" }, { status: 401 });
   const { addressId } = await params;
   const result = await prisma.address.deleteMany({ where: { id: addressId, userId: user.id } });
-  if (!result.count) return NextResponse.json({ error: "Address not found" }, { status: 404 });
+  if (!result.count) return NextResponse.json({ error: "Ünvan tapılmadı" }, { status: 404 });
   const remaining = await prisma.address.findFirst({ where: { userId: user.id }, select: { id: true } });
   if (remaining) await prisma.address.update({ where: { id: remaining.id }, data: { isDefault: true } });
   return NextResponse.json({ deleted: true });

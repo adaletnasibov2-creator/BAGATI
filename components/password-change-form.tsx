@@ -2,6 +2,7 @@
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { requestErrorText } from "@/lib/request-error-text";
 
 /**
  * Password change (customer account, seller panel, admin). DESIGN-T10: the shared field and button (visible focus
@@ -16,7 +17,7 @@ export function PasswordChangeForm() {
       const response = await fetch("/api/account/security/password", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || "Şifrə dəyişdirilmədi.");
       form.reset(); setMessage(result.message);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Şifrə dəyişdirilmədi."); }
+    } catch (cause) { setError(requestErrorText(cause, "Şifrə dəyişdirilmədi.")); }
     finally { setBusy(false); }
   }
   return <form onSubmit={submit} className="mt-5 grid max-w-xl gap-4" aria-busy={busy || undefined}>

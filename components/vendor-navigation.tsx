@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { cx, focusRing } from "@/components/ui/cx";
 import { BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, FileSpreadsheet, Images, KeyRound, LayoutDashboard, Menu, MessageSquare, MessagesSquare, Package, Plus, RefreshCw, Settings2, ShieldCheck, Star, Store, Tags, X } from "lucide-react";
+import { useVendorCounts } from "@/components/vendor-live-counts";
 import { SELLER_API_TEXT } from "@/lib/seller-api-text";
 import { STOCK_PRICE_TEXT } from "@/lib/stock-price-text";
 import { PHOTO_BATCH_TEXT } from "@/lib/photo-batch-text";
@@ -42,8 +43,10 @@ const groups: { title: string; links: NavLink[] }[] = [
   ] },
 ];
 
-export function VendorNavigation({ storeId, canUseBulkImport = false, unread = 0, newInquiries = 0, conversations = null, showSubscription = true, canUseStockPrice = false, sellerApi = false }: { storeId: string; /** FIRST-DAY-1: false before approval and with a free grant. */ showSubscription?: boolean; canUseBulkImport?: boolean; canUseStockPrice?: boolean; unread?: number; newInquiries?: number; conversations?: number | null; sellerApi?: boolean }) {
+export function VendorNavigation({ storeId, canUseBulkImport = false, unread: serverUnread = 0, newInquiries: serverInquiries = 0, conversations: serverConversations = null, showSubscription = true, canUseStockPrice = false, sellerApi = false }: { storeId: string; /** FIRST-DAY-1: false before approval and with a free grant. */ showSubscription?: boolean; canUseBulkImport?: boolean; canUseStockPrice?: boolean; unread?: number; newInquiries?: number; conversations?: number | null; sellerApi?: boolean }) {
   const pathname = usePathname();
+  // SMALL-FIXES-3: the live numbers of the seller layout; the props without it.
+  const { unread, newInquiries, conversations } = useVendorCounts() ?? { unread: serverUnread, newInquiries: serverInquiries, conversations: serverConversations };
   const [open, setOpen] = useState(false);
   const base = `/vendor/${storeId}`;
   const isActive = (path: string) => {

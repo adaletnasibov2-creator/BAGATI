@@ -231,6 +231,77 @@ html {
   animation: bagati-shimmer 1.4s ease-in-out infinite;
 }
 
+/* DESIGN-POLISH-1B: movement of the product card (components/product-card.tsx). A mouse gets the lift, the soft shadow, the
+   photo zoom and the second photo; a finger gets a small press. Lift, zoom and press only without prefers-reduced-motion.
+   The shadow belongs to a white sheet behind the card, so the frameless card gets some air around its text. */
+.bagati-product-card {
+  isolation: isolate;
+}
+
+.bagati-product-card::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  z-index: -1;
+  border-radius: var(--bagati-radius-card);
+  background: var(--bagati-white);
+  box-shadow: 0 6px 18px rgba(23, 58, 58, 0.1);
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-card-second] {
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bagati-product-card::before,
+  [data-card-second] {
+    transition: opacity 250ms ease-out;
+  }
+
+  .bagati-product-card:hover::before,
+  .bagati-product-card:hover [data-card-second="ready"] {
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .bagati-product-card {
+    transition: transform 200ms ease-out;
+  }
+
+  .bagati-product-card:hover {
+    transform: translateY(-3px);
+  }
+
+  /* Keeps the pointer on the lifted card at its lower edge; without it the card would jump up and down there. */
+  .bagati-product-card:hover::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 -4px;
+  }
+
+  .bagati-product-card [data-card-photo] {
+    transition: transform 300ms ease-out, opacity 250ms ease-out;
+  }
+
+  .bagati-product-card:hover [data-card-photo] {
+    transform: scale(1.03);
+  }
+}
+
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  .bagati-product-card {
+    transition: transform 150ms ease-out;
+  }
+
+  /* The heart and the cart button have their own press. */
+  .bagati-product-card:active:not(:has(button:active)) {
+    transform: scale(0.98);
+  }
+}
+
 body {
   min-height: 100vh;
   overflow-x: clip;

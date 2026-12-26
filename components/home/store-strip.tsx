@@ -19,7 +19,7 @@ export function StoreStrip({ stores }: { stores: StripStore[] }) {
           <Link href={`/stores/${store.id}`} className="group relative flex h-full flex-col items-center rounded-card border border-line bg-white px-3 pb-4 pt-5 text-center transition-[background-color,box-shadow,border-color] duration-200 hover:border-brand-300 hover:shadow-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:bg-primary-subtle motion-reduce:transition-none">
             <span className="relative grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-full bg-primary-subtle ring-1 ring-brand-100 ring-offset-2 ring-offset-white">
               {store.logoUrl
-                ? <Image src={store.logoUrl} alt="" fill sizes="72px" unoptimized={/^https?:\/\//i.test(store.logoUrl)} className="object-cover" />
+                ? <Image src={store.logoUrl} alt={store.name} fill sizes="72px" unoptimized={/^https?:\/\//i.test(store.logoUrl)} className="object-cover" />
                 : <span aria-hidden="true" className="font-serif text-[1.75rem] font-medium text-primary">{store.name.trim().charAt(0).toLocaleUpperCase("az")}</span>}
             </span>
             <span className="mt-3 flex min-h-10 max-w-full items-start justify-center gap-1.5">

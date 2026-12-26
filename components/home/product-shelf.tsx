@@ -14,13 +14,33 @@ type ProductShelfProps = {
   children: React.ReactNode;
   /** PILOT-READY-1: the section box; the product page passes its own spacing (it already sits in a container). */
   className?: string;
+  /** How many cards the shelf has, so the first paint already knows whether they all fit (DESIGN-POLISH-1B). */
+  count?: number;
 };
 
-export function ProductShelf({ id, eyebrow, title, href, actionLabel, children, className = "container pb-3 pt-1 sm:py-5" }: ProductShelfProps) {
+const ARROW =
+  "aria-disabled:opacity-40 grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-white text-icon transition-[background-color,border-color,color,transform] hover:border-primary hover:bg-primary-subtle hover:text-primary active:bg-primary-tint motion-safe:active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none";
+
+/**
+ * Where the arrows show (never on phones): only while the cards do not fit. The numbers are the columns of
+ * PRODUCT_SHELF_TRACK_CLASS (2 from 640 px, 3, 4, then 6 from 1280 px). Known from the count alone, so the server already
+ * leaves them out and "Hamısına bax" does not move when the page starts.
+ */
+export function shelfArrowsClass(count = Infinity): string {
+  if (count <= 2) return "hidden";
+  if (count <= 3) return "hidden sm:flex md:hidden";
+  if (count <= 4) return "hidden sm:flex lg:hidden";
+  if (count <= 6) return "hidden sm:flex xl:hidden";
+  return "hidden sm:flex";
+}
+
+export function ProductShelf({ id, eyebrow, title, href, actionLabel, children, className = "container pb-3 pt-1 sm:py-5", count }: ProductShelfProps) {
   const shelfRef = useRef<HTMLDivElement>(null);
 
   // DESIGN-PRO-1-FIX-1: an arrow with nothing more to show is greyed out (it used to look active and do nothing).
   const [more, setMore] = useState({ before: true, after: true });
+  // DESIGN-POLISH-1B: nothing on either side = every card fits = no arrows at all.
+  const overflows = more.before || more.after;
   useEffect(() => {
     const shelf = shelfRef.current;
     if (!shelf) return;
@@ -45,21 +65,23 @@ export function ProductShelf({ id, eyebrow, title, href, actionLabel, children, 
   return (
     <section className={className} aria-labelledby={`${id}-title`}>
       <HomeSectionHeading id={`${id}-title`} eyebrow={eyebrow} title={title} href={href} actionLabel={actionLabel}>
-        <div className="hidden items-center gap-1.5 sm:flex">
-          <button type="button" aria-label={`${title}: əvvəlki məhsullar`} aria-disabled={!more.before} onClick={() => scroll(-1)} className="aria-disabled:opacity-40 grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-white text-icon transition-colors hover:border-primary hover:bg-primary-subtle hover:text-primary active:bg-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
+        {overflows && <div className={`${shelfArrowsClass(count)} items-center gap-1.5`}>
+          <button type="button" aria-label={`${title}: əvvəlki məhsullar`} aria-disabled={!more.before} onClick={() => scroll(-1)} className={ARROW}>
             <ChevronLeft aria-hidden="true" size={20} />
           </button>
-          <button type="button" aria-label={`${title}: növbəti məhsullar`} aria-disabled={!more.after} onClick={() => scroll(1)} className="aria-disabled:opacity-40 grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-white text-icon transition-colors hover:border-primary hover:bg-primary-subtle hover:text-primary active:bg-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
+          <button type="button" aria-label={`${title}: növbəti məhsullar`} aria-disabled={!more.after} onClick={() => scroll(1)} className={ARROW}>
             <ChevronRight aria-hidden="true" size={20} />
           </button>
-        </div>
+        </div>}
       </HomeSectionHeading>
+      {/* From 640 px the row has some inner space on every side (taken back by the negative margins): a scrolling box cuts off
+          what leaves it, and the lifted card and its shadow need that room. */}
       <div
         ref={shelfRef}
         role="region"
         aria-label={`${title} məhsulları`}
         tabIndex={0}
-        className={`${PRODUCT_SHELF_TRACK_CLASS} overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-mandatory pb-1 outline-none max-sm:-mr-3.5 max-sm:pr-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2`}
+        className={`${PRODUCT_SHELF_TRACK_CLASS} overflow-x-auto overscroll-x-contain scroll-smooth snap-x snap-mandatory pb-1 outline-none max-sm:-mr-3.5 max-sm:pr-3.5 sm:-mx-4 sm:-mb-7 sm:-mt-3 sm:scroll-px-4 sm:px-4 sm:pb-8 sm:pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2`}
       >
         {children}
       </div>

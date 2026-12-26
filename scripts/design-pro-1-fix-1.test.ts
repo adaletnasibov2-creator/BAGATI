@@ -51,7 +51,7 @@ test("category arrows: named for screen readers, only from 1024 px, focus is kep
 
 test("shelf arrows are greyed out when there is nothing more to show", () => {
   const shelf = read("components/home/product-shelf.tsx");
-  assert.equal(shelf.match(/aria-disabled=\{!more\.(before|after)\}/g)?.length, 2); assert.equal(shelf.match(/aria-disabled:opacity-40/g)?.length, 2);
+  assert.equal(shelf.match(/aria-disabled=\{!more\.(before|after)\}/g)?.length, 2); assert.equal(shelf.match(/aria-disabled:opacity-40/g)?.length, 1); assert.equal(shelf.match(/className=\{ARROW\}/g)?.length, 2, "one class for both arrows (DESIGN-POLISH-1B)");
 });
 
 test("other pages: the filter fields are one row from 1024 px (DESIGN-PRO-1 phase 4; before, two rows)", () => {

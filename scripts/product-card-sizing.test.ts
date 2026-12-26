@@ -37,10 +37,10 @@ test("every product grid uses the shared classes", () => {
 
 test("card (DESIGN-PRO-1): no frame, the photo fills a rounded square, two name lines, the store may move to its own line", () => {
   const card = read("components/product-card.tsx");
-  assert.match(card, /<article className="group relative flex h-full min-w-0 flex-col">/, "relative contains sr-only text");
-  assert.match(card, /className="relative block aspect-square overflow-hidden rounded-card bg-surface-sunken/);
-  assert.match(card, /line-clamp-2 min-h-10 rounded-sm text-sm leading-5/, "two lines are exactly min-h-10, so stores line up across a row");
-  assert.match(card, /<div className="mt-0\.5 flex flex-wrap items-center /, "a long store name moves to its own line");
+  assert.match(card, /<article className="bagati-product-card group relative flex h-full min-w-0 flex-col" /, "relative contains sr-only text");
+  assert.match(card, /className=\{cx\("relative block aspect-square overflow-hidden rounded-card bg-surface-sunken/);
+  assert.match(card, /line-clamp-2 rounded-sm text-sm leading-5/, "DESIGN-POLISH-1B: no reserved second line, so no gap under a short name");
+  assert.match(card, /<div className="flex w-full min-w-0 flex-wrap items-center /, "a long store name moves to its own line");
   assert.match(card, /sizes=\{PRODUCT_CARD_IMAGE_SIZES\}/);
   assert.match(PRODUCT_CARD_IMAGE_SIZES, /\(min-width: 1280px\)/);
   const image = read("components/product-card-image.tsx");

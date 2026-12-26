@@ -89,14 +89,14 @@ export default async function HomePage() {
 
       {discounted.length > 0 && (
         <div className={SALE_SECTION}>
-          <ProductShelf id="discounted-products" eyebrow="Real qiymət fərqi ilə" title="Endirimli məhsullar" href="/deals" actionLabel="Hamısına bax">
+          <ProductShelf id="discounted-products" eyebrow="Real qiymət fərqi ilə" title="Endirimli məhsullar" href="/deals" actionLabel="Hamısına bax" count={discounted.length}>
             <HomeProductCards products={discounted} ratings={ratings} />
           </ProductShelf>
         </div>
       )}
       {promotionalById.size > 0 && (
         <div className={SALE_SECTION}>
-          <ProductShelf id="campaign-products" eyebrow="Mağazaların aktiv təklifləri" title="Kampaniyada" href="/deals" actionLabel="Hamısına bax">
+          <ProductShelf id="campaign-products" eyebrow="Mağazaların aktiv təklifləri" title="Kampaniyada" href="/deals" actionLabel="Hamısına bax" count={Math.min(promotionalById.size, 10)}>
             {[...promotionalById.values()].slice(0, 10).map(({ product, campaign, price, basePrice, discountLabel }) => (
               <div key={product.id} className="min-w-0 snap-start">
                 <ProductCard
@@ -122,17 +122,17 @@ export default async function HomePage() {
       )}
 
       {featuredProducts.length > 0 && (
-        <ProductShelf id="featured-products" eyebrow="BAGATI seçimi" title="Seçilmiş məhsullar" href="/products" actionLabel="Hamısına bax">
+        <ProductShelf id="featured-products" eyebrow="BAGATI seçimi" title="Seçilmiş məhsullar" href="/products" actionLabel="Hamısına bax" count={featuredProducts.length}>
           <HomeProductCards products={featuredProducts} ratings={ratings} />
         </ProductShelf>
       )}
       {popular.length > 0 && (
-        <ProductShelf id="popular-products" eyebrow="Çatdırılmış sifarişlər əsasında" title="Populyar məhsullar" href="/products" actionLabel="Hamısına bax">
+        <ProductShelf id="popular-products" eyebrow="Çatdırılmış sifarişlər əsasında" title="Populyar məhsullar" href="/products" actionLabel="Hamısına bax" count={Math.min(popular.length, 10)}>
           <HomeProductCards products={popular.slice(0, 10)} ratings={ratings} />
         </ProductShelf>
       )}
       {newestVisible.length > 0 && (
-        <ProductShelf id="new-products" eyebrow="Mağazaların son əlavələri" title="Yeni məhsullar" href="/new-products" actionLabel="Hamısına bax">
+        <ProductShelf id="new-products" eyebrow="Mağazaların son əlavələri" title="Yeni məhsullar" href="/new-products" actionLabel="Hamısına bax" count={Math.min(newestVisible.length, 10)}>
           <HomeProductCards products={newestVisible.slice(0, 10)} ratings={ratings} />
         </ProductShelf>
       )}
@@ -153,8 +153,8 @@ export default async function HomePage() {
       {homepageStores.length > 0 && (
         <section className="mt-3 bg-surface-page py-5 sm:mt-5 sm:py-8" aria-labelledby="stores-title">
           <div className="container">
-            <HomeSectionHeading id="stores-title" eyebrow={storesAreFeatured ? "BAGATI seçimi" : "Bütün mağazalar"} title={storesAreFeatured ? "Seçilmiş mağazalar" : "Mağazalar"} href="/stores">
-              <Link href="/stores/map" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line-strong bg-white px-4 text-sm font-semibold text-fg-body transition-colors hover:border-primary hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
+            <HomeSectionHeading id="stores-title" eyebrow={storesAreFeatured ? "BAGATI seçimi" : "Bütün mağazalar"} title={storesAreFeatured ? "Seçilmiş mağazalar" : "Mağazalar"} href="/stores" wrapOnPhone>
+              <Link href="/stores/map" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line-strong bg-white px-4 text-sm font-semibold text-fg-body transition-[border-color,color,transform] motion-safe:active:scale-95 hover:border-primary hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
                 <MapPin aria-hidden="true" size={16} /><span className="hidden sm:inline">Xəritəyə bax</span><span className="sr-only sm:hidden">Xəritəyə bax</span>
               </Link>
             </HomeSectionHeading>

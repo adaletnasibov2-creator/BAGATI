@@ -87,6 +87,15 @@ export function availableStock(inventory: HomeProduct["inventory"], variants: { 
 }
 
 /**
+ * DESIGN-POLISH-1B: the same products, the sold-out ones after the others; inside both groups the order stays. Called on the
+ * ten products a shelf shows, so it never changes WHICH products are shown.
+ */
+export function soldOutLast<T extends Pick<HomeProduct, "inventory" | "variants">>(products: readonly T[]): T[] {
+  const soldOut = (product: T) => availableStock(product.inventory, product.variants) <= 0;
+  return [...products.filter((product) => !soldOut(product)), ...products.filter(soldOut)];
+}
+
+/**
  * A home shelf card (SCALE-FIX-2 A5): the card's columns only, the store's name and id (no PRO badge on home), stock
  * rows with the low-stock threshold, and only promotions that are on and not ended (lib/product-card-select.ts).
  */
@@ -289,10 +298,10 @@ export async function loadHomePageData(db: PrismaClient, now: Date): Promise<Hom
   return {
     banners,
     featuredProducts,
-    popular,
-    newestVisible,
+    popular: soldOutLast(popular),
+    newestVisible: soldOutLast(newestVisible),
     promotionalById,
-    discounted,
+    discounted: soldOutLast(discounted),
     eligibleCampaigns,
     homepageStores,
     storesAreFeatured: featuredStores.length > 0,

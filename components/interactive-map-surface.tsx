@@ -47,6 +47,6 @@ export default function InteractiveMapSurface({ selected, onSelect, markers = []
     {markers.length > 0 && <FitMarkersToView markers={markers} />}
     <RecenterOnSelection selected={selected} zoom={zoom} />
     {selected && <Marker position={[selected.latitude, selected.longitude]} icon={selectedIcon} draggable={Boolean(onSelect)} eventHandlers={{ dragend(event) { const point = event.target.getLatLng(); onSelect?.({ latitude: point.lat, longitude: point.lng }); } }}><Popup>Seçilmiş mövqe · marker sürüşdürülə bilər</Popup></Marker>}
-    {markers.map(marker => <CircleMarker key={marker.id} center={[marker.latitude, marker.longitude]} radius={8} pathOptions={{ color: "#173c40", fillColor: "#d9a441", fillOpacity: 0.9 }}><Popup>{marker.logoUrl&&<img src={marker.logoUrl} alt="" className="mb-2 h-12 w-12 rounded-lg object-cover"/>}<b>{marker.name}</b><br/>{marker.address ? `${marker.address}, ` : ""}{marker.city}<br/><a href={`/stores/${marker.id}`}>Mağazaya bax</a></Popup></CircleMarker>)}
+    {markers.map(marker => <CircleMarker key={marker.id} center={[marker.latitude, marker.longitude]} radius={8} pathOptions={{ color: "#173c40", fillColor: "#d9a441", fillOpacity: 0.9 }}><Popup>{marker.logoUrl&&<img src={marker.logoUrl} alt={marker.name}className="mb-2 h-12 w-12 rounded-lg object-cover"/>}<b>{marker.name}</b><br/>{marker.address ? `${marker.address}, ` : ""}{marker.city}<br/><a href={`/stores/${marker.id}`}>Mağazaya bax</a></Popup></CircleMarker>)}
   </MapContainer>;
 }

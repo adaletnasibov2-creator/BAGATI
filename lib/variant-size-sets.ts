@@ -8,7 +8,7 @@
  */
 import { LETTER_SIZE_KEYS, ONE_SIZE_KEY } from "@/lib/catalog-sizes";
 import { foldSearchText } from "@/lib/search-fold";
-import { sortSizes } from "@/lib/size-order";
+import { compareSizes, sortSizes } from "@/lib/size-order";
 import { normaliseColourValue, normaliseSizeValue, ONE_SIZE_VALUE } from "@/lib/size-values";
 import { sizeValueKey } from "@/lib/variant-option-keys";
 import { suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
@@ -59,17 +59,19 @@ export function sizeKind(value: string): SizeKind {
   return /^\d{1,3}$/.test(key) ? "number" : "other";
 }
 
-/** The type that is open for these sizes; without sizes the category decides. */
+/** The type that is open for these sizes; without sizes the category decides. VARIANTS-FIX-4: saved numbers open a number row
+ *  also in a clothing category (jeans 36, 37, 36.5), so the seller sees them where they belong. */
 export function sizeTypeFor(sizes: readonly string[], categoryName: string, requiresSize: boolean): SizeType {
   const category = categorySizeType(categoryName);
   if (!sizes.length) return category?.type ?? (requiresSize ? "letters" : "none");
   const kinds = new Set(sizes.map(sizeKind));
   if (kinds.has("letter")) return "letters";
   if (kinds.has("one")) return kinds.size === 1 ? "one" : "letters";
-  if (category) return category.type;
-  if (!kinds.has("number")) return "letters";
-  const all = (list: readonly string[]) => sizes.every((size) => sizeKind(size) !== "number" || list.includes(size));
-  return all(SHOES) || all(KIDS_SHOES) ? "shoes" : all(KIDS) ? "kids" : "letters";
+  if (category && category.type !== "letters") return category.type;
+  // "36.5" counts as 36: a half size belongs to the row of its whole number.
+  const whole = sizes.map((size) => /^(\d{1,3})(?:[.,]\d{1,2})?$/.exec(sizeKey(size))?.[1]).filter((size) => size !== undefined);
+  if (!whole.length) return "letters";
+  return whole.every((size) => KIDS.includes(size!)) ? "kids" : "shoes";
 }
 
 export type Chip = { /** What the chip shows: the stored spelling when it is chosen. */ label: string; chosen: boolean };
@@ -82,8 +84,8 @@ function chips(offered: readonly string[], chosen: readonly string[], same: (lef
   });
   return [...list, ...chosen.filter((value) => !used.has(value)).map((label) => ({ label, chosen: true }))];
 }
-/** The chips of one size type, plus every chosen size that is not in it (so nothing chosen is ever hidden). */
-export const sizeChips = (type: SizeType, chosen: readonly string[], kidsShoes = false) => chips(sizesOfType(type, kidsShoes), chosen, sameSize);
+/** The chips of one size type, plus every chosen size that is not in it (so nothing chosen is ever hidden), in the one size order. */
+export const sizeChips = (type: SizeType, chosen: readonly string[], kidsShoes = false) => chips(sizesOfType(type, kidsShoes), chosen, sameSize).sort((left, right) => compareSizes(left.label, right.label));
 export const colourChips = (chosen: readonly string[]) => chips(suggestedVariantValues("Rəng"), chosen, sameColour);
 
 export type AddResult =
@@ -102,6 +104,13 @@ export function addSize(chosen: readonly string[], raw: string): AddResult {
   const clash = kind === "one" ? chosen.length > 0 : kinds.has("one") || (kind === "letter" && kinds.has("number") && !kinds.has("letter")) || (kind === "number" && kinds.has("letter") && !kinds.has("number"));
   return { status: clash ? "otherType" : "ok", value, known };
 }
+
+/** VARIANTS-FIX-4: the chosen sizes that stay when `added` is chosen too. Only a real clash (D11) makes them go, never the open row. */
+export const sizesKept = (chosen: readonly string[], added: string): readonly string[] => (addSize(chosen, added).status === "otherType" ? [] : chosen);
+
+/** After `added` replaced sizes of another kind: does the open row stay (it offers that size), or does the row follow the size? */
+export const rowFits = (open: SizeType, added: string, categoryName: string, requiresSize: boolean): boolean =>
+  sizesOfType(open, categorySizeType(categoryName)?.kidsShoes).some((size) => sameSize(size, added)) || open === sizeTypeFor([added], categoryName, requiresSize);
 
 export function addColour(chosen: readonly string[], raw: string): AddResult {
   const value = normaliseColourValue(raw);

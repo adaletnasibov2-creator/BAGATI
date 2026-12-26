@@ -6,6 +6,8 @@ import { presentStockQuantity } from "@/lib/stock-quantity";
 import { hasActiveVariants, type AdvancedRow, type SimpleState } from "@/lib/variant-editor-state";
 // PRODUCT-ENTRY-P3: price text read with the form price rules ("12,50"; ambiguous "1,250" stays text -> E7 in the form).
 import { variantPriceValue } from "@/lib/product-entry-p3";
+import { sortBySize, sortSizes } from "@/lib/size-order";
+import { isSizeKey } from "@/lib/variant-matrix";
 import { suggestedVariantAttributes, suggestedVariantValues } from "@/lib/vendor-variant-suggestions";
 import { VendorFormSection, vendorCheckbox, vendorFieldError, vendorHint, vendorInput, vendorLabel } from "@/components/vendor-form";
 import { buttonClass } from "@/components/ui/button";
@@ -30,17 +32,18 @@ function objectOptions(value: unknown): Record<string, string> {
 // the box is unticked (there is no separate "Anbar" block any more). A new option's stock starts empty and must be typed (D4).
 type Props = { initial: any[]; storeId: string; name?: string; categoryName?: string; error?: ReactNode; assetsUrl?: string; ownFields?: ReactNode; /** VARIANTS-SIMPLE-2: the first stock, shown while the options are on. */ plainStock?: ReactNode; startOn?: boolean; showProblems?: boolean; mainPrice?: number | null; onChanged?: () => void; onUploading?: (change: 1 | -1) => void; /** Commit 7: the same options in the simple form (null = they do not fit), and the way back to it (V31). */ simpleOf?: (rows: AdvancedRow[]) => SimpleState | null; onSimple?: (state: SimpleState) => void };
 export default function VendorVariantEditor({ initial, storeId, name = "variants", categoryName = "", error, assetsUrl, ownFields, plainStock, startOn, showProblems = false, mainPrice = null, onChanged, onUploading, simpleOf, onSimple }: Props) {
-  const initialRows = useMemo<Row[]>(() => initial.map(variant => ({
+  // VARIANTS-FIX-4: the sizes in the one size order, like every other list.
+  const initialRows = useMemo<Row[]>(() => sortBySize(initial.map(variant => ({
     id: variant.id, name: variant.name, sku: variant.sku || "", options: objectOptions(variant.options), isActive: variant.isActive !== false,
     price: variant.price == null ? "" : String(variant.price), discountPrice: variant.discountPrice == null ? "" : String(variant.discountPrice), images: variant.images || [],
     quantity: String(variant.inventory?.[0]?.quantity ?? (variant.id ? 0 : "")), threshold: String(variant.inventory?.[0]?.lowStockThreshold ?? 5),
-  })), [initial]);
+  })), row => row.options), [initial]);
   const [rows, setRows] = useState<Row[]>(initialRows);
   const [axes, setAxes] = useState<Axis[]>(() => {
     const values = new Map<string, Set<string>>();
     for (const row of initialRows) for (const [key, value] of Object.entries(row.options)) { if (!values.has(key)) values.set(key, new Set()); values.get(key)!.add(value); }
     if (!values.size && initialRows.length) values.set("Seçim", new Set(initialRows.map(row => row.name)));
-    return [...values].map(([axis, options]) => ({ id: crypto.randomUUID(), name: axis, values: [...options], customValue: "" }));
+    return [...values].map(([axis, options]) => ({ id: crypto.randomUUID(), name: axis, values: isSizeKey(axis) ? sortSizes([...options]) : [...options], customValue: "" }));
   });
   // VARIANTS-FIX-1 F1: ticked only when a saved variant is switched on. When every saved variant is off (the box was
   // unticked and saved), a combination generated again reuses its old row (same id) and switches it on.

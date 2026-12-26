@@ -16,6 +16,7 @@ import {
   buildVariants, combinationKey, DEFAULT_COLOUR_KEY, DEFAULT_SIZE_KEY, isColourKey, isSizeKey, MAX_VARIANTS_PER_PRODUCT, normalizeVariantText, toPayloadRow,
   type BuildError, type ExistingVariant, type FlaggedPhoto, type VariantPayloadRow,
 } from "@/lib/variant-matrix";
+import { sortBySize } from "@/lib/size-order";
 import { sortSizes } from "@/lib/variant-size-sets";
 
 /** What the seller typed in a row (kept as text so an empty field stays empty). */
@@ -252,10 +253,11 @@ export function standsFor(other: Record<string, string>, saved: Record<string, s
 /**
  * What the save would hide. `replaced` rows are not a loss by themselves: the block asks for their numbers again (S5). Only
  * a `gone` one with stock or old orders is asked about, once, at the save (S8). Nothing is ever deleted.
+ * VARIANTS-FIX-4: each colour's sizes in the one size order (the saved order is the order they were created in).
  */
 export function hiddenOptions(state: SimpleState, saved: readonly SavedOption[]): HiddenOption[] {
   const grid = gridRows(state), onSale = grid.filter((row) => rowOn(state, row)), ids = new Set(onSale.map((row) => row.id));
-  return saved.filter((variant) => variant.id && variant.isActive !== false && !ids.has(variant.id)).map((variant) => {
+  const list = saved.filter((variant) => variant.id && variant.isActive !== false && !ids.has(variant.id)).map((variant) => {
     const row = toPayloadRow(variant), keys = Object.keys(row.options);
     const replaces = (other: VariantPayloadRow) => standsFor(other.options, row.options);
     const value = (wanted: (key: string) => boolean) => keys.filter(wanted).map((key) => row.options[key]);
@@ -264,6 +266,7 @@ export function hiddenOptions(state: SimpleState, saved: readonly SavedOption[])
       replaced: grid.some(replaces), gone: !onSale.some(replaces),
     };
   });
+  return sortBySize(list, (item) => item.options);
 }
 
 /** S7 / S10 "keep": the colours and sizes of these options are chosen again, so the saved options come back as they were; null = more than 100 combinations. */

@@ -9,7 +9,7 @@
  *    the Epoint cabinet. Never moves money. The page is refreshed afterwards.
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { ADMIN_PAYMENTS_EXISTING_TEXT as EXISTING, ADMIN_PAYMENTS_TEXT as T } from "@/lib/admin-payments-text";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass } from "@/components/admin-ui/styles";
@@ -24,7 +24,7 @@ async function post(url: string): Promise<{ ok: boolean; body: Answer }> {
 }
 
 export default function AdminPaymentActions({ paymentId, canMarkRefunded }: { paymentId: string; canMarkRefunded: boolean }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState<"" | "check" | "mark">("");
   const [result, setResult] = useState("");
@@ -37,8 +37,8 @@ export default function AdminPaymentActions({ paymentId, canMarkRefunded }: { pa
     try {
       const { ok, body } = await post(`${base}/check`);
       if (!ok) throw new Error(typeof body.error === "string" && body.error ? body.error : EXISTING.checkFailed);
+      await freshPage();
       setResult(typeof body.label === "string" ? body.label : "");
-      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : EXISTING.checkFailed);
     } finally {
@@ -52,7 +52,7 @@ export default function AdminPaymentActions({ paymentId, canMarkRefunded }: { pa
     try {
       const { ok, body } = await post(`${base}/refunded`);
       if (!ok) throw new Error(typeof body.error === "string" && body.error ? body.error : EXISTING.actionFailed);
-      router.refresh();
+      await freshPage();
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : EXISTING.actionFailed);
     } finally {

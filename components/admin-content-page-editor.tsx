@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { ContentBody } from "@/lib/content-markup";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { Section } from "@/components/admin-ui/section";
@@ -19,7 +19,7 @@ const BODY_MAX = 50_000;
  * save (409 when another admin saved meanwhile) and history with "Bu versiyaya qayıt" (creates a new version).
  */
 export default function AdminContentPageEditor({ data }: { data: EditorData }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [title, setTitle] = useState(data.title);
   const [body, setBody] = useState(data.body);
@@ -35,9 +35,9 @@ export default function AdminContentPageEditor({ data }: { data: EditorData }) {
       const response = await fetch(url, { method: url.endsWith("/restore") ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, expectedUpdatedAt: data.updatedAt }) });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(json.error || "Əməliyyat alınmadı.");
+      await freshPage();
       setResult({ tone: "success", text: json.message || "Yadda saxlanıldı." });
       setNote("");
-      router.refresh();
     } catch (error) {
       setResult({ tone: "error", text: error instanceof Error ? error.message : "Əməliyyat alınmadı." });
     } finally {

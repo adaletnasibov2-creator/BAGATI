@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { adminStatusLabel } from "@/lib/admin-labels";
 import { formatMoney } from "@/lib/format-money";
@@ -32,7 +32,7 @@ function defaultEnd() {
 }
 
 export default function AdminSubscriptionManager({ storeId, plans, subscription }: { storeId: string; plans: Plan[]; subscription: Subscription }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [planId, setPlanId] = useState(subscription?.planId ?? plans.find((plan) => plan.slug === "basic")?.id ?? "");
   const [status, setStatus] = useState(subscription?.status ?? "PENDING");
@@ -55,9 +55,9 @@ export default function AdminSubscriptionManager({ storeId, plans, subscription 
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Abunəlik yenilənmədi.");
+      await freshPage();
       setMessage(result.message || "Əl ilə abunəlik dəyişikliyi saxlanıldı.");
       setReason("");
-      router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Sorğu tamamlanmadı."); }
     finally { setBusy(false); }
   }

@@ -194,7 +194,10 @@ test("(c) admin card: the same tool before the audited admin upload; E2 clean-up
   assert.match(admin, /\{cropFile && <BannerCropDialog file=\{cropFile\} onCancel=\{\(\) => setCropFile\(null\)\} onError=\{\(text\) => \{ setCropFile\(null\); setResult\(\{ tone: "error", text \}\); \}\} onApply=\{\(file\) => \{ setCropFile\(null\); void upload\(file, "banner"\); \}\}\/>\}/);
   const body = (source: string, from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   for (const [from, to] of [["async function upload(", "async function save()"], ["async function save()", "// STORE-BANNER-FIT-1"]] as const) {
-    const now = body(admin, from, to), before = body(atBase(ADMIN), from, from === "async function save()" ? "// Same upload button" : to);
+    // CLICK-FEEDBACK-1: only the order at the end of save() changed (clean-up, wait for the fresh page, then the message).
+    const message = '      setResult({ tone: "success", text: data.message || TEXT.saved });\n';
+    const now = body(admin, from, to), before = body(atBase(ADMIN), from, from === "async function save()" ? "// Same upload button" : to)
+      .replace(message, "").replace("      router.refresh();\n", `      await freshPage();\n${message}`);
     assert.equal(now, before, `${from} unchanged`);
   }
   assert.equal(admin.match(/aspect-\[12\/5\]/g)?.length, 2); // STORE-COVER-1: was 4:1

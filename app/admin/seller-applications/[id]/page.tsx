@@ -119,7 +119,8 @@ export default async function AdminSellerApplicationPage({ params }: { params: P
         </section>
         <AdminLegalAcceptances rows={application.user.legalAcceptances} applicationId={application.id} className={card} />
         <AdminVoenPanel view={voenView} canChange={mayChange} />
-        {mayChange && application.status === "PENDING" && <AdminSellerApplicationReview applicationId={application.id} duplicateCount={duplicateCount} accountReady={accountReady} />}
+        {/* CLICK-FEEDBACK-1: stays mounted after the decision, so its success line is still there when the fresh page arrives. */}
+        {mayChange && <AdminSellerApplicationReview applicationId={application.id} open={application.status === "PENDING"} duplicateCount={duplicateCount} accountReady={accountReady} />}
         {history.length > 0 && <section className={card}>
           <h2 className="font-semibold text-fg">Əvvəlki müraciətlər</h2>
           <ul className="mt-3 grid gap-2 text-sm">{history.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-2">

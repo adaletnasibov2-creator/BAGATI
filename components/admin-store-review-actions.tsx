@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import type { ProductPublicationResult } from "@/lib/admin-store-product-publishing";
 import AdminStoreProductPublishingResult from "@/components/admin-store-product-publishing-result";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
@@ -11,7 +11,7 @@ type Props = { storeId: string; status: string; legalInfoApproved: boolean; sell
 
 export default function AdminStoreReviewActions(props: Props) {
   const allowFree = props.allowFree !== false;
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -39,7 +39,8 @@ export default function AdminStoreReviewActions(props: Props) {
       const response = await fetch(`/api/admin/stores/${encodeURIComponent(props.storeId)}/review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(withFreeSale ? { complimentary: { tier: freeTier, endsAt: freeEndsAt || null, reason: freeReason.trim() } } : {}) }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Qərarı saxlamaq mümkün olmadı.");
-      setMessage(result.message || "Qərar saxlanıldı."); setProductResult(result.products ?? null); setReason(""); setFreeSale(false); setFreeReason(""); setFreeEndsAt(""); setFreeTier("BASIC"); router.refresh();
+      await freshPage();
+      setMessage(result.message || "Qərar saxlanıldı."); setProductResult(result.products ?? null); setReason(""); setFreeSale(false); setFreeReason(""); setFreeEndsAt(""); setFreeTier("BASIC");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Qərarı saxlamaq mümkün olmadı."); }
     finally { setBusy(false); }
   }
@@ -52,7 +53,8 @@ export default function AdminStoreReviewActions(props: Props) {
       const response = await fetch(`/api/admin/stores/${encodeURIComponent(props.storeId)}/submit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Qərarı saxlamaq mümkün olmadı.");
-      setMessage(result.message || "Qərar saxlanıldı."); router.refresh();
+      await freshPage();
+      setMessage(result.message || "Qərar saxlanıldı.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Qərarı saxlamaq mümkün olmadı."); }
     finally { setBusy(false); }
   }

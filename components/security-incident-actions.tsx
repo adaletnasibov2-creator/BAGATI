@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { CENTER_TEXT } from "@/lib/security-center-status";
 
@@ -52,16 +52,17 @@ const button = "inline-flex min-h-11 items-center justify-center rounded-xl bord
 
 /** "Qəbul et" (only while OPEN) and "Həll edildi" for one incident. */
 export function IncidentQuickActions({ id, status }: { id: string; status: OpenStatus }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const say = useContext(MessageContext);
   const [busy, setBusy] = useState(false);
   const run = async (next: Next) => {
     setBusy(true);
     say(null);
     const result = await patchIncident(id, status, next);
+    // A resolved incident leaves the list with these buttons; `say` belongs to the page block, so its message stays.
+    if (result.ok) await freshPage();
     setBusy(false);
     say(result.ok ? { ok: true, text: CENTER_TEXT.statusChanged(STATUS_LABELS[next]) } : { ok: false, text: result.error });
-    if (result.ok) router.refresh();
   };
   return <div className="flex flex-wrap gap-2">
     {status === "OPEN" && <button type="button" disabled={busy} onClick={() => void run("ACKNOWLEDGED")} className={`${button} border-[#c7ad78] bg-white text-[#85621d]`}>{ACTION_LABELS.ACKNOWLEDGED}</button>}
@@ -74,7 +75,7 @@ export function IncidentQuickActions({ id, status }: { id: string; status: OpenS
  * one incident after another, so each one gets the same audit row as a single click. Asks for confirmation first.
  */
 export function ScanBulkResolve({ incidents }: { incidents: ReadonlyArray<{ id: string; status: OpenStatus }> }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [done, setDone] = useState<{ ok: number; failed: number } | null>(null);
@@ -88,9 +89,9 @@ export function ScanBulkResolve({ incidents }: { incidents: ReadonlyArray<{ id: 
       if (result.ok) ok += 1; else failed += 1;
       setProgress(index + 1);
     }
+    await freshPage();
     setProgress(null);
     setDone({ ok, failed });
-    router.refresh();
   };
   return <div className="mt-3" data-scan-bulk="">
     {progress !== null ? <p role="status" className="text-sm text-slate-600">{CENTER_TEXT.bulkBusy(progress, incidents.length)}</p>

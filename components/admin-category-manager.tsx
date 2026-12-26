@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, FolderInput, Pencil, Plus, Trash2 } from "lucide-react";
 import { CategoryGlyph, CategoryIcon } from "@/components/category-icon";
@@ -47,7 +47,7 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
 }
 
 export default function AdminCategoryManager({ tree, canDelete = true }: { tree: AdminCategoryNode[]; /** ADMIN-STAFF-2: deleting is owner-only. */ canDelete?: boolean }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,9 +95,10 @@ export default function AdminCategoryManager({ tree, canDelete = true }: { tree:
     setBusy(true);
     setFeedback(null);
     const result = await action();
+    if (result.ok) await freshPage();
     setBusy(false);
     setFeedback(result.ok ? { tone: "success", text: success } : { tone: "error", text: result.error ?? "Əməliyyat uğursuz oldu." });
-    if (result.ok) { setEditor(null); router.refresh(); }
+    if (result.ok) setEditor(null);
     return result.ok;
   }
 
@@ -113,14 +114,15 @@ export default function AdminCategoryManager({ tree, canDelete = true }: { tree:
     setFeedback(null);
     setActiveOverride((map) => ({ ...map, [category.id]: next }));
     const result = await send(`${API}/${category.id}`, "PATCH", { isActive: next });
-    setSwitching(null);
+    if (result.ok) await freshPage();
+    // Another switch may have been pressed while this one waited: only this one is unlocked.
+    setSwitching((current) => (current === category.id ? null : current));
     if (!result.ok) {
       setActiveOverride((map) => { const copy = { ...map }; delete copy[category.id]; return copy; });
       setFeedback({ tone: "error", text: result.error ?? "Əməliyyat uğursuz oldu." });
       return;
     }
     setFeedback({ tone: "success", text: next ? `“${category.name}” aktiv edildi və mağazada yenidən görünür.` : `“${category.name}” deaktiv edildi və mağazada gizləndi.` });
-    router.refresh();
   }
 
   async function remove(category: AdminCategoryRow) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { Copy, ExternalLink } from "lucide-react";
 import { ResultMessage } from "@/components/admin-ui/result-message";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
@@ -14,7 +14,7 @@ import type { AdminVoenView } from "@/lib/voen-verification";
  * "VÖEN təsdiqləndi" / "Təsdiqi geri götür" actions, both with a required short note (saved and audited).
  */
 export function AdminVoenPanel({ view, canChange = true }: { view: AdminVoenView; canChange?: boolean }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -34,9 +34,9 @@ export function AdminVoenPanel({ view, canChange = true }: { view: AdminVoenView
       const response = await fetch("/api/admin/voen-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, userId: view.userId, voen: view.voen, note }) });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(json.error || "Yadda saxlamaq alınmadı.");
+      await freshPage();
       setResult({ tone: "success", text: json.message || "Yadda saxlanıldı." });
       setNote("");
-      router.refresh();
     } catch (error) {
       setResult({ tone: "error", text: error instanceof Error ? error.message : "Yadda saxlamaq alınmadı." });
     } finally {

@@ -5,6 +5,7 @@
  * on the POST. Comment = plain text (React escapes it; links are never made clickable). No optimistic UI.
  */
 import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { PenLine } from "lucide-react";
 import { ReviewStars } from "@/components/review-stars";
@@ -17,6 +18,7 @@ type OwnReview = { rating: number; comment: string | null };
 
 export function OrderItemReview({ orderId, orderItemId, productName, allowed, review }: { orderId: string; orderItemId: string; productName: string; allowed: boolean; review: OwnReview | null }) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const id = useId();
   const firstStar = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -58,8 +60,8 @@ export function OrderItemReview({ orderId, orderItemId, productName, allowed, re
         if (data.code === "ALREADY_REVIEWED") router.refresh();
         return;
       }
+      await freshPage();
       setSent({ rating: data.review.rating, comment: typeof data.review.comment === "string" ? data.review.comment : null });
-      router.refresh();
     } catch {
       setError(REVIEW_TEXT.failed);
     } finally {

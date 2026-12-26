@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { VendorPlanRenewCard } from "@/components/vendor-plan-renew-card";
 import type { PlanRenewView } from "@/lib/plan-renew-view";
 
@@ -22,7 +22,7 @@ const box = "rounded-2xl border border-[#e9e4da] bg-white p-5";
 const statusLabels: Record<string, string> = { ACTIVE: "Aktiv", PENDING: "Ödəniş gözləyir", PAST_DUE: "Ödəniş gecikib", SUSPENDED: "Dayandırılıb", CANCELLED: "Ləğv edilib", EXPIRED: "Bitib" };
 
 export default function VendorSubscriptionPanel({ storeId, data }: Props) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const plans = data.plans || [];
   const [planId, setPlanId] = useState(data.subscription?.planId ?? plans[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -38,8 +38,8 @@ export default function VendorSubscriptionPanel({ storeId, data }: Props) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Plan seçimini saxlamaq mümkün olmadı.");
+      await freshPage();
       setMessage(result.message || "Plan seçimi saxlanıldı. Ödəniş edilməyib və abunəlik aktivləşməyib.");
-      router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Sorğu göndərilmədi. Yenidən cəhd edin.");
     } finally { setBusy(false); }

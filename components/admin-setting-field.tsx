@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { History, RotateCcw, X } from "lucide-react";
 import { ANNOUNCEMENT_TONE_LABELS } from "@/lib/announcement";
 import { ANNOUNCEMENT_TONE_CLASSES } from "@/components/announcement-tones";
@@ -180,6 +181,7 @@ function AnnouncementEditor({ value, onChange, textMax }: { value: AnnouncementF
 
 export default function AdminSettingField({ view }: { view: SettingFieldView }) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const composite = view.input.kind === "announcement";
   const links = view.input.kind === "links" ? view.input : null;
   const toggle = view.input.kind === "toggle";
@@ -224,9 +226,9 @@ export default function AdminSettingField({ view }: { view: SettingFieldView }) 
         setConflict(response.status === 409 && result.code === "VERSION_CONFLICT");
         throw new Error(result.error || "Yadda saxlamaq alınmadı.");
       }
+      await freshPage();
       setPending(null);
       setMessage(result.message || "Yadda saxlanıldı.");
-      router.refresh();
     } catch (reasonError) {
       setError(reasonError instanceof Error ? reasonError.message : "Yadda saxlamaq alınmadı.");
     } finally {

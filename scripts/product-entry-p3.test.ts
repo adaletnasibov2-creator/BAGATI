@@ -180,7 +180,7 @@ test("editor admin mode: admin routes, never the status, only the fields the str
   // Blocked active product: the admin route's `reasons` show in the checklist like the seller's `blockers`.
   assert.match(editor, /const reasons = Array\.isArray\(result\.blockers\) \? result\.blockers : Array\.isArray\(result\.reasons\) \? result\.reasons : null;/);
   // After an admin save: reload the editor and the server page (header, status, tables).
-  assert.match(editor, /if \(admin\) \{ setReloadKey\(\(key\) => key \+ 1\); router\.refresh\(\); \}/);
+  assert.match(editor, /if \(admin\) \{ setReloadKey\(\(key\) => key \+ 1\); await freshPage\(\); \}/);
   // Seller mode unchanged: own GET / PATCH / DELETE URL, status select, archive, lifecycle buttons, plan meter.
   assert.match(editor, /const url = `\/api\/vendor\/\$\{storeId\}\/products\/\$\{productId\}`;/);
   // SELLER-SAVE-1 + VARIANTS-UX-1 commit 2: the form fields without the two stock texts (only a changed stock is sent, in `stock`).

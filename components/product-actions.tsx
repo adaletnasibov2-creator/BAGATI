@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { buttonClass } from "@/components/ui/button";
 import {
   PRODUCT_ACTION_MAX,
@@ -53,15 +54,16 @@ async function postAction(actionsUrl: string, action: ProductActionName, targets
 
 /**
  * Confirm (text from the order counts) -> POST -> result. `onDone(outcome)` runs after every answer; without it the
- * page is refreshed (server-rendered admin pages).
+ * page is refreshed (server-rendered admin pages). The buttons stay busy until `onDone` has finished (CLICK-FEEDBACK-1).
  */
-export function useProductAction(actionsUrl: string, onDone?: (outcome: ProductActionOutcomeValue) => void) {
+export function useProductAction(actionsUrl: string, onDone?: (outcome: ProductActionOutcomeValue) => void | Promise<void>) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const run = useCallback(async (action: ProductActionName, targets: Target[]): Promise<ProductActionOutcomeValue | null> => {
     if (!targets.length) return null;
-    if (targets.length > PRODUCT_ACTION_MAX) { const tooMany = { ok: false, text: T.tooMany }; onDone?.(tooMany); return tooMany; }
+    if (targets.length > PRODUCT_ACTION_MAX) { const tooMany = { ok: false, text: T.tooMany }; void onDone?.(tooMany); return tooMany; }
     const counts = targets.map((target) => target.orderCount);
     const message = productActionConfirmText(action, counts);
     if (message && !(await confirm({ message, confirmLabel: productActionConfirmLabel(action, counts), danger: action === "delete" }))) return null;
@@ -69,10 +71,10 @@ export function useProductAction(actionsUrl: string, onDone?: (outcome: ProductA
     let outcome: ProductActionOutcomeValue;
     try { outcome = await postAction(actionsUrl, action, targets); }
     catch { outcome = { ok: false, text: action === "delete" ? T.failed : "" }; }
+    try { if (onDone) await onDone(outcome); else if (outcome.ok) await freshPage(); else router.refresh(); }
     finally { setBusy(false); }
-    if (onDone) onDone(outcome); else router.refresh();
     return outcome;
-  }, [actionsUrl, confirm, onDone, router]);
+  }, [actionsUrl, confirm, freshPage, onDone, router]);
   return { run, busy, dialog };
 }
 
@@ -106,13 +108,15 @@ export function ProductRowActions({ actionsUrl, product, onDone, onOutcome, dele
   className?: string;
 }) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const [outcome, setOutcome] = useState<ProductActionOutcomeValue | null>(null);
-  const finish = useCallback((value: ProductActionOutcomeValue) => {
-    if (!deletedHref) { announce(value); if (onDone) onDone(); else router.refresh(); return; }
-    if (value.deleted) { announce(value); router.push(deletedHref); return; }
-    if (onOutcome) onOutcome(value); else setOutcome(value);
-    if (onDone) onDone(); else router.refresh();
-  }, [deletedHref, onDone, onOutcome, router]);
+  const finish = useCallback(async (value: ProductActionOutcomeValue) => {
+    if (deletedHref && value.deleted) { announce(value); router.push(deletedHref); return; }
+    // Server-rendered pages: the good news waits for the fresh page; a refusal is shown at once.
+    if (value.ok && !onDone) await freshPage();
+    if (!deletedHref) announce(value); else if (onOutcome) onOutcome(value); else setOutcome(value);
+    if (onDone) onDone(); else if (!value.ok) router.refresh();
+  }, [deletedHref, freshPage, onDone, onOutcome, router]);
   const { run, busy, dialog } = useProductAction(actionsUrl, finish);
   const target = [{ id: product.id, orderCount: product.orderCount }];
   const small = buttonClass({ variant: "secondary", size: "sm", pill: false });
@@ -139,6 +143,7 @@ function readBoxes(group: string): HTMLInputElement[] {
 /** "Hamısını seç" + (when something is selected) "N məhsul seçilib" and the three actions + "Seçimi təmizlə". */
 export function ProductBulkBar({ group, actionsUrl, onDone, resetKey, canDelete = true }: { group: string; actionsUrl: string; onDone?: () => void; resetKey?: string; canDelete?: boolean }) {
   const router = useRouter();
+  const freshPage = useFreshPage();
   const [selected, setSelected] = useState<Target[]>([]);
   const [total, setTotal] = useState(0);
   const [outcome, setOutcome] = useState<ProductActionOutcomeValue | null>(null);
@@ -148,11 +153,12 @@ export function ProductBulkBar({ group, actionsUrl, onDone, resetKey, canDelete 
     setSelected(boxes.filter((box) => box.checked).map((box) => ({ id: box.value, orderCount: Number(box.dataset.orderCount) || 0 })));
   }, [group]);
   const setAll = useCallback((checked: boolean) => { for (const box of readBoxes(group)) box.checked = checked; sync(); }, [group, sync]);
-  const after = useCallback((value: ProductActionOutcomeValue) => {
+  const after = useCallback(async (value: ProductActionOutcomeValue) => {
+    if (value.ok && !onDone) await freshPage();
     setOutcome(value);
     setAll(false);
-    if (onDone) onDone(); else router.refresh();
-  }, [onDone, router, setAll]);
+    if (onDone) onDone(); else if (!value.ok) router.refresh();
+  }, [freshPage, onDone, router, setAll]);
   const { run, busy, dialog } = useProductAction(actionsUrl, after);
   useEffect(() => {
     const onChange = (event: Event) => { if (event.target instanceof HTMLInputElement && event.target.dataset.productSelect === group) sync(); };

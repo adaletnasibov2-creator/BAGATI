@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { packageTierLabel } from "@/lib/subscription-plans";
 
@@ -29,7 +29,7 @@ function day(value: string | null) {
 
 /** Admin panel for a store's free selling grant ("Ödənişsiz satış (admin icazəsi)"). Every action needs a reason. */
 export default function AdminComplimentaryManager({ storeId, grants }: { storeId: string; grants: ComplimentaryGrantView[] }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const active = grants.find((grant) => !grant.revokedAtText) ?? null;
   const ended = Boolean(active?.ended);
   const [tier, setTier] = useState<"BASIC" | "PRO">(active?.tier ?? "BASIC");
@@ -53,7 +53,8 @@ export default function AdminComplimentaryManager({ storeId, grants }: { storeId
       const response = await fetch(`/api/admin/stores/${encodeURIComponent(storeId)}/complimentary`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Əməliyyat tamamlanmadı.");
-      setMessage(result.message || "Saxlanıldı."); setReason(""); router.refresh();
+      await freshPage();
+      setMessage(result.message || "Saxlanıldı."); setReason("");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Əməliyyat tamamlanmadı."); }
     finally { setBusy(false); }
   }

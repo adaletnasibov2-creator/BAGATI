@@ -6,7 +6,7 @@
  * Sellers never block (owner decision Q2). Texts: lib/devices-text.ts (D9, D10, D19, D26-D30 + existing ones).
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DEVICES_1_REUSED as R, DEVICES_1_TEXT as T, DEVICES_2_TEXT as T2 } from "@/lib/devices-text";
@@ -25,7 +25,7 @@ export type SellerDeviceRow = {
 const STATE = { active: { tone: "primary", label: R.active }, closed: { tone: "neutral", label: T.stateClosed }, expired: { tone: "neutral", label: T2.stateExpired }, blocked: { tone: "danger", label: T.stateBlocked } } as const;
 
 export function SellerDevices({ devices }: { devices: SellerDeviceRow[] }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const others = devices.filter((device) => !device.current && device.state === "active");
@@ -36,8 +36,8 @@ export function SellerDevices({ devices }: { devices: SellerDeviceRow[] }) {
     try {
       const response = await fetch("/api/vendor/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await response.json().catch(() => ({}));
+      if (response.ok) await freshPage();
       setResult(response.ok ? { ok: true, text: data.message || T.closed } : { ok: false, text: data.error || R.failed });
-      if (response.ok) router.refresh();
     } catch { setResult({ ok: false, text: R.failed }); }
     finally { setBusy(false); }
   }

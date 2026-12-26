@@ -3,7 +3,7 @@
  * Customer order page: cancel the order (rule 1), ask a store to cancel its part (rule 2), or the reason why neither is
  * possible (rule 3). The server decides which state applies (lib/order-cancellation.ts) and re-checks it on every action.
  */
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useState } from "react";
 import { CANCELLATION_REASON_MAX, CANCELLATION_TEXT, type StoreOrderCancellationState } from "@/lib/order-cancellation";
 
@@ -29,7 +29,7 @@ async function send(url: string, method: string, body: unknown) {
 }
 
 export function OrderCancelActions({ orderId, direct, storeOrders }: { orderId: string; direct: boolean; storeOrders: CancelPanelStoreOrder[] }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [requestFor, setRequestFor] = useState<string | null>(null);
@@ -42,11 +42,11 @@ export function OrderCancelActions({ orderId, direct, storeOrders }: { orderId: 
     setMessage(null);
     try {
       await action();
+      await freshPage();
       setMessage({ ok: true, text: success });
       setConfirming(false);
       setRequestFor(null);
       setReason("");
-      router.refresh();
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : "Əməliyyat tamamlana bilmədi." });
     } finally {

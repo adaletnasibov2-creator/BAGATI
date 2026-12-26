@@ -2,7 +2,7 @@
 
 import { CategoryPicker } from "@/components/category-picker";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import VendorImageUploader from "@/components/vendor-image-uploader";
 import VendorVariantMatrixEditor from "@/components/vendor-variant-matrix-editor";
@@ -60,7 +60,7 @@ export type AdminEditorMode = { loadUrl: string; saveUrl: string; assetsUrl: str
  * "Surətini yarat" (opens the add form pre-filled; nothing is saved until the seller saves it).
  */
 export default function VendorProductEditor({ storeId, productId, admin }: { storeId: string; productId: string; admin?: AdminEditorMode }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [data, setData] = useState<any>(null);
   // SMALL-FIXES-2 (B): "Şəkillər" as the seller changes them (null = not touched yet: the saved photos).
   const [photos, setPhotos] = useState<string[] | null>(null);
@@ -153,9 +153,10 @@ export default function VendorProductEditor({ storeId, productId, admin }: { sto
       const reasons = Array.isArray(result.blockers) ? result.blockers : Array.isArray(result.reasons) ? result.reasons : null;
       if (!response.ok && reasons) setServerBlockers(reasons.filter((item: unknown): item is string => typeof item === "string"));
       if (!response.ok) { const text = result.error === "Məhsul yenilənə bilmədi" ? "Bu məhsulu yeniləmək mümkün olmadı. Məlumatları yoxlayın." : result.error || "Məhsul yenilənmədi"; setErrorField(text === VARIANTS_UX_TEXT.stockChanged ? (variantsEnabled ? "variants" : "stock") : optionErrorField(text, variants, variantsEnabled) ?? fieldForServerError(text)); throw new Error(text); }
-      setDirty(false); options.setShowProblems(false); setMessage("Məhsul məlumatları yadda saxlanıldı.");
-      if (admin) { setReloadKey((key) => key + 1); router.refresh(); }
+      setDirty(false); options.setShowProblems(false);
+      if (admin) { setReloadKey((key) => key + 1); await freshPage(); }
       else setData((current:any)=>({...current,product:withOrderCounts(result.product,current.product)}));
+      setMessage("Məhsul məlumatları yadda saxlanıldı.");
     }
     catch(reason) { setError(reason instanceof Error ? reason.message : "Məhsul yenilənmədi"); }
     finally { setBusy(false); }

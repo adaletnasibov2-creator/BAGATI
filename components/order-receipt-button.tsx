@@ -4,7 +4,7 @@
  * (lib/order-receipt.ts receiptAllowed) and re-checks it on the POST. After a confirmation the confirmed state shows
  * the stored time (Baku, the site's deterministic date helper) and the page refreshes. No optimistic UI.
  */
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { useState } from "react";
 import { CheckCircle2, PackageCheck } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { ORDER_NOTIFY_TEXT } from "@/lib/order-notify-text";
 import { formatOrderDateTime } from "@/lib/vendor-order-view";
 
 export function OrderReceiptButton({ orderId, storeOrderId, allowed, confirmedAt }: { orderId: string; storeOrderId: string; allowed: boolean; confirmedAt: string | null }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState<string | null>(confirmedAt);
@@ -32,8 +32,8 @@ export function OrderReceiptButton({ orderId, storeOrderId, allowed, confirmedAt
       const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/store-orders/${encodeURIComponent(storeOrderId)}/receipt`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || typeof data.confirmedAt !== "string") { setError(typeof data.error === "string" ? data.error : "Əməliyyat uğursuz oldu."); return; }
+      await freshPage();
       setConfirmed(data.confirmedAt);
-      router.refresh();
     } catch {
       setError("Əməliyyat uğursuz oldu.");
     } finally {

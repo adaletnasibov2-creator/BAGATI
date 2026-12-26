@@ -7,7 +7,7 @@
  * The create button disappears while the store has the maximum number of live keys (no extra text needed).
  */
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -24,7 +24,7 @@ const SCOPES = ["catalog:read", "stock:write", "price:write", "orders:read"] as 
 const STATE_TONE: Record<VendorApiKeyRow["state"], BadgeTone> = { active: "primary", paused: "gold", expired: "neutral", revoked: "danger" };
 
 export function VendorApiKeys({ storeId, keys, canCreate, needsPassword }: { storeId: string; keys: VendorApiKeyRow[]; canCreate: boolean; needsPassword: boolean }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState<string>("");
   const [error, setError] = useState("");
@@ -44,10 +44,11 @@ export function VendorApiKeys({ storeId, keys, canCreate, needsPassword }: { sto
       });
       const body = await response.json().catch(() => ({})) as { key?: unknown; error?: unknown };
       if (!response.ok || typeof body.key !== "string") throw new Error(typeof body.error === "string" && body.error ? body.error : EXISTING.failed);
+      // The key exists only in this answer, so it is shown at once; the buttons unlock when the list shows it too.
       setCreated({ key: body.key });
       form.reset();
       setScopes([...SCOPES]);
-      router.refresh();
+      await freshPage();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : EXISTING.failed);
     } finally {
@@ -62,7 +63,7 @@ export function VendorApiKeys({ storeId, keys, canCreate, needsPassword }: { sto
     try {
       const response = await fetch(`/api/vendor/${encodeURIComponent(storeId)}/api-keys/${encodeURIComponent(row.id)}/revoke`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       if (!response.ok) throw new Error(EXISTING.failed);
-      router.refresh();
+      await freshPage();
     } catch {
       setError(EXISTING.failed);
     } finally {

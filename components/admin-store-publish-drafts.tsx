@@ -5,14 +5,14 @@
  * busy text, the fallback error and the result (AdminStoreProductPublishingResult) are the existing activation texts.
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useFreshPage } from "@/components/use-fresh-page";
 import type { ProductPublicationResult } from "@/lib/admin-store-product-publishing";
 import AdminStoreProductPublishingResult from "@/components/admin-store-product-publishing-result";
 import { useConfirmDialog } from "@/components/admin-ui/confirm-dialog";
 import { buttonClass } from "@/components/admin-ui/styles";
 
 export default function AdminStorePublishDrafts({ storeId }: { storeId: string }) {
-  const router = useRouter();
+  const freshPage = useFreshPage();
   const { confirm, dialog } = useConfirmDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,8 +25,8 @@ export default function AdminStorePublishDrafts({ storeId }: { storeId: string }
       const response = await fetch(`/api/admin/stores/${encodeURIComponent(storeId)}/publish-drafts`, { method: "POST" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Qaralama məhsulları yoxlamaq mümkün olmadı.");
+      await freshPage();
       setResult(body.products ?? null);
-      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Qaralama məhsulları yoxlamaq mümkün olmadı.");
     } finally {

@@ -44,7 +44,7 @@ test("F1: both detail pages use the button; the button asks before the request a
   const ask = button.indexOf("if (question && !(await confirm({ message: question, danger: true }))) return;");
   assert.ok(ask > 0 && ask < button.indexOf("await fetch("), "asks before the request");
   assert.match(button, /fetch\("\/api\/admin\/users", \{ method: "PATCH", headers: \{ "Content-Type": "application\/json" \}, body: JSON\.stringify\(userStatusPayload\(userId, isActive\)\) \}\)/);
-  assert.ok(button.indexOf("router.refresh();") > button.indexOf("await fetch("), "refreshes after a successful save");
+  assert.ok(button.indexOf("await freshPage();") > button.indexOf("await fetch("), "refreshes after a successful save");
 });
 
 test("F1: no inverted checkbox is left anywhere in the admin (no checkbox field whose value is a negation)", () => {

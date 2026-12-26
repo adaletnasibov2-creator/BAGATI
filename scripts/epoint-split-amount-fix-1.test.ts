@@ -210,9 +210,9 @@ test("refund: \"returned\" follows the same two amounts; stored amounts, pages a
   // The two numbers for Epoint are decided in ONE function, and only the config reads the variable.
   const split = read("lib/payments/epoint-split.ts");
   assert.equal(split.match(/goods - seller/g)?.length, 1);
-  assert.match(split, /amount: sent\.amount,\n\s*split_user: input\.splitUser,\n\s*split_amount: sent\.splitAmount,/);
+  assert.match(split, /amount: values\.amount,\n\s*split_user: values\.splitUser,\n\s*split_amount: values\.splitAmount,/);
   // The database side stores the mode with the try and reads it back by the result's transaction, under the row lock.
   const store = read("lib/payments/epoint-split-store.ts");
   assert.match(store, /amountMode: attempt\.amountMode, sentAmount: attempt\.sentAmount, sentSplitAmount: attempt\.sentSplitAmount/);
-  assert.ok(store.indexOf("FOR UPDATE`") < store.indexOf("attemptMode: await attemptMode(tx, paymentId, transaction)"));
+  assert.ok(store.indexOf("FOR UPDATE`") < store.indexOf("...(await attemptRecord(tx, paymentId, transaction))"));
 });

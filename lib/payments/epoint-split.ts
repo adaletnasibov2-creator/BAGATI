@@ -169,27 +169,33 @@ export function splitRequestAmounts(mode: EpointSplitAmountMode, goodsAmount: st
 /** amount = the goods, splitAmount = the seller share (what is sent: splitRequestAmounts). storeOrderId (EPOINT-D): only for the return link, so the page knows which store order came back. */
 export type SplitRequestInput = { attemptOrderId: string; amount: string; splitAmount: string; splitUser: string; orderId: string; storeOrderId: string };
 
-/** The documented split-request fields; `data` is base64(JSON), `signature` the existing Epoint signature of `data`. */
-export function buildEpointSplitPayload(config: EpointConfig, input: SplitRequestInput) {
+/** APPLE-GOOGLE-PAY-1: the checked values of one split request, shared by the card and the wallet request (which only name the fields). */
+export function splitRequestValues(config: EpointConfig, input: SplitRequestInput) {
   const sent = splitRequestAmounts(config.splitAmountMode, input.amount, input.splitAmount);
   const splitUser = parseEpointSplitUser(input.splitUser);
   if (!splitUser.ok || splitUser.value !== input.splitUser || !parseSplitAttemptOrderId(input.attemptOrderId)) throw new Error("EPOINT_REQUEST_INVALID");
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(input.orderId) || !/^[A-Za-z0-9_-]{1,80}$/.test(input.storeOrderId)) throw new Error("EPOINT_REQUEST_INVALID");
   // EPOINT-D: the return link also names the store order, so the order page checks exactly that payment on return.
   const returnUrl = `${config.appBaseUrl}/orders/${encodeURIComponent(input.orderId)}?payment=return&store=${encodeURIComponent(input.storeOrderId)}`;
+  // EPOINT-HARDEN-1 (G7): the order number exactly as the order page and the e-mails write it ("#AB12CD34"), not the
+  // full id. Our own lookup never uses it: the callback finds its payment from order_id.
+  return { amount: sent.amount, splitAmount: sent.splitAmount, splitUser: input.splitUser, returnUrl, description: `BAGATI ${orderNumber(input.orderId)}`.slice(0, 1000) };
+}
+
+/** The documented split-request fields; `data` is base64(JSON), `signature` the existing Epoint signature of `data`. */
+export function buildEpointSplitPayload(config: EpointConfig, input: SplitRequestInput) {
+  const values = splitRequestValues(config, input);
   const payload = JSON.stringify({
     public_key: config.publicKey,
-    amount: sent.amount,
-    split_user: input.splitUser,
-    split_amount: sent.splitAmount,
+    amount: values.amount,
+    split_user: values.splitUser,
+    split_amount: values.splitAmount,
     currency: "AZN",
     language: "az",
     order_id: input.attemptOrderId,
-    // EPOINT-HARDEN-1 (G7): the order number exactly as the order page and the e-mails write it ("#AB12CD34"), not the
-    // full id. Our own lookup never uses it: the callback finds its payment from order_id.
-    description: `BAGATI ${orderNumber(input.orderId)}`.slice(0, 1000),
-    success_redirect_url: returnUrl,
-    error_redirect_url: returnUrl,
+    description: values.description,
+    success_redirect_url: values.returnUrl,
+    error_redirect_url: values.returnUrl,
   });
   const data = encodeEpointData(payload);
   return { data, signature: epointSignature(config.privateKey, data) };
@@ -201,12 +207,17 @@ export async function requestEpointSplitPayment(config: EpointConfig, input: Spl
   const body = await transport(config.splitRequestUrl, new URLSearchParams(signed));
   if (!body || typeof body !== "object") throw new Error("EPOINT_RESPONSE_INVALID");
   const response = body as Record<string, unknown>;
-  const traceId = typeof response.trace_id === "string" ? response.trace_id : undefined;
-  if (response.status !== "success" || typeof response.redirect_url !== "string" || typeof response.transaction !== "string" || !response.transaction || response.transaction.length > 120 || isSplitClaim(response.transaction)) {
+  return readSplitAnswer(config, { status: response.status, redirectUrl: response.redirect_url, transaction: response.transaction, traceId: response.trace_id });
+}
+
+/** APPLE-GOOGLE-PAY-1: the one check of Epoint's answer to a split request, shared by the card and the wallet request. */
+export function readSplitAnswer(config: EpointConfig, response: { status: unknown; redirectUrl: unknown; transaction: unknown; traceId: unknown }) {
+  const traceId = typeof response.traceId === "string" ? response.traceId : undefined;
+  if (response.status !== "success" || typeof response.redirectUrl !== "string" || typeof response.transaction !== "string" || !response.transaction || response.transaction.length > 120 || isSplitClaim(response.transaction)) {
     throw Object.assign(new Error("EPOINT_RESPONSE_INVALID"), { traceId });
   }
   let redirect: URL;
-  try { redirect = new URL(response.redirect_url); } catch { throw Object.assign(new Error("EPOINT_RESPONSE_INVALID"), { traceId }); }
+  try { redirect = new URL(response.redirectUrl); } catch { throw Object.assign(new Error("EPOINT_RESPONSE_INVALID"), { traceId }); }
   const local = redirect.hostname === "localhost" || redirect.hostname === "127.0.0.1";
   if (redirect.protocol !== "https:" && !(config.environment === "sandbox" && redirect.protocol === "http:" && local)) throw Object.assign(new Error("EPOINT_RESPONSE_INVALID"), { traceId });
   return { redirectUrl: redirect.toString(), transaction: response.transaction, traceId };
@@ -216,7 +227,9 @@ export async function requestEpointSplitPayment(config: EpointConfig, input: Spl
 
 export type SplitAttemptRecord = { paymentId: string; orderId: string; storeOrderId: string; attemptOrderId: string; transaction: string; traceId?: string;
   /** EPOINT-SPLIT-AMOUNT-FIX-1: how this try was sent; the settlement reads the mode back for its amount rule. */
-  amountMode: EpointSplitAmountMode; sentAmount: string; sentSplitAmount: string };
+  amountMode: EpointSplitAmountMode; sentAmount: string; sentSplitAmount: string;
+  /** APPLE-GOOGLE-PAY-1: only on a wallet try; the settlement reads it back (a wallet is PAID by the full price only). */
+  method?: "wallet" };
 
 /** The few database steps the start needs. Each write is a compare-and-set on providerReference of a PENDING row. */
 export type SplitStartStore = {
@@ -239,6 +252,11 @@ export type SplitStartDeps = {
   /** 8 lowercase hex digits. */
   random8: () => string;
   log: SplitLog;
+  /**
+   * APPLE-GOOGLE-PAY-1: set for a wallet try (lib/payments/epoint-wallet.ts), with `config` = the wallet configuration.
+   * Only the request sent to Epoint differs; every check, the claim and its release are the same.
+   */
+  walletRequest?: typeof requestEpointSplitPayment;
 };
 
 export type SplitStartResult = { ok: true; redirectUrl: string; transaction: string } | { ok: false; code: string };
@@ -276,8 +294,8 @@ export async function startSplitPayment(deps: SplitStartDeps, userId: string, st
   let finalized = false;
   try {
     const sent = splitRequestAmounts(deps.config.splitAmountMode, start.amount, start.splitAmount);
-    const created = await requestEpointSplitPayment(deps.config, { attemptOrderId, amount: start.amount, splitAmount: start.splitAmount, splitUser: start.splitUser, orderId: start.orderId, storeOrderId: start.storeOrderId }, deps.transport);
-    finalized = await deps.store.finalize(claimReference, { paymentId: start.paymentId, orderId: start.orderId, storeOrderId: start.storeOrderId, attemptOrderId, transaction: created.transaction, traceId: created.traceId, amountMode: deps.config.splitAmountMode, sentAmount: sent.amount, sentSplitAmount: sent.splitAmount });
+    const created = await (deps.walletRequest ?? requestEpointSplitPayment)(deps.config, { attemptOrderId, amount: start.amount, splitAmount: start.splitAmount, splitUser: start.splitUser, orderId: start.orderId, storeOrderId: start.storeOrderId }, deps.transport);
+    finalized = await deps.store.finalize(claimReference, { paymentId: start.paymentId, orderId: start.orderId, storeOrderId: start.storeOrderId, attemptOrderId, transaction: created.transaction, traceId: created.traceId, amountMode: deps.config.splitAmountMode, sentAmount: sent.amount, sentSplitAmount: sent.splitAmount, ...(deps.walletRequest ? { method: "wallet" as const } : {}) });
     if (!finalized) {
       deps.log("epoint.split.initiate.failed", { code: "ATTEMPT_SUPERSEDED", storeOrderId, traceId: created.traceId });
       return { ok: false, code: "ATTEMPT_SUPERSEDED" };
@@ -324,6 +342,8 @@ export type SplitSettlementPayment = {
    * window opened before this fix, where the customer was shown goods + seller share. Its success is never PAID by itself.
    */
   attemptMode: EpointSplitAmountMode | null;
+  /** APPLE-GOOGLE-PAY-1: "wallet" when the try was an Apple Pay / Google Pay one (its "started" audit row). */
+  attemptMethod?: "wallet" | null;
 };
 
 /** Which expected amount Epoint reported: the whole goods price ("full"), or only BAGATI's part ("primary"). Rows written
@@ -347,7 +367,7 @@ export type SplitSettlementDecision =
  * Exact comparison in whole qəpik. The seller's share, goods + seller share, anything unreadable or any other number does
  * not match (null), so it is never PAID; the audit row says which one matched.
  */
-export function splitCallbackAmountMatches(payment: { amount: string; sellerAmount?: string | null; attemptMode: EpointSplitAmountMode | null }, reportedAmount: string): SplitAmountMatch | null {
+export function splitCallbackAmountMatches(payment: SplitExpectedAmounts, reportedAmount: string): SplitAmountMatch | null {
   const reported = parseAmountToQepik(reportedAmount), full = parseAmountToQepik(payment.amount);
   if (reported === null || full === null || reported <= BigInt(0)) return null;
   if (reported === full) return "full";
@@ -355,8 +375,13 @@ export function splitCallbackAmountMatches(payment: { amount: string; sellerAmou
   return primary !== null && reported === parseAmountToQepik(primary) ? "primary" : null;
 }
 
+type SplitExpectedAmounts = Pick<SplitSettlementPayment, "amount" | "sellerAmount" | "attemptMode" | "attemptMethod">;
+
 /** BAGATI's part as a try in "sum" mode sent it, or null when that number is not expected for this try. */
-function expectedPrimaryAmount(payment: { amount: string; sellerAmount?: string | null; attemptMode: EpointSplitAmountMode | null }): string | null {
+function expectedPrimaryAmount(payment: SplitExpectedAmounts): string | null {
+  // APPLE-GOOGLE-PAY-1: how Epoint charges and reports a wallet split is not proven. If it charged only BAGATI's part
+  // (0.18 of 1.80), "primary" would call that paid. So a wallet try is PAID by the full price only; the rest is reviewed.
+  if (payment.attemptMethod === "wallet") return null;
   if (payment.attemptMode !== "sum" || !payment.sellerAmount) return null;
   try { return splitRequestAmounts("sum", payment.amount, payment.sellerAmount).amount; } catch { return null; }
 }
@@ -439,7 +464,7 @@ export async function settleSplitResult(store: SplitSettlementStore, result: Spl
   return store.withLockedPayment(result.paymentId, result.transaction, async (payment, ops) => {
     const decision = decideSplitSettlement(payment, result);
     if (!payment) return decision;
-    const base = { paymentId: payment.id, storeOrderId: payment.storeOrderId, transaction: result.transaction.slice(0, 120), ...(result.traceId ? { traceId: result.traceId.slice(0, 80) } : {}) };
+    const base = { paymentId: payment.id, storeOrderId: payment.storeOrderId, transaction: result.transaction.slice(0, 120), ...(payment.attemptMethod ? { method: payment.attemptMethod } : {}), ...(result.traceId ? { traceId: result.traceId.slice(0, 80) } : {}) };
     // EPOINT-HARDEN-1: a review row is written once per payment and Epoint transaction (a repeated callback finds it).
     const firstTime = async (action: string) => !ops.hasAudit || !(await ops.hasAudit(action, payment.id, base.transaction));
     if (decision.type === "reject" && decision.code === "AMOUNT" && result.providerStatus === "success") {

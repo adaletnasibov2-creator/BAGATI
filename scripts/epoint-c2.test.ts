@@ -73,7 +73,7 @@ test("(a) Epoint OFF: the order page's payment lines are byte-identical to befor
   // taken out before the comparison; scripts/epoint-harden-1.test.ts proves the markup is unchanged without it.
   const hardenG7 = "{paidDetails[payment.id]?.map(line=><span key={line} data-payment-paid-detail=\"\" className=\"w-full break-all text-xs text-fg-muted\">{line}</span>)}";
   const moved = component.slice(component.indexOf("<div key={payment.id}"), component.indexOf("</div>)}</>;") + "</div>".length).replace(hardenG7, "");
-  const added = "{payment.storeOrderId&&payableStoreOrderIds.includes(payment.storeOrderId)&&<StoreOrderPayButton storeOrderId={payment.storeOrderId}/>}";
+  const added = "{payment.storeOrderId&&payableStoreOrderIds.includes(payment.storeOrderId)&&<StoreOrderPayButton storeOrderId={payment.storeOrderId} wallet={wallet}/>}";
   assert.equal(moved.split(added).length, 2, "the button expression appears exactly once");
   let main: string | null = null;
   try { main = execFileSync("git", ["show", `${BASE_COMMIT}:${PAGE}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).replace(/\r\n/g, "\n"); } catch { main = null; }
@@ -109,7 +109,7 @@ test("(a) Epoint OFF: checkout and the order answer behave exactly as before", (
   const page = read(PAGE);
   assert.match(page, /const payableIds=payableStoreOrderIds\(Boolean\(readEpointConfig\(\)\),order\);/);
   // EPOINT-HARDEN-1 (G7): + paidDetails (lines only under a PAID Epoint store payment; none while nothing was paid online).
-  assert.match(page, /<OrderPaymentLines lines=\{orderPaymentLines\(order\.payments,order\.storeOrders\)\} payableStoreOrderIds=\{payableIds\} paidDetails=\{paidDetails\}\/>/);
+  assert.match(page, /<OrderPaymentLines lines=\{orderPaymentLines\(order\.payments,order\.storeOrders\)\} payableStoreOrderIds=\{payableIds\} paidDetails=\{paidDetails\} wallet=\{walletAllowed\}\/>/);
   // Only the owner's order is ever loaded (another customer or a guest never reaches the lines at all).
   assert.match(page, /if\(!user\|\|user\.role!=="CUSTOMER"\)redirect\(/);
   assert.match(page, /order\.findFirst\(\{where:\{id:orderId,userId:user\.id\},/);
@@ -163,11 +163,11 @@ test("(c) Epoint ON: one button and one note under each payable store line; none
   // An id that is not on any line, or an older order's line, never produces a button.
   assert.doesNotMatch(render(MIXED, ["ghost"]), /<button/);
   assert.doesNotMatch(render(OLD, ["soA", "soB"]), /<button/);
-  // The button component gets the store order id only.
-  assert.match(read(LINES), /<StoreOrderPayButton storeOrderId=\{payment\.storeOrderId\}\/>/);
-  assert.match(read(BUTTON), /export function StoreOrderPayButton\(\{ storeOrderId \}: \{ storeOrderId: string \}\) \{/);
+  // The button component gets the store order id (and, since APPLE-GOOGLE-PAY-1, the server's yes/no for the wallet button) only.
+  assert.match(read(LINES), /<StoreOrderPayButton storeOrderId=\{payment\.storeOrderId\} wallet=\{wallet\}\/>/);
+  assert.match(read(BUTTON), /export function StoreOrderPayButton\(\{ storeOrderId, wallet = false \}: \{ storeOrderId: string; wallet\?: boolean \}\) \{/);
   // While a request runs: the shared Button's loading state (disabled + spinner), no extra text.
-  assert.match(read(BUTTON), /<Button size="sm" loading=\{busy\} onClick=\{\(\) => void pay\(\)\}>\{STORE_ORDER_PAY_TEXT\.button\}<\/Button>/);
+  assert.match(read(BUTTON), /<Button size="sm" loading=\{busy === "card"\} disabled=\{busy === "wallet"\} onClick=\{\(\) => void pay\("card"\)\}>\{STORE_ORDER_PAY_TEXT\.button\}<\/Button>/);
   assert.doesNotMatch(read(BUTTON), /loadingLabel/);
 });
 
@@ -191,6 +191,7 @@ test("(d) refusal code -> text: total over every code of the start, exactly the 
   const T = STORE_ORDER_PAY_TEXT;
   assert.deepEqual(T, {
     button: "Ödəniş et",
+    walletButton: "Apple Pay / Google Pay ilə ödə",
     note: "Çatdırılma haqqı bu ödənişə daxil deyil.",
     notStarted: "Ödəniş başladılmadı",
     storeNotReady: "Bu mağaza üçün onlayn ödəniş hələ mümkün deyil. Mağaza ilə əlaqə saxlayın.",

@@ -6,6 +6,7 @@ import { commitEpointSettlement } from "@/lib/payments/epoint-settlement";
 import { randomBytes } from "node:crypto";
 import { parseSplitAttemptOrderId, settleSplitResult, splitOrderPaymentStatus, startSplitPayment, type SplitStartResult } from "@/lib/payments/epoint-split";
 import { prismaSplitSettlementStore, prismaSplitStartStore } from "@/lib/payments/epoint-split-store";
+import { epointWalletConfig, requestEpointWalletSplitPayment } from "@/lib/payments/epoint-wallet";
 
 function paymentLog(event: string, fields: Record<string, string | undefined>) {
   const safe: Record<string, string> = { event };
@@ -72,6 +73,19 @@ export async function startStoreOrderEpointCheckout(userId: string, storeOrderId
     config: readEpointConfig(), store: prismaSplitStartStore(prisma), transport,
     now: () => Date.now(), random8: () => randomBytes(4).toString("hex"), log: paymentLog,
   }, userId, storeOrderId);
+}
+
+/**
+ * APPLE-GOOGLE-PAY-1: the same start as an Apple Pay / Google Pay payment. The switch and the test accounts are checked
+ * here on every click, whatever the page showed; a customer who may not use it gets a code and nothing is read or sent.
+ */
+export async function startStoreOrderWalletCheckout(user: { id: string; email: string }, storeOrderId: string, transport: EpointTransport = createEpointTransport()): Promise<SplitStartResult> {
+  const config = epointWalletConfig(user.email);
+  if (!config) return { ok: false, code: "WALLET_NOT_AVAILABLE" };
+  return startSplitPayment({
+    config, store: prismaSplitStartStore(prisma), transport, walletRequest: requestEpointWalletSplitPayment,
+    now: () => Date.now(), random8: () => randomBytes(4).toString("hex"), log: paymentLog,
+  }, user.id, storeOrderId);
 }
 
 export async function settleVerifiedEpointResult(result: VerifiedEpointResult) {

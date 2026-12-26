@@ -97,7 +97,7 @@ test("the hook is wired: pathname effect, document listeners while open, link cl
 
 test("gallery: square stage (no layout shift), prev/next with labels, counter, roving-tabindex thumbnails", () => {
   const markup = renderToStaticMarkup(h(ProductGallery, { images: ["/a.webp", "/b.webp", "/c.webp"], name: "Üzük" }));
-  assert.match(markup, /class="relative flex aspect-square max-h-\[680px\]/);
+  assert.match(markup, /class="relative flex aspect-square max-h-\[var\(--gallery-max,680px\)\]/); // DESIGN-POLISH-3: lower only when thumbnails stand under it
   assert.match(markup, /aria-label="Əvvəlki şəkil"/);
   assert.match(markup, /aria-label="Növbəti şəkil"/);
   assert.match(markup, />1 \/ 3<\/span>/);

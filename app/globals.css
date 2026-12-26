@@ -302,6 +302,51 @@ html {
   }
 }
 
+/* DESIGN-POLISH-3: the product page (components/product-variant-purchase.tsx, components/product-gallery.tsx).
+   Below 1024 px a photo with thumbnails under it is only as high as the first screen allows, so the thumbnails stand above the
+   buy bar. 412 px (25.75rem) on phones = header 112, breadcrumb of two lines 74, thumbnails 68, buy bar 93 with a long price,
+   bottom nav 62 and 3 px of air. From 640 px the thumbnails are larger; from 768 px the header is higher and the bottom nav is
+   gone. svh, so nothing moves when the browser's own bar slides away.
+   From 1024 px the thumbnails stand at the left of the photo (80 + 12 px), and the photo's column is as wide as a 4:5 photo that
+   fits on the screen under the header, at most 53% of the page. */
+[data-product-columns] {
+  --gallery-strip: 0px;
+}
+
+[data-product-columns="thumbnails"] {
+  --gallery-strip: 92px;
+  --gallery-max: max(15rem, calc(100svh - 25.75rem));
+}
+
+@media (min-width: 640px) {
+  [data-product-columns="thumbnails"] {
+    --gallery-max: min(680px, max(20rem, calc(100svh - 27.5rem)));
+  }
+}
+
+@media (min-width: 768px) {
+  [data-product-columns="thumbnails"] {
+    --gallery-max: min(680px, max(20rem, calc(100svh - 26rem)));
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-product-columns] {
+    --gallery-width: calc(max(20rem, calc(100dvh - 12.5rem)) * 0.8 + var(--gallery-strip));
+  }
+
+  /* The buy box stays in view when all of it fits, 16 px under the header: 109 px open, 64 px folded (.bagati-sticky-header). */
+  [data-buy-box="fits"] {
+    position: sticky;
+    top: 125px;
+    transition: top 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  body:has([data-fold="folded"]) [data-buy-box="fits"] {
+    top: 80px;
+  }
+}
+
 body {
   min-height: 100vh;
   overflow-x: clip;
@@ -463,6 +508,7 @@ img {
   html { scroll-behavior: auto; }
   .bagati-sticky-header { transition: none; }
   .bagati-sticky-header::before, .bagati-sticky-header .storefront-header-main ~ * { transition: none; }
+  [data-buy-box="fits"] { transition: none; }
   .bagati-skeleton { animation: none; }
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition: none !important; }
 }

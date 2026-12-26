@@ -24,7 +24,7 @@ const at = (path: string) => (TASK ? showAt(TASK, path) : read(path));
 
 test("gallery stage: square on phones; from 1024 px the photo's ratio within the screen height; smaller padding", () => {
   const markup = renderToStaticMarkup(h(ProductGallery, { images: ["/a.webp", "/b.webp"], name: "Üzük" }));
-  assert.match(markup, /<div class="relative flex aspect-square max-h-\[680px\] [^"]* sm:w-full lg:aspect-\[4\/3\] lg:max-h-\[max\(20rem,calc\(100dvh_-_18rem\)\)\]"/, "DESIGN-PRO-1 phase 2: one fixed shape, so nothing moves when the photo loads");
+  assert.match(markup, /<div class="relative flex aspect-square max-h-\[var\(--gallery-max,680px\)\] [^"]* lg:aspect-\[4\/5\] lg:max-h-none lg:w-auto"/, "DESIGN-POLISH-3: one fixed shape (4:5 from 1024 px), so nothing moves when the photo loads");
   assert.match(markup, /class="object-contain"/); // DESIGN-PRO-1 phase 2: the photo fills the stage, no inner margin
   const source = at(GALLERY);
   assert.match(source, /onLoad=\{event => readRatio\(image, event\.currentTarget\)\}/);

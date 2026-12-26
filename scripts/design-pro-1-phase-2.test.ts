@@ -54,7 +54,7 @@ test("laptops: the description shares the photo's column and the second row take
   const box = read(BOX);
   assert.match(box, /lg:grid-rows-\[auto_1fr\]/);
   assert.match(box, /<div className="relative min-w-0 lg:col-start-1 lg:row-start-1">/);
-  assert.match(box, /<div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">/);
+  assert.match(box, /<div ref=\{buyBox\} data-buy-box="" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">/); // DESIGN-POLISH-3: sticky when it fits
   assert.match(box, /\{children && <div className="min-w-0 lg:col-start-1 lg:row-start-2">\{children\}<\/div>\}/);
 });
 
@@ -79,7 +79,7 @@ test("name: never cut in the title; VARIANTS-FIX-2: the product name is no colou
 test("gallery: another shape stands on a soft copy of the same file; no photo, no copy", () => {
   const html = renderToStaticMarkup(h(ProductGallery, { images: ["/a.webp"], name: "Üzük" }));
   const images = html.match(/<img [^>]*>/g) ?? [];
-  assert.match(html, /aspect-square [^"]*lg:aspect-\[4\/3\]/, "a fixed shape: the text under it never moves"); assert.doesNotMatch(html, /--photo-ratio/);
+  assert.match(html, /aspect-square [^"]*lg:aspect-\[4\/5\]/, "a fixed shape (4:5 since DESIGN-POLISH-3): the text under it never moves"); assert.doesNotMatch(html, /--photo-ratio/);
   assert.equal(images.length, 2);
   assert.match(images[0], /alt=""/); assert.match(images[0], /blur-3xl/); assert.match(images[1], /alt="Üzük"/); assert.match(images[1], /object-contain/);
   const set = (img: string) => [/ sizes="([^"]*)"/.exec(img)?.[1], / srcset="([^"]*)"/i.exec(img)?.[1]];

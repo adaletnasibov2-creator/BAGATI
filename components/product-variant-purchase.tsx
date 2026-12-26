@@ -31,6 +31,10 @@ const GREY_WHEN_OFF = "disabled:bg-surface-sunken disabled:text-fg-secondary dis
 // SELLER-VARIANTS-1: option groups (active variants only, colour then size first) and the gallery choice live in
 // lib/product-variant-display.ts (pure, tested); the legacy "Seçim" rule is unchanged.
 
+/** DESIGN-POLISH-3: may the buy box stay in view while the photo and the description scroll? Only when all of it fits on the screen
+    under the folded header (64 px), with 16 px above and below. app/globals.css places it ([data-buy-box]). */
+export const buyBoxFits = (height: number, screen: number) => screen >= height + 64 + 2 * 16;
+
 type ProductVariantPurchaseProps = {
   productId: string;
   name: string;
@@ -158,10 +162,24 @@ export default function ProductVariantPurchase({ productId, name, productImages,
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setSlot(document.getElementById(PRODUCT_BUY_BAR_SLOT_ID)); }, []);
 
+  // Measured again whenever the box or the window changes its size. Written straight to the element: it is look only.
+  const buyBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = buyBox.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const measure = () => { box.dataset.buyBox = buyBoxFits(box.offsetHeight, window.innerHeight) ? "fits" : "tall"; };
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    window.addEventListener("resize", measure);
+    return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
+  }, []);
+  // The room for the thumbnails is the same for every choice of this product, so the photo never moves from colour to colour.
+  const thumbnails = productImages.length > 1 || variants.some(variant => variant.images.length > 1);
+
   // DESIGN-PRO-1 phase 2: from 1024 px the photo and the description (children) share the left column; the buy box and the store
   // block (underBox) share the right one. The second row takes the rest of the height, so no empty area opens under the photo.
   // Phones: photo, buy box, store, description.
-  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-y-5 sm:gap-y-7 lg:grid-cols-[minmax(0,1.2fr)_minmax(380px,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-10 xl:gap-x-14">
+  return <div data-product-columns={thumbnails ? "thumbnails" : ""} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-y-5 sm:gap-y-7 lg:grid-cols-[min(53%,var(--gallery-width))_minmax(380px,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-10 xl:gap-x-14">
     <div className="relative min-w-0 lg:col-start-1 lg:row-start-1">
       <ProductGallery key={gallery.key} images={selectedImages} name={name}/>
       {productImages.length > 1 && <p className="mt-2 text-xs text-fg-muted">Şəkillərə toxunaraq digər görünüşlərə baxın</p>}
@@ -171,7 +189,7 @@ export default function ProductVariantPurchase({ productId, name, productImages,
         <ProductShareButton name={name} url={shareUrl}/>
       </div>
     </div>
-    <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+    <div ref={buyBox} data-buy-box="" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
     <section aria-labelledby="product-title">
       {category && <Link href={category.href} className={cx("rounded-sm text-kicker uppercase text-gold-700 hover:text-primary max-sm:hidden", focusRing)}>{category.name}</Link>}
       <h1 id="product-title" className={cx("break-words font-semibold leading-[1.3] tracking-tight text-fg [overflow-wrap:anywhere] sm:mt-1.5", name.length > 60 ? "text-base min-[360px]:text-lg lg:text-xl" : "text-xl min-[360px]:text-[1.5rem] lg:text-[1.75rem]")}>{name}</h1>

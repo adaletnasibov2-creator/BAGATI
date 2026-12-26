@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizeDeliveryCoordinates, OUTSIDE_AZERBAIJAN_MESSAGE } from "@/lib/delivery-location";
+import { lockAddressBook, settleMainAddress } from "@/lib/main-address";
 import { rememberProfilePhoneIfEmpty } from "@/lib/profile-phone";
 import { AZ_PHONE_ERROR, normalizeAzMobilePhone } from "@/lib/az-phone";
 
@@ -37,12 +38,14 @@ export async function POST(request: NextRequest) {
   if (!city) return NextResponse.json({ error: "Aktiv şəhər tapılmadı" }, { status: 400 });
   // rememberPhone is a request flag (checkout), not an Address column: keep it out of the create.
   const { rememberPhone, ...address } = parsed.data;
-  const hasAddress = await prisma.address.count({ where: { userId: user.id } });
-  const item = await prisma.$transaction(async transaction => {
-    const tx: any = transaction;
-    const makeDefault = address.isDefault === true || hasAddress === 0;
+  // ADDRESS-FIX-1: always exactly one main address; the first address is the main one (lib/main-address.ts).
+  const { item, mainAddressId } = await prisma.$transaction(async tx => {
+    await lockAddressBook(tx, user.id);
+    const currentMain = await settleMainAddress(tx, user.id);
+    const makeDefault = address.isDefault === true || currentMain === null;
     if (makeDefault) await tx.address.updateMany({ where: { userId: user.id }, data: { isDefault: false } });
-    return tx.address.create({ data: { ...address, userId: user.id, isDefault: makeDefault } });
+    const item = await tx.address.create({ data: { ...address, userId: user.id, isDefault: makeDefault } });
+    return { item, mainAddressId: makeDefault ? item.id : currentMain };
   });
   // SIGNUP-EASY-1 R4: after the address is saved, fill an EMPTY profile phone (never overwrite). Best-effort: a failure
   // here never fails the address save.
@@ -50,5 +53,5 @@ export async function POST(request: NextRequest) {
     try { await rememberProfilePhoneIfEmpty(prisma, user.id, address.phone); }
     catch (error) { console.error(`profile phone not remembered (${error instanceof Error ? error.name : "unknown"})`); }
   }
-  return NextResponse.json({ item }, { status: 201 });
+  return NextResponse.json({ item, mainAddressId }, { status: 201 });
 }

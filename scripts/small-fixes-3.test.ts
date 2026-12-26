@@ -29,7 +29,7 @@ const models: Record<string, unknown> = {
   store: { findFirst: async ({ where }: { where: { id: string; vendor: { userId: string } } }) => where.id === "s1" && where.vendor.userId === "seller" ? { id: "s1" } : null },
   notification: counter("notification", 3), storeInquiry: counter("storeInquiry", 2), conversation: counter("conversation", 1),
   city: { findFirst: async ({ where }: { where: { id: string } }) => where.id === "baku" ? { id: "baku" } : null },
-  address: { count: async () => 0, findFirst: async () => null, deleteMany: async () => ({ count: 0 }), updateMany: async () => ({ count: 0 }), create: async ({ data }: { data: Where }) => { created.push(data); return { id: "a1", ...data }; } },
+  address: { findMany: async () => [], findFirst: async () => null, deleteMany: async () => ({ count: 0 }), updateMany: async () => ({ count: 0 }), create: async ({ data }: { data: Where }) => { created.push(data); return { id: "a1", ...data }; } },
 };
 const fake: Record<string, unknown> = new Proxy(models, { get: (target, name: string) =>
   name === "$transaction" ? async (work: (tx: unknown) => Promise<unknown>) => work(fake)

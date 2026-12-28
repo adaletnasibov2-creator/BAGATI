@@ -52,11 +52,11 @@ export function LoginForm({ nextPath, oauthError, notice, portal }: { nextPath: 
       <Input id="login-email" label="E-poçt" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)}/>
       <Input id="login-password" label="Şifrə" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)}/>
       <div className="-mt-1 text-right"><TextLink href="/forgot-password" underline={false} className="inline-flex min-h-11 items-center text-sm">Şifrəmi unutdum</TextLink></div>
-      {error && <div role="alert" className="text-sm text-danger"><p>{error}</p>{portalLink && <Link href={portalLink.href} className="mt-2 inline-block font-semibold underline">{portalLink.label}</Link>}</div>}
+      {error && <div role="alert" className="rounded-control bg-danger-subtle px-4 py-3 text-sm font-medium text-danger"><p>{error}</p>{portalLink && <Link href={portalLink.href} className="mt-1 inline-flex min-h-11 items-center font-semibold underline">{portalLink.label}</Link>}</div>}
       <Button type="submit" size="lg" fullWidth loading={busy} loadingLabel="Yoxlanılır...">Daxil ol</Button>
-      <p className="text-center text-sm text-muted">Satıcı hesabınız var? <TextLink href="/vendor/login">Satıcı girişinə keçin</TextLink></p>
+      <p className="!mt-1.5 text-center text-sm text-muted">Satıcı hesabınız var? <TextLink href="/vendor/login" className="inline-flex min-h-11 items-center">Satıcı girişinə keçin</TextLink></p>
     </form>
     {/* SIGNUP-EASY-2 T4: plain hint, no logic. */}
-    <p className="mt-4 text-center text-sm text-muted">Hesabınızı Google ilə yaratmısınızsa, «Google ilə davam et» düyməsindən istifadə edin.</p>
+    <p className="mt-1 text-center text-sm text-muted">Hesabınızı Google ilə yaratmısınızsa, «Google ilə davam et» düyməsindən istifadə edin.</p>
   </>;
 }

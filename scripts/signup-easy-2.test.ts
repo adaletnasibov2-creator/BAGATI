@@ -527,7 +527,8 @@ test("B: the product page remembers on 401 (no URL parameter), then adds once fo
 test("C: T4 sits under the login form as plain text", () => {
   const form = read("components/login-form.tsx");
   assert.ok(form.indexOf(T4) > form.indexOf("</form>"));
-  assert.match(form, new RegExp(`<p className="mt-4 text-center text-sm text-muted">${T4.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</p>`));
+  // DESIGN-POLISH-4: mt-1 (was mt-4), because the seller link above it is now 44 px high.
+  assert.match(form, new RegExp(`<p className="mt-1 text-center text-sm text-muted">${T4.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</p>`));
 });
 
 function sourceFiles() {

@@ -109,7 +109,7 @@ test("auth headings: the same title on /login and /register; the card frame of D
     assert.match(page, /<p className="text-kicker uppercase text-gold-700">BAGATI hesabı<\/p>/, path);
     assert.ok(page.includes(frame), `${path}: same card frame`);
   }
-  assert.match(read("app/(customer)/register/page.tsx"), /Artıq hesabın var\? <TextLink href=\{authTabHref\("\/login", nextPath\)\} className="font-semibold">Daxil ol<\/TextLink>/);
+  assert.match(read("app/(customer)/register/page.tsx"), /Artıq hesabın var\? <TextLink href=\{authTabHref\("\/login", nextPath\)\} className="inline-flex min-h-11 items-center font-semibold">Daxil ol<\/TextLink>/); // DESIGN-POLISH-4: 44 px for the finger
 });
 
 /** The file as it was before DESIGN-PRO-1 phase 4 changed its class names. */

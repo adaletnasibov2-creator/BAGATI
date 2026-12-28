@@ -165,6 +165,13 @@ html:has([data-vendor-sticky-actions]) {
   }
 }
 
+/* DESIGN-POLISH-4: the same for the cart's checkout bar (65 px, components/cart-checkout-bar.tsx). */
+@media (max-width: 1023px) {
+  html:has([data-cart-bar]) {
+    scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* Focus outline on dark public surfaces (header top bar, footer, hero, seller banner): gold #c79a52 is 4.80:1 on
    #173a3a, where green would be invisible. Coloured bars whose background varies use the text colour. */
 .bagati-on-dark {
@@ -335,15 +342,51 @@ html {
     --gallery-width: calc(max(20rem, calc(100dvh - 12.5rem)) * 0.8 + var(--gallery-strip));
   }
 
-  /* The buy box stays in view when all of it fits, 16 px under the header: 109 px open, 64 px folded (.bagati-sticky-header). */
+  /* The buy box stays in view when all of it fits, 16 px under the header: 109 px open, 64 px folded (.bagati-sticky-header).
+     DESIGN-POLISH-4: so does the summary of the cart and the checkout (components/summary-column.tsx). */
+  [data-summary-box="fits"],
   [data-buy-box="fits"] {
     position: sticky;
     top: 125px;
     transition: top 260ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
+  body:has([data-fold="folded"]) [data-summary-box="fits"],
   body:has([data-fold="folded"]) [data-buy-box="fits"] {
     top: 80px;
+  }
+}
+
+/* DESIGN-POLISH-4: the customer login, register, password and e-mail code pages mark their card with data-auth-card. The seller
+   pages share the card's classes and the Google button but never render .bagati-public, so nothing here can reach them.
+   One rhythm: 24 px between the blocks, 20 px on phones, so the fields start higher there. */
+.bagati-public [data-auth-card] > form,
+.bagati-public [data-auth-card] > .mt-7 {
+  margin-top: 1.5rem;
+}
+
+.bagati-public [data-auth-card] [role="alert"] nav a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+@media (max-width: 639px) {
+  .bagati-public [data-auth-card] > form,
+  .bagati-public [data-auth-card] > .mt-7 {
+    margin-top: 1.25rem;
+  }
+
+  .bagati-public [data-auth-card] > .mt-6 {
+    margin-top: 1rem;
+  }
+}
+
+/* A phone browser that makes the page itself shorter for the keyboard would leave the bottom nav standing on the keyboard, over the
+   form. It steps aside while a field of the card is in use; it is fixed, so nothing moves. */
+@media (max-width: 767px) and (max-height: 520px) {
+  body:has([data-auth-card] input:focus) [data-mobile-bottom-nav] {
+    visibility: hidden;
   }
 }
 
@@ -508,7 +551,7 @@ img {
   html { scroll-behavior: auto; }
   .bagati-sticky-header { transition: none; }
   .bagati-sticky-header::before, .bagati-sticky-header .storefront-header-main ~ * { transition: none; }
-  [data-buy-box="fits"] { transition: none; }
+  [data-summary-box="fits"], [data-buy-box="fits"] { transition: none; }
   .bagati-skeleton { animation: none; }
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition: none !important; }
 }

@@ -77,7 +77,8 @@ test("look: red only for a discounted price, prices never break, one thin frame 
 });
 
 test("look: the summary stays in view on laptops, and a blocked main button is readable on both pages", () => {
-  for (const path of [CART, FORM]) assert.match(read(path), /<aside className="[^"]*lg:sticky lg:top-36">/, path);
+  // DESIGN-POLISH-4: SummaryColumn keeps it in view, only when all of it fits (scripts/design-polish-4.test.ts).
+  for (const path of [CART, FORM]) assert.match(read(path), /<SummaryColumn className="[^"]*">/, path);
   assert.match(read(CART), /aria-disabled:text-fg-secondary aria-disabled:!opacity-100/); assert.match(read(FORM), /disabled:text-fg-secondary disabled:!opacity-100/);
 });
 

@@ -8,6 +8,8 @@ import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ButtonLink, buttonClass } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
+import { CartCheckoutBar } from "@/components/cart-checkout-bar";
+import { SummaryColumn } from "@/components/summary-column";
 import { lineTotalCents } from "@/lib/delivery-cents";
 import { DELIVERY_TEXT } from "@/lib/delivery-text";
 import { notifyCartChanged } from "@/lib/cart-events";
@@ -22,8 +24,9 @@ type CartItem = {
   product: { name: string; price: string; images: string[]; store: { id: string; name: string; cityId: string; deliveryRule: string | null; deliveryNote: string | null }; inventory: { variantId: string | null; quantity: number; reserved: number }[] };
 };
 type Cart = { id: string; items: CartItem[] } | null;
-/** Loading and loaded cart share this box: the same padding and a minimum height, so the footer does not jump. */
-const CART_PAGE = "container min-h-[80svh] pb-10 pt-5 sm:pt-7 md:pb-14";
+/** Loading and loaded cart share this box: the same padding and a minimum height, so the footer does not jump.
+    DESIGN-POLISH-4: on laptops it fills the screen under the header, so the footer is never seen before the cart has arrived. */
+const CART_PAGE = "container min-h-[80svh] lg:min-h-[calc(100svh-7rem)] pb-10 pt-5 sm:pt-7 md:pb-14";
 // PRICE-SYMBOL-1: "42.90 ₼" from lib/price.ts (was Intl "az-AZ" AZN, whose text differs between browsers).
 const money = (value: number) => formatPrice(value);
 
@@ -93,14 +96,15 @@ export function CartPageClient() {
           const image = item.variant?.images?.[0] || item.product.images[0];
           const options = Object.entries(item.variant?.options || {}).map(([key, value]) => `${key}: ${String(value)}`).join(" · ");
           const ok = item.purchasable && item.available >= item.quantity;
-          return <li key={item.id} data-cart-item="" className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-3 p-4 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:items-center sm:gap-4 sm:px-5 sm:py-4 lg:max-xl:grid-cols-[80px_minmax(0,1fr)_auto] lg:max-xl:gap-3">
-            <Link href={`/products/${item.productId}`} className={cx("flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-control bg-surface-sunken text-center text-[11px] text-fg-muted sm:h-24 sm:w-24 lg:max-xl:h-20 lg:max-xl:w-20", focusRing)}>{image ? <img src={image} alt={item.product.name} className="h-full w-full object-cover"/> : "Şəkil yoxdur"}</Link>
+          return <li key={item.id} data-cart-item="" className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-4 gap-y-3 p-4 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:items-center sm:gap-5 sm:p-5 lg:max-xl:grid-cols-[80px_minmax(0,1fr)_auto] lg:max-xl:gap-3">
+            <Link href={`/products/${item.productId}`} className={cx("flex aspect-[4/5] w-[88px] items-center justify-center self-start overflow-hidden rounded-control bg-surface-sunken text-center text-[11px] text-fg-muted sm:w-24 lg:max-xl:w-20", focusRing)}>{image ? <img src={image} alt={item.product.name} className={cx("h-full w-full object-cover", !ok && "opacity-60")}/> : "Şəkil yoxdur"}</Link>
             <div className="min-w-0">
               <Link href={`/products/${item.productId}`} className={cx("line-clamp-2 break-words rounded-sm text-sm font-medium leading-5 text-fg [overflow-wrap:anywhere] hover:text-primary sm:text-base sm:leading-6", focusRing)}>{item.product.name}</Link>
               {item.variant && <p className="mt-1 text-xs text-fg-muted">{item.variant.name}{options ? ` · ${options}` : ""}</p>}
-              <p className="mt-1.5 text-sm tabular-nums text-fg-secondary">Vahid qiymət: <b className={cx("whitespace-nowrap font-semibold", current < original ? "text-sale" : "text-fg")}>{money(current)}</b>{current < original && <span className="ml-2 whitespace-nowrap text-xs text-fg-muted line-through">{money(original)}</span>}</p>
+              {/* DESIGN-POLISH-4: each price is one piece and the two prices stay together; a full line moves them down whole, never a ₼ alone. */}
+              <p data-cart-unit-price="" className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums text-fg-secondary"><span className="whitespace-nowrap">Vahid qiymət: </span><span className="flex flex-wrap items-baseline gap-x-2"><b className={cx("whitespace-nowrap font-semibold", current < original ? "text-sale" : "text-fg")}>{money(current)}</b>{current < original && <span className="whitespace-nowrap text-xs text-fg-muted line-through">{money(original)}</span>}</span></p>
               {item.activePromotionName && <p className="mt-1 text-xs font-medium text-gold-700">Kampaniya · {item.activePromotionName}</p>}
-              <p className={cx("mt-1 text-xs font-medium", ok ? "text-primary" : "text-danger")}>{item.purchasable ? `Mövcud stok: ${item.available}` : item.unavailableReason || "Seçilən məhsul və ya variant artıq sifariş üçün mövcud deyil."}</p>
+              <p className={cx("mt-1 text-xs", ok ? "text-fg-muted" : "font-medium text-danger")}>{item.purchasable ? `Mövcud stok: ${item.available}` : item.unavailableReason || "Seçilən məhsul və ya variant artıq sifariş üçün mövcud deyil."}</p>
             </div>
             <div className="col-span-2 flex flex-wrap items-center gap-x-1 gap-y-1 sm:hidden"><QuantityControl item={item} available={available} busy={busy === item.id} onUpdate={update}/><RemoveButton item={item} busy={busy === item.id} onUpdate={update}/><p className="ml-auto whitespace-nowrap text-sm font-semibold tabular-nums text-fg">Cəmi: {money(current * item.quantity)}</p></div>
             <div className="hidden items-center gap-2 sm:flex xl:gap-4"><QuantityControl item={item} available={available} busy={busy === item.id} onUpdate={update}/><span className="w-28 whitespace-nowrap lg:max-xl:w-24 text-right font-semibold tabular-nums text-fg">{money(current * item.quantity)}</span><RemoveButton item={item} busy={busy === item.id} onUpdate={update}/></div>
@@ -111,25 +115,26 @@ export function CartPageClient() {
         <div data-cart-store-delivery="" className="border-t border-line px-4 py-3 text-sm sm:px-5">
           {group.store.deliveryRule && <p data-delivery-rule="" className="text-fg-secondary">{group.store.deliveryRule}</p>}
           {group.store.deliveryNote && <p data-delivery-note="" className="mt-1 whitespace-pre-line break-words text-xs text-fg-muted [overflow-wrap:anywhere]">{group.store.deliveryNote}</p>}
-          <p className={cx("flex justify-between gap-3 font-semibold tabular-nums text-fg", (group.store.deliveryRule || group.store.deliveryNote) && "mt-2")}><span>Mağaza cəmi:</span><span>{money(group.goodsCents / 100)}</span></p>
+          <p className={cx("flex justify-between gap-3 whitespace-nowrap font-semibold tabular-nums text-fg", (group.store.deliveryRule || group.store.deliveryNote) && "mt-2")}><span>Mağaza cəmi:</span><span>{money(group.goodsCents / 100)}</span></p>
         </div></section>)}</div>
-      <aside className="h-fit min-w-0 space-y-4 lg:sticky lg:top-36">
-        <section data-cart-summary="" className="rounded-card border border-line bg-white p-4 sm:p-5">
+      <SummaryColumn className="h-fit min-w-0 space-y-4">
+        <section data-cart-summary="" className="rounded-card border border-line bg-white p-4 sm:p-6">
           <h2 className="text-h3 text-fg">Sifariş xülasəsi</h2>
           <p className="mt-1 text-sm text-fg-muted">{groups.length} mağazadan məhsullar</p>
-          <dl className="mt-4 space-y-2 text-sm tabular-nums text-fg-secondary">
+          <dl className="mt-5 space-y-3 text-sm tabular-nums text-fg-secondary [&_dd]:whitespace-nowrap">
             <div className="flex justify-between gap-3"><dt>Ara cəm</dt><dd className="font-medium text-fg">{money(totalCents / 100)}</dd></div>
             <div className="flex justify-between gap-3"><dt>{DELIVERY_TEXT.summaryLabel}</dt><dd className="font-medium text-fg">{DELIVERY_TEXT.summaryValue}</dd></div>
-            <div className="flex justify-between gap-3 border-t border-line pt-3 text-xl font-bold text-fg"><dt>Cəmi</dt><dd>{money(totalCents / 100)}</dd></div>
+            <div className="flex justify-between gap-3 border-t border-line pt-4 text-xl font-bold text-fg"><dt>Cəmi</dt><dd>{money(totalCents / 100)}</dd></div>
           </dl>
           <p data-delivery-notice="" className="mt-3 text-xs leading-5 text-fg-muted">{DELIVERY_TEXT.notice}</p>
-          <Link aria-disabled={!canCheckout} href={canCheckout ? "/checkout" : "/cart"} className={`mt-4 whitespace-nowrap aria-disabled:bg-surface-sunken aria-disabled:text-fg-secondary aria-disabled:!opacity-100 aria-disabled:shadow-none ${buttonClass({ size: "lg", fullWidth: true })}`} onClick={event => { if (!canCheckout) event.preventDefault(); }}>Sifarişi rəsmiləşdir</Link>
+          <Link data-cart-checkout="" aria-disabled={!canCheckout} href={canCheckout ? "/checkout" : "/cart"} className={`mt-4 whitespace-nowrap aria-disabled:bg-surface-sunken aria-disabled:text-fg-secondary aria-disabled:!opacity-100 aria-disabled:shadow-none ${buttonClass({ size: "lg", fullWidth: true })}`} onClick={event => { if (!canCheckout) event.preventDefault(); }}>Sifarişi rəsmiləşdir</Link>
           {!itemsOrderable && <p role="alert" className="mt-2 text-xs font-medium text-danger">Mövcud olmayan və ya stoku dəyişmiş məhsulları silin və ya miqdarını yeniləyin.</p>}
           <Link href="/products" className={cx("mt-1 flex min-h-11 items-center justify-center rounded-full text-sm font-medium text-fg-secondary hover:text-primary", focusRing)}>Alış-verişə davam et</Link>
         </section>
         <div className="px-1 text-xs leading-5 text-fg-muted">Səbətdəki məhsullar fərqli mağazalara aid ola bilər. Hər mağaza öz məhsullarını ayrıca hazırlayır.</div>
-      </aside>
+      </SummaryColumn>
     </div>
+    {canCheckout && <CartCheckoutBar total={money(totalCents / 100)}/>}
   </div>;
 }
 

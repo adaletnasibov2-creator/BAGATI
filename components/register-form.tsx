@@ -112,7 +112,7 @@ export function RegisterForm({ nextPath, oauthError, portal, googlePendingEmail 
     <form onSubmit={submit} className="mt-7 space-y-4">
     <Input id="register-email" label="E-poçt" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)}/>
     <Input id="register-password" label="Şifrə" hint="Ən azı 12 simvol" type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)}/>
-    {error && <div role="alert" className="text-sm text-danger"><p>{error}</p>{signInLinks && <div className="flex flex-wrap gap-x-5">
+    {error && <div role="alert" className="rounded-control bg-danger-subtle px-4 py-3 text-sm font-medium text-danger"><p>{error}</p>{signInLinks && <div className="flex flex-wrap gap-x-5">
       <TextLink href={authTabHref("/login", nextPath)} className="inline-flex min-h-11 items-center font-semibold">Daxil ol</TextLink>
       {signInLinks === "login-reset" && <TextLink href="/forgot-password" className="inline-flex min-h-11 items-center font-semibold">Şifrəmi unutdum</TextLink>}
     </div>}</div>}

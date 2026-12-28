@@ -5,6 +5,7 @@
  */
 import { useFreshPage } from "@/components/use-fresh-page";
 import { useState } from "react";
+import { buttonClass } from "@/components/ui/button";
 import { CANCELLATION_REASON_MAX, CANCELLATION_TEXT, type StoreOrderCancellationState } from "@/lib/order-cancellation";
 
 export type CancelPanelStoreOrder = {
@@ -17,9 +18,10 @@ export type CancelPanelStoreOrder = {
   refundPending: boolean;
 };
 
-const box = "rounded-2xl border border-line bg-white p-5";
-const primary = "inline-flex min-h-11 items-center justify-center rounded-xl bg-ink px-4 text-sm font-semibold text-white disabled:opacity-60";
-const secondary = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 text-sm font-semibold text-ink disabled:opacity-60";
+// DESIGN-POLISH-4 (look only): the card and the buttons of the rest of the order page.
+const box = "rounded-card border border-line bg-white p-4 sm:p-5";
+const primary = buttonClass({ size: "sm" });
+const secondary = buttonClass({ variant: "secondary", size: "sm" });
 
 async function send(url: string, method: string, body: unknown) {
   const response = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

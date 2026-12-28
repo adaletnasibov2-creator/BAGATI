@@ -11,7 +11,7 @@ export default async function GoogleLinkPage({ searchParams }: { searchParams: P
   // /forgot-password; before, the heading fell back to the system font and the page had no main landmark.
   return (
     <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-6 sm:py-10">
-      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8">
+      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8" data-auth-card="">
         <BrandLogo variant="full" />
         <div className="mt-6">
           <p className="text-kicker uppercase text-gold-700">BAGATI</p>

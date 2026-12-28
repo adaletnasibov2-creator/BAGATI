@@ -15,7 +15,7 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
   const { token = "" } = await searchParams;
   return (
     <PublicTheme><main className="container grid min-h-[68vh] place-items-center py-6 sm:py-10">
-      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8">
+      <section className="w-full max-w-md rounded-2xl border border-[#D9E2DD] bg-white p-5 sm:p-8" data-auth-card="">
         <BrandLogo variant="full" />
         <h1 className="mt-6 text-2xl font-semibold tracking-tight text-fg lg:text-[1.75rem]">Yeni şifrə təyin et</h1>
         <p className="mt-2 text-sm text-fg-secondary">Yeni şifrəniz ən azı 12 simvol olmalıdır. Bərpa keçidi 30 dəqiqə sonra qüvvədən düşür.</p>

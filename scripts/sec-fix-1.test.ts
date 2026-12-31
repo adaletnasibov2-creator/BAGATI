@@ -74,7 +74,8 @@ test("M1: the settings form sends the password (existing label 'Cari şifrə'); 
   assert.match(ui, /const needsPassword = mode === "settings";/);
   assert.match(ui, /post\("\/api\/admin\/2fa\/setup", needsPassword \? \{ password \} : \{\}\)/);
   assert.match(ui, /post\("\/api\/admin\/2fa\/activate", needsPassword \? \{ code, password \} : \{ code \}\)/);
-  assert.match(ui, />Cari şifrə<input className=\{passwordField\} type="password" name="password" autoComplete="current-password"/);
+  // SHOW-PASSWORD-1: the shared password control (type="password" until the show button is pressed).
+  assert.match(ui, />Cari şifrə<\/label><PasswordInput id="two-factor-setup-password" submitting=\{busy\} className=\{passwordField\} name="password" autoComplete="current-password"/);
   assert.match(read("components/admin-two-factor-settings.tsx"), />Cari şifrə</, "the label text already exists on the same page");
 });
 

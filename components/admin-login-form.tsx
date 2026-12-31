@@ -5,6 +5,7 @@ import Link from "next/link";
 import { finishAuthNavigation } from "@/lib/auth-client";
 import { isLoginPortal, loginPortalLinkLabel, loginPortalPath } from "@/lib/login-portal";
 import AdminTwoFactorEnrollment from "@/components/admin-two-factor-enrollment";
+import { PasswordInput } from "@/components/password-input";
 
 type Step = "password" | "code" | "enroll";
 const field = "rounded-xl border border-[#ded9cf] px-4 py-3 outline-none focus:border-[#bd9a5e]";
@@ -131,7 +132,7 @@ export default function AdminLoginForm() {
 
   return <form onSubmit={submitPassword} className="mt-7 space-y-4">
     <label className="grid gap-1.5 text-sm font-medium">İdarəçi e-poçtu<input className={field} type="email" name="email" autoComplete="username" required /></label>
-    <label className="grid gap-1.5 text-sm font-medium">Şifrə<input className={field} type="password" name="password" autoComplete="current-password" required /></label>
+    <div className="grid gap-1.5 text-sm font-medium"><label htmlFor="admin-login-password">Şifrə</label><PasswordInput id="admin-login-password" className={field} name="password" autoComplete="current-password" required /></div>
     <Link href="/forgot-password" className="block text-right text-sm font-medium text-[#9a701e]">Şifrəmi unutdum</Link>
     {errorBox}
     <button disabled={busy} className="w-full rounded-xl bg-[#0b1726] px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Yoxlanılır…" : "Admin panelinə daxil ol"}</button>

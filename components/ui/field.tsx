@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { PasswordInput } from "@/components/password-input";
 import { cx, focusRing } from "./cx";
 
 type FieldBase = {
@@ -45,9 +46,11 @@ function FieldShell({ id, label, hint, error, className, children }: Omit<FieldB
 
 export type InputProps = FieldBase & Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "className">;
 
-export function Input({ id, label, hint, error, className, controlClassName, "aria-describedby": extra, ...props }: InputProps) {
+/** `type="password"` renders the shared PasswordInput (SHOW-PASSWORD-1): the same field with the show/hide button. */
+export function Input({ id, label, hint, error, className, controlClassName, "aria-describedby": extra, type, ...props }: InputProps) {
+  const control = { id, "aria-invalid": error ? true : undefined, "aria-describedby": describedBy(id, hint, error, extra), className: cx(controlClass(Boolean(error)), controlClassName), ...props };
   return <FieldShell id={id} label={label} hint={hint} error={error} className={className}>
-    <input id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, hint, error, extra)} className={cx(controlClass(Boolean(error)), controlClassName)} {...props} />
+    {type === "password" ? <PasswordInput {...control} /> : <input {...control} type={type} />}
   </FieldShell>;
 }
 

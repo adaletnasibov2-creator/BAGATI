@@ -31,7 +31,7 @@ function texts(html: string) {
 
 // Captured from main (ebb82ed) with the same renderer before the restyle: every string must stay byte-identical.
 const MAIN_TEXTS = {
-  password: { text: ["Cari şifrə", "Yeni şifrə", "Ən azı 12 simvol.", "Şifrəni dəyiş"], attrs: [] as string[] },
+  password: { text: ["Cari şifrə", "Yeni şifrə", "Ən azı 12 simvol.", "Şifrəni dəyiş"], attrs: ["aria-label=Şifrəni göstər", "aria-label=Şifrəni göstər"] }, // SHOW-PASSWORD-1: the eye button of the two fields
   inquiry: {
     text: ["Adınız", "E-poçtunuz", "(cavab üçün)", "Telefonunuz", "(istəyə bağlı)", "E-poçt və ya telefondan ən azı birini yazın.", "Mesajınız", "0 / 2000", "Vebsayt", "Adımın, əlaqə məlumatlarımın və mesajımın cavab almaq üçün bu mağazaya göndərilməsinə razıyam.", "Mesajı göndər"],
     attrs: ["aria-label=Mağaza mağazasına mesaj", "placeholder=055 123 45 67"],

@@ -4,6 +4,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import AdminTwoFactorEnrollment from "@/components/admin-two-factor-enrollment";
 import { buttonClass, inputClass } from "@/components/admin-ui/styles";
+import { PasswordInput } from "@/components/password-input";
 import { finishAuthNavigation } from "@/lib/auth-client";
 import { STAFF_REUSED_TEXT as R, STAFF_TEXT as T } from "@/lib/staff-text";
 
@@ -38,8 +39,8 @@ export function AdminStaffSetup() {
   if (step === "phone") return <div className="mt-4 grid gap-5"><p className="text-sm leading-6 text-fg-secondary">{T.phoneStep}</p><AdminTwoFactorEnrollment mode="login" onFinished={() => finishAuthNavigation("/admin")} /></div>;
   return <form onSubmit={submit} className="mt-3 grid gap-4">
     <p className="text-sm leading-6 text-fg-secondary">{T.setupHint}</p>
-    <label className={field}>{T.password}<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} className={inputClass} /></label>
-    <label className={field}>{T.passwordAgain}<input name="again" type="password" autoComplete="new-password" required minLength={12} maxLength={128} className={inputClass} /></label>
+    <div className={field}><label htmlFor="staff-setup-password">{T.password}</label><PasswordInput id="staff-setup-password" name="password" autoComplete="new-password" required minLength={12} maxLength={128} className={inputClass} /></div>
+    <div className={field}><label htmlFor="staff-setup-again">{T.passwordAgain}</label><PasswordInput id="staff-setup-again" name="again" autoComplete="new-password" required minLength={12} maxLength={128} className={inputClass} /></div>
     {error && <p role="alert" className="rounded-control bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     <button disabled={busy} className={buttonClass("primary", "min-h-11 w-full")}>{busy ? R.busy : T.continue}</button>
   </form>;

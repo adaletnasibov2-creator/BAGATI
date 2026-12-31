@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { Copy, Download, KeyRound, ShieldCheck } from "lucide-react";
+import { PasswordInput } from "@/components/password-input";
 
 type Setup = { qrSvg: string; manualKey: string };
 type Props = {
@@ -87,7 +88,7 @@ export default function AdminTwoFactorEnrollment({ mode, onFinished }: Props) {
   if (!setup) {
     return <div className="space-y-4">
       <p className="text-sm leading-6 text-fg-secondary">Google Authenticator, Microsoft Authenticator və ya oxşar tətbiqdə QR kodu skan edin. Sonra tətbiqin göstərdiyi 6 rəqəmli kodu daxil edin.</p>
-      {needsPassword && <label className="grid max-w-xl gap-1.5 text-sm font-medium">Cari şifrə<input className={passwordField} type="password" name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} /></label>}
+      {needsPassword && <div className="grid max-w-xl gap-1.5 text-sm font-medium"><label htmlFor="two-factor-setup-password">Cari şifrə</label><PasswordInput id="two-factor-setup-password" submitting={busy} className={passwordField} name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} /></div>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <button type="button" disabled={busy || (needsPassword && !password)} onClick={() => void start()} className="inline-flex items-center gap-2 rounded-control bg-primary px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"><KeyRound size={16} aria-hidden="true" />{busy ? "Hazırlanır…" : "QR kodu yarat"}</button>
     </div>;
